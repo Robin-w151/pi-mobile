@@ -36,7 +36,7 @@ In any pi session on your computer:
 /remote
 ```
 
-That's the setup. The first time it shows a QR code: scan it, the panel closes by itself, and the phone stays paired. From then on `/remote` shows which sessions are shared and the address to open on your phone. Add that page to your Home Screen.
+That's the setup. The first time it shows a QR code: scan it, the panel closes by itself, and the phone stays paired. From then on `/remote` shows which sessions are shared and the address to open on your phone. Add that page to your Home Screen; on iPhone, then pair the Home Screen app itself (see [Pair the iPhone Home Screen app](#pair-the-iphone-home-screen-app)).
 
 ```
 /remote pair          pair another device

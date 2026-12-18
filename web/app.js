@@ -178,6 +178,11 @@
 		if (reason && !failedPairing) toNative({ type: "unpaired" });
 		fleet.stop();
 		for (const m of fleet.machines) fleet.remove(m.id);
+		// The app can pair again without a reload (Connect to pi): nothing of this pairing may linger.
+		S.agents.clear();
+		S.prompts.clear();
+		S.view = null;
+		S.current = null;
 		store.set(DEVICE_KEY, null);
 		$("composer").hidden = true;
 		$("modelBtn").hidden = true;

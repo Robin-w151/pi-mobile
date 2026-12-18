@@ -808,6 +808,19 @@ async function session(theme, width, flow) {
 				if (!(await safariPage.evaluate(() => !document.querySelector("#composer").hidden))) throw new Error("pairing the Home Screen app disconnected Safari");
 				report.checks[`${tag} Home Screen app pairs by link on its own and stays paired`] = true;
 			});
+			await step("unpair, then pair again without a reload", async () => {
+				// A session that ended while unpaired must not come back with the new pairing.
+				await page.evaluate(() => window.PiMobile.S.agents.set("ghost", { agent: "ghost", name: "ghost" }));
+				await tap("#menuBtn");
+				await tap(".sheet-panel .row", "Unpair this device");
+				await page.waitForSelector("#empty > .btn.primary");
+				await tap("#empty > .btn.primary", "Connect to pi");
+				await submit(await freshLink());
+				await paired();
+				const ghost = await page.evaluate(() => window.PiMobile.S.agents.has("ghost"));
+				report.checks[`${tag} re-pairing without a reload drops the old sessions`] = !ghost;
+				if (ghost) throw new Error("a session from the old pairing survived re-pairing");
+			});
 			await step("used code in the address", async () => {
 				await page.evaluate(() => localStorage.clear());
 				await page.goto("about:blank");

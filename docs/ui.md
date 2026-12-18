@@ -211,7 +211,7 @@ npm run shots -- --only voice --theme dark --width 390 --out /tmp/s
 - **picker:** the voice picker from the menu and from voice mode;
 - **machines:** a second fixture computer offered and added, one list from both, the Computers menu, the box going offline and coming back then a second offer added from its notification without a sheet (`box`, `box again`, `box off`, `box on` on the fixture's stdin), and a herdr New session started on the box (its folders only; the fixture logs `spawn <computer> <folder>`);
 - **scan:** Add a computer, then the scan sheet reading a fake camera that shows a code that isn't pi's (once through `BarcodeDetector`, once through jsQR), camera access off, no camera, and starting;
-- **pairing:** an unpaired Home Screen app beside a paired "Safari" in its own browser context: Connect to pi (by keyboard), a used link, not a link, another computer's link, pairing by paste and by scan (stubbed `BarcodeDetector`), staying paired after reload without disconnecting Safari, and a used code in the address offering a retry.
+- **pairing:** an unpaired Home Screen app beside a paired "Safari" in its own browser context: Connect to pi (by keyboard), a used link, not a link, another computer's link, pairing by paste and by scan (stubbed `BarcodeDetector`), staying paired after reload without disconnecting Safari, unpairing and pairing again without a reload (no old sessions left), and a used code in the address offering a retry.
 
 It exits 1 on any axe violation (WCAG 2.2 AA), page error or failed step, and writes `report.json` with the checks it measured.
 
