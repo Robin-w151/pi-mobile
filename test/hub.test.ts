@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -198,7 +198,7 @@ test("a port held by something else is reported, not hijacked", async () => {
 	}
 });
 
-test("attention reaches subscribed devices as Web Push; dead and revoked subscriptions are dropped", async () => {
+test("attention reaches subscribed devices as Web Push; dead and revoked subscriptions are dropped; failures go to push.log", async () => {
 	const port = await freePort();
 	const dir = tmp();
 	const sent: { endpoint: string; payload: any; urgency: string }[] = [];
@@ -208,8 +208,12 @@ test("attention reaches subscribed devices as Web Push; dead and revoked subscri
 		secret: SECRET,
 		devices: new DeviceStore(dir),
 		push,
-		sendPush: async (sub, payload, _v, urgency) => {
+		sendPush: async (sub, payload, _v, urgency, onFailure) => {
 			sent.push({ endpoint: sub.endpoint, payload, urgency: urgency ?? "normal" });
+			if (sub.endpoint.endsWith("/fail")) {
+				onFailure?.('https://push.example: HTTP 403 {"reason":"BadJwtToken"}');
+				return "failed";
+			}
 			return sub.endpoint.endsWith("/gone") ? "gone" : "sent";
 		},
 	});
@@ -220,8 +224,10 @@ test("attention reaches subscribed devices as Web Push; dead and revoked subscri
 		await until(() => link.linked);
 		const a = new Phone();
 		const b = new Phone();
+		const c = new Phone();
 		await a.pair(hub.createPairing().links[0].url, "a");
 		await b.pair(hub.createPairing().links[0].url, "b");
+		await c.pair(hub.createPairing().links[0].url, "c");
 		const keys = { p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4", auth: "BTBZMqHH6r4Tts7J_aSIgg" };
 		const h = await a.rpc("hub");
 		assert.equal(h.pushKey, push.vapid.publicKey);
@@ -229,14 +235,19 @@ test("attention reaches subscribed devices as Web Push; dead and revoked subscri
 		await assert.rejects(a.rpc("push", { subscription: { endpoint: "http://insecure", keys } }), /invalid/);
 		await a.rpc("push", { subscription: { endpoint: "https://push.example/a", keys } });
 		await b.rpc("push", { subscription: { endpoint: "https://push.example/gone", keys } });
+		await c.rpc("push", { subscription: { endpoint: "https://push.example/fail", keys } });
 		assert.equal((await a.rpc("hub")).pushOn, true);
 
 		link.send({ t: "attention", title: "proj asks", body: "Allow rm?", urgent: true });
-		await until(() => sent.length === 2);
+		await until(() => sent.length === 3);
 		assert.deepEqual(sent.find((x) => x.endpoint.endsWith("/a")), { endpoint: "https://push.example/a", payload: { title: "proj asks", body: "Allow rm?", agent: "A", machine: h.machine.id }, urgency: "high" });
-		await until(() => push.entries().length === 1);
+		await until(() => push.entries().length === 2);
+		const log = readFileSync(join(dir, "push.log"), "utf8").trim().split("\n");
+		assert.equal(log.length, 1, "only the failed push is logged");
+		assert.match(log[0], /^\d{4}-\d\d-\d\dT\S+ web push to c failed: https:\/\/push\.example: HTTP 403 \{"reason":"BadJwtToken"\}$/);
+		assert.equal(push.entries().length, 2, "a failed push keeps its subscription");
 
-		await a.rpc("revoke", { ids: [a.d] });
+		await a.rpc("revoke", { ids: [a.d, c.d] });
 		assert.equal(push.entries().length, 0, "revoking a device drops its subscription");
 	} finally {
 		link.stop();

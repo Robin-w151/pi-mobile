@@ -69,14 +69,32 @@ export function vapidAuthorization(endpoint: string, vapid: Vapid, subject: stri
 	return `vapid t=${unsigned}.${sig.toString("base64url")}, k=${vapid.publicKey}`;
 }
 
+/**
+ * VAPID `sub` claim: a contact for the push service. Apple's (web.push.apple.com) rejects an
+ * unreachable one such as `mailto:…@localhost` with 403 BadJwtToken, so every iPhone push failed.
+ */
+export const VAPID_SUBJECT = "https://github.com/jkeskikangas/pi-mobile";
+
 export type PushResult = "sent" | "gone" | "failed";
 
-export async function sendPush(sub: PushSubscriptionJSON, payload: unknown, vapid: Vapid, urgency: "normal" | "high" = "normal"): Promise<PushResult> {
+/**
+ * Sends one push. `onFailure` gets why a push failed (the push service's status and reason, or the
+ * network error): a bare "failed" hid Apple's 403 BadJwtToken for every iPhone. Only the endpoint's
+ * origin is named, never its path, which is the device's push token.
+ */
+export async function sendPush(
+	sub: PushSubscriptionJSON,
+	payload: unknown,
+	vapid: Vapid,
+	urgency: "normal" | "high" = "normal",
+	onFailure?: (why: string) => void,
+): Promise<PushResult> {
+	const origin = safeOrigin(sub.endpoint);
 	try {
 		const res = await fetch(sub.endpoint, {
 			method: "POST",
 			headers: {
-				Authorization: vapidAuthorization(sub.endpoint, vapid, "mailto:pi-mobile@localhost"),
+				Authorization: vapidAuthorization(sub.endpoint, vapid, VAPID_SUBJECT),
 				"Content-Encoding": "aes128gcm",
 				"Content-Type": "application/octet-stream",
 				TTL: urgency === "high" ? "600" : "3600",
@@ -86,8 +104,20 @@ export async function sendPush(sub: PushSubscriptionJSON, payload: unknown, vapi
 			signal: AbortSignal.timeout(10_000),
 		});
 		if (res.status === 404 || res.status === 410) return "gone";
-		return res.ok ? "sent" : "failed";
-	} catch {
+		if (res.ok) return "sent";
+		const body = (await res.text().catch(() => "")).replace(/\s+/g, " ").trim().slice(0, 200);
+		onFailure?.(`${origin}: HTTP ${res.status}${body ? ` ${body}` : ""}`);
 		return "failed";
+	} catch (e: any) {
+		onFailure?.(`${origin}: ${e?.name === "TimeoutError" ? "timed out" : (e?.message ?? String(e))}`);
+		return "failed";
+	}
+}
+
+function safeOrigin(endpoint: string): string {
+	try {
+		return new URL(endpoint).origin;
+	} catch {
+		return "(bad endpoint)";
 	}
 }

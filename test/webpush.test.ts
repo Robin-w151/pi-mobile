@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { createPublicKey, verify } from "node:crypto";
+import { createECDH, createPublicKey, randomBytes, verify } from "node:crypto";
 import { test } from "node:test";
-import { encryptPayload, generateVapid, vapidAuthorization } from "../src/webpush.ts";
+import { encryptPayload, generateVapid, sendPush, VAPID_SUBJECT, vapidAuthorization } from "../src/webpush.ts";
 
 const u = (s: string) => Buffer.from(s.replace(/\s+/g, ""), "base64url");
 
@@ -27,4 +27,49 @@ test("VAPID authorization is a valid ES256 JWT for the endpoint's origin", () =>
 	const raw = u(vapid.publicKey);
 	const key = createPublicKey({ format: "jwk", key: { kty: "EC", crv: "P-256", x: raw.subarray(1, 33).toString("base64url"), y: raw.subarray(33).toString("base64url") } });
 	assert.ok(verify("sha256", Buffer.from(`${m[1]}.${m[2]}`), { key, dsaEncoding: "ieee-p1363" }, u(m[3])));
+});
+
+test("sendPush signs with an https or mailto subject, not @localhost (Apple answers that with 403 BadJwtToken)", async () => {
+	const ecdh = createECDH("prime256v1");
+	ecdh.generateKeys();
+	const sub = { endpoint: "https://web.push.apple.com/abc", keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } };
+	const real = globalThis.fetch;
+	let auth = "";
+	globalThis.fetch = (async (_url: string, init: RequestInit) => {
+		auth = (init.headers as Record<string, string>).Authorization;
+		return new Response(null, { status: 201 });
+	}) as typeof fetch;
+	try {
+		assert.equal(await sendPush(sub, { title: "pi" }, generateVapid()), "sent");
+	} finally {
+		globalThis.fetch = real;
+	}
+	const claims = JSON.parse(Buffer.from(/^vapid t=[^.]+\.([^.]+)\./.exec(auth)![1], "base64url").toString());
+	assert.equal(claims.sub, VAPID_SUBJECT);
+	assert.match(claims.sub, /^(https:\/\/|mailto:)/);
+	assert.doesNotMatch(claims.sub, /localhost/);
+});
+
+test("sendPush says why a push failed: the push service's status and reason, or the network error, never the token", async () => {
+	const ecdh = createECDH("prime256v1");
+	ecdh.generateKeys();
+	const sub = { endpoint: "https://web.push.apple.com/SECRET-TOKEN", keys: { p256dh: ecdh.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } };
+	const real = globalThis.fetch;
+	const push = async (reply: () => Promise<Response>) => {
+		globalThis.fetch = reply as typeof fetch;
+		const why: string[] = [];
+		try {
+			return { result: await sendPush(sub, { title: "pi" }, generateVapid(), "normal", (w) => why.push(w)), why };
+		} finally {
+			globalThis.fetch = real;
+		}
+	};
+	assert.deepEqual(await push(async () => new Response('{"reason":\n "BadJwtToken"}', { status: 403 })), {
+		result: "failed",
+		why: ['https://web.push.apple.com: HTTP 403 {"reason": "BadJwtToken"}'],
+	});
+	assert.deepEqual(await push(async () => new Response(null, { status: 500 })), { result: "failed", why: ["https://web.push.apple.com: HTTP 500"] });
+	assert.deepEqual(await push(async () => { throw new TypeError("fetch failed"); }), { result: "failed", why: ["https://web.push.apple.com: fetch failed"] });
+	assert.deepEqual(await push(async () => new Response(null, { status: 201 })), { result: "sent", why: [] });
+	assert.deepEqual(await push(async () => new Response(null, { status: 410 })), { result: "gone", why: [] });
 });
