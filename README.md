@@ -55,6 +55,16 @@ On the phone:
 - Only the session on screen streams its output, so ten busy sessions cost little battery or data.
 - What you send from the phone is echoed in the terminal as `From <device>: …`.
 
+### Pair the iPhone Home Screen app
+
+On iPhone, the Home Screen app doesn't share Safari's storage, so pairing Safari doesn't pair the app. Scanning a code with the Camera app opens it in Safari. To pair the app itself:
+
+1. Open pi-mobile from its Home Screen icon and tap **Connect to pi**.
+2. In pi on your computer, run `/remote pair`.
+3. Tap **Scan QR code** and point the camera at the code, or paste its link into **Pairing link** and tap **Connect**.
+
+Each code works once and expires after 10 minutes, so use a fresh one if Safari already took it.
+
 ### HTTPS and lock-screen notifications
 
 Phones reach pi-mobile only over HTTPS: the hub listens on this computer's loopback address alone, never on Wi-Fi or a tailnet IP, and the QR code never carries a plain-HTTP address. Install [Tailscale](https://tailscale.com) on the computer and the phone, and `/remote` does the rest: it puts pi-mobile behind `tailscale serve` (private to your tailnet, with a real certificate) and puts that address in the QR code. It reuses a serve you already have for the port, never changes other serve settings, and skips port 443 when another program holds it (then the address ends in `:8443`). If your tailnet hasn't enabled HTTPS yet, `/remote` shows Tailscale's one-click link instead of a QR code and finishes by itself once you click it; without Tailscale it says to install it.
