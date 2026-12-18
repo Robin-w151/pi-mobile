@@ -157,10 +157,20 @@
 	}
 }
 
+/* iOS Home Screen app: the status bar blurs what is under it (iOS 26+), so keep at least 8 px of
+   room there and paint it solid with .statusbar-cover (fix from orfarchiv-ui). */
+@supports (-webkit-touch-callout: none) {
+	@media (display-mode: standalone) {
+		:root { --safe-t: max(8px, env(safe-area-inset-top, 0px)); }
+	}
+}
+
 /* ── base ─────────────────────────────────────────────────────────────────────── */
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 16px/1.5 var(--sans); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
 body { -webkit-tap-highlight-color: transparent; }
+/* Opaque strip under the status bar: above the translucent header (4), below sheets (10) and full-screen surfaces. */
+.statusbar-cover { position: fixed; top: 0; left: 0; right: 0; height: var(--safe-t); background: var(--bg); pointer-events: none; z-index: 5; }
 button, input, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { opacity: .45; cursor: default; }
