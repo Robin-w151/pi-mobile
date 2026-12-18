@@ -14,7 +14,9 @@
 // picker (the voice picker from the menu and voice mode),
 // machines (a second computer offered, added, listed, offline and back), scan (Add a computer's QR scan
 // sheet: a live camera reading a code that isn't pi's, through BarcodeDetector and through the vendored
-// jsQR, then camera access off and no camera).
+// jsQR, then camera access off and no camera), pairing (an unpaired Home Screen app beside a paired
+// "Safari" in its own browser context: Connect to pi, used, wrong and other-computer links, pairing by
+// paste and by scan, staying paired after reload, and a used code in the address offering a retry).
 // Needs Chrome or Chromium: CHROME=/path/to/chrome when it isn't in the usual place. Exits 1 on any axe
 // violation, page error or failed step; report.json in the output folder lists them.
 
@@ -32,7 +34,7 @@ const { values: opt } = parseArgs({
 		out: { type: "string", default: "shots" },
 		width: { type: "string", default: "390,320" },
 		theme: { type: "string", default: "light,dark" },
-		only: { type: "string", default: "app,voice,draft,picker,machines,scan" },
+		only: { type: "string", default: "app,voice,draft,picker,machines,scan,pairing" },
 		port: { type: "string", default: "7979" },
 		forced: { type: "boolean", default: false },
 		reduced: { type: "boolean", default: false },
@@ -90,7 +92,7 @@ async function session(theme, width, flow) {
 			"--use-fake-ui-for-media-stream",
 			"--use-fake-device-for-media-stream",
 			`--use-file-for-fake-audio-capture=${silence}`,
-			...(flow === "scan" ? [`--use-file-for-fake-video-capture=${camera}`] : []),
+			...(flow === "scan" || flow === "pairing" ? [`--use-file-for-fake-video-capture=${camera}`] : []),
 			"--autoplay-policy=no-user-gesture-required",
 			// Earcons and speech must never reach the speakers or headphones of whoever runs this.
 			"--mute-audio",
@@ -113,8 +115,9 @@ async function session(theme, width, flow) {
 	await media();
 	const tag = `${theme}-${width}${opt.forced ? "-forced" : ""}${opt.reduced ? "-reduced" : ""}`;
 	page.on("pageerror", (e) => report.errors.push(`${tag} ${flow}: ${e.message}`));
-	// The machines flow switches a computer off on purpose; its refused connections are expected.
-	page.on("console", (m) => m.type() === "error" && !(flow === "machines" && /ERR_CONNECTION_REFUSED/.test(m.text())) && report.errors.push(`${tag} ${flow} console: ${m.text()}`));
+	// The machines flow switches a computer off on purpose, and the pairing flow uses spent codes: those errors are expected.
+	const expected = (text) => (flow === "machines" && /ERR_CONNECTION_REFUSED/.test(text)) || (flow === "pairing" && /status of 410/.test(text));
+	page.on("console", (m) => m.type() === "error" && !expected(m.text()) && report.errors.push(`${tag} ${flow} console: ${m.text()}`));
 
 	const say = async (cmd) => {
 		fx.stdin.write(`${cmd}\n`);
@@ -749,6 +752,103 @@ async function session(theme, width, flow) {
 				await shot("s5-scan-starting");
 				await closeSheet();
 			});
+		}
+
+		if (flow === "pairing") {
+			// "Safari" pairs from the link; the Home Screen app is another browser context, with none of its storage.
+			const safari = await browser.createBrowserContext();
+			const safariPage = await safari.newPage();
+			await safariPage.evaluateOnNewDocument(NO_SOUND);
+			await safariPage.goto(link);
+			await safariPage.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
+			const paired = () => page.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
+			const freshLink = async () => {
+				const before = buf.length;
+				await say("pair");
+				const fresh = /https?:\/\/\S+#p=[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/.exec(buf.slice(before))?.[0];
+				if (!fresh) throw new Error("the fixture printed no pairing link");
+				return fresh;
+			};
+			const toastSays = async (text) => {
+				await page.waitForFunction((t) => [...document.querySelectorAll(".toast.error")].some((x) => x.textContent.includes(t)), { timeout: 10000 }, text);
+				await page.evaluate(() => document.querySelector("#toasts").replaceChildren());
+			};
+			const submit = async (text) => {
+				await page.evaluate((t) => {
+					const i = document.querySelector(".sheet-panel input");
+					i.value = t;
+				}, text);
+				await tap(".sheet-panel .btn.primary", "Connect");
+			};
+			await step("unpaired Home Screen app", async () => {
+				await page.goto(link.split("#")[0]);
+				await assertNoSound(page);
+				await page.waitForSelector("#empty > .btn.primary");
+				await shot("p1-unpaired");
+				// It works without touch, too.
+				await page.focus("#empty > .btn.primary");
+				await page.keyboard.press("Enter");
+				await page.waitForFunction(() => document.querySelector("#sheetTitle")?.textContent === "Connect to pi");
+				await shot("p2-connect-sheet");
+			});
+			await step("links that can't pair", async () => {
+				await submit(link); // Safari took this one
+				await toastSays("expired or already used");
+				if (!(await page.evaluate(() => !document.querySelector("#sheet").hidden && document.querySelector("#composer").hidden))) throw new Error("a used link left no way to retry");
+				await submit("not a pairing link");
+				await toastSays("isn't a pairing link");
+				await submit(link.replace(new URL(link).origin, "https://other-box.example.ts.net"));
+				await toastSays("other-box.example.ts.net");
+			});
+			await step("pair by paste", async () => {
+				await submit(await freshLink());
+				await paired();
+				await page.reload();
+				await paired();
+				if (!(await safariPage.evaluate(() => !document.querySelector("#composer").hidden))) throw new Error("pairing the Home Screen app disconnected Safari");
+				report.checks[`${tag} Home Screen app pairs by link on its own and stays paired`] = true;
+			});
+			await step("unpair, then pair again without a reload", async () => {
+				// A session that ended while unpaired must not come back with the new pairing.
+				await page.evaluate(() => window.PiMobile.S.agents.set("ghost", { agent: "ghost", name: "ghost" }));
+				await tap("#menuBtn");
+				await tap(".sheet-panel .row", "Unpair this device");
+				await page.waitForSelector("#empty > .btn.primary");
+				await tap("#empty > .btn.primary", "Connect to pi");
+				await submit(await freshLink());
+				await paired();
+				const ghost = await page.evaluate(() => window.PiMobile.S.agents.has("ghost"));
+				report.checks[`${tag} re-pairing without a reload drops the old sessions`] = !ghost;
+				if (ghost) throw new Error("a session from the old pairing survived re-pairing");
+			});
+			await step("used code in the address", async () => {
+				await page.evaluate(() => localStorage.clear());
+				await page.goto("about:blank");
+				await page.goto(link);
+				await page.waitForSelector("#empty > .btn.primary");
+				if (!(await page.evaluate(() => document.querySelector("#empty").textContent.includes("expired or already used")))) throw new Error("a used code didn't say why");
+				await shot("p3-used-code");
+			});
+			await step("pair by scan", async () => {
+				const code = await freshLink();
+				await page.evaluate((text) => {
+					window.BarcodeDetector = class {
+						static async getSupportedFormats() {
+							return ["qr_code"];
+						}
+						async detect() {
+							return [{ rawValue: text }];
+						}
+					};
+				}, code);
+				await tap("#empty > .btn.primary", "Connect to pi");
+				await tap(".sheet-panel .btn", "Scan QR code");
+				await paired();
+				await page.reload();
+				await paired();
+				report.checks[`${tag} Home Screen app pairs by scan`] = true;
+			});
+			await safari.close();
 		}
 
 		if (flow === "picker") {

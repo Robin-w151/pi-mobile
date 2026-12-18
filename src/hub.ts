@@ -539,7 +539,7 @@ export class Hub {
 	private async pair(req: IncomingMessage, res: ServerResponse): Promise<void> {
 		const body = await readJson(req);
 		const pairing = this.pairings.get(String(body?.p ?? ""));
-		if (!pairing || pairing.expiresAt < Date.now()) return send(res, 410, { error: "pairing code expired or already used; run /remote again" });
+		if (!pairing || pairing.expiresAt < Date.now()) return send(res, 410, { error: "pairing code expired or already used; run /remote pair for a new one" });
 		const hello = open<{ t: number; name?: string }>(pairing.key, String(body?.b ?? ""));
 		if (!hello || !this.replay.accept(hello.nonce, hello.value.t)) return send(res, 401, { error: "bad pairing" });
 		this.pairings.delete(pairing.id);

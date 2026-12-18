@@ -36,7 +36,7 @@ In any pi session on your computer:
 /remote
 ```
 
-That's the setup. The first time it shows a QR code: scan it, the panel closes by itself, and the phone stays paired. From then on `/remote` shows which sessions are shared and the address to open on your phone. Add that page to your Home Screen.
+That's the setup. The first time it shows a QR code: scan it, the panel closes by itself, and the phone stays paired. From then on `/remote` shows which sessions are shared and the address to open on your phone. Add that page to your Home Screen; on iPhone, then pair the Home Screen app itself (see [Pair the iPhone Home Screen app](#pair-the-iphone-home-screen-app)).
 
 ```
 /remote pair          pair another device
@@ -54,6 +54,16 @@ On the phone:
 - Tool calls are single rows (Read, Ran, Edited…); tap one for its output. Failures open with their error; edits show a diff.
 - Only the session on screen streams its output, so ten busy sessions cost little battery or data.
 - What you send from the phone is echoed in the terminal as `From <device>: …`.
+
+### Pair the iPhone Home Screen app
+
+On iPhone, the Home Screen app doesn't share Safari's storage, so pairing Safari doesn't pair the app. Scanning a code with the Camera app opens it in Safari. To pair the app itself:
+
+1. Open pi-mobile from its Home Screen icon and tap **Connect to pi**.
+2. In pi on your computer, run `/remote pair`.
+3. Tap **Scan QR code** and point the camera at the code, or paste its link into **Pairing link** and tap **Connect**.
+
+Each code works once and expires after 10 minutes, so use a fresh one if Safari already took it.
 
 ### HTTPS and lock-screen notifications
 
