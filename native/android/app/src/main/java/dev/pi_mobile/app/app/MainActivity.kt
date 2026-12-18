@@ -81,6 +81,14 @@ class MainActivity : ComponentActivity(), WebShell.Host, SettingsOffer {
         imagesDone?.invoke(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
         imagesDone = null
     }
+    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        imagesDone?.invoke(uri?.let { arrayOf(it) })
+        imagesDone = null
+    }
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        imagesDone?.invoke(uris.takeIf { it.isNotEmpty() }?.toTypedArray())
+        imagesDone = null
+    }
 
     /** Where the camera writes the photo it takes for the composer (a FileProvider uri in the cache). */
     private var photo: Uri? = null
@@ -137,12 +145,17 @@ class MainActivity : ComponentActivity(), WebShell.Host, SettingsOffer {
     }
 
     /** Like the iOS web view's file input: take a photo with the camera, or choose from the photo picker. */
-    override fun chooseImages(multiple: Boolean, done: (Array<Uri>?) -> Unit) {
+    override fun chooseImages(multiple: Boolean, files: Boolean, done: (Array<Uri>?) -> Unit) {
         imagesDone?.invoke(null) // a chooser the page gave up on
         imagesDone = done
+        val items = listOfNotNull("Take photo", if (multiple) "Choose photos" else "Choose photo", if (files) (if (multiple) "Choose files" else "Choose file") else null)
         AlertDialog.Builder(this)
-            .setItems(arrayOf("Take photo", if (multiple) "Choose photos" else "Choose photo")) { _, which ->
-                if (which == 0) lifecycleScope.launch { capture() } else pick(multiple)
+            .setItems(items.toTypedArray()) { _, which ->
+                when (which) {
+                    0 -> lifecycleScope.launch { capture() }
+                    1 -> pick(multiple)
+                    else -> pickDocuments(multiple)
+                }
             }
             .setOnCancelListener { imagesDone?.invoke(null); imagesDone = null }
             .show()
@@ -151,6 +164,18 @@ class MainActivity : ComponentActivity(), WebShell.Host, SettingsOffer {
     private fun pick(multiple: Boolean) {
         val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         if (multiple) pickImages.launch(request) else pickImage.launch(request)
+    }
+
+    /** The system's document picker, for any file (a PDF, a text file); the page reads and sends it. */
+    private fun pickDocuments(multiple: Boolean) {
+        val any = arrayOf("*/*")
+        try {
+            if (multiple) pickFiles.launch(any) else pickFile.launch(any)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "No file picker on this phone.", Toast.LENGTH_LONG).show()
+            imagesDone?.invoke(null)
+            imagesDone = null
+        }
     }
 
     /** The camera app writes into a cache file this app shares with it; the app declares CAMERA, so it must hold it. */

@@ -70,7 +70,7 @@ const shot = `<svg xmlns="http://www.w3.org/2000/svg" width="780" height="520"><
 const images = new Map<string, { data: string; mimeType: string }[]>([["u1", [{ data: Buffer.from(shot).toString("base64"), mimeType: "image/svg+xml" }]]]);
 
 const items: Item[] = [
-	{ k: "user", id: "u1", text: "The totals in the monthly report are wrong. Find out why and fix it.", images: 1, ts: now - 600_000 },
+	{ k: "user", id: "u1", text: "The totals in the monthly report are wrong. Find out why and fix it.", images: 1, files: ["monthly-report.pdf"], ts: now - 600_000 },
 	{
 		k: "assistant",
 		id: "a1",
@@ -276,7 +276,8 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			if (m === "send") {
 				const id = `u${Date.now()}`;
 				if (p.images?.length) images.set(id, p.images);
-				f.items.push({ k: "user", id, text: p.text, images: p.images?.length ?? 0, ts: Date.now() });
+				const files = (p.files ?? []).map((x: { name: string }) => x.name);
+				f.items.push({ k: "user", id, text: p.text, images: p.images?.length ?? 0, ...(files.length ? { files } : {}), ts: Date.now() });
 				emit(f, { type: "item", item: f.items.at(-1) });
 				return { ok: true, delivered: f.info.status === "idle" ? "prompt" : p.mode === "followUp" ? "followUp" : "steer" };
 			}

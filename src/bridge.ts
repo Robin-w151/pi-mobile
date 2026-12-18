@@ -1,7 +1,8 @@
 // The bridge runs inside one pi session: it publishes the session's activity to the hub,
 // serves snapshots, executes remote commands, and lets a phone answer extension dialogs.
 
-import { basename } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { randomId } from "./crypto.ts";
 import { actionKey, Once } from "./once.ts";
@@ -12,6 +13,7 @@ import { HubLink, type LinkState } from "./link.ts";
 import {
 	type AgentEvent,
 	type AgentInfo,
+	ATTACHED_FILE_MAX,
 	branchToItems,
 	clip,
 	contentText,
@@ -22,8 +24,9 @@ import {
 	type Prompt,
 	type Status,
 	toolTitle,
+	withAttachedFiles,
 } from "./protocol.ts";
-import type { Config } from "./store.ts";
+import { type Config, stateDir } from "./store.ts";
 import { inHerdr, spawnPi } from "./herdr.ts";
 import type { VoiceHost } from "pi-speech/host";
 import { countWord, describeActivity, firstSentences, speakable } from "pi-speech/speech";
@@ -532,14 +535,18 @@ export class Bridge {
 					.filter((i: any) => typeof i?.data === "string" && /^image\/(png|jpeg|gif|webp)$/.test(i?.mimeType))
 					.map((i: any) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))
 			: [];
-		if (!text.trim() && !images.length) throw new Error("empty message");
+		const files = attachedFiles(p.files);
+		if (!text.trim() && !images.length && !files.length) throw new Error("empty message");
 		const compact = /^\/compact(?:\s+([\s\S]*))?$/.exec(text.trim());
-		if (compact && !images.length) {
+		if (compact && !images.length && !files.length) {
 			this.ctx.compact(compact[1] ? { customInstructions: compact[1] } : undefined);
 			return { ok: true, delivered: "command" };
 		}
-		const content = images.length ? [{ type: "text" as const, text }, ...images] : text;
-		const snippet = text.trim().split("\n")[0].slice(0, 60) || `${images.length} image(s)`;
+		const snippet =
+			text.trim().split("\n")[0].slice(0, 60) ||
+			[images.length && `${images.length} image(s)`, files.length && `${files.length} file(s)`].filter(Boolean).join(", ");
+		const body = withAttachedFiles(saveFiles(files), text);
+		const content = images.length ? [{ type: "text" as const, text: body }, ...images] : body;
 		originalNotify(this.ctx)?.(`From ${from}: ${snippet}`, "info");
 		if (this.ctx.isIdle()) {
 			this.pi.sendUserMessage(content, { expandPromptTemplates: true });
@@ -561,6 +568,41 @@ export class Bridge {
 			models: list.map((m: any) => ({ provider: m.provider, id: m.id, name: m.name ?? m.id, reasoning: !!m.reasoning })),
 		};
 	}
+}
+
+/** At most this many files in one message. */
+const ATTACHED_FILES_MAX = 10;
+
+/** A phone's attached files, checked and decoded; throws on anything the bridge won't save. */
+export function attachedFiles(raw: unknown): { name: string; bytes: Buffer }[] {
+	if (raw === undefined) return [];
+	if (!Array.isArray(raw)) throw new Error("files must be a list");
+	if (raw.length > ATTACHED_FILES_MAX) throw new Error(`too many files (max ${ATTACHED_FILES_MAX})`);
+	return raw.map((f: any) => {
+		if (typeof f?.data !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.data)) throw new Error("file data must be base64");
+		const bytes = Buffer.from(f.data, "base64");
+		if (bytes.length > ATTACHED_FILE_MAX) throw new Error(`file too large (max ${ATTACHED_FILE_MAX / 1024 / 1024} MB)`);
+		return { name: typeof f.name === "string" ? f.name : "", bytes };
+	});
+}
+
+/** A file name safe to write in the inbox: its last path part, plain characters only. */
+export function safeFileName(name: string): string {
+	const base = name.replace(/^.*[\\/]/, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "");
+	return base.slice(-100) || "file";
+}
+
+/** Saves attached files where pi can read them (private to this user); returns their paths. */
+function saveFiles(files: { name: string; bytes: Buffer }[]): string[] {
+	if (!files.length) return [];
+	const dir = join(stateDir(), "inbox");
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
+	const now = Date.now();
+	return files.map((f, i) => {
+		const path = join(dir, `${now + i}-${safeFileName(f.name)}`);
+		writeFileSync(path, f.bytes, { mode: 0o600, flag: "wx" });
+		return path;
+	});
 }
 
 function safe<T>(fn: () => T): T | undefined {

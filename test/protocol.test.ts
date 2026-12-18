@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { branchToItems, clip, findImage, findToolOutput, messageToItem, toolTitle } from "../src/protocol.ts";
+import { branchToItems, clip, findImage, findToolOutput, messageToItem, splitAttachedFiles, toolTitle, withAttachedFiles } from "../src/protocol.ts";
 
 test("assistant messages become text, thinking and tool blocks", () => {
 	const item = messageToItem(
@@ -100,4 +100,15 @@ test("toolTitle and clip", () => {
 	assert.equal(toolTitle("edit", { edits: [{ path: "a.ts" }, { path: "b.ts" }, { path: "a.ts" }] }), "a.ts, b.ts");
 	assert.deepEqual(clip("abc", 5), { text: "abc", truncated: false });
 	assert.deepEqual(clip("abcdef", 2), { text: "…\nef", truncated: true });
+});
+
+test("attached files: the bridge's lines round-trip and the transcript shows their names", () => {
+	const text = withAttachedFiles(["/h/.pi/agent/pi-mobile/inbox/1700000000000-report.pdf", "/h/inbox/1700000000001-a.csv"], "read these\n[attached file: not me]");
+	assert.deepEqual(splitAttachedFiles(text), { files: ["report.pdf", "a.csv"], text: "read these\n[attached file: not me]" });
+	assert.equal(withAttachedFiles([], "plain"), "plain");
+	assert.deepEqual(splitAttachedFiles("plain"), { files: [], text: "plain" });
+	const u = messageToItem({ role: "user", content: [{ type: "text", text: withAttachedFiles(["/x/1-n.txt"], "") }] }, "u");
+	assert.deepEqual(u, { k: "user", id: "u", text: "", images: 0, files: ["n.txt"], ts: (u as any).ts });
+	const plain = messageToItem({ role: "user", content: "hi" }, "p");
+	assert.equal("files" in plain!, false);
 });

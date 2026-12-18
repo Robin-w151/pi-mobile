@@ -68,8 +68,8 @@ class WebShell(
         /** A link out of the app (docs, PRs): the browser, never inside the shell. */
         fun openExternal(uri: Uri)
 
-        /** The photo picker for the composer's attachments; [done] gets the picked images, or null when cancelled. */
-        fun chooseImages(multiple: Boolean, done: (Array<Uri>?) -> Unit)
+        /** The picker for the composer's attachments (photos, and any file when [files]); [done] gets the picks, or null when cancelled. */
+        fun chooseImages(multiple: Boolean, files: Boolean, done: (Array<Uri>?) -> Unit)
     }
 
     private val scope = MainScope()
@@ -252,7 +252,10 @@ class WebShell(
     private inner class Chrome : WebChromeClient() {
         override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
             // The callback must always be answered (null when cancelled), or the page's file input never opens again.
-            host.chooseImages(params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) { callback.onReceiveValue(it) }
+            // An input with no accept (or one naming more than images) takes any file, so offer documents too.
+            val types = params.acceptTypes.orEmpty().filter { it.isNotBlank() }
+            val files = types.isEmpty() || types.any { !it.startsWith("image/") }
+            host.chooseImages(params.mode == FileChooserParams.MODE_OPEN_MULTIPLE, files) { callback.onReceiveValue(it) }
             return true
         }
 

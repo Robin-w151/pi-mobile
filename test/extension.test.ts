@@ -1,7 +1,7 @@
 // Drives the extension through a fake pi host and a test phone speaking the real protocol.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -182,6 +182,31 @@ test("prompts from the phone reach pi, steering or queueing while it works", asy
 	assert.deepEqual(h.sent.at(-1), { abort: true });
 	h.setIdle(true);
 	await assert.rejects(call("send", { text: "  " }), /empty/);
+});
+
+test("files from the phone are saved for pi to read, and the message points at them", async () => {
+	const pdf = Buffer.from("%PDF-1.4 hello");
+	await call("send", { text: "summarize this", files: [{ name: "../../My report.pdf", mimeType: "application/pdf", data: pdf.toString("base64") }] });
+	const text: string = h.sent.at(-1).content;
+	const m = /^\[attached file: (.+)\]\n\nsummarize this$/.exec(text);
+	assert.ok(m, text);
+	const path = m[1];
+	assert.equal(path.startsWith(join(stateDir(), "inbox")), true);
+	assert.match(path, /\/\d+-My_report\.pdf$/);
+	assert.deepEqual(readFileSync(path), pdf);
+	assert.equal(statSync(path).mode & 0o777, 0o600);
+
+	// A file alone is a message; with images, pi gets the file lines in the text part.
+	await call("send", { text: "", files: [{ name: "notes.txt", mimeType: "text/plain", data: "aGk=" }] });
+	assert.match(h.sent.at(-1).content, /^\[attached file: .+-notes\.txt\]$/);
+	await call("send", { text: "both", images: [{ data: "AAAA", mimeType: "image/png" }], files: [{ name: "a.csv", mimeType: "text/csv", data: "YQ==" }] });
+	assert.match(h.sent.at(-1).content[0].text, /^\[attached file: .+-a\.csv\]\n\nboth$/);
+	assert.equal(h.sent.at(-1).content[1].type, "image");
+
+	await assert.rejects(call("send", { text: "x", files: [{ name: "a", data: 42 }] }), /base64/);
+	await assert.rejects(call("send", { text: "x", files: [{ name: "a", data: "not base64!" }] }), /base64/);
+	const big = Buffer.alloc(10 * 1024 * 1024 + 1).toString("base64");
+	await assert.rejects(call("send", { text: "x", files: [{ name: "big.bin", data: big }] }), /too large/);
 });
 
 test("model, thinking and command lists", async () => {
