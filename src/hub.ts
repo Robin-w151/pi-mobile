@@ -5,7 +5,7 @@
 // Election: whichever process binds the configured port hosts the hub. When it exits, the other
 // processes' links drop, and one of them binds the port and takes over (see bridge.ts).
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
@@ -23,6 +23,7 @@ import { isRelayTarget, RelayClient, relayUrl } from "./relay.ts";
 import { actionKey } from "./once.ts";
 
 export const LINK_PROTOCOL = "pi-mobile-link";
+const PUSH_LOG_MAX = 256 * 1024;
 const WEB_DIR = fileURLToPath(new URL("../web/", import.meta.url));
 const NACL_JS = createRequire(import.meta.url).resolve("tweetnacl/nacl-fast.min.js");
 
@@ -380,7 +381,8 @@ export class Hub {
 			...this.push.entries().map(async ([id, sub]) => {
 				if (!this.devices.get(id)) return this.push.set(id, undefined);
 				const send = this.opts.sendPush ?? sendPush;
-				if ((await send(sub, payload, this.push.vapid, msg.urgent ? "high" : "normal")) === "gone") this.push.set(id, undefined);
+				const result = await send(sub, payload, this.push.vapid, msg.urgent ? "high" : "normal", (why) => this.logPush(id, why));
+				if (result === "gone") this.push.set(id, undefined);
 			}),
 			// iPhone app: Apple sees a generic alert; the text is sealed to the device key (each machine sends its own).
 			...this.push.apnsEntries().map(async ([id, token]) => {
@@ -399,6 +401,19 @@ export class Hub {
 				if ((await this.relayClient.send(target, { sealed, urgent: msg.urgent })) === "gone") this.push.setRelay(id, undefined);
 			}),
 		]);
+	}
+
+	/**
+	 * Records why a Web Push failed, in `push.log` beside the devices. The hub runs inside pi's
+	 * terminal UI, so writing to the console would draw over it. Kept to two small files.
+	 */
+	private logPush(device: string, why: string): void {
+		const line = `${new Date().toISOString()} web push to ${this.devices.get(device)?.name ?? device} failed: ${why}`;
+		const path = join(this.devices.dir, "push.log");
+		try {
+			if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) > PUSH_LOG_MAX) renameSync(path, `${path}.1`);
+			appendFileSync(path, `${line}\n`, { mode: 0o600 });
+		} catch {}
 	}
 
 	private relayClientInstance?: RelayClient;
@@ -427,7 +442,7 @@ export class Hub {
 			const where = o.origin ? ` (${hostOf(o.origin)})` : "";
 			const body = o.kind === "add" ? `Add ${o.machine.name}${where} to your sessions? Asked on ${o.from}.` : `${o.machine.name} was removed`;
 			const payload = { title: "pi", body, machine: this.machine.id, offer: o.id, kind: o.kind };
-			void (this.opts.sendPush ?? sendPush)(sub, payload, this.push.vapid).catch(() => {});
+			void (this.opts.sendPush ?? sendPush)(sub, payload, this.push.vapid, "normal", (why) => this.logPush(o.device, why)).catch(() => {});
 		}
 	}
 

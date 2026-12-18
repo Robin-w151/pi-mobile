@@ -69,7 +69,7 @@ Each code works once and expires after 10 minutes, so use a fresh one if Safari 
 
 Phones reach pi-mobile only over HTTPS: the hub listens on this computer's loopback address alone, never on Wi-Fi or a tailnet IP, and the QR code never carries a plain-HTTP address. Install [Tailscale](https://tailscale.com) on the computer and the phone, and `/remote` does the rest: it puts pi-mobile behind `tailscale serve` (private to your tailnet, with a real certificate) and puts that address in the QR code. It reuses a serve you already have for the port, never changes other serve settings, and skips port 443 when another program holds it (then the address ends in `:8443`). If your tailnet hasn't enabled HTTPS yet, `/remote` shows Tailscale's one-click link instead of a QR code and finishes by itself once you click it; without Tailscale it says to install it.
 
-The app offers to turn notifications on (also under **⋯**). On iPhone, add the page to the Home Screen first (iOS 16.4+). To use your own HTTPS address instead (a reverse proxy, or a public one such as Tailscale Funnel), set it in `/remote settings` (`publicUrl` in `config.json`; it must start with `https://`); `"tailscale": false` turns the automatic setup off.
+The app offers to turn notifications on (also under **⋯**). On iPhone, add the page to the Home Screen first (iOS 16.4+). If notifications don't arrive, `~/.pi/agent/pi-mobile/push.log` says why each failed push was refused (the push service's status and reason). To use your own HTTPS address instead (a reverse proxy, or a public one such as Tailscale Funnel), set it in `/remote settings` (`publicUrl` in `config.json`; it must start with `https://`); `"tailscale": false` turns the automatic setup off.
 
 ### iPhone app
 
