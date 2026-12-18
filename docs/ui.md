@@ -115,6 +115,7 @@ Current set: `chev-down chev-right more plus arrow-up arrow-down stop mic-off mi
 ## 3. Layout of the app
 
 ```
+.statusbar-cover solid --bg under the status bar, iOS Home Screen app only (z 5, over the header)
 header#top      session button (dot · name · status line) · model pill · menu
 .attention      another session's question (amber bar)        ← under the header
 main#scroller   transcript (.msg.user bubbles, .msg.assistant flush, .tool rows)
@@ -194,7 +195,7 @@ The helpers are in `web/app.js`. `voice.js` gets them through `window.PiMobile`.
 | Dictation screenshots showed "Too short" instead of the review | Chrome's `--use-file-for-fake-audio-capture` delivers only zeros (Chrome 154, macOS) | Screenshots that need sound use the in-page buzz microphone (`buzzMic()` in `shots.mjs`, into a stream with no output device); the browser always runs with `--mute-audio` |
 | An attachment's remove × was cut off at the top and was a 24 px target | `.attachments` scrolls sideways, which clips, and its padding was smaller than the button's overhang | The button is a 44 px target over the thumbnail's corner with a 24 px disc in it; the strip's padding fits the disc |
 | A draft's glow and margin mark were cut off at the left | The scrolling `.draft-body` clips, and the blocks reached past it | Give a scrolling container the room its children's tint and marks need (`.draft-body` reaches 10px past the text) |
-| The top of the iOS Home Screen app looked blurry under the status bar (iOS 26/27) | The translucent, `backdrop-filter` header reached up under the status bar, which iOS blurs | An opaque `.statusbar-cover` (`--bg`, `--safe-t` tall) sits under the status bar; in iOS standalone `--safe-t` is at least 8 px |
+| The top of the iOS Home Screen app looked blurry under the status bar (iOS 26/27) | The translucent, `backdrop-filter` header reached up under the status bar, which iOS blurs | In the iOS Home Screen app only, an opaque `.statusbar-cover` (`--bg`, `--safe-t` tall) sits under the status bar and `--safe-t` is at least 8 px |
 
 ## 7. Checks
 
