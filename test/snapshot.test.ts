@@ -20,7 +20,7 @@ async function hubServing(web: ReturnType<typeof snapshotWeb>) {
 		const r = await fetch(`http://127.0.0.1:${port}${p}`);
 		return { status: r.status, text: await r.text() };
 	};
-	return { hub, get };
+	return { hub, get, port };
 }
 
 test("files changed on disk while a hub runs don't change what it serves; a restarted hub serves the new ones", async () => {
@@ -67,6 +67,29 @@ test("by default a hub serves the package's own web app, snapshotted when the hu
 		assert.match(index.text, /<html/i);
 		assert.equal((await get("/nacl.js")).status, 200);
 		assert.equal((await get("/app.js")).status, 200);
+	} finally {
+		hub.close();
+	}
+});
+
+test("the Home Screen and manifest icons are PNGs the hub serves as such (iOS draws a letter tile for an SVG)", async () => {
+	const { hub, port } = await hubServing(undefined as never);
+	try {
+		const fetchFile = (p: string) => fetch(`http://127.0.0.1:${port}/${p}`);
+		const html = await (await fetchFile("index.html")).text();
+		const touch = html.match(/<link rel="apple-touch-icon" href="([^"]+)">/)?.[1];
+		assert.ok(touch, "index.html names an apple-touch-icon");
+		assert.match(touch, /\.png$/);
+		const manifest = await (await fetchFile("manifest.json")).json();
+		const pngs = [touch, ...manifest.icons.filter((i: { type: string }) => i.type === "image/png").map((i: { src: string }) => i.src)];
+		assert.ok(pngs.length >= 3, "the manifest lists PNG icons");
+		for (const src of pngs) {
+			const r = await fetchFile(src);
+			assert.equal(r.status, 200, `${src} is served`);
+			assert.equal(r.headers.get("content-type"), "image/png");
+			const bytes = new Uint8Array(await r.arrayBuffer());
+			assert.deepEqual([...bytes.subarray(0, 8)], [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], `${src} is a PNG`);
+		}
 	} finally {
 		hub.close();
 	}

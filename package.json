@@ -47,6 +47,7 @@
     "typecheck": "tsc --noEmit -p .",
     "ui": "node --experimental-strip-types --no-warnings test/ui/fixture.ts",
     "shots": "node test/ui/shots.mjs",
+    "icons": "node test/ui/icons.mjs",
     "vectors": "node --experimental-strip-types --no-warnings test/vectors.ts"
   },
   "dependencies": {

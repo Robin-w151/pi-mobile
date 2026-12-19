@@ -3,7 +3,7 @@
 "use strict";
 
 const SHELL = "pi-shell-v4";
-const FILES = ["./", "app.css", "app.js", "fleet.js", "voice-core.js", "draft.js", "voice.js", "nacl.js", "icon.svg", "apple-touch-icon.png", "icon-192.png", "manifest.json"];
+const FILES = ["./", "app.css", "app.js", "fleet.js", "voice-core.js", "draft.js", "voice.js", "nacl.js", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.json"];
 
 self.addEventListener("install", (e) => {
 	e.waitUntil(
