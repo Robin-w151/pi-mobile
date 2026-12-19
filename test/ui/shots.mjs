@@ -444,6 +444,32 @@ async function session(theme, width, flow) {
 				await shot("15-focus-in-sheet");
 				await page.keyboard.press("Escape");
 			});
+			// pi starting a new session drops its link and comes back under the same id: the session stays on
+			// screen, empty, with no "stopped sharing". A pi that quits is let go after the wait (RETURN_MS).
+			await step("new pi session", async () => {
+				const state = () =>
+					page.evaluate(() => ({
+						name: document.querySelector("#sessionName").textContent,
+						sub: document.querySelector("#sessionSub").textContent,
+						items: document.querySelectorAll("#transcript > *").length,
+						send: document.querySelector("#sendBtn").disabled,
+						warned: [...document.querySelectorAll(".toast.warning")].some((t) => t.textContent.includes("stopped sharing")),
+					}));
+				const before = await state();
+				await say("renew");
+				await sleep(600);
+				const renewed = await state();
+				await shot("16-new-pi-session");
+				await say("quit");
+				const waiting = await state();
+				await shot("17-pi-reconnecting");
+				await sleep(5000);
+				const quit = await state();
+				report.checks[`${tag} pi starts a new session, then quits`] = { before, renewed, waiting, quit };
+				if (renewed.name !== before.name || renewed.items !== 0 || renewed.warned) throw new Error(`new session: ${JSON.stringify({ before, renewed })}`);
+				if (waiting.name !== before.name || !waiting.sub.includes("Reconnecting") || !waiting.send) throw new Error(`waiting: ${JSON.stringify(waiting)}`);
+				if (quit.name === before.name || !quit.warned) throw new Error(`quit: ${JSON.stringify(quit)}`);
+			});
 		}
 
 		if (flow === "voice") {

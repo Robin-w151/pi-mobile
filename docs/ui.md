@@ -211,7 +211,7 @@ npm run icons              # web/icon.svg → apple-touch-icon.png, icon-192.png
 ```
 
 `shots` (`test/ui/shots.mjs`) uses `puppeteer-core` with the local Chrome; set `CHROME=/path` if it is not in the usual place. It covers seven flows:
-- **app:** pairing, sessions, transcript, open tools, working, confirm and select questions, menu, models, new session, slash commands, and focus rings, including inside a sheet;
+- **app:** pairing, sessions, transcript, open tools, working, confirm and select questions, menu, models, new session, slash commands, focus rings, including inside a sheet, and the pi on screen starting a new session (it stays on screen, empty) then quitting ("Reconnecting…", then let go after 5 s) (`renew`, `quit` on the fixture's stdin);
 - **voice:** dictation, every voice-mode state, mute, the settings sheet, push to talk with a real held press;
 - **draft:** a long dictation forming into a draft with the real drafting engine and a scripted recogniser and models (`window.PiDraftDebug` shortens the chunks; the microphone is a buzz made in the page): forming, a change glowing, the 9-minute warning, the check, dictating a change, the change (struck through), the same without motion (margin marks), editing as text, sent, kept as text, and lost by the computer while forming (`lose` on the fixture's stdin): the sheet says so, then ✓ makes the whole recording a dictation;
 - **picker:** the voice picker from the menu and from voice mode;

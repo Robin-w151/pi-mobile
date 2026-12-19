@@ -373,9 +373,10 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		if (cmd === "quit") return;
 		await wait(600);
 		api.items = [];
+		api.n = 0;
+		prompts.delete(api.info.agent);
 		api.info = { ...api.info, sessionId: `s${Date.now()}`, task: undefined, last: undefined, status: "idle" };
 		link(api, config, SECRET);
-		api.link?.start();
 	}
 	if (cmd === "lose") {
 		for (const id of openDrafts) drafts.close({ id, how: "discard" });
