@@ -69,6 +69,7 @@
 		push: { key: null, on: false },
 		offers: [], // machines offered by another of your computers, waiting for "Add"
 		accepted: undefined, // an offer already accepted from its notification
+		leaving: new Map(), // agent -> timer, while its pi may come back (a new session)
 		pushKeys: new Map(), // machine -> the push key it signs with
 		notifyOn: new Map(), // machine -> it holds this browser's push subscription (hub `pushOn`)
 		notifyWhy: new Map(), // machine -> why sharing the subscription with it failed
@@ -180,6 +181,7 @@
 		fleet.stop();
 		for (const m of fleet.machines) fleet.remove(m.id);
 		// The app can pair again without a reload (Connect to pi): nothing of this pairing may linger.
+		for (const a of [...S.leaving.keys()]) returned(a);
 		S.agents.clear();
 		S.prompts.clear();
 		S.view = null;
@@ -256,6 +258,7 @@
 		if (!m) return;
 		const gone = fleet.remove(id);
 		for (const a of gone) {
+			returned(a);
 			S.agents.delete(a);
 			S.prompts.delete(a);
 		}
@@ -280,11 +283,18 @@
 			const mine = new Set(hub.agents.map((a) => a.agent));
 			for (const a of fleet.agentsOf(id)) {
 				if (mine.has(a)) continue;
+				returned(a);
 				S.agents.delete(a);
 				S.prompts.delete(a);
 			}
 			fleet.adopt(id, [...mine]);
+			// A session the app was waiting for is back without an info event of its own (the gap wasn't replayed).
 			for (const a of hub.agents) S.agents.set(a.agent, a);
+			for (const a of mine) {
+				if (!returned(a)) continue;
+				S.prompts.delete(a);
+				window.PiVoice?.onEvent({ type: "renewed", agent: a, info: S.agents.get(a) });
+			}
 			// The subscription's own key wins; without one, the computer serving the app decides.
 			if (!S.push.fromSub && (fleet.get(id)?.primary || !S.push.key)) S.push.key = hub.pushKey;
 			S.push.on = S.push.on || !!hub.pushOn;
@@ -397,9 +407,38 @@
 		}
 	}
 
+	/**
+	 * A pi that starts, resumes or reloads a session drops its link and comes back under the same id a
+	 * moment later. The session on screen waits this long for that before the app opens another one.
+	 */
+	const RETURN_MS = 5000;
+
+	/** Stops waiting for an agent to come back; true if the app was. */
+	function returned(agent) {
+		clearTimeout(S.leaving.get(agent));
+		return S.leaving.delete(agent);
+	}
+
+	/** An agent is gone for good: forget it, and open another session if it was on screen. */
+	function left(agent) {
+		S.leaving.delete(agent);
+		window.PiVoice?.onEvent({ type: "gone", agent });
+		S.agents.delete(agent);
+		S.prompts.delete(agent);
+		if (agent === S.current) {
+			toast("That pi session stopped sharing", "warning");
+			S.current = pickAgent();
+			loadCurrent();
+		}
+		updateTitle();
+	}
+
 	function handleEvent(ev) {
 		const agent = ev.agent;
-		window.PiVoice?.onEvent(ev);
+		// A gone that may be a new session reaches voice mode only once it's for good (left); the info that
+		// brings the session back reaches it as `renewed`.
+		if (ev.type === "info" && S.leaving.has(agent)) window.PiVoice?.onEvent({ type: "renewed", agent, info: ev.info });
+		else if (ev.type !== "gone") window.PiVoice?.onEvent(ev);
 		if (ev.type === "info") {
 			S.agents.set(agent, ev.info);
 			// A session this phone asked herdr to start has arrived: open it.
@@ -410,6 +449,9 @@
 			if (!S.current) {
 				S.current = agent;
 				loadCurrent();
+			} else if (returned(agent)) {
+				S.prompts.delete(agent); // questions of the session it left
+				if (agent === S.current) loadCurrent();
 			}
 			if (agent === S.current) setHeader();
 			updateTitle();
@@ -417,14 +459,11 @@
 			return;
 		}
 		if (ev.type === "gone") {
-			S.agents.delete(agent);
-			S.prompts.delete(agent);
+			returned(agent);
 			if (agent === S.current) {
-				toast("That pi session stopped sharing", "warning");
-				S.current = pickAgent();
-				loadCurrent();
-			}
-			updateTitle();
+				S.leaving.set(agent, setTimeout(() => left(agent), RETURN_MS));
+				setHeader();
+			} else left(agent);
 			return;
 		}
 		if (ev.type === "prompt" || ev.type === "prompt_end") {
@@ -1176,13 +1215,14 @@
 			return;
 		}
 		$("sessionName").textContent = info.name;
-		const line = statusLine(info);
+		// While its pi may be starting a new session, the last status is no longer true.
+		const line = S.leaving.has(S.current) ? { text: "Reconnecting…", cls: "" } : statusLine(info);
 		const sub = $("sessionSub");
 		// With several computers, say which one this session runs on.
 		const where = several() ? machineName(S.current) : "";
 		sub.textContent = where ? `${where} · ${line.text}` : line.text;
 		sub.className = `session-sub ${line.cls}`;
-		dot.className = `dot ${line.cls === "waiting" ? "waiting" : info.status}`;
+		dot.className = `dot ${S.leaving.has(S.current) ? "gone" : line.cls === "waiting" ? "waiting" : info.status}`;
 		$("sessionBtn").setAttribute("aria-label", `${info.name}${where ? ` on ${where}` : ""}: ${line.text}. Switch session${others ? `, ${others} other${others > 1 ? "s" : ""} need you` : ""}`);
 		const mb = $("modelBtn");
 		if (info.model) {
@@ -1201,7 +1241,7 @@
 	// Elapsed times tick while something runs.
 	setInterval(() => {
 		const info = S.agents.get(S.current);
-		if (info?.status === "working") {
+		if (info?.status === "working" && !S.leaving.has(S.current)) {
 			const line = statusLine(info);
 			$("sessionSub").textContent = line.text;
 			$("workText").textContent = workLine(info);
@@ -1297,13 +1337,13 @@
 	function updateComposer() {
 		const info = S.agents.get(S.current);
 		$("composer").hidden = !S.device || !info;
-		const working = info?.status === "working" && !(S.prompts.get(S.current)?.size > 0);
+		const working = !S.leaving.has(S.current) && info?.status === "working" && !(S.prompts.get(S.current)?.size > 0);
 		$("workBar").hidden = !working;
 		if (working) $("workText").textContent = workLine(info);
 		$("modeSteer").setAttribute("aria-pressed", String(S.mode !== "followUp"));
 		$("modeQueue").setAttribute("aria-pressed", String(S.mode === "followUp"));
 		$("input").placeholder = working ? (S.mode === "followUp" ? "Queue a follow-up" : "Steer pi") : info ? `Message ${info.name}` : "Message pi";
-		$("sendBtn").disabled = !S.online;
+		$("sendBtn").disabled = !S.online || S.leaving.has(S.current);
 		updateSend();
 	}
 
@@ -1376,7 +1416,7 @@
 			toast(e.message, "error");
 			return false;
 		} finally {
-			$("sendBtn").disabled = !S.online;
+			$("sendBtn").disabled = !S.online || S.leaving.has(S.current);
 		}
 	}
 
@@ -2190,6 +2230,7 @@
 
 	function forgetMachine(id) {
 		for (const a of fleet.remove(id)) {
+			returned(a);
 			S.agents.delete(a);
 			S.prompts.delete(a);
 		}

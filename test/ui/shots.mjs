@@ -444,6 +444,41 @@ async function session(theme, width, flow) {
 				await shot("15-focus-in-sheet");
 				await page.keyboard.press("Escape");
 			});
+			// pi starting a new session drops its link and comes back under the same id: the session stays on
+			// screen, empty, with no "stopped sharing". A pi that quits is let go after the wait (RETURN_MS).
+			await step("new pi session", async () => {
+				const state = () =>
+					page.evaluate(() => ({
+						name: document.querySelector("#sessionName").textContent,
+						sub: document.querySelector("#sessionSub").textContent,
+						items: document.querySelectorAll("#transcript > *").length,
+						send: document.querySelector("#sendBtn").disabled,
+						warned: [...document.querySelectorAll(".toast.warning")].some((t) => t.textContent.includes("stopped sharing")),
+					}));
+				// What voice mode hears: `renewed` when the session comes back, `gone` only once it's gone for good.
+				await page.evaluate(() => {
+					window.heard = [];
+					const on = window.PiVoice.onEvent.bind(window.PiVoice);
+					window.PiVoice.onEvent = (ev) => (["renewed", "gone"].includes(ev.type) && window.heard.push(ev.type), on(ev));
+				});
+				const before = await state();
+				await say("renew");
+				await sleep(600);
+				const renewed = await state();
+				const heardRenew = await page.evaluate(() => window.heard.splice(0));
+				await shot("16-new-pi-session");
+				await say("quit");
+				const waiting = await state();
+				await shot("17-pi-reconnecting");
+				await sleep(5000);
+				const quit = await state();
+				const heardQuit = await page.evaluate(() => window.heard);
+				report.checks[`${tag} pi starts a new session, then quits`] = { before, renewed, waiting, quit, heardRenew, heardQuit };
+				if (heardRenew.join() !== "renewed" || heardQuit.join() !== "gone") throw new Error(`voice heard: ${JSON.stringify({ heardRenew, heardQuit })}`);
+				if (renewed.name !== before.name || renewed.items !== 0 || renewed.warned) throw new Error(`new session: ${JSON.stringify({ before, renewed })}`);
+				if (waiting.name !== before.name || !waiting.sub.includes("Reconnecting") || !waiting.send) throw new Error(`waiting: ${JSON.stringify(waiting)}`);
+				if (quit.name === before.name || !quit.warned) throw new Error(`quit: ${JSON.stringify(quit)}`);
+			});
 		}
 
 		if (flow === "voice") {

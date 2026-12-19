@@ -7,7 +7,8 @@
 // dialog, `pick` a select, `done` finishes the turn, `quiet` empties the second session.
 // Composer dictation longer than a chunk becomes a draft through the real drafting engine with a
 // scripted recogniser and models (set `window.PiDraftDebug = { minMs: 1500, maxMs: 2500 }` in the
-// page for short chunks). `lose` makes the computer lose every open draft (as when pi restarts).
+// page for short chunks). `renew` starts a new session in the first pi (as /new does), `quit` ends it.
+// `lose` makes the computer lose every open draft (as when pi restarts).
 // Several machines: `box` starts a second computer (port + 1) and offers it to paired phones, as
 // `/remote add` does; `box off` / `box on` take it away and bring it back.
 
@@ -366,6 +367,17 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		web.items = [];
 		emit(web, { type: "reset" });
 	}
+	if (cmd === "renew" || cmd === "quit") {
+		// pi drops its link and, after /new, comes back under the same agent id with an empty session.
+		api.link?.stop();
+		if (cmd === "quit") return;
+		await wait(600);
+		api.items = [];
+		api.n = 0;
+		prompts.delete(api.info.agent);
+		api.info = { ...api.info, sessionId: `s${Date.now()}`, task: undefined, last: undefined, status: "idle" };
+		link(api, config, SECRET);
+	}
 	if (cmd === "lose") {
 		for (const id of openDrafts) drafts.close({ id, how: "discard" });
 		openDrafts.clear();
@@ -380,4 +392,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | ask | pick | done | quiet | lose | pair | box | box again | box off | box on");
+console.log("stdin: work | ask | pick | done | quiet | renew | quit | lose | pair | box | box again | box off | box on");
