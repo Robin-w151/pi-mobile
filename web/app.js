@@ -289,8 +289,12 @@
 			}
 			fleet.adopt(id, [...mine]);
 			// A session the app was waiting for is back without an info event of its own (the gap wasn't replayed).
-			for (const a of mine) if (returned(a)) S.prompts.delete(a);
 			for (const a of hub.agents) S.agents.set(a.agent, a);
+			for (const a of mine) {
+				if (!returned(a)) continue;
+				S.prompts.delete(a);
+				window.PiVoice?.onEvent({ type: "renewed", agent: a, info: S.agents.get(a) });
+			}
 			// The subscription's own key wins; without one, the computer serving the app decides.
 			if (!S.push.fromSub && (fleet.get(id)?.primary || !S.push.key)) S.push.key = hub.pushKey;
 			S.push.on = S.push.on || !!hub.pushOn;
@@ -431,8 +435,10 @@
 
 	function handleEvent(ev) {
 		const agent = ev.agent;
-		// A gone that may be a new session reaches voice mode only once it's for good (left).
-		if (ev.type !== "gone") window.PiVoice?.onEvent(ev);
+		// A gone that may be a new session reaches voice mode only once it's for good (left); the info that
+		// brings the session back reaches it as `renewed`.
+		if (ev.type === "info" && S.leaving.has(agent)) window.PiVoice?.onEvent({ type: "renewed", agent, info: ev.info });
+		else if (ev.type !== "gone") window.PiVoice?.onEvent(ev);
 		if (ev.type === "info") {
 			S.agents.set(agent, ev.info);
 			// A session this phone asked herdr to start has arrived: open it.

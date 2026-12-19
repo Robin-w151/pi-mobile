@@ -1097,6 +1097,18 @@
 			if (this.closed) return;
 			const current = app().S.current;
 			if (current !== this.agent) this.follow(current);
+			if (ev.type === "renewed") {
+				// Its pi started a new session (/new, /resume, a reload): the old one's questions and actions are gone.
+				this.statusOf.set(ev.agent, ev.info?.status);
+				if (ev.agent !== this.agent) return;
+				this.pendingConfirm = null;
+				this.dropGrace();
+				this.significant.clear();
+				this.workingSince = ev.info?.status === "working" ? Date.now() : 0;
+				this.renderAsk();
+				if (this.state === "asking") this.setState(this.listenState());
+				return this.tell("pi started a new session.", "[PI] The session the developer was following started a new session; what happened before is no longer in it. Tell the developer briefly.");
+			}
 			if (ev.type === "info") {
 				const prev = this.statusOf.get(ev.agent);
 				this.statusOf.set(ev.agent, ev.info.status);
