@@ -1716,12 +1716,48 @@
 		);
 	}
 
-	/** One session from the list: rename it, or close it (`/close`: quits that pi, or starts a new session in the last one). */
-	function sessionSheet(agent) {
+	/** The last session on a computer isn't quit by `/close`: it starts a new session instead. */
+	function lastOnComputer(agent) {
+		return fleet.agentsOf(fleet.machineOf(agent)).length <= 1;
+	}
+	function closeLabel(agent) {
+		return lastOnComputer(agent) ? "Start a new session" : "Close session";
+	}
+	function closeNote(agent) {
 		const a = S.agents.get(agent);
-		if (!a) return sessionsSheet();
 		const computer = machineName(agent) || S.device?.host || "your computer";
-		const last = fleet.agentsOf(fleet.machineOf(agent)).length <= 1;
+		return lastOnComputer(agent) ? `Last pi on ${computer}: it stays open` : a?.herdr ? "Quits pi and closes its herdr tab" : `Quits pi on ${computer}`;
+	}
+	/** Confirms, then runs `/close` in that session (stopping it first if busy). True once it was sent. */
+	async function closeSession(agent) {
+		const a = S.agents.get(agent);
+		if (!a) return false;
+		const computer = machineName(agent) || S.device?.host || "your computer";
+		const last = lastOnComputer(agent);
+		const busy = a.status !== "idle" || S.prompts.get(agent)?.size;
+		const what = last ? `Start a new session in ${a.name}? The last pi on ${computer} stays open so this phone can reach it.` : `Close ${a.name}? This quits pi on ${computer}${a.herdr ? " and closes its herdr tab" : ""}.`;
+		if (!confirm(`${what}${busy ? " It's working: this stops it first." : ""}`)) return false;
+		try {
+			// `/close` waits for pi to be idle: stop the run first, or it would wait for all of it.
+			if (busy) await call("abort", {}, agent);
+			if (!last) S.closing.add(agent);
+			await call("close", {}, agent);
+			closeSheet();
+			toast(last ? "Starting a new session…" : `Closing ${a.name}…`);
+			return true;
+		} catch (e) {
+			S.closing.delete(agent);
+			toast(e.message, "error");
+			return false;
+		}
+	}
+
+	/** One session from the list: rename it, or close it (`/close`: quits that pi, or starts a new session in the last one). */
+	function sessionSheet(agent, back = sessionsSheet) {
+		const a = S.agents.get(agent);
+		if (!a) return back();
+		const computer = machineName(agent) || S.device?.host || "your computer";
+		const last = lastOnComputer(agent);
 		openSheet((body) => {
 			const name = el("input");
 			name.value = a.name;
@@ -1732,12 +1768,12 @@
 			const rename = async () => {
 				const value = name.value.trim();
 				if (!value) return toast("Choose a name", "error");
-				if (value === a.name) return sessionsSheet();
+				if (value === a.name) return back();
 				save.disabled = true;
 				try {
 					await call("rename", { name: value }, agent);
 					toast("Renamed");
-					sessionsSheet();
+					back();
 				} catch (e) {
 					save.disabled = false;
 					toast(e.message, "error");
@@ -1754,26 +1790,11 @@
 			f.append(el("span", "", "Name"), name);
 			body.append(f, save);
 
-			const busy = a.status !== "idle" || S.prompts.get(agent)?.size;
-			const action = last ? "Start a new session" : "Close session";
 			const close = el("button", "btn danger");
-			close.append(icon(last ? "refresh" : "x"), action);
+			close.append(icon(last ? "refresh" : "x"), closeLabel(agent));
 			close.onclick = async () => {
-				const what = last ? `Start a new session in ${a.name}? The last pi on ${computer} stays open so this phone can reach it.` : `Close ${a.name}? This quits pi on ${computer}${a.herdr ? " and closes its herdr tab" : ""}.`;
-				if (!confirm(`${what}${busy ? " It's working: this stops it first." : ""}`)) return;
 				close.disabled = true;
-				try {
-					// `/close` waits for pi to be idle: stop the run first, or it would wait for all of it.
-					if (busy) await call("abort", {}, agent);
-					if (!last) S.closing.add(agent);
-					await call("close", {}, agent);
-					closeSheet();
-					toast(last ? "Starting a new session…" : `Closing ${a.name}…`);
-				} catch (e) {
-					S.closing.delete(agent);
-					close.disabled = false;
-					toast(e.message, "error");
-				}
+				if (!(await closeSession(agent))) close.disabled = false;
 			};
 			body.appendChild(close);
 			body.appendChild(
@@ -1934,6 +1955,11 @@
 				"",
 				"refresh",
 			);
+			if (info) {
+				add("Rename session", () => sessionSheet(S.current, menuSheet), "", "pencil", info.name);
+				const agent = S.current;
+				add(closeLabel(agent), () => closeSession(agent), "danger", lastOnComputer(agent) ? "refresh" : "x", closeNote(agent));
+			}
 			section(body, "Notifications");
 			if (window.PiNative) {
 				// The app's own notifications (APNs, native/ios/BRIDGE.md `push.*`): the permission is asked on this tap.
