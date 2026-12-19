@@ -69,6 +69,7 @@
 		push: { key: null, on: false },
 		offers: [], // machines offered by another of your computers, waiting for "Add"
 		accepted: undefined, // an offer already accepted from its notification
+		leaving: new Map(), // agent -> timer, while its pi may come back (a new session)
 		pushKeys: new Map(), // machine -> the push key it signs with
 		notifyOn: new Map(), // machine -> it holds this browser's push subscription (hub `pushOn`)
 		notifyWhy: new Map(), // machine -> why sharing the subscription with it failed
@@ -397,6 +398,31 @@
 		}
 	}
 
+	/**
+	 * A pi that starts, resumes or reloads a session drops its link and comes back under the same id a
+	 * moment later. The session on screen waits this long for that before the app opens another one.
+	 */
+	const RETURN_MS = 5000;
+
+	/** Stops waiting for an agent to come back; true if the app was. */
+	function returned(agent) {
+		clearTimeout(S.leaving.get(agent));
+		return S.leaving.delete(agent);
+	}
+
+	/** An agent is gone for good: forget it, and open another session if it was on screen. */
+	function left(agent) {
+		S.leaving.delete(agent);
+		S.agents.delete(agent);
+		S.prompts.delete(agent);
+		if (agent === S.current) {
+			toast("That pi session stopped sharing", "warning");
+			S.current = pickAgent();
+			loadCurrent();
+		}
+		updateTitle();
+	}
+
 	function handleEvent(ev) {
 		const agent = ev.agent;
 		window.PiVoice?.onEvent(ev);
@@ -410,6 +436,9 @@
 			if (!S.current) {
 				S.current = agent;
 				loadCurrent();
+			} else if (returned(agent)) {
+				S.prompts.delete(agent); // questions of the session it left
+				if (agent === S.current) loadCurrent();
 			}
 			if (agent === S.current) setHeader();
 			updateTitle();
@@ -417,14 +446,9 @@
 			return;
 		}
 		if (ev.type === "gone") {
-			S.agents.delete(agent);
-			S.prompts.delete(agent);
-			if (agent === S.current) {
-				toast("That pi session stopped sharing", "warning");
-				S.current = pickAgent();
-				loadCurrent();
-			}
-			updateTitle();
+			returned(agent);
+			if (agent === S.current) S.leaving.set(agent, setTimeout(() => left(agent), RETURN_MS));
+			else left(agent);
 			return;
 		}
 		if (ev.type === "prompt" || ev.type === "prompt_end") {
