@@ -316,6 +316,36 @@ async function session(theme, width, flow) {
 				await tap("#attachments .att-x");
 				if (!(await page.evaluate(() => document.querySelector("#attachments").hidden))) throw new Error("the image wasn't removed");
 			});
+			// A file that isn't an image: a chip as tall as a thumbnail, its name and size, and the same remove button.
+			// One over 10 MB is refused with a toast and never attached.
+			await step("file attachment", async () => {
+				await page.evaluate(() => {
+					const dt = new DataTransfer();
+					dt.items.add(new File(["%PDF-1.4 ".repeat(30000)], "quarterly-report-final-v2.pdf", { type: "application/pdf" }));
+					dt.items.add(new File([new Uint8Array(10 * 1024 * 1024 + 1)], "huge-dump.bin", { type: "application/octet-stream" }));
+					const input = document.querySelector("#fileInput");
+					input.files = dt.files;
+					input.dispatchEvent(new Event("change"));
+				});
+				await page.waitForFunction(() => document.querySelector("#attachments .file-chip"), { timeout: 5000 });
+				await shot("13b-attachment-file");
+				const f = await page.evaluate(() => {
+					const chip = document.querySelector("#attachments .file-chip").getBoundingClientRect();
+					const hit = document.querySelector("#attachments .att-x").getBoundingClientRect();
+					return {
+						count: document.querySelectorAll("#attachments .att").length,
+						height: Math.round(chip.height),
+						label: document.querySelector("#attachments .att-x").getAttribute("aria-label"),
+						target: [Math.round(hit.width), Math.round(hit.height)],
+						refused: [...document.querySelectorAll(".toast")].some((t) => /huge-dump\.bin is larger than 10 MB/.test(t.textContent)),
+					};
+				});
+				report.checks[`${tag} file attachment`] = f;
+				if (f.count !== 1 || f.height !== 64 || f.target[0] < 44 || f.label !== "Remove quarterly-report-final-v2.pdf" || !f.refused) throw new Error(`file attachment: ${JSON.stringify(f)}`);
+				await tap("#attachments .att-x");
+				if (!(await page.evaluate(() => document.querySelector("#attachments").hidden))) throw new Error("the file wasn't removed");
+				await page.evaluate(() => document.querySelectorAll(".toast").forEach((t) => t.remove()));
+			});
 			// The composer's last button: voice mode while empty, Send once there's text, never both.
 			await step("voice or send", async () => {
 				const buttons = () => page.evaluate(() => ({ voice: !document.querySelector("#voiceBtn").hidden, send: !document.querySelector("#sendBtn").hidden, header: !!document.querySelector("#top #voiceBtn") }));

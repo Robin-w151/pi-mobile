@@ -1,7 +1,7 @@
 // Drives the extension through a fake pi host and a test phone speaking the real protocol.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -92,7 +92,7 @@ function host() {
 		for (const fn of handlers.get(name) ?? []) results.push(await fn({ type: name, ...event }, ctx));
 		return results;
 	};
-	return { fire, ctx, sent, statuses, notes, localDialogs, thinking: () => thinking, setIdle: (v: boolean) => (idle = v) };
+	return { fire, ctx, sent, branch, statuses, notes, localDialogs, thinking: () => thinking, setIdle: (v: boolean) => (idle = v) };
 }
 
 let h: ReturnType<typeof host>;
@@ -182,6 +182,57 @@ test("prompts from the phone reach pi, steering or queueing while it works", asy
 	assert.deepEqual(h.sent.at(-1), { abort: true });
 	h.setIdle(true);
 	await assert.rejects(call("send", { text: "  " }), /empty/);
+});
+
+test("files from the phone are saved for pi to read, and the message points at them", async () => {
+	const pdf = Buffer.from("%PDF-1.4 hello");
+	await call("send", { text: "summarize this", files: [{ name: "../../My report.pdf", mimeType: "application/pdf", data: pdf.toString("base64") }] });
+	const text: string = h.sent.at(-1).content;
+	// The message first, then the files, so a slash command or prompt template still starts the text.
+	const m = /^summarize this\n\n\[attached file: (.+)\]$/.exec(text);
+	assert.ok(m, text);
+	const path = m[1];
+	assert.equal(path.startsWith(join(stateDir(), "inbox")), true);
+	assert.match(path, /\/\d+-[A-Za-z0-9_-]{4}-My_report\.pdf$/);
+	assert.deepEqual(readFileSync(path), pdf);
+	assert.equal(statSync(path).mode & 0o777, 0o600);
+
+	// The same name in the same moment gets its own file.
+	const twice = { name: "same.txt", mimeType: "text/plain", data: "aGk=" };
+	await call("send", { text: "two", files: [twice, twice] });
+	const paths = [...h.sent.at(-1).content.matchAll(/\[attached file: (.+)\]/g)].map((x: RegExpMatchArray) => x[1]);
+	assert.equal(new Set(paths).size, 2);
+
+	await call("send", { text: "/skill:markitdown convert it", files: [{ name: "r.pdf", mimeType: "application/pdf", data: "YQ==" }] });
+	assert.match(h.sent.at(-1).content, /^\/skill:markitdown convert it\n\n\[attached file: .+-r\.pdf\]$/);
+	assert.equal(h.sent.at(-1).options.expandPromptTemplates, true);
+
+	// A file alone is a message; with images, pi gets the file lines in the text part.
+	await call("send", { text: "", files: [{ name: "notes.txt", mimeType: "text/plain", data: "aGk=" }] });
+	const only: string = h.sent.at(-1).content;
+	assert.match(only, /^\[attached file: .+-notes\.txt\]$/);
+	await call("send", { text: "both", images: [{ data: "AAAA", mimeType: "image/png" }], files: [{ name: "a.csv", mimeType: "text/csv", data: "YQ==" }] });
+	assert.match(h.sent.at(-1).content[0].text, /^both\n\n\[attached file: .+-a\.csv\]$/);
+	assert.equal(h.sent.at(-1).content[1].type, "image");
+
+	// The session's task line is the message's words, or the file's name when it is only a file; never the path.
+	const first = h.branch[0].message.content;
+	try {
+		h.branch[0].message.content = text;
+		assert.equal((await call("snapshot")).info.task, "summarize this");
+		h.branch[0].message.content = only;
+		assert.equal((await call("snapshot")).info.task, "notes.txt");
+	} finally {
+		h.branch[0].message.content = first;
+	}
+
+	await assert.rejects(call("send", { text: "x", files: [{ name: "a", data: 42 }] }), /base64/);
+	await assert.rejects(call("send", { text: "x", files: [{ name: "a", data: "not base64!" }] }), /base64/);
+	const big = Buffer.alloc(10 * 1024 * 1024 + 1).toString("base64");
+	await assert.rejects(call("send", { text: "x", files: [{ name: "big.bin", data: big }] }), /too large/);
+	const ten = Buffer.alloc(10 * 1024 * 1024).toString("base64");
+	const tenFile = { name: "ten.bin", mimeType: "application/octet-stream", data: ten };
+	await assert.rejects(call("send", { text: "x", files: [tenFile, tenFile, { ...tenFile, data: "YQ==" }] }), /too large together/);
 });
 
 test("model, thinking and command lists", async () => {

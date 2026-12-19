@@ -37,7 +37,7 @@ export type Block =
 	| { t: "tool"; id: string; name: string; title: string; args: string };
 
 export type Item =
-	| { k: "user"; id: string; text: string; images: number; ts: number }
+	| { k: "user"; id: string; text: string; images: number; files?: string[]; ts: number }
 	| { k: "assistant"; id: string; blocks: Block[]; model?: string; stop?: string; error?: string; ts: number }
 	| { k: "tool"; id: string; name: string; output: string; isError: boolean; truncated: boolean; diff?: string; images?: number; ts: number }
 	| { k: "bash"; id: string; command: string; output: string; exitCode?: number; ts: number }
@@ -94,6 +94,40 @@ export function contentText(content: Content): string {
 		.join("\n");
 }
 
+/** The largest file a phone may attach (decoded bytes); the bridge saves it for pi to read. */
+export const ATTACHED_FILE_MAX = 10 * 1024 * 1024;
+/**
+ * The most a phone attaches to one message, images included (decoded bytes): base64 in the JSON, then
+ * sealed and base64url'd again, makes ×16/9 on the wire (35.6 MB), under the hub's MAX_BODY (40 MB).
+ */
+export const ATTACHED_TOTAL_MAX = 20 * 1024 * 1024;
+
+// Only paths in the bridge's inbox, so a message that merely looks like one stays text.
+const ATTACHED_LINE = /^\[attached file: (.*[\\/]pi-mobile[\\/]inbox[\\/][^\\/]+)\]$/;
+/** The inbox name's prefix: `<ms>-<4-char id>-`. */
+const INBOX_PREFIX = /^\d+-[A-Za-z0-9_-]{4}-/;
+
+/**
+ * The text pi gets for a message with files the bridge saved: the message, then one line per file.
+ * The message comes first so a slash command, skill or prompt template still starts the text.
+ */
+export function withAttachedFiles(paths: readonly string[], text: string): string {
+	if (!paths.length) return text;
+	const lines = paths.map((p) => `[attached file: ${p}]`).join("\n");
+	return text ? `${text}\n\n${lines}` : lines;
+}
+
+/** Splits withAttachedFiles' lines off the end of a user message: the files' display names and the message. */
+export function splitAttachedFiles(text: string): { files: string[]; text: string } {
+	const lines = text.split("\n");
+	let i = lines.length;
+	while (i > 0 && ATTACHED_LINE.test(lines[i - 1])) i--;
+	if (i === lines.length) return { files: [], text };
+	const files = lines.slice(i).map((l) => ATTACHED_LINE.exec(l)![1].replace(/^.*[\\/]/, "").replace(INBOX_PREFIX, ""));
+	if (i > 0 && lines[i - 1] === "") i--;
+	return { files, text: lines.slice(0, i).join("\n") };
+}
+
 function imageCount(content: Content): number {
 	return Array.isArray(content) ? content.filter((c) => c.type === "image").length : 0;
 }
@@ -131,8 +165,10 @@ type AnyMessage = any;
 export function messageToItem(message: AnyMessage, id: string): Item | undefined {
 	const ts = typeof message?.timestamp === "number" ? message.timestamp : Date.now();
 	switch (message?.role) {
-		case "user":
-			return { k: "user", id, text: contentText(message.content), images: imageCount(message.content), ts };
+		case "user": {
+			const { files, text } = splitAttachedFiles(contentText(message.content));
+			return { k: "user", id, text, images: imageCount(message.content), ...(files.length ? { files } : {}), ts };
+		}
 		case "assistant": {
 			const blocks: Block[] = [];
 			for (const c of message.content ?? []) {

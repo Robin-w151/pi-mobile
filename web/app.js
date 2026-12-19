@@ -72,6 +72,7 @@
 		pushKeys: new Map(), // machine -> the push key it signs with
 		notifyOn: new Map(), // machine -> it holds this browser's push subscription (hub `pushOn`)
 		notifyWhy: new Map(), // machine -> why sharing the subscription with it failed
+		features: new Map(), // machine -> Set of what its hub can do (hub `features`)
 	};
 	const Unauthorized = window.PiFleet.Unauthorized;
 	const PROTOCOL = 1; // src/protocol.ts
@@ -271,6 +272,7 @@
 		try {
 			const hub = await fleet.rpc(id, "hub");
 			fleet.identify(id, hub.machine);
+			S.features.set(id, new Set(hub.features || []));
 			if (hub.protocol !== undefined && hub.protocol !== PROTOCOL) {
 				toast(`${hub.host} runs a different pi-mobile version; update it to use it here`, "warning");
 				return;
@@ -557,6 +559,12 @@
 			case "user": {
 				node = el("div", "msg user");
 				node.textContent = item.text;
+				if (item.files?.length) {
+					const strip = el("div", "file-chips");
+					if (item.text) strip.classList.add("after-text");
+					for (const f of item.files) strip.appendChild(fileChip(f));
+					node.appendChild(strip);
+				}
 				if (item.images) {
 					const strip = thumbs({ id: item.id, ts: item.ts }, item.images);
 					if (item.text) strip.classList.add("after-text");
@@ -1331,7 +1339,7 @@
 		const input = $("input");
 		const text = input.value;
 		if (!text.trim() && !S.attachments.length) return;
-		if (!(await sendText(text, composerImages()))) return;
+		if (!(await sendText(text, composerImages(), S.current, composerFiles()))) return;
 		input.value = "";
 		clearAttachments();
 		autosize();
@@ -1339,7 +1347,10 @@
 	}
 
 	/** The images attached in the composer, as pi takes them (a draft sends them too). */
-	const composerImages = () => S.attachments.map((a) => ({ data: a.data, mimeType: a.mimeType }));
+	const composerImages = () => S.attachments.filter((a) => a.kind === "image").map((a) => ({ data: a.data, mimeType: a.mimeType }));
+	/** The other files attached in the composer; pi's computer saves them and pi reads them from there. */
+	const composerFiles = () =>
+		S.attachments.filter((a) => a.kind === "file").map((a) => ({ name: a.name, mimeType: a.mimeType, data: a.data }));
 	function clearAttachments() {
 		S.attachments = [];
 		renderAttachments();
@@ -1347,10 +1358,16 @@
 	}
 
 	/** Sends a message to pi (the composer's text, or a draft); true once pi has it, else an error toast. */
-	async function sendText(text, images = [], agent = S.current) {
+	async function sendText(text, images = [], agent = S.current, files = []) {
+		// An older pi-mobile ignores files: say so rather than send the message without them.
+		const machine = fleet.machineOf(agent);
+		if (files.length && machine && !S.features.get(machine)?.has("files")) {
+			toast(`${fleet.get(machine)?.name || "That computer"} runs an older pi-mobile; update it to send files`, "error");
+			return false;
+		}
 		$("sendBtn").disabled = true;
 		try {
-			const r = await call("send", { text, images, mode: S.mode }, agent);
+			const r = await call("send", { text, images, files, mode: S.mode }, agent);
 			if (r.delivered === "steer") toast("Steering message queued");
 			else if (r.delivered === "followUp") toast("Follow-up queued");
 			else if (r.delivered === "command") toast("Command sent");
@@ -1364,16 +1381,70 @@
 	}
 
 	// ── attachments ────────────────────────────────────────────────────────────────
+	// Images are downscaled to a small JPEG; any other file goes as it is, up to these sizes (bytes).
+	// Keep them in step with ATTACHED_FILE_MAX / ATTACHED_TOTAL_MAX in src/protocol.ts: the total, images
+	// included, is what fits the hub's request limit once base64'd and sealed (×16/9).
+	const FILE_MAX = 10 * 1024 * 1024;
+	const FILES_TOTAL_MAX = 20 * 1024 * 1024;
+	const attachedBytes = () => S.attachments.reduce((n, a) => n + (a.size ?? Math.ceil((a.data.length * 3) / 4)), 0);
+	const tooMuch = (f, size) => {
+		if (attachedBytes() + size <= FILES_TOTAL_MAX) return false;
+		toast(`${f.name} doesn't fit: attachments can be 20 MB together`, "error");
+		return true;
+	};
+
 	async function addFiles(files) {
 		for (const f of files) {
-			if (!f.type.startsWith("image/")) continue;
+			if (f.type.startsWith("image/")) {
+				try {
+					const img = await downscale(f);
+					// Checked after the await, against what is attached by then (another pick may have added some).
+					if (!tooMuch(f, Math.ceil((img.data.length * 3) / 4))) S.attachments.push(img);
+					continue;
+				} catch {
+					// An image this browser can't draw (HEIC, say) goes as a file; pi's computer may read it.
+				}
+			}
+			if (f.size > FILE_MAX) {
+				toast(`${f.name} is larger than 10 MB`, "error");
+				continue;
+			}
+			if (tooMuch(f, f.size)) continue;
 			try {
-				S.attachments.push(await downscale(f));
+				const data = await base64(f);
+				if (!tooMuch(f, f.size)) {
+					S.attachments.push({ kind: "file", name: f.name || "file", mimeType: f.type || "application/octet-stream", size: f.size, data });
+				}
 			} catch (e) {
-				toast(`Could not read image: ${e.message}`, "error");
+				toast(`Could not read ${f.name}: ${e.message}`, "error");
 			}
 		}
 		renderAttachments();
+	}
+
+	function base64(file) {
+		return new Promise((resolve, reject) => {
+			const r = new FileReader();
+			r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+			r.onerror = () => reject(r.error || new Error("unreadable file"));
+			r.readAsDataURL(file);
+		});
+	}
+
+	function fileSize(n) {
+		if (n < 1024) return `${n} B`;
+		if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+		return `${(n / 1024 / 1024).toFixed(1)} MB`;
+	}
+
+	/** A file's chip: icon, name and (in the composer) its size. */
+	function fileChip(name, size) {
+		const c = el("div", "file-chip");
+		const t = el("span", "file-chip-text");
+		t.appendChild(el("span", "file-chip-name", name));
+		if (size !== undefined) t.appendChild(el("span", "file-chip-size", fileSize(size)));
+		c.append(icon("file"), t);
+		return c;
 	}
 
 	function downscale(file, max = 1600) {
@@ -1388,7 +1459,7 @@
 				c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
 				URL.revokeObjectURL(url);
 				const dataUrl = c.toDataURL("image/jpeg", 0.85);
-				resolve({ preview: dataUrl, data: dataUrl.split(",")[1], mimeType: "image/jpeg" });
+				resolve({ kind: "image", preview: dataUrl, data: dataUrl.split(",")[1], mimeType: "image/jpeg" });
 			};
 			img.onerror = () => reject(new Error("unsupported image"));
 			img.src = url;
@@ -1400,20 +1471,27 @@
 		box.replaceChildren(
 			...S.attachments.map((a, i) => {
 				const w = el("div", "att");
-				const img = el("img");
-				img.src = a.preview;
-				img.alt = S.attachments.length > 1 ? `Attached image ${i + 1}` : "Attached image";
+				const n = S.attachments.filter((b) => b.kind === a.kind).indexOf(a) + 1;
+				const several = S.attachments.filter((b) => b.kind === a.kind).length > 1;
+				let thumb;
+				if (a.kind === "file") {
+					thumb = fileChip(a.name, a.size);
+				} else {
+					thumb = el("img");
+					thumb.src = a.preview;
+					thumb.alt = several ? `Attached image ${n}` : "Attached image";
+				}
 				// A 44 px target over the thumbnail's corner; the visible 24 px disc sits in its top-right.
 				const x = el("button", "att-x");
 				const face = el("span", "att-x-face");
 				face.appendChild(icon("x"));
 				x.appendChild(face);
-				x.setAttribute("aria-label", S.attachments.length > 1 ? `Remove image ${i + 1}` : "Remove image");
+				x.setAttribute("aria-label", a.kind === "file" ? `Remove ${a.name}` : several ? `Remove image ${n}` : "Remove image");
 				x.onclick = () => {
 					S.attachments.splice(i, 1);
 					renderAttachments();
 				};
-				w.append(img, x);
+				w.append(thumb, x);
 				return w;
 			}),
 		);
@@ -2596,7 +2674,7 @@
 			}
 		});
 		input.addEventListener("paste", (e) => {
-			const files = [...(e.clipboardData?.files || [])].filter((f) => f.type.startsWith("image/"));
+			const files = [...(e.clipboardData?.files || [])];
 			if (files.length) {
 				e.preventDefault();
 				addFiles(files);
@@ -2729,6 +2807,7 @@
 		updateSend,
 		sendText,
 		images: composerImages,
+		files: composerFiles,
 		clearAttachments,
 		mdNode,
 		openSheet,

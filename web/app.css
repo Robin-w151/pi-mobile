@@ -454,6 +454,18 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .attachments .att-x-face { width: 24px; height: 24px; border-radius: 50%; background: var(--text); color: var(--bg); display: inline-flex; align-items: center; justify-content: center; box-shadow: var(--shadow-1); }
 .attachments .att-x .i { width: 14px; height: 14px; stroke-width: 2.6; }
 .attachments .att-x:focus-visible { outline-offset: -2px; }
+/* A file (not an image): icon, name and size, as tall as an image thumbnail. Also in the transcript's user bubble. */
+.file-chip { display: flex; align-items: center; gap: 8px; max-width: 220px; min-width: 0; padding: 0 14px 0 12px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+.file-chip .i { flex: none; width: 22px; height: 22px; color: var(--muted); }
+.file-chip-text { display: flex; flex-direction: column; min-width: 0; }
+.file-chip-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-chip-size { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.attachments .file-chip { height: 64px; }
+.file-chips { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; }
+.file-chips.after-text { margin-top: 8px; }
+.file-chips + .thumbs { margin-top: 6px; }
+.msg.user .file-chip { min-height: 40px; background: color-mix(in srgb, currentColor 10%, transparent); border-color: color-mix(in srgb, currentColor 22%, transparent); color: inherit; }
+.msg.user .file-chip .i { color: inherit; opacity: 0.8; }
 .suggest { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-l); margin-bottom: 8px; max-height: 32dvh; overflow-y: auto; box-shadow: var(--shadow-2); padding: 4px; }
 .suggest button { display: flex; align-items: baseline; gap: 10px; width: 100%; text-align: left; min-height: 44px; padding: 10px 12px; border-radius: var(--r-m); font-size: 14px; }
 .suggest button:active, .suggest button:focus-visible { background: var(--panel-2); }
@@ -518,7 +530,7 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 @keyframes drop { from { transform: translateY(-10px); opacity: 0; } }
 .toast .i { width: 18px; height: 18px; }
 .toast.warning { background: var(--warn-dot); color: #1b1203; }
-.toast.error { background: var(--err); color: #fff; border-radius: var(--r-l); }
+.toast.error { background: var(--danger); color: var(--danger-text); border-radius: var(--r-l); }
 
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }

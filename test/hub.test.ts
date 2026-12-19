@@ -7,7 +7,7 @@ import { after, test } from "node:test";
 import { MAX_RECORDING } from "pi-speech/phone-drafts";
 import { Hub, MAX_BODY } from "../src/hub.ts";
 import { HubLink, closeProcessHub, processHub } from "../src/link.ts";
-import { type AgentInfo, PROTOCOL } from "../src/protocol.ts";
+import { type AgentInfo, ATTACHED_FILE_MAX, ATTACHED_TOTAL_MAX, PROTOCOL } from "../src/protocol.ts";
 import { DeviceStore, PushStore } from "../src/store.ts";
 import { freePort, Phone, until } from "./phone.ts";
 
@@ -62,7 +62,7 @@ test("pairing, encrypted rpc, routing to the linked pi, and streaming with repla
 		const h = await phone.rpc("hub");
 		assert.deepEqual(h.agents.map((a: AgentInfo) => a.agent), ["A"]);
 		assert.equal(h.protocol, PROTOCOL);
-		assert.deepEqual(h.features, ["voice", "voiceSession", "speak", "voices", "learn", "machines"]);
+		assert.deepEqual(h.features, ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files"]);
 		assert.deepEqual(await phone.rpc("agent", { agent: "A", m: "snapshot", p: { limit: 5 } }), { echoed: "snapshot" });
 		assert.deepEqual(calls.at(-1).p, { limit: 5, _device: { id: phone.d, name: "test phone" } });
 		await assert.rejects(phone.rpc("agent", { agent: "A", m: "fail" }), /boom/);
@@ -95,6 +95,25 @@ test("pairing, encrypted rpc, routing to the linked pi, and streaming with repla
 		// Revocation takes effect immediately.
 		await phone.rpc("revoke", { ids: [phone.d] });
 		await assert.rejects(phone.rpc("hub"), /401/);
+	} finally {
+		link.stop();
+		hub.close();
+	}
+});
+
+test("the most a phone attaches to one message fits the request limit once sealed", async () => {
+	const { hub, link, calls } = await setup();
+	try {
+		const phone = new Phone();
+		assert.equal((await phone.pair(hub.createPairing().links[0].url)).status, 200);
+		// As web/app.js sends it: files at their limit, up to the total, as base64 in a sealed `send`.
+		const n = Math.floor(ATTACHED_TOTAL_MAX / ATTACHED_FILE_MAX);
+		const files = Array.from({ length: n }, (_, i) => ({ name: `f${i}.bin`, mimeType: "application/octet-stream", data: Buffer.alloc(ATTACHED_FILE_MAX, i).toString("base64") }));
+		const body = phone.body("agent", { agent: "A", m: "send", p: { text: "x".repeat(4000), images: [], files, mode: "steer" }, k: "k".repeat(22) });
+		assert.ok(body.length < MAX_BODY - 2 * 1024 * 1024, `${body.length} bytes leaves room under ${MAX_BODY}`);
+		const res = await phone.raw(body);
+		assert.equal(res.status, 200);
+		assert.equal(calls.at(-1).p.files.length, n, "they reach pi whole");
 	} finally {
 		link.stop();
 		hub.close();

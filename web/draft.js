@@ -325,14 +325,14 @@
 
 	/**
 	 * Send sends the draft to the session on screen, as the composer always does (the draft sheet is the
-	 * composer, which stays as it is when you switch sessions), with any images attached in it.
+	 * composer, which stays as it is when you switch sessions), with any images and files attached in it.
 	 */
 	async function send() {
 		if (!canSend()) return;
 		const d = D;
 		const md = markdown();
 		if (!md.trim()) return setUi(d.ui, "The draft is empty. Keep as text closes it.");
-		if (!(await app().sendText(md, app().images(), app().S.current))) return;
+		if (!(await app().sendText(md, app().images(), app().S.current, app().files()))) return;
 		app().clearAttachments();
 		if (D === d) close("sent");
 	}
