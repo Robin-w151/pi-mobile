@@ -14,6 +14,7 @@ import {
 	type AgentEvent,
 	type AgentInfo,
 	ATTACHED_FILE_MAX,
+	ATTACHED_TOTAL_MAX,
 	branchToItems,
 	clip,
 	contentText,
@@ -23,6 +24,7 @@ import {
 	messageToItem,
 	type Prompt,
 	type Status,
+	splitAttachedFiles,
 	toolTitle,
 	withAttachedFiles,
 } from "./protocol.ts";
@@ -189,7 +191,11 @@ export class Bridge {
 					cost += e.message.usage?.cost?.total ?? 0;
 					const text = contentText(e.message.content).trim();
 					if (text) last = text.split("\n")[0].slice(0, 120);
-				} else if (!firstUser && e.message.role === "user") firstUser = contentText(e.message.content);
+				} else if (!firstUser && e.message.role === "user") {
+					// The message's own words; a message that is only files goes by its first file's name.
+					const { files, text } = splitAttachedFiles(contentText(e.message.content));
+					firstUser = text.trim() || files[0] || "";
+				}
 			}
 		} catch {}
 		const usage = safe(() => ctx.getContextUsage());
@@ -578,12 +584,16 @@ export function attachedFiles(raw: unknown): { name: string; bytes: Buffer }[] {
 	if (raw === undefined) return [];
 	if (!Array.isArray(raw)) throw new Error("files must be a list");
 	if (raw.length > ATTACHED_FILES_MAX) throw new Error(`too many files (max ${ATTACHED_FILES_MAX})`);
-	return raw.map((f: any) => {
+	const files = raw.map((f: any) => {
 		if (typeof f?.data !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(f.data)) throw new Error("file data must be base64");
 		const bytes = Buffer.from(f.data, "base64");
 		if (bytes.length > ATTACHED_FILE_MAX) throw new Error(`file too large (max ${ATTACHED_FILE_MAX / 1024 / 1024} MB)`);
 		return { name: typeof f.name === "string" ? f.name : "", bytes };
 	});
+	if (files.reduce((n, f) => n + f.bytes.length, 0) > ATTACHED_TOTAL_MAX) {
+		throw new Error(`files too large together (max ${ATTACHED_TOTAL_MAX / 1024 / 1024} MB)`);
+	}
+	return files;
 }
 
 /** A file name safe to write in the inbox: its last path part, plain characters only. */
@@ -597,9 +607,9 @@ function saveFiles(files: { name: string; bytes: Buffer }[]): string[] {
 	if (!files.length) return [];
 	const dir = join(stateDir(), "inbox");
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
-	const now = Date.now();
-	return files.map((f, i) => {
-		const path = join(dir, `${now + i}-${safeFileName(f.name)}`);
+	return files.map((f) => {
+		// A random part, so two sends in the same millisecond (two phones, two sessions) never collide.
+		const path = join(dir, `${Date.now()}-${randomId(3)}-${safeFileName(f.name)}`);
 		writeFileSync(path, f.bytes, { mode: 0o600, flag: "wx" });
 		return path;
 	});

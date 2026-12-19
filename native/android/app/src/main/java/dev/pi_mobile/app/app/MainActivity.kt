@@ -144,8 +144,8 @@ class MainActivity : ComponentActivity(), WebShell.Host, SettingsOffer {
         }
     }
 
-    /** Like the iOS web view's file input: take a photo with the camera, or choose from the photo picker. */
-    override fun chooseImages(multiple: Boolean, files: Boolean, done: (Array<Uri>?) -> Unit) {
+    /** Like the iOS web view's file input: take a photo with the camera, choose from the photo picker, or (when the page takes any file) choose a file. */
+    override fun chooseAttachments(multiple: Boolean, files: Boolean, done: (Array<Uri>?) -> Unit) {
         imagesDone?.invoke(null) // a chooser the page gave up on
         imagesDone = done
         val items = listOfNotNull("Take photo", if (multiple) "Choose photos" else "Choose photo", if (files) (if (multiple) "Choose files" else "Choose file") else null)

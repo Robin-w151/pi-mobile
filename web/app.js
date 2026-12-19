@@ -72,6 +72,7 @@
 		pushKeys: new Map(), // machine -> the push key it signs with
 		notifyOn: new Map(), // machine -> it holds this browser's push subscription (hub `pushOn`)
 		notifyWhy: new Map(), // machine -> why sharing the subscription with it failed
+		features: new Map(), // machine -> Set of what its hub can do (hub `features`)
 	};
 	const Unauthorized = window.PiFleet.Unauthorized;
 	const PROTOCOL = 1; // src/protocol.ts
@@ -271,6 +272,7 @@
 		try {
 			const hub = await fleet.rpc(id, "hub");
 			fleet.identify(id, hub.machine);
+			S.features.set(id, new Set(hub.features || []));
 			if (hub.protocol !== undefined && hub.protocol !== PROTOCOL) {
 				toast(`${hub.host} runs a different pi-mobile version; update it to use it here`, "warning");
 				return;
@@ -1357,6 +1359,12 @@
 
 	/** Sends a message to pi (the composer's text, or a draft); true once pi has it, else an error toast. */
 	async function sendText(text, images = [], agent = S.current, files = []) {
+		// An older pi-mobile ignores files: say so rather than send the message without them.
+		const machine = fleet.machineOf(agent);
+		if (files.length && machine && !S.features.get(machine)?.has("files")) {
+			toast(`${fleet.get(machine)?.name || "That computer"} runs an older pi-mobile; update it to send files`, "error");
+			return false;
+		}
 		$("sendBtn").disabled = true;
 		try {
 			const r = await call("send", { text, images, files, mode: S.mode }, agent);
@@ -1374,30 +1382,39 @@
 
 	// ── attachments ────────────────────────────────────────────────────────────────
 	// Images are downscaled to a small JPEG; any other file goes as it is, up to these sizes (bytes).
+	// Keep them in step with ATTACHED_FILE_MAX / ATTACHED_TOTAL_MAX in src/protocol.ts: the total, images
+	// included, is what fits the hub's request limit once base64'd and sealed (×16/9).
 	const FILE_MAX = 10 * 1024 * 1024;
-	const FILES_TOTAL_MAX = 25 * 1024 * 1024;
+	const FILES_TOTAL_MAX = 20 * 1024 * 1024;
+	const attachedBytes = () => S.attachments.reduce((n, a) => n + (a.size ?? Math.ceil((a.data.length * 3) / 4)), 0);
+	const tooMuch = (f, size) => {
+		if (attachedBytes() + size <= FILES_TOTAL_MAX) return false;
+		toast(`${f.name} doesn't fit: attachments can be 20 MB together`, "error");
+		return true;
+	};
 
 	async function addFiles(files) {
 		for (const f of files) {
 			if (f.type.startsWith("image/")) {
 				try {
-					S.attachments.push(await downscale(f));
+					const img = await downscale(f);
+					// Checked after the await, against what is attached by then (another pick may have added some).
+					if (!tooMuch(f, Math.ceil((img.data.length * 3) / 4))) S.attachments.push(img);
 					continue;
 				} catch {
 					// An image this browser can't draw (HEIC, say) goes as a file; pi's computer may read it.
 				}
 			}
-			const total = S.attachments.reduce((n, a) => n + (a.size || 0), 0);
 			if (f.size > FILE_MAX) {
 				toast(`${f.name} is larger than 10 MB`, "error");
 				continue;
 			}
-			if (total + f.size > FILES_TOTAL_MAX) {
-				toast(`${f.name} doesn't fit: attached files can be 25 MB together`, "error");
-				continue;
-			}
+			if (tooMuch(f, f.size)) continue;
 			try {
-				S.attachments.push({ kind: "file", name: f.name || "file", mimeType: f.type || "application/octet-stream", size: f.size, data: await base64(f) });
+				const data = await base64(f);
+				if (!tooMuch(f, f.size)) {
+					S.attachments.push({ kind: "file", name: f.name || "file", mimeType: f.type || "application/octet-stream", size: f.size, data });
+				}
 			} catch (e) {
 				toast(`Could not read ${f.name}: ${e.message}`, "error");
 			}
@@ -1454,7 +1471,6 @@
 		box.replaceChildren(
 			...S.attachments.map((a, i) => {
 				const w = el("div", "att");
-				const what = a.kind === "file" ? "file" : "image";
 				const n = S.attachments.filter((b) => b.kind === a.kind).indexOf(a) + 1;
 				const several = S.attachments.filter((b) => b.kind === a.kind).length > 1;
 				let thumb;
@@ -1470,7 +1486,7 @@
 				const face = el("span", "att-x-face");
 				face.appendChild(icon("x"));
 				x.appendChild(face);
-				x.setAttribute("aria-label", several ? `Remove ${what} ${n}` : `Remove ${what}${a.kind === "file" ? ` ${a.name}` : ""}`);
+				x.setAttribute("aria-label", a.kind === "file" ? `Remove ${a.name}` : several ? `Remove image ${n}` : "Remove image");
 				x.onclick = () => {
 					S.attachments.splice(i, 1);
 					renderAttachments();

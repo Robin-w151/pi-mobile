@@ -341,7 +341,7 @@ async function session(theme, width, flow) {
 					};
 				});
 				report.checks[`${tag} file attachment`] = f;
-				if (f.count !== 1 || f.height !== 64 || f.target[0] < 44 || !/Remove file/.test(f.label) || !f.refused) throw new Error(`file attachment: ${JSON.stringify(f)}`);
+				if (f.count !== 1 || f.height !== 64 || f.target[0] < 44 || f.label !== "Remove quarterly-report-final-v2.pdf" || !f.refused) throw new Error(`file attachment: ${JSON.stringify(f)}`);
 				await tap("#attachments .att-x");
 				if (!(await page.evaluate(() => document.querySelector("#attachments").hidden))) throw new Error("the file wasn't removed");
 				await page.evaluate(() => document.querySelectorAll(".toast").forEach((t) => t.remove()));

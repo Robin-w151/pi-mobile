@@ -103,11 +103,15 @@ test("toolTitle and clip", () => {
 });
 
 test("attached files: the bridge's lines round-trip and the transcript shows their names", () => {
-	const text = withAttachedFiles(["/h/.pi/agent/pi-mobile/inbox/1700000000000-report.pdf", "/h/inbox/1700000000001-a.csv"], "read these\n[attached file: not me]");
-	assert.deepEqual(splitAttachedFiles(text), { files: ["report.pdf", "a.csv"], text: "read these\n[attached file: not me]" });
+	const inbox = "/h/.pi/agent/pi-mobile/inbox";
+	const text = withAttachedFiles([`${inbox}/1700000000000-Ab_9-report.pdf`, `${inbox}/1700000000001-x-Yz-a.csv`], "/review these\n[attached file: /tmp/not-mine.txt]");
+	assert.equal(text.split("\n")[0], "/review these", "the message comes first");
+	assert.deepEqual(splitAttachedFiles(text), { files: ["report.pdf", "a.csv"], text: "/review these\n[attached file: /tmp/not-mine.txt]" });
 	assert.equal(withAttachedFiles([], "plain"), "plain");
 	assert.deepEqual(splitAttachedFiles("plain"), { files: [], text: "plain" });
-	const u = messageToItem({ role: "user", content: [{ type: "text", text: withAttachedFiles(["/x/1-n.txt"], "") }] }, "u");
+	// A line that only looks like one (not in the inbox) stays text.
+	assert.deepEqual(splitAttachedFiles("see\n[attached file: /etc/passwd]"), { files: [], text: "see\n[attached file: /etc/passwd]" });
+	const u = messageToItem({ role: "user", content: [{ type: "text", text: withAttachedFiles([`${inbox}/1-abcd-n.txt`], "") }] }, "u");
 	assert.deepEqual(u, { k: "user", id: "u", text: "", images: 0, files: ["n.txt"], ts: (u as any).ts });
 	const plain = messageToItem({ role: "user", content: "hi" }, "p");
 	assert.equal("files" in plain!, false);

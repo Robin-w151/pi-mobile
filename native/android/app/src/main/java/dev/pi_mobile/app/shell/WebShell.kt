@@ -69,7 +69,7 @@ class WebShell(
         fun openExternal(uri: Uri)
 
         /** The picker for the composer's attachments (photos, and any file when [files]); [done] gets the picks, or null when cancelled. */
-        fun chooseImages(multiple: Boolean, files: Boolean, done: (Array<Uri>?) -> Unit)
+        fun chooseAttachments(multiple: Boolean, files: Boolean, done: (Array<Uri>?) -> Unit)
     }
 
     private val scope = MainScope()
@@ -255,7 +255,7 @@ class WebShell(
             // An input with no accept (or one naming more than images) takes any file, so offer documents too.
             val types = params.acceptTypes.orEmpty().filter { it.isNotBlank() }
             val files = types.isEmpty() || types.any { !it.startsWith("image/") }
-            host.chooseImages(params.mode == FileChooserParams.MODE_OPEN_MULTIPLE, files) { callback.onReceiveValue(it) }
+            host.chooseAttachments(params.mode == FileChooserParams.MODE_OPEN_MULTIPLE, files) { callback.onReceiveValue(it) }
             return true
         }
 
