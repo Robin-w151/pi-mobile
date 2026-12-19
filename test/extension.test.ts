@@ -11,7 +11,8 @@ const dir = mkdtempSync(join(tmpdir(), "remote-ext-"));
 process.env.PI_CODING_AGENT_DIR = dir;
 const { default: remoteControl } = await import("../src/index.ts");
 const { processHub } = await import("../src/link.ts");
-const { stateDir } = await import("../src/store.ts");
+const { linkSecret, stateDir } = await import("../src/store.ts");
+const { HubLink } = await import("../src/link.ts");
 
 type Handler = (event: any, ctx: any) => Promise<any> | any;
 
@@ -23,6 +24,10 @@ function host() {
 	const localDialogs: { title: string; resolve: (v: any) => void; aborted: boolean }[] = [];
 	let idle = true;
 	let thinking = "medium";
+	let sessionName: string | undefined;
+	const commands = new Map<string, any>();
+	// What pi.getCommands() lists besides /review (invocation names, as pi resolves duplicates).
+	let listed: any[] = [];
 	const branch: any[] = [
 		{ type: "message", id: "e1", timestamp: "2026-10-09T10:00:00Z", message: { role: "user", content: "fix the bug", timestamp: 1 } },
 		{
@@ -75,15 +80,18 @@ function host() {
 		on: (name: string, fn: Handler) => handlers.set(name, [...(handlers.get(name) ?? []), fn]),
 		registerFlag: () => {},
 		getFlag: (n: string) => n === "remote",
-		registerCommand: () => {},
+		registerCommand: (name: string, c: any) => commands.set(name, c),
 		registerShortcut: () => {},
-		getSessionName: () => undefined,
+		getSessionName: () => sessionName,
+		setSessionName: (n: string) => {
+			sessionName = n;
+		},
 		getThinkingLevel: () => thinking,
 		setThinkingLevel: (l: string) => {
 			thinking = l;
 		},
 		setModel: async (m: any) => sent.push({ model: m.id }) > 0,
-		getCommands: () => [{ name: "review", description: "Review code", source: "extension" }],
+		getCommands: () => [{ name: "review", description: "Review code", source: "extension" }, ...listed],
 		sendUserMessage: (content: any, options: any) => sent.push({ content, options }),
 	};
 	remoteControl(pi);
@@ -92,7 +100,20 @@ function host() {
 		for (const fn of handlers.get(name) ?? []) results.push(await fn({ type: name, ...event }, ctx));
 		return results;
 	};
-	return { fire, ctx, sent, branch, statuses, notes, localDialogs, thinking: () => thinking, setIdle: (v: boolean) => (idle = v) };
+	return {
+		fire,
+		ctx,
+		sent,
+		branch,
+		statuses,
+		notes,
+		localDialogs,
+		commands,
+		thinking: () => thinking,
+		setIdle: (v: boolean) => (idle = v),
+		setName: (n: string | undefined) => (sessionName = n),
+		list: (l: any[]) => (listed = l),
+	};
 }
 
 let h: ReturnType<typeof host>;
@@ -249,6 +270,55 @@ test("model, thinking and command lists", async () => {
 		cmds.map((c: any) => c.name),
 		["review", "compact"],
 	);
+});
+
+test("rename and close from the phone's session list", async () => {
+	await call("rename", { name: "  bug\nhunt  " });
+	await until(() => phone.events.some((e: any) => e.type === "info" && e.info.name === "bug hunt"));
+	// An empty name clears it: the session goes by its folder again.
+	await call("rename", { name: "   " });
+	await until(() => phone.events.findLast((e: any) => e.type === "info")?.info.name === "project");
+	h.setName(undefined);
+
+	const close = h.commands.get("close");
+	h.list([{ name: "close", description: close.description, source: "extension" }]);
+	await call("close");
+	assert.deepEqual(h.sent.at(-1), { content: "/close", options: { expandPromptTemplates: true } });
+	assert.match(h.notes.at(-1)!, /From test phone: \/close/);
+	// Another extension's /close as well: pi renames both, and the phone's Close must still reach ours.
+	h.list([
+		{ name: "close:1", description: "Someone else's close", source: "extension" },
+		{ name: "close:2", description: close.description, source: "extension" },
+	]);
+	await call("close");
+	assert.deepEqual(h.sent.at(-1), { content: "/close:2", options: { expandPromptTemplates: true } });
+	h.list([{ name: "close", description: "Someone else's close", source: "extension" }]);
+	const before = h.sent.length;
+	await assert.rejects(call("close"), /no \/close from pi-mobile/);
+	assert.equal(h.sent.length, before, "nothing reaches the model");
+	h.list([]);
+
+	// `/close` itself: the last pi the phone can reach starts a new session; with another linked pi it quits.
+	const done: string[] = [];
+	const cmd = { ...h.ctx, waitForIdle: async () => done.push("idle"), newSession: async () => (done.push("new"), { cancelled: false }), shutdown: () => done.push("shutdown") };
+	await h.commands.get("close").handler("", cmd);
+	assert.deepEqual(done, ["idle", "new"]);
+	const port = JSON.parse(readFileSync(join(stateDir(), "config.json"), "utf8")).port;
+	const other = new HubLink({
+		config: () => ({ port, enabled: true }),
+		secret: linkSecret(),
+		info: () => ({ agent: "other", pid: 2, sessionId: "s2", name: "other", cwd: "/tmp", status: "idle" }),
+		onRequest: () => null,
+	});
+	other.start();
+	try {
+		await until(() => other.linked);
+		done.length = 0;
+		await h.commands.get("close").handler("", cmd);
+		assert.deepEqual(done, ["idle", "shutdown"]);
+	} finally {
+		other.stop();
+	}
 });
 
 test("streaming output and tool activity reach the phone", async () => {

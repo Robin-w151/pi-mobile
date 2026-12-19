@@ -213,6 +213,10 @@ async function session(theme, width, flow) {
 			await step("sessions", async () => {
 				await tap("#sessionBtn");
 				await shot("03-sessions");
+				await tap(".sheet-panel .row-more");
+				await shot("03b-session-actions");
+				await closeSheet();
+				await tap("#sessionBtn");
 				await tap(".sheet-panel .row", "api");
 				await sleep(500);
 				await shot("04-transcript");
