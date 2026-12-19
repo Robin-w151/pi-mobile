@@ -198,6 +198,7 @@ The helpers are in `web/app.js`. `voice.js` gets them through `window.PiMobile`.
 | The dark error toast was white on `--err` (#f87171), about 2.8:1 | `--err` is the error *text* colour, light in dark mode | `.toast.error` uses `--danger` / `--danger-text`, the fill colours for white text |
 | A draft's glow and margin mark were cut off at the left | The scrolling `.draft-body` clips, and the blocks reached past it | Give a scrolling container the room its children's tint and marks need (`.draft-body` reaches 10px past the text) |
 | The top of the iOS Home Screen app looked blurry under the status bar (iOS 26/27) | The translucent, `backdrop-filter` header reached up under the status bar, which iOS blurs | In the iOS Home Screen app only, an opaque `.statusbar-cover` (`--bg`, `--safe-t` tall) sits under the status bar and `--safe-t` is at least 8 px |
+| The iOS Home Screen icon was a white "P" on black | `apple-touch-icon` pointed at `icon.svg`; iOS ignores SVG there and draws a letter tile | The Home Screen and manifest icons are opaque, full-bleed PNGs made from `icon.svg` with `npm run icons`; `test/hub.test.ts` fails if `apple-touch-icon` isn't a served PNG |
 
 ## 7. Checks
 
@@ -206,6 +207,7 @@ npm run ui                 # scripted hub on :7979; type work, ask, pick, done o
 npm run shots              # every state, light + dark, 390 and 320 px, axe on each → shots/
 npm run shots -- --forced  # forced colours        npm run shots -- --reduced   # reduced motion
 npm run shots -- --only voice --theme dark --width 390 --out /tmp/s
+npm run icons              # web/icon.svg → apple-touch-icon.png, icon-192.png, icon-512.png; run after changing the icon
 ```
 
 `shots` (`test/ui/shots.mjs`) uses `puppeteer-core` with the local Chrome; set `CHROME=/path` if it is not in the usual place. It covers seven flows:

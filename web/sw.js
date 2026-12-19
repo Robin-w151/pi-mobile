@@ -2,8 +2,8 @@
 // sleeps (your other computers still answer). Payloads arrive encrypted to this browser (RFC 8291).
 "use strict";
 
-const SHELL = "pi-shell-v3";
-const FILES = ["./", "app.css", "app.js", "fleet.js", "voice-core.js", "draft.js", "voice.js", "nacl.js", "icon.svg", "manifest.json"];
+const SHELL = "pi-shell-v4";
+const FILES = ["./", "app.css", "app.js", "fleet.js", "voice-core.js", "draft.js", "voice.js", "nacl.js", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.json"];
 
 self.addEventListener("install", (e) => {
 	e.waitUntil(
@@ -60,7 +60,7 @@ self.addEventListener("push", (event) => {
 			body: data.body || "",
 			tag: `pi-${data.machine || "hub"}-${data.agent || (data.offer ? `offer-${data.offer}` : "hub")}`,
 			renotify: true,
-			icon: "icon.svg",
+			icon: "icon-192.png",
 			// Android shows the button; iPhone shows none and a tap opens the app's Add sheet.
 			actions: offer ? [{ action: "add", title: "Add" }] : [],
 			data: { agent: data.agent, offer },
