@@ -30,6 +30,7 @@ import {
 } from "./protocol.ts";
 import { type Config, stateDir } from "./store.ts";
 import { inHerdr, spawnPi } from "./herdr.ts";
+import { CLOSE_DESCRIPTION } from "./close.ts";
 import type { VoiceHost } from "pi-speech/host";
 import { countWord, describeActivity, firstSentences, speakable } from "pi-speech/speech";
 
@@ -433,17 +434,24 @@ export class Bridge {
 				this.ctx.compact(p.instructions ? { customInstructions: String(p.instructions) } : undefined);
 				return { ok: true };
 			case "rename": {
+				// Empty clears the name: pi then goes by the project folder again.
 				const name = String(p.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
-				if (!name) throw new Error("choose a name");
 				this.pi.setSessionName(name);
 				this.pushInfo();
 				return { ok: true, name };
 			}
-			case "close":
+			case "close": {
 				// `/close` (src/close.ts) needs a command's context: waiting for idle, starting a new session.
-				originalNotify(this.ctx)?.(`From ${device?.name ?? "remote"}: /close`, "info");
-				void Promise.resolve(this.pi.sendUserMessage("/close", { expandPromptTemplates: true })).catch(() => {});
+				// Send it by its invocation name: with another extension's `/close` loaded, ours is `close:N`,
+				// and a bare "/close" would reach the model as a prompt.
+				const cmd = this.pi
+					.getCommands()
+					.find((c: any) => c.source === "extension" && /^close(:\d+)?$/.test(c.name) && c.description === CLOSE_DESCRIPTION);
+				if (!cmd) throw new Error("this pi has no /close from pi-mobile; update pi-mobile there");
+				originalNotify(this.ctx)?.(`From ${device?.name ?? "remote"}: /${cmd.name}`, "info");
+				void Promise.resolve(this.pi.sendUserMessage(`/${cmd.name}`, { expandPromptTemplates: true })).catch(() => {});
 				return { ok: true };
+			}
 			case "spawn":
 				return spawnPi({ cwd: String(p.cwd ?? ""), prompt: typeof p.prompt === "string" ? p.prompt : undefined, spawnId: String(p.spawnId ?? "") });
 			case "commands":

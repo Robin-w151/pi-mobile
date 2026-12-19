@@ -129,3 +129,18 @@ test("closing pi closes its herdr pane once the process has exited", () => {
 	assert.deepEqual(args.slice(2), ["sh", "42", "w1:p2"]);
 	assert.match(args[1], /kill -0 "\$1"[\s\S]*herdr pane close "\$2"/);
 });
+
+test("/close asks the hub who else is linked, also when an older hub doesn't know `agents`", async () => {
+	const { othersOnHub } = await import("../src/close.ts");
+	const hub = (agents: string[] | undefined, status: string[]) => async (m: string): Promise<any> => {
+		if (m === "agents") {
+			if (!agents) throw new Error("unknown hub request agents");
+			return { agents };
+		}
+		return { agents: status.map((agent) => ({ agent })) };
+	};
+	assert.equal(await othersOnHub(hub(["me"], []), "me"), false);
+	assert.equal(await othersOnHub(hub(["me", "b"], []), "me"), true);
+	assert.equal(await othersOnHub(hub(undefined, ["me"]), "me"), false, "status: only this pi");
+	assert.equal(await othersOnHub(hub(undefined, ["me", "b"]), "me"), true, "status: another pi");
+});

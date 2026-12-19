@@ -6,13 +6,29 @@ import { readdir, readFile } from "node:fs/promises";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { closeHerdrPaneAfterExit } from "./herdr.ts";
 
+/** How the bridge finds this command: pi renames duplicates (`close:1`, `close:2`) when another extension has a `/close`. */
+export const CLOSE_DESCRIPTION = "Close this pi, or start a new session if it is the last one";
+
+type HubRequest = <T>(m: string, p?: unknown) => Promise<T>;
+
+/**
+ * Is another pi linked to this hub? `agents` is cheap; a hub hosted by an older pi-mobile doesn't
+ * know it, so fall back to `status`, which every hub answers.
+ */
+export async function othersOnHub(request: HubRequest, self: string): Promise<boolean> {
+	const ids = await request<{ agents: string[] }>("agents")
+		.then((r) => r.agents)
+		.catch(() => request<{ agents: { agent: string }[] }>("status").then((r) => r.agents.map((a) => a.agent)));
+	return ids.some((a) => a !== self);
+}
+
 /**
  * `othersLinked` answers for a pi linked to the hub: does another linked pi keep serving the phone
  * (it takes the hub over if this one hosted it)? Undefined when this pi isn't linked.
  */
 export function registerClose(pi: ExtensionAPI, othersLinked: () => Promise<boolean> | undefined): void {
 	pi.registerCommand("close", {
-		description: "Close this pi, or start a new session if it is the last one",
+		description: CLOSE_DESCRIPTION,
 		handler: async (_args, ctx) => {
 			await ctx.waitForIdle();
 			// If the check fails, keep pi running: that is easier to undo.
