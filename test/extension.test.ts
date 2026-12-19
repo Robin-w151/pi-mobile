@@ -11,7 +11,8 @@ const dir = mkdtempSync(join(tmpdir(), "remote-ext-"));
 process.env.PI_CODING_AGENT_DIR = dir;
 const { default: remoteControl } = await import("../src/index.ts");
 const { processHub } = await import("../src/link.ts");
-const { stateDir } = await import("../src/store.ts");
+const { linkSecret, stateDir } = await import("../src/store.ts");
+const { HubLink } = await import("../src/link.ts");
 
 type Handler = (event: any, ctx: any) => Promise<any> | any;
 
@@ -23,6 +24,8 @@ function host() {
 	const localDialogs: { title: string; resolve: (v: any) => void; aborted: boolean }[] = [];
 	let idle = true;
 	let thinking = "medium";
+	let sessionName: string | undefined;
+	const commands = new Map<string, any>();
 	const branch: any[] = [
 		{ type: "message", id: "e1", timestamp: "2026-10-09T10:00:00Z", message: { role: "user", content: "fix the bug", timestamp: 1 } },
 		{
@@ -75,9 +78,12 @@ function host() {
 		on: (name: string, fn: Handler) => handlers.set(name, [...(handlers.get(name) ?? []), fn]),
 		registerFlag: () => {},
 		getFlag: (n: string) => n === "remote",
-		registerCommand: () => {},
+		registerCommand: (name: string, c: any) => commands.set(name, c),
 		registerShortcut: () => {},
-		getSessionName: () => undefined,
+		getSessionName: () => sessionName,
+		setSessionName: (n: string) => {
+			sessionName = n;
+		},
 		getThinkingLevel: () => thinking,
 		setThinkingLevel: (l: string) => {
 			thinking = l;
@@ -92,7 +98,19 @@ function host() {
 		for (const fn of handlers.get(name) ?? []) results.push(await fn({ type: name, ...event }, ctx));
 		return results;
 	};
-	return { fire, ctx, sent, branch, statuses, notes, localDialogs, thinking: () => thinking, setIdle: (v: boolean) => (idle = v) };
+	return {
+		fire,
+		ctx,
+		sent,
+		branch,
+		statuses,
+		notes,
+		localDialogs,
+		commands,
+		thinking: () => thinking,
+		setIdle: (v: boolean) => (idle = v),
+		setName: (n: string | undefined) => (sessionName = n),
+	};
 }
 
 let h: ReturnType<typeof host>;
@@ -249,6 +267,39 @@ test("model, thinking and command lists", async () => {
 		cmds.map((c: any) => c.name),
 		["review", "compact"],
 	);
+});
+
+test("rename and close from the phone's session list", async () => {
+	await call("rename", { name: "  bug\nhunt  " });
+	await until(() => phone.events.some((e: any) => e.type === "info" && e.info.name === "bug hunt"));
+	await assert.rejects(call("rename", { name: "   " }), /choose a name/);
+	h.setName(undefined);
+
+	await call("close");
+	assert.deepEqual(h.sent.at(-1), { content: "/close", options: { expandPromptTemplates: true } });
+	assert.match(h.notes.at(-1)!, /From test phone: \/close/);
+
+	// `/close` itself: the last pi the phone can reach starts a new session; with another linked pi it quits.
+	const done: string[] = [];
+	const cmd = { ...h.ctx, waitForIdle: async () => done.push("idle"), newSession: async () => (done.push("new"), { cancelled: false }), shutdown: () => done.push("shutdown") };
+	await h.commands.get("close").handler("", cmd);
+	assert.deepEqual(done, ["idle", "new"]);
+	const port = JSON.parse(readFileSync(join(stateDir(), "config.json"), "utf8")).port;
+	const other = new HubLink({
+		config: () => ({ port, enabled: true }),
+		secret: linkSecret(),
+		info: () => ({ agent: "other", pid: 2, sessionId: "s2", name: "other", cwd: "/tmp", status: "idle" }),
+		onRequest: () => null,
+	});
+	other.start();
+	try {
+		await until(() => other.linked);
+		done.length = 0;
+		await h.commands.get("close").handler("", cmd);
+		assert.deepEqual(done, ["idle", "shutdown"]);
+	} finally {
+		other.stop();
+	}
 });
 
 test("streaming output and tool activity reach the phone", async () => {

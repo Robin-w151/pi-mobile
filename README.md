@@ -47,9 +47,12 @@ That's the setup. The first time it shows a QR code: scan it, the panel closes b
 
 `pi --remote` shares a single session without sharing the whole machine.
 
+`/close` quits this pi and closes its herdr tab; the last pi on the machine starts a new session instead, so your phone can still reach it. (If you had your own `/close` extension, remove it: pi-mobile now ships it.)
+
 On the phone:
 
 - Sessions are sorted by who needs you: asking a question, then working, then idle, each with its task and latest reply.
+- **⋯** on a session in the list renames it or closes it (the same as `/close`).
 - The header says what the open session is doing ("Working · 0:42", "Needs you · Allow file change?").
 - Tool calls are single rows (Read, Ran, Edited…); tap one for its output. Failures open with their error; edits show a diff.
 - Only the session on screen streams its output, so ten busy sessions cost little battery or data.

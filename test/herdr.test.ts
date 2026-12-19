@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { extensionArgs, inHerdr, registerHerdrBlocked, spawnPi } from "../src/herdr.ts";
+import { extensionArgs, inHerdr, paneCloseHelper, registerHerdrBlocked, spawnPi } from "../src/herdr.ts";
 import { Hub } from "../src/hub.ts";
 import { HubLink } from "../src/link.ts";
 import { DeviceStore, PushStore } from "../src/store.ts";
@@ -120,4 +120,12 @@ test("no lock-screen push while someone is typing at a terminal on that machine"
 		link.stop();
 		hub.close();
 	}
+});
+
+test("closing pi closes its herdr pane once the process has exited", () => {
+	assert.equal(paneCloseHelper(42, {}), undefined, "nothing outside herdr");
+	assert.equal(paneCloseHelper(42, { HERDR_ENV: "1" }), undefined, "nothing without a pane");
+	const args = paneCloseHelper(42, { HERDR_ENV: "1", HERDR_PANE_ID: "w1:p2" })!;
+	assert.deepEqual(args.slice(2), ["sh", "42", "w1:p2"]);
+	assert.match(args[1], /kill -0 "\$1"[\s\S]*herdr pane close "\$2"/);
 });

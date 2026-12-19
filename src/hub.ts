@@ -342,6 +342,9 @@ export class Hub {
 					clients: this.clientSummary(),
 					devices: this.devices.list().map(publicDevice),
 				}));
+			case "agents":
+				// Who else is linked: `/close` keeps the last pi open, since the phone page is served from inside pi.
+				return { agents: [...this.agents.keys()] };
 			case "restart":
 				setTimeout(() => this.opts.onRestart?.(), 50);
 				return { ok: true };

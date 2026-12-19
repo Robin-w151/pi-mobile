@@ -70,6 +70,7 @@
 		offers: [], // machines offered by another of your computers, waiting for "Add"
 		accepted: undefined, // an offer already accepted from its notification
 		leaving: new Map(), // agent -> timer, while its pi may come back (a new session)
+		closing: new Set(), // agents this phone closed (`/close`), so their leaving isn't reported as a surprise
 		pushKeys: new Map(), // machine -> the push key it signs with
 		notifyOn: new Map(), // machine -> it holds this browser's push subscription (hub `pushOn`)
 		notifyWhy: new Map(), // machine -> why sharing the subscription with it failed
@@ -425,8 +426,9 @@
 		window.PiVoice?.onEvent({ type: "gone", agent });
 		S.agents.delete(agent);
 		S.prompts.delete(agent);
+		const closed = S.closing.delete(agent);
 		if (agent === S.current) {
-			toast("That pi session stopped sharing", "warning");
+			if (!closed) toast("That pi session stopped sharing", "warning");
 			S.current = pickAgent();
 			loadCurrent();
 		}
@@ -1672,7 +1674,10 @@
 						if (asks.length) trail.appendChild(el("span", "badge", String(asks.length)));
 						trail.appendChild(a.agent === S.current ? icon("check", "check") : icon("chev-right", "trail"));
 						const where = several() ? machineName(a.agent) : "";
-						row(g, {
+						// The row opens the session; ⋯ beside it (a sibling, not nested) renames or closes it.
+						const wrap = el("div", `row-wrap${a.agent === S.current ? " current" : ""}`);
+						g.appendChild(wrap);
+						row(wrap, {
 							lead: el("span", `lead dot ${a.status}`),
 							title: a.name,
 							sub: [where, a.task || shortPath(a.cwd)].filter(Boolean).join(" · "),
@@ -1685,6 +1690,12 @@
 								openAgent(a.agent);
 							},
 						});
+						const more = el("button", "row-more");
+						more.appendChild(icon("more"));
+						more.setAttribute("aria-label", `Rename or close ${a.name}`);
+						more.setAttribute("aria-haspopup", "dialog");
+						more.onclick = () => sessionSheet(a.agent);
+						wrap.appendChild(more);
 					}
 				}
 				// A computer that can't be reached says so, instead of its sessions silently vanishing.
@@ -1703,6 +1714,78 @@
 			},
 			{ title: "Sessions", subtitle: several() ? `On ${fleet.machines.length} computers` : `On ${S.device?.host || "your computer"}` },
 		);
+	}
+
+	/** One session from the list: rename it, or close it (`/close`: quits that pi, or starts a new session in the last one). */
+	function sessionSheet(agent) {
+		const a = S.agents.get(agent);
+		if (!a) return sessionsSheet();
+		const computer = machineName(agent) || S.device?.host || "your computer";
+		const last = fleet.agentsOf(fleet.machineOf(agent)).length <= 1;
+		openSheet((body) => {
+			const name = el("input");
+			name.value = a.name;
+			name.maxLength = 80;
+			name.enterKeyHint = "done";
+			name.setAttribute("autocapitalize", "off");
+			const save = el("button", "btn primary", "Save");
+			const rename = async () => {
+				const value = name.value.trim();
+				if (!value) return toast("Choose a name", "error");
+				if (value === a.name) return sessionsSheet();
+				save.disabled = true;
+				try {
+					await call("rename", { name: value }, agent);
+					toast("Renamed");
+					sessionsSheet();
+				} catch (e) {
+					save.disabled = false;
+					toast(e.message, "error");
+				}
+			};
+			save.onclick = rename;
+			name.onkeydown = (e) => {
+				if (e.key === "Enter" && !e.isComposing) {
+					e.preventDefault();
+					rename();
+				}
+			};
+			const f = el("label", "field");
+			f.append(el("span", "", "Name"), name);
+			body.append(f, save);
+
+			const busy = a.status !== "idle" || S.prompts.get(agent)?.size;
+			const action = last ? "Start a new session" : "Close session";
+			const close = el("button", "btn danger");
+			close.append(icon(last ? "refresh" : "x"), action);
+			close.onclick = async () => {
+				const what = last ? `Start a new session in ${a.name}? The last pi on ${computer} stays open so this phone can reach it.` : `Close ${a.name}? This quits pi on ${computer}${a.herdr ? " and closes its herdr tab" : ""}.`;
+				if (!confirm(`${what}${busy ? " It's working: this stops it first." : ""}`)) return;
+				close.disabled = true;
+				try {
+					// `/close` waits for pi to be idle: stop the run first, or it would wait for all of it.
+					if (busy) await call("abort", {}, agent);
+					if (!last) S.closing.add(agent);
+					await call("close", {}, agent);
+					closeSheet();
+					toast(last ? "Starting a new session…" : `Closing ${a.name}…`);
+				} catch (e) {
+					S.closing.delete(agent);
+					close.disabled = false;
+					toast(e.message, "error");
+				}
+			};
+			body.appendChild(close);
+			body.appendChild(
+				el(
+					"p",
+					"note",
+					last
+						? `This is the only pi on ${computer}, so it starts a new session instead of quitting. The old one stays on disk: /resume opens it.`
+						: `Quits pi on ${computer}${a.herdr ? " and closes its herdr tab" : ""}. The session stays on disk: /resume opens it.`,
+				),
+			);
+		}, { title: a.name, subtitle: [several() ? computer : "", a.task || shortPath(a.cwd)].filter(Boolean).join(" · ") });
 	}
 
 	/** Starts pi in a herdr tab on a computer: pick it (if several run herdr), a folder, and maybe a first prompt. */

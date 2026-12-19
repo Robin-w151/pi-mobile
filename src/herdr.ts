@@ -1,6 +1,7 @@
 // Optional herdr integration. Everything here is a no-op unless pi runs inside herdr
 // (HERDR_ENV=1 with a socket), so pi-mobile never depends on herdr.
 
+import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
 import { createConnection } from "node:net";
 import { basename, isAbsolute, resolve } from "node:path";
@@ -114,4 +115,28 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 		timeout_ms: 60_000,
 	});
 	return { name, paneId };
+}
+
+/**
+ * The detached helper that closes this pi's herdr pane once pi has exited: waits up to 10 s for
+ * `pid` to end, then `herdr pane close`. Undefined outside herdr.
+ */
+export function paneCloseHelper(pid: number, env = process.env): string[] | undefined {
+	const pane = env.HERDR_PANE_ID;
+	if (env.HERDR_ENV !== "1" || !pane) return undefined;
+	const script = `
+    for _ in $(seq 100); do
+      kill -0 "$1" 2>/dev/null || exec herdr pane close "$2"
+      sleep 0.1
+    done`;
+	return ["-c", script, "sh", String(pid), pane];
+}
+
+/** Closes this pi's herdr pane (and so its tab, when it is the tab's only pane) after pi exits. Does nothing outside herdr. */
+export function closeHerdrPaneAfterExit(): void {
+	const args = paneCloseHelper(process.pid);
+	if (!args) return;
+	const helper = spawn("sh", args, { detached: true, stdio: "ignore" });
+	helper.on("error", () => {});
+	helper.unref();
 }

@@ -8,7 +8,7 @@ import { randomId } from "./crypto.ts";
 import { actionKey, Once } from "./once.ts";
 
 /** Phone requests that change the session: run at most once per idempotency key. */
-const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "compact", "spawn"]);
+const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "compact", "spawn", "rename", "close"]);
 import { HubLink, type LinkState } from "./link.ts";
 import {
 	type AgentEvent,
@@ -431,6 +431,18 @@ export class Bridge {
 				return { ok: true, level: this.pi.getThinkingLevel() };
 			case "compact":
 				this.ctx.compact(p.instructions ? { customInstructions: String(p.instructions) } : undefined);
+				return { ok: true };
+			case "rename": {
+				const name = String(p.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+				if (!name) throw new Error("choose a name");
+				this.pi.setSessionName(name);
+				this.pushInfo();
+				return { ok: true, name };
+			}
+			case "close":
+				// `/close` (src/close.ts) needs a command's context: waiting for idle, starting a new session.
+				originalNotify(this.ctx)?.(`From ${device?.name ?? "remote"}: /close`, "info");
+				void Promise.resolve(this.pi.sendUserMessage("/close", { expandPromptTemplates: true })).catch(() => {});
 				return { ok: true };
 			case "spawn":
 				return spawnPi({ cwd: String(p.cwd ?? ""), prompt: typeof p.prompt === "string" ? p.prompt : undefined, spawnId: String(p.spawnId ?? "") });
