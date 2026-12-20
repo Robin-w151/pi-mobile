@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DISTILL_SYSTEM, distill, distillPrompt, editorText, heuristicDistill, parseDistilled } from "../src/distill.ts";
 import { VoiceHost } from "../src/host.ts";
-import { pickVoiceModel, voiceModelCandidates } from "../src/model.ts";
+import { outputBudget, registryComplete, THINKING_ALLOWANCE, voiceModelCandidates } from "../src/model.ts";
 import { chatgptAccountId, createCall, realtimeSession, VOICE_TOOLS, voiceInstructions } from "../src/realtime.ts";
 import { agentVoiceNote, BRIEF_SYSTEM, brief, changedAreas, describeActivity, digestText, heuristicBrief, parseBrief, runDigest, speakable } from "../src/speech.ts";
 import { pcmToWav } from "../src/stt.ts";
@@ -193,15 +193,76 @@ test("voice model: the session's model unless the voice setting names another", 
 		{ provider: "omlx", id: "gpt-6-mini" },
 		{ provider: "claude-sdk", id: "claude-haiku-5-5" },
 	];
+	const ids = (...a: Parameters<typeof voiceModelCandidates>) => voiceModelCandidates(...a).map((m) => m.id);
 	// A "fast-sounding" model is not picked over the session's: on a local server that swaps models.
-	assert.equal(pickVoiceModel(models, models[0])?.id, "qwen4");
-	assert.deepEqual(voiceModelCandidates(models, models[0]).map((m) => m.id), ["qwen4"]);
-	assert.equal(pickVoiceModel(models, models[0], "claude-sdk/claude-haiku-5-5")?.id, "claude-haiku-5-5");
-	assert.deepEqual(voiceModelCandidates(models, models[0], "claude-sdk/claude-haiku-5-5").map((m) => m.id), ["claude-haiku-5-5", "qwen4"]);
+	assert.deepEqual(ids(models, models[0]), ["qwen4"]);
+	assert.deepEqual(ids(models, models[0], "claude-sdk/claude-haiku-5-5"), ["claude-haiku-5-5", "qwen4"]);
 	// A preference that isn't available falls back to the session's model.
-	assert.equal(pickVoiceModel(models, models[0], "nope/x")?.id, "qwen4");
+	assert.deepEqual(ids(models, models[0], "nope/x"), ["qwen4"]);
 	// No session model: the first available stands in.
-	assert.equal(pickVoiceModel(models, undefined)?.id, "qwen4");
+	assert.deepEqual(ids(models, undefined), ["qwen4"]);
+});
+
+/** A context whose registry answers per model id from `answer`, recording each call. */
+function fakeRegistryCtx(models: any[], current: any, answer: (model: any, opts: any) => any) {
+	const calls: { id: string; maxTokens: number }[] = [];
+	const ctx: any = {
+		model: current,
+		scopedModels: [],
+		modelRegistry: {
+			getAvailable: () => models,
+			streamSimple: (model: any, _c: any, opts: any) => {
+				calls.push({ id: model.id, maxTokens: opts.maxTokens });
+				return { result: async () => answer(model, opts) };
+			},
+		},
+	};
+	return { ctx, calls };
+}
+
+const said = (text: string) => ({ stopReason: "stop", content: [{ type: "text", text }] });
+
+test("voice model: a preference that failed is tried first again after its ten minutes", async () => {
+	const pref = { provider: "cloud", id: "quick" };
+	const session = { provider: "omlx", id: "qwen4" };
+	let down = true;
+	const { ctx, calls } = fakeRegistryCtx([pref, session], session, (m) =>
+		m.id === "quick" && down ? { stopReason: "error", errorMessage: "503", content: [] } : said(m.id),
+	);
+	const complete = registryComplete(() => ctx, () => "cloud/quick");
+	const realNow = Date.now;
+	let now = realNow();
+	Date.now = () => now;
+	try {
+		assert.equal(await complete("s", "u"), "qwen4");
+		assert.equal(await complete("s", "u"), "qwen4");
+		down = false;
+		now += 10 * 60_000 + 1;
+		assert.equal(await complete("s", "u"), "quick");
+		assert.deepEqual(calls.map((c) => c.id), ["quick", "qwen4", "qwen4", "quick"]);
+	} finally {
+		Date.now = realNow;
+	}
+});
+
+test("voice model: a thinking model gets room to think; thinking without an answer is a failure", async () => {
+	assert.equal(outputBudget({ provider: "p", id: "a" }, 120), 120);
+	assert.equal(outputBudget({ provider: "p", id: "a", reasoning: true }, 120), 120 + THINKING_ALLOWANCE);
+	assert.equal(outputBudget({ provider: "p", id: "a", reasoning: true, maxTokens: 1000 }, 120), 1000);
+
+	const pref = { provider: "omlx", id: "qwen4", reasoning: true };
+	const session = { provider: "cloud", id: "big" };
+	const { ctx, calls } = fakeRegistryCtx([pref, session], session, (m) =>
+		m.id === "qwen4" ? { stopReason: "length", content: [{ type: "thinking", thinking: "hmm…" }] } : said("done"),
+	);
+	assert.equal(await registryComplete(() => ctx, () => "omlx/qwen4")("s", "u", { maxTokens: 120 }), "done");
+	assert.deepEqual(calls, [
+		{ id: "qwen4", maxTokens: 120 + THINKING_ALLOWANCE },
+		{ id: "big", maxTokens: 120 },
+	]);
+
+	const alone = fakeRegistryCtx([pref], pref, () => ({ stopReason: "length", content: [{ type: "thinking", thinking: "hmm…" }] }));
+	await assert.rejects(registryComplete(() => alone.ctx)("s", "u"), /used its output on thinking/);
 });
 
 test("realtime session: voice layer instructions, tools, semantic turn detection", () => {

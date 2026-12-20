@@ -184,12 +184,12 @@ export interface VoiceModeDeps {
 }
 
 export interface VoiceModeOptions {
-	/** The model for a draft's finishing check (default: this session's model, never the fast one). */
+	/** The model for a draft's finishing check (default: this session's model, never the `model` setting's). */
 	careful?: Complete;
 	deps?: Partial<VoiceModeDeps>;
 }
 
-/** `complete`: the fast model (briefs, the draft's live updates); the session's model otherwise. */
+/** `complete`: the voice model (briefs, the draft's live updates): the `model` setting, else the session's. */
 export function registerVoiceMode(pi: ExtensionAPI, complete?: Complete, opts: VoiceModeOptions = {}): void {
 	const g = globalThis as Record<symbol, unknown>;
 	if (g[CLAIM]) return;
@@ -199,7 +199,7 @@ export function registerVoiceMode(pi: ExtensionAPI, complete?: Complete, opts: V
 	/** The voice from the moment it starts (connecting) until it stops. */
 	let active: Active | undefined;
 	const done = complete ?? registryComplete(() => ctx!, () => loadVoiceConfig().model);
-	// The finishing check reconciles the whole draft: the session's model, even when pi-mobile hands a fast one.
+	// The finishing check reconciles the whole draft: the session's model, even when the `model` setting or pi-mobile names another.
 	const careful = opts.careful ?? sessionComplete(() => ctx!);
 	const host = new VoiceHost({ ctx: () => ctx!, config: () => loadVoiceConfig(), stateDir: speechDir, complete: done });
 	const deps: VoiceModeDeps = {

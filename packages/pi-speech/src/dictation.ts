@@ -101,7 +101,7 @@ export function registerDictation(pi: ExtensionAPI, complete?: Complete, ioOverr
 	let last: Last | undefined;
 	let clearTimer: NodeJS.Timeout | undefined;
 	const done = complete ?? registryComplete(() => ctx!, () => io.config().model);
-	// The check against the whole transcript runs on the session's model, whoever supplies the fast one.
+	// The check against the whole transcript runs on the session's model, whoever supplies the voice model.
 	const careful = sessionComplete(() => ctx!);
 
 	pi.on("session_start", async (_e, c) => {
@@ -215,7 +215,7 @@ export function registerDictation(pi: ExtensionAPI, complete?: Complete, ioOverr
 				}
 				const mic = await inputDeviceName();
 				return c.ui.notify(
-					`Voice input: recogniser ${stt}${cfg?.locale ? ` (${cfg.locale})` : ""} · model ${cfg?.model ?? "session model"} · after dictation: ${cfg?.afterDictation ?? "review"} · mic ${mic ? `${mic}${process.env.PI_SPEECH_MIC || process.env.PI_MOBILE_MIC ? "" : " (system default)"}` : "system default"}`,
+					`Voice input: recogniser ${stt}${cfg?.locale ? ` (${cfg.locale})` : ""} · model ${cfg?.model ?? `session model${c.model ? ` (${c.model.provider}/${c.model.id})` : ""}`} · after dictation: ${cfg?.afterDictation ?? "review"} · mic ${mic ? `${mic}${process.env.PI_SPEECH_MIC || process.env.PI_MOBILE_MIC ? "" : " (system default)"}` : "system default"}`,
 					"info",
 				);
 			}

@@ -14,9 +14,9 @@ export interface DraftSessionOptions {
 	transcript: TranscriptFile;
 	/** Editor text before dictation started; kept when the draft is moved to the editor. */
 	before: string;
-	/** The fast model (live updates, changes by voice). */
+	/** The voice model (live updates, changes by voice): the `model` setting, else the session's. */
 	fast: Complete;
-	/** The session's model (the finishing check); falls back to the fast one. */
+	/** The session's model (the finishing check); falls back to the voice model. */
 	careful: Complete;
 	reducedMotion?: boolean;
 	/** The workspace's names for this speech (see vocabularyPrompt). */

@@ -9,6 +9,23 @@ interface ModelLike {
 	id: string;
 	name?: string;
 	input?: string[];
+	/** Thinks before answering (pi's model metadata). */
+	reasoning?: boolean;
+	/** The model's own output limit. */
+	maxTokens?: number;
+}
+
+/**
+ * Room for thinking on top of a call's output budget. `reasoning: "minimal"` is asked for, but an
+ * OpenAI-compatible server may ignore it (a local Qwen thinks by default), and thinking counts against
+ * `maxTokens`: without this a 120-token read-back would end before any text.
+ */
+export const THINKING_ALLOWANCE = 2048;
+
+/** The output budget for `model`: `wanted`, plus room to think on a reasoning model, within its own limit. */
+export function outputBudget(model: ModelLike, wanted: number): number {
+	const n = model.reasoning ? wanted + THINKING_ALLOWANCE : wanted;
+	return model.maxTokens ? Math.min(n, model.maxTokens) : n;
 }
 
 /** Text completion: `(system, user) → text`. Injectable so tests and alternative hosts need no model. */
@@ -20,6 +37,15 @@ function textOf(msg: any): string {
 		.map((b) => b.text)
 		.join("")
 		.trim();
+}
+
+/** The answer's text; an answer that thought but said nothing is a model failure, not an empty answer. */
+function answerOf(msg: any): string {
+	const text = textOf(msg);
+	if (!text && ((msg.content ?? []) as any[]).some((b) => b.type === "thinking")) {
+		throw Object.assign(new Error(msg.stopReason === "length" ? "the model used its output on thinking" : "the model only thought"), { model: true });
+	}
+	return text;
 }
 
 /**
@@ -34,12 +60,12 @@ export function sessionComplete(ctx: () => ExtensionContext): Complete {
 		const stream = (c.modelRegistry as any).streamSimple(
 			model,
 			{ systemPrompt: system, messages: [{ role: "user", content: [{ type: "text", text: user }], timestamp: Date.now() }] },
-			{ reasoning: "minimal", maxTokens: opts?.maxTokens ?? 4000, signal: opts?.signal, cacheRetention: "none" },
+			{ reasoning: "minimal", maxTokens: outputBudget(model, opts?.maxTokens ?? 4000), signal: opts?.signal, cacheRetention: "none" },
 		);
 		const msg = await stream.result();
 		if (msg.stopReason === "aborted" || opts?.signal?.aborted) throw new Error("aborted");
 		if (msg.stopReason === "error") throw new Error(msg.errorMessage || "model error");
-		return textOf(msg);
+		return answerOf(msg);
 	};
 }
 
@@ -60,19 +86,15 @@ export function voiceModelCandidates(available: readonly ModelLike[], current: M
 	return out;
 }
 
-export function pickVoiceModel(available: readonly ModelLike[], current: ModelLike | undefined, preferred?: string): ModelLike | undefined {
-	return voiceModelCandidates(available, current, preferred)[0];
-}
-
 const key = (m: ModelLike) => `${m.provider}/${m.id}`;
 
 /**
  * A `Complete` backed by pi's model registry, using the session's own credentials. A preferred model
- * that fails (not offered on this account, no quota) is skipped for ten minutes for the session's.
+ * that fails (not offered on this account, no quota) is skipped for ten minutes for the session's,
+ * then tried first again: one bad moment doesn't set the `model` setting aside for good.
  */
 export function registryComplete(ctx: () => ExtensionContext, preferred?: () => string | undefined): Complete {
 	const failed = new Map<string, number>();
-	let good: string | undefined;
 	return async (system, user, opts) => {
 		const c = ctx();
 		const registry = c.modelRegistry as any;
@@ -80,7 +102,6 @@ export function registryComplete(ctx: () => ExtensionContext, preferred?: () => 
 		const available: any[] = scoped.length ? scoped : (registry.getAvailable?.() ?? []);
 		const now = Date.now();
 		let candidates = voiceModelCandidates(available, c.model as any, preferred?.()).filter((m) => !(failed.get(key(m))! > now));
-		if (good) candidates = [...candidates.filter((m) => key(m) === good), ...candidates.filter((m) => key(m) !== good)];
 		if (!candidates.length && c.model) candidates = [c.model as any];
 		if (!candidates.length) throw new Error("no model available for voice");
 		let lastError: unknown;
@@ -89,18 +110,16 @@ export function registryComplete(ctx: () => ExtensionContext, preferred?: () => 
 				const stream = registry.streamSimple(
 					model,
 					{ systemPrompt: system, messages: [{ role: "user", content: [{ type: "text", text: user }], timestamp: Date.now() }] },
-					{ reasoning: "minimal", maxTokens: opts?.maxTokens ?? 1500, signal: opts?.signal, cacheRetention: "none" },
+					{ reasoning: "minimal", maxTokens: outputBudget(model, opts?.maxTokens ?? 1500), signal: opts?.signal, cacheRetention: "none" },
 				);
 				const msg = await stream.result();
 				if (msg.stopReason === "aborted" || opts?.signal?.aborted) throw new Error("aborted");
 				if (msg.stopReason === "error") throw Object.assign(new Error(msg.errorMessage || "voice model error"), { model: true });
-				good = key(model);
-				return textOf(msg);
+				return answerOf(msg);
 			} catch (e: any) {
 				if (opts?.signal?.aborted) throw e;
 				lastError = e;
 				failed.set(key(model), Date.now() + 10 * 60_000);
-				if (good === key(model)) good = undefined;
 			}
 		}
 		throw lastError instanceof Error ? lastError : new Error(String(lastError));

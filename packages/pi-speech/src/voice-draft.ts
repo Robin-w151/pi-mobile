@@ -22,13 +22,13 @@ import type { Complete } from "./model.ts";
 import { cleanReadBack, type DraftFacts, type DraftPort, draftFacts, heuristicReadBack, type OpenDraft, READBACK_SYSTEM, readBackPrompt } from "./monologue.ts";
 import { gatherVocabulary, type Vocabulary } from "./vocab.ts";
 
-/** The fast model took 4-6 s for the sentence in testing; the finishing check has already run by then. */
+/** A fast model took 4-6 s for the sentence in testing; the finishing check has already run by then. */
 const READBACK_TIMEOUT_MS = 10_000;
 export const MISSED = "(a stretch could not be transcribed: say it again)";
 
 export interface VoiceDraftDeps {
 	ctx: ExtensionContext;
-	/** The fast model (live updates, changes by voice, the read-back sentence). */
+	/** The voice model (live updates, changes by voice, the read-back sentence). */
 	fast: Complete;
 	/** The session's model (the finishing check). */
 	careful: Complete;
@@ -150,7 +150,7 @@ export class VoiceDraft implements DraftPort {
 		return draftFacts(this.draft);
 	}
 
-	/** The one spoken sentence: the fast model, or the count and the first points without one. */
+	/** The one spoken sentence: the voice model, or the count and the first points without one. */
 	async readBack(f: DraftFacts): Promise<string> {
 		if (!f.points.length) return heuristicReadBack(f);
 		try {
