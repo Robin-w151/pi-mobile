@@ -460,6 +460,34 @@ test("voice: long dictation as a draft is routed to the voice host, with a size 
 	await assert.rejects(call("draftFinish", { id: s.id }), /no longer open/);
 });
 
+test("photos for a text-only model are saved as files, and the phone is told why", async () => {
+	phone.events = [];
+	h.ctx.model = { provider: "local", id: "qwen4", name: "Qwen 4", reasoning: true, input: ["text"] };
+	try {
+		await call("send", { text: "what do you see?", images: [{ data: "AAAA", mimeType: "image/jpeg" }] });
+		const content = h.sent.at(-1).content;
+		assert.equal(typeof content, "string", "no image part for pi to drop");
+		const m = /^what do you see\?\n\n\[attached file: (.+-photo-1\.jpg)\]$/.exec(content);
+		assert.ok(m, content);
+		assert.deepEqual(readFileSync(m[1]), Buffer.from("AAAA", "base64"));
+		const n = await phone.waitFor((e) => e.type === "notice");
+		assert.equal(n.level, "warning");
+		assert.match(n.text, /^Qwen 4 can't see images: the photo was sent as a file/);
+
+		// A photo alone is still a message.
+		await call("send", { text: "", images: [{ data: "AAAA", mimeType: "image/png" }] });
+		assert.match(h.sent.at(-1).content, /^\[attached file: .+-photo-1\.png\]$/);
+		await until(() => phone.events.filter((e: any) => e.type === "notice").length === 2);
+	} finally {
+		h.ctx.model = { provider: "anthropic", id: "opus", name: "Opus", reasoning: true };
+	}
+	// A vision model, or one that doesn't say, still gets the image itself.
+	h.ctx.model.input = ["text", "image"];
+	await call("send", { text: "look", images: [{ data: "AAAA", mimeType: "image/png" }] });
+	assert.equal(h.sent.at(-1).content[1].type, "image");
+	delete h.ctx.model.input;
+});
+
 test("terminal notifications are mirrored to the phone", async () => {
 	phone.events = [];
 	h.ctx.ui.notify("Build finished", "warning");

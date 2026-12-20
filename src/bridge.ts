@@ -562,6 +562,20 @@ export class Bridge {
 					.map((i: any) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))
 			: [];
 		const files = attachedFiles(p.files);
+		// A text-only model never sees an image: pi swaps it for "(image omitted…)". Save the photos as
+		// files instead, so pi gets a path it can work with (OCR, metadata, another tool), and say why.
+		const model = this.ctx.model;
+		if (images.length && !acceptsImages(model)) {
+			for (const [i, img] of images.entries()) {
+				files.push({ name: `photo-${i + 1}.${img.mimeType.slice(6).replace("jpeg", "jpg")}`, bytes: Buffer.from(img.data, "base64") });
+			}
+			this.emit({
+				type: "notice",
+				level: "warning",
+				text: `${model?.name || model?.id || "This model"} can't see images: ${images.length === 1 ? "the photo was" : "the photos were"} sent as ${images.length === 1 ? "a file" : "files"}. Switch to a vision model to have it look at ${images.length === 1 ? "it" : "them"}.`,
+			});
+			images.length = 0;
+		}
 		if (!text.trim() && !images.length && !files.length) throw new Error("empty message");
 		const compact = /^\/compact(?:\s+([\s\S]*))?$/.exec(text.trim());
 		if (compact && !images.length && !files.length) {
@@ -620,6 +634,11 @@ export function attachedFiles(raw: unknown): { name: string; bytes: Buffer }[] {
 export function safeFileName(name: string): string {
 	const base = name.replace(/^.*[\\/]/, "").replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^[._]+/, "");
 	return base.slice(-100) || "file";
+}
+
+/** Whether a model takes image input; a model that doesn't say is taken to. */
+export function acceptsImages(model: { input?: unknown } | undefined): boolean {
+	return !Array.isArray(model?.input) || model.input.includes("image");
 }
 
 /** Saves attached files where pi can read them (private to this user); returns their paths. */
