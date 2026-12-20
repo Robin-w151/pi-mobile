@@ -230,6 +230,26 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				}, 30);
 				return { ok: true, name };
 			}
+			// As pi does (src/redo.ts): back to just before your message, sent again (or edited), then a reload.
+			if (m === "redo") {
+				const at = f.items.findIndex((x) => x.k === "user" && (x.id === p.id || x.ts === p.ts));
+				if (at < 0) throw new Error("that message is no longer in this session");
+				const was = f.items[at] as Extract<Item, { k: "user" }>;
+				const text = typeof p.text === "string" ? p.text : was.text;
+				// An edit keeps the attachments it names (by position) and adds new ones.
+				const keep = <T,>(list: T[], at?: number[]) => (at ? list.filter((_, i) => at.includes(i)) : list);
+				const files = [...keep(was.files ?? [], p.keepFiles), ...(p.files ?? []).map((x: any) => String(x.name))];
+				const images = keep(Array.from({ length: was.images }, (_, i) => i), p.keepImages).length + (p.images?.length ?? 0);
+				console.log(`redo ${f.info.agent} ${JSON.stringify(text)} images=${images} files=${files.join(",")}`);
+				// pi takes a moment to stop and go back: long enough to see the phone say "Going back…".
+				return new Promise((r) =>
+					setTimeout(() => {
+						f.items = [...f.items.slice(0, at), { ...was, id: `r${Date.now()}`, text, images, files, ts: Date.now() }];
+						emit(f, { type: "reset" });
+						r({ ok: true });
+					}, 1500),
+				);
+			}
 			if (m === "commands") return [{ name: "review", description: "Review the current diff" }, { name: "compact", description: "Compact the conversation context" }];
 			if (m === "answer") {
 				prompts.set(f.info.agent, (prompts.get(f.info.agent) ?? []).filter((x) => x.id !== p.id));

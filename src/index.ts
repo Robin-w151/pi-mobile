@@ -19,6 +19,7 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works
 import { apnsKeyProblem } from "./apns.ts";
 import { agentId, Bridge } from "./bridge.ts";
 import { othersOnHub, registerClose } from "./close.ts";
+import { registerRedo } from "./redo.ts";
 import { registerHerdrBlocked } from "./herdr.ts";
 import { LOOPBACK_LABEL } from "./expose.ts";
 import { closeProcessHub, type LinkState } from "./link.ts";
@@ -211,6 +212,8 @@ export default function piMobile(pi: ExtensionAPI): void {
 		const b = bridge;
 		return b?.isLinked ? othersOnHub((m, p) => b.hubRequest(m, p), agentId()) : undefined;
 	});
+
+	registerRedo(pi);
 
 	pi.registerCommand("remote", {
 		description: "Use every pi session on this machine from your phone (end-to-end encrypted)",

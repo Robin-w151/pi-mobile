@@ -1,7 +1,7 @@
 // Drives the extension through a fake pi host and a test phone speaking the real protocol.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -12,6 +12,7 @@ process.env.PI_CODING_AGENT_DIR = dir;
 const { default: remoteControl } = await import("../src/index.ts");
 const { processHub } = await import("../src/link.ts");
 const { linkSecret, stateDir } = await import("../src/store.ts");
+const { withAttachedFiles } = await import("../src/protocol.ts");
 const { HubLink } = await import("../src/link.ts");
 
 type Handler = (event: any, ctx: any) => Promise<any> | any;
@@ -319,6 +320,167 @@ test("rename and close from the phone's session list", async () => {
 	} finally {
 		other.stop();
 	}
+});
+
+test("redo from one of your messages, as it was or edited", async () => {
+	const redo = h.commands.get("redo");
+	h.list([{ name: "redo", description: redo.description, source: "extension" }]);
+	const steps: string[] = [];
+	let idle = true;
+	let editor = "";
+	const cmdCtx = {
+		...h.ctx,
+		isIdle: () => idle,
+		abort: () => steps.push("abort"),
+		waitForIdle: async () => {
+			idle = true;
+			steps.push("idle");
+		},
+		sessionManager: {
+			...h.ctx.sessionManager,
+			getEntry: (id: string) => h.branch.find((e) => e.id === id),
+			getLeafId: () => h.branch.at(-1).id,
+		},
+		navigateTree: async (id: string) => {
+			steps.push(`tree ${id}`);
+			editor = "fix the bug"; // pi fills an empty editor with the message it went back to
+			return { cancelled: false };
+		},
+		ui: { ...h.ctx.ui, getEditorText: () => editor, setEditorText: (t: string) => (editor = t) },
+	};
+	// pi runs `/redo <token>` as a command: hand it to the handler, as pi would.
+	const runCommand = async () => {
+		await until(() => typeof h.sent.at(-1)?.content === "string" && h.sent.at(-1).content.startsWith("/redo "));
+		const { content } = h.sent.pop();
+		await redo.handler(content.slice("/redo ".length), cmdCtx);
+	};
+
+	const [r] = await Promise.all([call("redo", { id: "e1" }), runCommand()]);
+	assert.deepEqual(r, { ok: true });
+	assert.deepEqual(steps, ["tree e1"]);
+	assert.deepEqual(h.sent.at(-1), { content: "fix the bug", options: { expandPromptTemplates: false } });
+	assert.equal(editor, "", "the terminal's editor stays empty: the message is sent, not left there");
+	assert.match(h.notes.at(-1)!, /From test phone: redo "fix the bug"/);
+
+	// Edited, while pi works: it stops pi first; a live item is found by its timestamp.
+	steps.length = 0;
+	idle = false;
+	const [e] = await Promise.all([call("redo", { id: "m-live", ts: 1, text: "fix the other bug" }), runCommand()]);
+	assert.deepEqual(e, { ok: true });
+	assert.deepEqual(steps, ["abort", "idle", "tree e1"]);
+	assert.deepEqual(h.sent.at(-1), { content: "fix the other bug", options: { expandPromptTemplates: true } });
+
+	// An edit that drops nothing it had (no attachments) but adds an image and a file: the file is saved for pi.
+	const png = Buffer.from("png").toString("base64");
+	const [w] = await Promise.all([
+		call("redo", { id: "e1", text: "see these", keepImages: [], keepFiles: [], images: [{ data: png, mimeType: "image/png" }], files: [{ name: "log.txt", data: Buffer.from("boom").toString("base64") }] }),
+		runCommand(),
+	]);
+	assert.deepEqual(w, { ok: true });
+	const [words, image] = h.sent.at(-1).content;
+	assert.match(words.text, /^see these\n\n\[attached file: .*pi-mobile[\\/]inbox[\\/]\d+-[\w-]{4}-log\.txt\]$/);
+	assert.equal(readFileSync(words.text.match(/\[attached file: (.*)\]/)![1], "utf8"), "boom");
+	assert.deepEqual(image, { type: "image", data: png, mimeType: "image/png" });
+	await assert.rejects(call("redo", { id: "e1", text: "x", keepImages: ["a"] }), /list of positions/);
+
+	// A message with images and files of its own: keep image 1 (positions as the phone counts them, a
+	// malformed image included) and none of its files.
+	const inbox = join(stateDir(), "inbox");
+	const img = (data: string) => ({ type: "image", data, mimeType: "image/png" });
+	h.branch.push({
+		type: "message",
+		id: "e3",
+		parentId: "e2",
+		timestamp: "2026-10-09T10:00:02Z",
+		message: {
+			role: "user",
+			content: [{ type: "text", text: withAttachedFiles([join(inbox, "1-abcd-a.txt"), join(inbox, "2-efgh-b.txt")], "two of each") }, { type: "image" }, img("ONE"), img("TWO")],
+			timestamp: 3,
+		},
+	});
+	try {
+		const [k] = await Promise.all([call("redo", { id: "e3", text: "only the first", keepImages: [1], keepFiles: [] }), runCommand()]);
+		assert.deepEqual(k, { ok: true });
+		assert.deepEqual(h.sent.at(-1).content, [{ type: "text", text: "only the first" }, img("ONE")]);
+	} finally {
+		h.branch.pop();
+	}
+
+	await assert.rejects(call("redo", { id: "e2" }), /no longer in this session/);
+	await assert.rejects(call("redo", { id: "e1", text: " " }), /empty message/);
+	h.list([]);
+	await assert.rejects(call("redo", { id: "e1" }), /can't redo/);
+
+	// Typed in the terminal: your last message, and a stale token says so.
+	steps.length = 0;
+	await redo.handler("", cmdCtx);
+	assert.deepEqual(steps, ["tree e1"]);
+	assert.deepEqual(h.sent.at(-1), { content: "fix the bug", options: { expandPromptTemplates: false } });
+	await redo.handler("nope", cmdCtx);
+	assert.match(h.notes.at(-1)!, /came too late/);
+});
+
+test("redo: going back past a message with no reply, and when it can't happen", async () => {
+	const { redoTiming } = await import("../src/redo.ts");
+	const redo = h.commands.get("redo");
+	// A message with no reply yet, after an extension's message: back to the reply before both, not one further.
+	const entries: any[] = [
+		{ type: "message", id: "a0", parentId: null, message: { role: "assistant", content: [] } },
+		{ type: "custom_message", id: "c1", parentId: "a0", content: "from an extension" },
+		{ type: "message", id: "u1", parentId: "c1", message: { role: "user", content: "again" } },
+	];
+	const went: string[] = [];
+	let cancel = false;
+	const cmdCtx = (list: any[]) => ({
+		...h.ctx,
+		isIdle: () => true,
+		sessionManager: { getBranch: () => list, getEntry: (id: string) => list.find((e) => e.id === id), getLeafId: () => list.at(-1).id },
+		navigateTree: async (id: string) => (went.push(id), { cancelled: cancel }),
+		ui: { ...h.ctx.ui, getEditorText: () => "", setEditorText: () => {} },
+	});
+	await redo.handler("", cmdCtx(entries));
+	assert.deepEqual(went, ["a0"]);
+	assert.deepEqual(h.sent.at(-1), { content: "again", options: { expandPromptTemplates: false } });
+	// Nothing before it at all: it says so and sends nothing.
+	const sent = h.sent.length;
+	await redo.handler("", cmdCtx([{ ...entries[1], parentId: null }, entries[2]]));
+	assert.match(h.notes.at(-1)!, /nothing before that message/);
+	assert.equal(h.sent.length, sent);
+
+	// Another extension stops the navigation: the phone hears it, and so does the terminal.
+	h.list([{ name: "redo", description: redo.description, source: "extension" }]);
+	cancel = true;
+	const run = async () => {
+		await until(() => typeof h.sent.at(-1)?.content === "string" && h.sent.at(-1).content.startsWith("/redo "));
+		await redo.handler(h.sent.pop().content.slice("/redo ".length), { ...cmdCtx(h.branch), sessionManager: { ...cmdCtx(h.branch).sessionManager, getLeafId: () => "e2" } });
+	};
+	const [res] = await Promise.allSettled([call("redo", { id: "e1" }), run()]);
+	assert.match(String((res as PromiseRejectedResult).reason?.message), /another extension stopped it/);
+	assert.match(h.notes.at(-1)!, /test phone's redo "fix the bug" didn't happen/);
+	// An edit's new file was saved for pi; pi never got the message, so it is gone again.
+	const inboxNow = () => (existsSync(join(stateDir(), "inbox")) ? readdirSync(join(stateDir(), "inbox")) : []);
+	const had = inboxNow();
+	const [res2] = await Promise.allSettled([call("redo", { id: "e1", text: "with a log", files: [{ name: "late.log", data: "bG9n" }] }), run()]);
+	assert.equal((res2 as PromiseSettledResult<any>).status, "rejected");
+	assert.deepEqual(inboxNow(), had);
+	cancel = false;
+
+	// pi never runs the command: the phone stops waiting, and a late /redo finds nothing to do.
+	redoTiming.pickupMs = 50;
+	try {
+		await assert.rejects(call("redo", { id: "e1", text: "late" }), /didn't get to it/);
+		const late = h.sent.pop().content.slice("/redo ".length);
+		await redo.handler(late, cmdCtx(h.branch));
+		assert.match(h.notes.at(-1)!, /came too late/);
+	} finally {
+		redoTiming.pickupMs = 15_000;
+	}
+
+	// While pi waits for an answer, stopping it might not end the wait: the phone is told to answer first.
+	await h.fire("ui_prompt_start", { kind: "custom", title: "Pick a file" });
+	await assert.rejects(call("redo", { id: "e1" }), /answer it first/);
+	await h.fire("ui_prompt_end", { kind: "custom", title: "Pick a file" });
+	h.list([]);
 });
 
 test("streaming output and tool activity reach the phone", async () => {

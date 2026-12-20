@@ -1,14 +1,14 @@
 // The bridge runs inside one pi session: it publishes the session's activity to the hub,
 // serves snapshots, executes remote commands, and lets a phone answer extension dialogs.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { randomId } from "./crypto.ts";
 import { actionKey, Once } from "./once.ts";
 
 /** Phone requests that change the session: run at most once per idempotency key. */
-const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "compact", "spawn", "rename", "close"]);
+const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "compact", "spawn", "rename", "close", "redo"]);
 import { HubLink, type LinkState } from "./link.ts";
 import {
 	type AgentEvent,
@@ -20,10 +20,13 @@ import {
 	contentText,
 	findImage,
 	findToolOutput,
+	findUserMessage,
 	type Item,
 	messageToItem,
 	type Prompt,
+	redoContent,
 	type Status,
+	type UserImage,
 	splitAttachedFiles,
 	toolTitle,
 	withAttachedFiles,
@@ -31,6 +34,7 @@ import {
 import { type Config, stateDir } from "./store.ts";
 import { inHerdr, spawnPi } from "./herdr.ts";
 import { CLOSE_DESCRIPTION } from "./close.ts";
+import { dropRedo, queueRedo, REDO_DESCRIPTION, redoTiming } from "./redo.ts";
 import type { VoiceHost } from "pi-speech/host";
 import { countWord, describeActivity, firstSentences, speakable } from "pi-speech/speech";
 
@@ -452,6 +456,8 @@ export class Bridge {
 				void Promise.resolve(this.pi.sendUserMessage(`/${cmd.name}`, { expandPromptTemplates: true })).catch(() => {});
 				return { ok: true };
 			}
+			case "redo":
+				return this.redo(p, device?.name ?? "remote");
 			case "spawn":
 				return spawnPi({ cwd: String(p.cwd ?? ""), prompt: typeof p.prompt === "string" ? p.prompt : undefined, spawnId: String(p.spawnId ?? "") });
 			case "commands":
@@ -556,11 +562,7 @@ export class Bridge {
 
 	private send(p: any, from: string): { ok: true; delivered: "prompt" | "steer" | "followUp" | "command" } {
 		const text = typeof p.text === "string" ? p.text : "";
-		const images = Array.isArray(p.images)
-			? p.images
-					.filter((i: any) => typeof i?.data === "string" && /^image\/(png|jpeg|gif|webp)$/.test(i?.mimeType))
-					.map((i: any) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))
-			: [];
+		const images = phoneImages(p.images);
 		const files = attachedFiles(p.files);
 		if (!text.trim() && !images.length && !files.length) throw new Error("empty message");
 		const compact = /^\/compact(?:\s+([\s\S]*))?$/.exec(text.trim());
@@ -584,6 +586,64 @@ export class Bridge {
 		return { ok: true, delivered: deliverAs };
 	}
 
+	/**
+	 * Goes back to just before one of your messages and sends it again, or `p.text` in its place (an edit).
+	 * Going back needs a command's context, so it runs as `/redo <token>` (src/redo.ts); this waits for
+	 * the outcome, so the phone hears if pi couldn't.
+	 */
+	private redo(p: any, from: string): Promise<{ ok: true }> {
+		const ts = typeof p.ts === "number" ? p.ts : undefined;
+		const entry = findUserMessage(this.ctx.sessionManager.getBranch(), String(p.id ?? ""), ts);
+		if (!entry) throw new Error("that message is no longer in this session");
+		// Stopping pi can't dismiss every dialog (one opened without pi's signal, or the terminal's own), and
+		// going back would wait for it: say what to do instead.
+		if (this.prompts.size || this.terminalPrompt) throw new Error("pi is waiting for an answer: answer it first, then redo");
+		const cmd = this.pi
+			.getCommands()
+			.find((c: any) => c.source === "extension" && /^redo(:\d+)?$/.test(c.name) && c.description === REDO_DESCRIPTION);
+		if (!cmd) throw new Error("this pi can't redo; update pi-mobile there");
+		const edit = typeof p.text === "string";
+		let content;
+		let saved: string[] = [];
+		if (!edit) content = redoContent(entry.message.content);
+		else {
+			// An edit may drop the message's attachments and add new ones, checked as a send checks them.
+			const files = attachedFiles(p.files);
+			const change = { keepImages: positions(p.keepImages), keepFiles: positions(p.keepFiles), images: phoneImages(p.images) };
+			// With no new files it can be empty (redoContent refuses it); with some it can't, so save them only then.
+			saved = files.length ? saveFiles(files) : [];
+			content = redoContent(entry.message.content, p.text, { ...change, paths: saved });
+		}
+		const words = edit ? p.text : splitAttachedFiles(contentText(entry.message.content)).text;
+		const snippet = String(words).trim().split("\n")[0].slice(0, 60);
+		const what = `${edit ? "edit and redo" : "redo"}${snippet ? ` "${snippet}"` : ""}`;
+		const notify = originalNotify(this.ctx);
+		notify?.(`From ${from}: ${what}`, "info");
+		return new Promise<{ ok: true }>((resolve, reject) => {
+			let timer: NodeJS.Timeout | undefined;
+			const token = queueRedo({
+				entryId: entry.id,
+				content,
+				expand: edit,
+				// Once pi runs the command it may wait for a long tool to stop; that is worth waiting for.
+				started: () => clearTimeout(timer),
+				done: (e) => (e ? reject(e) : resolve({ ok: true })),
+			});
+			timer = setTimeout(() => dropRedo(token) && reject(new Error("pi didn't get to it; try again")), redoTiming.pickupMs);
+			void Promise.resolve(this.pi.sendUserMessage(`/${cmd.name} ${token}`, { expandPromptTemplates: true })).catch((e) => {
+				clearTimeout(timer);
+				dropRedo(token);
+				reject(e);
+			});
+		}).catch((e) => {
+			// pi never got the message, so nothing will read the files saved for it.
+			for (const path of saved) rmSync(path, { force: true });
+			// The terminal saw "From …: redo"; it hears that it didn't happen too.
+			notify?.(`${from}'s ${what} didn't happen: ${e instanceof Error ? e.message : e}`, "warning");
+			throw e;
+		});
+	}
+
 	private models() {
 		const scoped = this.ctx.scopedModels?.map((s: any) => s.model).filter(Boolean) ?? [];
 		const list = scoped.length ? scoped : safe(() => this.ctx.modelRegistry.getAvailable()) ?? [];
@@ -594,6 +654,22 @@ export class Bridge {
 			models: list.map((m: any) => ({ provider: m.provider, id: m.id, name: m.name ?? m.id, reasoning: !!m.reasoning })),
 		};
 	}
+}
+
+/** A phone's images, as pi takes them: only the formats models read. */
+function phoneImages(raw: unknown): UserImage[] {
+	return Array.isArray(raw)
+		? raw
+				.filter((i: any) => typeof i?.data === "string" && /^image\/(png|jpeg|gif|webp)$/.test(i?.mimeType))
+				.map((i: any) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))
+		: [];
+}
+
+/** Positions in a list (which of a message's attachments to keep); undefined keeps them all. */
+function positions(raw: unknown): number[] | undefined {
+	if (raw === undefined) return undefined;
+	if (!Array.isArray(raw) || !raw.every((n) => Number.isInteger(n) && n >= 0)) throw new Error("expected a list of positions");
+	return raw;
 }
 
 /** At most this many files in one message. */

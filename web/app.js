@@ -378,6 +378,7 @@
 			renderPrompts();
 			updateComposer();
 			scrollToBottom(true);
+			sheetLive?.();
 			if (!snap.items.length && !snap.streaming) showEmpty(`<h2>Nothing here yet</h2><p>Tell pi what to do in ${esc(snap.info?.name || "this session")}.</p>`);
 		} catch (e) {
 			if (e instanceof Unauthorized) return; // machineRevoked() handles it
@@ -433,6 +434,7 @@
 			loadCurrent();
 		}
 		updateTitle();
+		sheetLive?.();
 	}
 
 	function handleEvent(ev) {
@@ -460,6 +462,7 @@
 			if (agent === S.current) setHeader();
 			updateTitle();
 			renderAttention();
+			sheetLive?.();
 			return;
 		}
 		if (ev.type === "gone") {
@@ -601,7 +604,16 @@
 		switch (item.k) {
 			case "user": {
 				node = el("div", "msg user");
-				node.textContent = item.text;
+				// A live item's id is temporary; its timestamp still finds it after a reload (`messageHere`).
+				node.dataset.ts = String(item.ts);
+				if (item.text && canRedo()) {
+					// Your words open what you can do with them: redo from here, edit and redo, copy.
+					const words = el("button", "utext", item.text);
+					words.type = "button";
+					words.setAttribute("aria-haspopup", "dialog");
+					words.onclick = () => messageSheet(item);
+					node.appendChild(words);
+				} else node.textContent = item.text;
 				if (item.files?.length) {
 					const strip = el("div", "file-chips");
 					if (item.text) strip.classList.add("after-text");
@@ -612,6 +624,16 @@
 					const strip = thumbs({ id: item.id, ts: item.ts }, item.images);
 					if (item.text) strip.classList.add("after-text");
 					node.appendChild(strip);
+				}
+				// Only attachments: no words to tap, so a ⋯ at the end of the last strip opens the same sheet.
+				if (!item.text && (item.images || item.files?.length) && canRedo()) {
+					const more = el("button", "umore");
+					more.type = "button";
+					more.setAttribute("aria-label", "Redo or edit this message");
+					more.setAttribute("aria-haspopup", "dialog");
+					more.appendChild(icon("more"));
+					more.onclick = () => messageSheet(item);
+					node.lastElementChild.appendChild(more);
 				}
 				break;
 			}
@@ -1430,20 +1452,22 @@
 	// included, is what fits the hub's request limit once base64'd and sealed (×16/9).
 	const FILE_MAX = 10 * 1024 * 1024;
 	const FILES_TOTAL_MAX = 20 * 1024 * 1024;
-	const attachedBytes = () => S.attachments.reduce((n, a) => n + (a.size ?? Math.ceil((a.data.length * 3) / 4)), 0);
-	const tooMuch = (f, size) => {
-		if (attachedBytes() + size <= FILES_TOTAL_MAX) return false;
+	// What travels: a message's own attachments in an edit (`orig`) are on pi's computer already.
+	const attachedBytes = (list) => list.reduce((n, a) => n + (a.orig !== undefined ? 0 : (a.size ?? Math.ceil((a.data.length * 3) / 4))), 0);
+	const tooMuch = (f, size, list) => {
+		if (attachedBytes(list) + size <= FILES_TOTAL_MAX) return false;
 		toast(`${f.name} doesn't fit: attachments can be 20 MB together`, "error");
 		return true;
 	};
 
-	async function addFiles(files) {
+	/** Attaches picked or pasted files to `list` (the composer's, or an edit's), then `render`s it. */
+	async function addFiles(files, list = S.attachments, render = renderAttachments) {
 		for (const f of files) {
 			if (f.type.startsWith("image/")) {
 				try {
 					const img = await downscale(f);
 					// Checked after the await, against what is attached by then (another pick may have added some).
-					if (!tooMuch(f, Math.ceil((img.data.length * 3) / 4))) S.attachments.push(img);
+					if (!tooMuch(f, Math.ceil((img.data.length * 3) / 4), list)) list.push(img);
 					continue;
 				} catch {
 					// An image this browser can't draw (HEIC, say) goes as a file; pi's computer may read it.
@@ -1453,17 +1477,17 @@
 				toast(`${f.name} is larger than 10 MB`, "error");
 				continue;
 			}
-			if (tooMuch(f, f.size)) continue;
+			if (tooMuch(f, f.size, list)) continue;
 			try {
 				const data = await base64(f);
-				if (!tooMuch(f, f.size)) {
-					S.attachments.push({ kind: "file", name: f.name || "file", mimeType: f.type || "application/octet-stream", size: f.size, data });
+				if (!tooMuch(f, f.size, list)) {
+					list.push({ kind: "file", name: f.name || "file", mimeType: f.type || "application/octet-stream", size: f.size, data });
 				}
 			} catch (e) {
 				toast(`Could not read ${f.name}: ${e.message}`, "error");
 			}
 		}
-		renderAttachments();
+		render();
 	}
 
 	function base64(file) {
@@ -1510,19 +1534,27 @@
 		});
 	}
 
-	function renderAttachments() {
-		const box = $("attachments");
+	/**
+	 * The strip of attachments with their remove buttons: the composer's, or an edit's (`list`, shown in
+	 * `box`, `after` called on each change). An image still loading from pi's computer has `load`.
+	 */
+	function renderAttachments(box = $("attachments"), list = S.attachments, after = updateSend) {
 		box.replaceChildren(
-			...S.attachments.map((a, i) => {
+			...list.map((a, i) => {
 				const w = el("div", "att");
-				const n = S.attachments.filter((b) => b.kind === a.kind).indexOf(a) + 1;
-				const several = S.attachments.filter((b) => b.kind === a.kind).length > 1;
+				const n = list.filter((b) => b.kind === a.kind).indexOf(a) + 1;
+				const several = list.filter((b) => b.kind === a.kind).length > 1;
 				let thumb;
 				if (a.kind === "file") {
 					thumb = fileChip(a.name, a.size);
 				} else {
 					thumb = el("img");
-					thumb.src = a.preview;
+					if (a.preview) thumb.src = a.preview;
+					else
+						a.load?.then(
+							(src) => (thumb.src = src),
+							() => thumb.classList.add("missing"),
+						);
 					thumb.alt = several ? `Attached image ${n}` : "Attached image";
 				}
 				// A 44 px target over the thumbnail's corner; the visible 24 px disc sits in its top-right.
@@ -1532,15 +1564,17 @@
 				x.appendChild(face);
 				x.setAttribute("aria-label", a.kind === "file" ? `Remove ${a.name}` : several ? `Remove image ${n}` : "Remove image");
 				x.onclick = () => {
-					S.attachments.splice(i, 1);
-					renderAttachments();
+					list.splice(i, 1);
+					renderAttachments(box, list, after);
+					// The button is gone with its attachment: keep focus in the strip, or on what follows it.
+					(box.querySelectorAll(".att-x")[Math.min(i, list.length - 1)] || box.nextElementSibling)?.focus({ preventScroll: true });
 				};
 				w.append(thumb, x);
 				return w;
 			}),
 		);
-		box.hidden = !S.attachments.length;
-		updateSend();
+		box.hidden = !list.length;
+		after();
 	}
 
 	// ── slash command suggestions ──────────────────────────────────────────────────
@@ -1774,6 +1808,203 @@
 			return false;
 		} finally {
 			closingNow.delete(agent);
+		}
+	}
+
+	/** Whether the session on screen can go back to one of your messages (its computer knows `redo`). */
+	function canRedo(agent = S.current) {
+		const machine = agent && fleet.machineOf(agent);
+		return !!machine && !!S.features.get(machine)?.has("redo");
+	}
+
+	/** One of your messages: send it again from there (as it was, or edited), or copy it. */
+	function messageSheet(item, agent = S.current) {
+		const a = S.agents.get(agent);
+		if (!a) return;
+		let again, edit, gone;
+		openSheet(
+			(body) => {
+				const g = group(body);
+				again = row(g, {
+					lead: "refresh",
+					title: "Redo from here",
+					sub: " ",
+					onclick: () => redoMessage(item, undefined, agent, again),
+				});
+				edit = row(g, { lead: "pencil", title: "Edit and redo", sub: "Change it, then send it from here", onclick: () => editMessageSheet(item, agent) });
+				gone = el("p", "note sheet-gone");
+				gone.setAttribute("role", "status");
+				body.appendChild(gone);
+				if (item.text && navigator.clipboard) {
+					row(g, {
+						lead: "copy",
+						title: "Copy",
+						onclick: () =>
+							navigator.clipboard.writeText(item.text).then(
+								() => (closeSheet(), toast("Copied")),
+								() => toast("Couldn't copy: this browser didn't allow it", "error"),
+							),
+					});
+				}
+				body.appendChild(el("p", "note", REDO_NOTE));
+			},
+			{ title: "Your message", subtitle: oneLine(item.text) || attachmentWords(item) },
+		);
+		// The session moves on while the sheet is open: its state, and whether the message is still there.
+		liveSheet(() => {
+			if (again.querySelector(".going")) return; // this redo is under way: pi going back is expected
+			const s = S.agents.get(agent)?.status;
+			const why = whyNotRedo(item, agent);
+			again.querySelector(".sub").textContent =
+				s === "waiting" ? "Answer pi's question first" : s === "working" ? "Stops pi, then sends this message again" : "Sends this message again";
+			again.disabled = edit.disabled = !!why;
+			gone.textContent = why;
+			gone.hidden = !why;
+		});
+	}
+
+	/**
+	 * Refreshes the open sheet when the session it shows changes (an info event, a reloaded transcript),
+	 * so it never offers what has stopped being true. Ends with the sheet.
+	 */
+	let sheetLive = null;
+	function liveSheet(refresh) {
+		sheetLive = refresh;
+		sheetGone = () => (sheetLive = null);
+		refresh();
+	}
+
+	/**
+	 * Whether one of your messages is still in its session, as far as the phone can tell: "here", "gone",
+	 * or "unknown" (the session isn't on screen, it is loading, or older messages aren't loaded).
+	 */
+	function messageHere(item, agent) {
+		if (agent !== S.current || !S.view || S.view.loading) return "unknown";
+		for (const n of document.querySelectorAll("#transcript .msg.user")) if (n.id === `i-${item.id}` || n.dataset.ts === String(item.ts)) return "here";
+		return S.view.start === 0 ? "gone" : "unknown";
+	}
+
+	/** Why a message can't be sent again from where it was any more, in words; empty while it can. */
+	function whyNotRedo(item, agent) {
+		if (!S.agents.has(agent)) return "This session is no longer shared.";
+		if (messageHere(item, agent) === "gone") return "This message is no longer in the session: pi went back past it or started over.";
+		return "";
+	}
+	const REDO_NOTE = "pi goes back to just before this message. What came after stays in the session's history (/tree in pi), but files pi changed stay changed.";
+	/** A message without words, as the sheet's subtitle: "monthly-report.pdf", "2 images", "An image and a file". */
+	const attachmentWords = (item) => {
+		const files = item.files || [];
+		const images = item.images || 0;
+		if (files.length === 1 && !images) return files[0];
+		const parts = [images && (images === 1 ? "an image" : `${images} images`), files.length && (files.length === 1 ? "a file" : `${files.length} files`)].filter(Boolean);
+		const t = parts.join(" and ");
+		return t.charAt(0).toUpperCase() + t.slice(1);
+	};
+	const oneLine = (text) => {
+		const t = String(text).trim().split("\n")[0];
+		return t.length > 80 ? `${t.slice(0, 79)}…` : t;
+	};
+
+	/** An edit's attachments as pi takes them: which of the message's own it keeps, and the new ones. */
+	function editedAttachments(tray) {
+		const own = (kind) => tray.filter((a) => a.kind === kind && a.orig !== undefined).map((a) => a.orig);
+		const added = tray.filter((a) => a.orig === undefined);
+		return {
+			keepImages: own("image"),
+			keepFiles: own("file"),
+			images: added.filter((a) => a.kind === "image").map((a) => ({ data: a.data, mimeType: a.mimeType })),
+			files: added.filter((a) => a.kind === "file").map((a) => ({ name: a.name, mimeType: a.mimeType, data: a.data })),
+		};
+	}
+
+	/** Edit one of your messages (its words and attachments), then send it from where it was. */
+	function editMessageSheet(item, agent = S.current) {
+		const a = S.agents.get(agent);
+		if (!a) return;
+		let refresh;
+		// The message's own files and images (they stay on pi's computer unless removed), then any added here.
+		const tray = [
+			...(item.files || []).map((name, i) => ({ kind: "file", orig: i, name })),
+			...Array.from({ length: item.images || 0 }, (_, i) => ({ kind: "image", orig: i, load: loadImage({ agent, id: item.id, ts: item.ts, i }) })),
+		];
+		openSheet(
+			(body) => {
+				const text = el("textarea");
+				text.value = item.text;
+				text.rows = Math.min(8, Math.max(3, item.text.split("\n").length + 1));
+				const f = el("label", "field");
+				f.append(el("span", "", "Message"), text);
+				const go = el("button", "btn primary");
+				const gone = el("p", "note sheet-gone");
+				gone.setAttribute("role", "status");
+				const empty = () => !text.value.trim() && !tray.length;
+				// Live: the label follows pi's state; a message that is gone can't be sent from there (the edit stays, to copy).
+				refresh = () => {
+					if (go.classList.contains("going")) return;
+					const why = whyNotRedo(item, agent);
+					go.textContent = S.agents.get(agent)?.status === "working" ? "Stop pi and send" : "Send from here";
+					go.disabled = empty() || !!why;
+					gone.textContent = why;
+					gone.hidden = !why;
+				};
+				go.onclick = () => (empty() ? text.focus() : redoMessage(item, text.value, agent, go, editedAttachments(tray)));
+				text.oninput = refresh;
+
+				const strip = el("div", "attachments edit-atts");
+				const draw = () => renderAttachments(strip, tray, refresh);
+				const pick = el("input");
+				pick.type = "file";
+				pick.multiple = true;
+				pick.hidden = true;
+				pick.onchange = () => {
+					addFiles([...pick.files], tray, draw);
+					pick.value = "";
+				};
+				const add = el("button", "pill att-add");
+				add.type = "button";
+				add.append(icon("plus", "sm"), "Add image or file");
+				add.onclick = () => pick.click();
+				body.append(f, strip, add, pick, gone, go, el("p", "note", REDO_NOTE));
+				draw();
+			},
+			{ title: "Edit and redo", subtitle: a.name },
+		);
+		liveSheet(refresh);
+		// Straight to the words, cursor at the end: editing is what this sheet is for.
+		const text = $("sheetBody").querySelector("textarea");
+		text.focus({ preventScroll: true });
+		text.setSelectionRange(text.value.length, text.value.length);
+	}
+
+	/**
+	 * Sends one of your messages again from where it was (`text`: edited). True once pi has gone back and
+	 * sent it. Stopping a long step can take a while, so the button says it is going back meanwhile.
+	 */
+	async function redoMessage(item, text, agent, button, attachments = {}) {
+		// A row says it in its second line; a full-width button in place of its label.
+		const label = button?.querySelector(".sub") || button;
+		const was = label && [...label.childNodes];
+		if (button) {
+			button.disabled = true;
+			label.replaceChildren(el("span", "spinner"), " Going back…");
+			label.classList.add("going");
+		}
+		try {
+			await call("redo", { id: item.id, ts: item.ts, ...(text === undefined ? {} : { text, ...attachments }) }, agent);
+			// Only the sheet that asked: you may have closed it, or opened another, while pi went back.
+			if (button?.isConnected) closeSheet();
+			toast(text === undefined ? "Sent again from there" : "Sent from there");
+			return true;
+		} catch (e) {
+			if (button) {
+				button.disabled = false;
+				label.replaceChildren(...was);
+				label.classList.remove("going");
+				sheetLive?.(); // what changed meanwhile (pi's state, the message gone) shows now
+			}
+			// A pi older than its computer's hub doesn't know the request.
+			toast(/unknown request redo/.test(e.message) ? "Update pi-mobile in that pi to redo from the phone" : e.message, "error");
+			return false;
 		}
 	}
 
@@ -2086,7 +2317,11 @@
 					if (navigator.clipboard) {
 						const b = el("button", "btn");
 						b.append(icon("copy"), "Copy link");
-						b.onclick = () => navigator.clipboard.writeText(here.url).then(() => toast("Link copied"));
+						b.onclick = () =>
+							navigator.clipboard.writeText(here.url).then(
+								() => toast("Link copied"),
+								() => toast("Couldn't copy: this browser didn't allow it", "error"),
+							);
 						body.appendChild(b);
 					}
 				},

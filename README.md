@@ -55,6 +55,7 @@ On the phone:
 - **⋯** on a session in the list renames it or closes it (the same as `/close`); the menu offers both for the session on screen.
 - The header says what the open session is doing ("Working · 0:42", "Needs you · Allow file change?").
 - Tool calls are single rows (Read, Ran, Edited…); tap one for its output. Failures open with their error; edits show a diff.
+- Tap one of your messages to **redo from here** (pi goes back to just before it and sends it again), **edit and redo** (its words, and its images and files: remove some, add others), or copy it. It works like picking that message in `/tree`: what came after stays in the session's history, but files pi changed stay changed. It stops pi first if it is working. In the terminal, `/redo` sends your last message again.
 - Only the session on screen streams its output, so ten busy sessions cost little battery or data.
 - What you send from the phone is echoed in the terminal as `From <device>: …`.
 

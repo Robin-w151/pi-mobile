@@ -496,6 +496,74 @@ async function session(theme, width, flow) {
 				await shot("15-focus-in-sheet");
 				await page.keyboard.press("Escape");
 			});
+			// Your message opens Redo from here, Edit and redo, Copy; an edit is sent from where the message was.
+			await step("redo", async () => {
+				await tap("#sessionBtn");
+				await tap(".sheet-panel .row", "api");
+				await sleep(500);
+				await tap("#i-u1 .utext");
+				await shot("15b-message-actions");
+				await tap(".sheet-panel .row", "Edit and redo");
+				const focused = await page.evaluate(() => document.activeElement?.tagName);
+				await shot("15c-edit-and-redo");
+				// The message's image and file are in the sheet's strip; remove the image.
+				const strip = await page.evaluate(() => [...document.querySelectorAll(".sheet-panel .edit-atts .att-x")].map((x) => x.getAttribute("aria-label")));
+				await tap(".sheet-panel .edit-atts .att-x[aria-label='Remove image']");
+				await shot("15c2-image-removed");
+				await page.evaluate(() => {
+					const t = document.querySelector(".sheet-panel textarea");
+					t.value = "The totals in the monthly report are wrong. Fix them and add a test.";
+					t.dispatchEvent(new Event("input"));
+				});
+				await tap(".sheet-panel .btn.primary");
+				const going = await page.evaluate(() => document.querySelector(".sheet-panel .btn.primary")?.textContent);
+				await shot("15d-going-back");
+				await sleep(1800);
+				const after = await page.evaluate(() => ({
+					sheet: !document.querySelector("#sheet").hidden,
+					users: [...document.querySelectorAll("#transcript .msg.user")].map((m) => m.textContent),
+					thumbs: document.querySelectorAll("#transcript .msg.user .thumb").length,
+				}));
+				await shot("15e-redone");
+				report.checks[`${tag} edit and redo`] = { focused, going, strip, ...after };
+				if (strip.join() !== "Remove monthly-report.pdf,Remove image" || after.thumbs !== 0 || !after.users[0]?.includes("monthly-report.pdf")) throw new Error(`edit's attachments: ${JSON.stringify({ strip, ...after })}`);
+				if (focused !== "TEXTAREA" || going !== " Going back…" || after.sheet || after.users.length !== 1 || !after.users[0].includes("add a test"))
+					throw new Error(`edit and redo: ${JSON.stringify({ focused, ...after })}`);
+				// Words removed: a message of only its file, opened from the ⋯ after it (no Copy: nothing to copy).
+				await tap("#transcript .msg.user .utext");
+				await tap(".sheet-panel .row", "Edit and redo");
+				await page.evaluate(() => {
+					const t = document.querySelector(".sheet-panel textarea");
+					t.value = "";
+					t.dispatchEvent(new Event("input"));
+				});
+				await tap(".sheet-panel .btn.primary");
+				await sleep(2000);
+				await shot("15f-attachments-only");
+				await tap("#transcript .msg.user .umore");
+				const only = await page.evaluate(() => ({
+					subtitle: document.querySelector(".sheet-panel .subtitle")?.textContent,
+					rows: [...document.querySelectorAll(".sheet-panel .row .title")].map((t) => t.textContent),
+				}));
+				await shot("15g-attachments-only-sheet");
+				await closeSheet();
+				report.checks[`${tag} a message of only attachments`] = only;
+				if (only.subtitle !== "monthly-report.pdf" || only.rows.join() !== "Redo from here,Edit and redo")
+					throw new Error(`attachments only: ${JSON.stringify(only)}`);
+				// The sheet stays true while open: pi starts a new session under it, and the message is gone.
+				await tap("#transcript .msg.user .umore");
+				await say("renew");
+				await sleep(1500);
+				const stale = await page.evaluate(() => ({
+					note: document.querySelector(".sheet-panel .sheet-gone:not([hidden])")?.textContent,
+					disabled: [...document.querySelectorAll(".sheet-panel .row")].map((r) => r.disabled),
+				}));
+				await shot("15h-message-gone");
+				await closeSheet();
+				report.checks[`${tag} a sheet whose message went away`] = stale;
+				if (!stale.note?.includes("no longer in the session") || stale.disabled.join() !== "true,true")
+					throw new Error(`stale sheet: ${JSON.stringify(stale)}`);
+			});
 			// pi starting a new session drops its link and comes back under the same id: the session stays on
 			// screen, empty, with no "stopped sharing". A pi that quits is let go after the wait (RETURN_MS).
 			await step("new pi session", async () => {
