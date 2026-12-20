@@ -42,6 +42,7 @@ It uses OpenAI's realtime model (`gpt-realtime-2`) over WebRTC with your ChatGPT
 ## Recognition
 
 - **macOS 26:** Apple's on-device SpeechAnalyzer. Free, private, live text while you talk. A small Swift helper compiles on first use (needs the Xcode command-line tools).
+- **Your own server, anywhere:** set `sttUrl` (an OpenAI-compatible `/v1` address, such as oMLX), `sttModel` (the speech model's id there) and, if it needs one, `sttKey`. No OpenAI key needed. Once set, it is used on a Mac too; set `"stt": "apple"` to keep on-device recognition there.
 - **Anywhere else:** set `OPENAI_API_KEY` for `gpt-4o-transcribe`.
 - The microphone is captured with `ffmpeg`. `PI_SPEECH_MIC` picks a device (`PI_SPEECH_FFMPEG` points at ffmpeg if it isn't on `PATH`).
 
@@ -49,7 +50,7 @@ The cleanup uses a fast model you already have in pi.
 
 ## Settings
 
-`~/.pi/agent/pi-speech/config.json`: `stt` (`auto`/`apple`/`openai`), `locale` (e.g. `"fi-FI"`), `model` (`provider/id` for cleanup and spoken briefs), `afterDictation` (`review`/`send`), `reducedMotion` (`true`: changes in a draft get a margin mark instead of a fading glow), `voiceSwitch` (`normal`/`quiet`/`eyes-free`), `turnDetection` (`server`, the terminal's default, or `semantic`), `realtimeModel`, `realtimeVoice`, plus the voice-mode settings documented in pi-mobile. Settings from pi-mobile's older `"voice"` section are copied over on first run.
+`~/.pi/agent/pi-speech/config.json`: `stt` (`auto`/`apple`/`openai`/`local`; `auto` uses `sttUrl` whenever it is set), `sttUrl`, `sttModel`, `sttKey`, `locale` (e.g. `"fi-FI"`), `model` (`provider/id` for cleanup and spoken briefs), `afterDictation` (`review`/`send`), `reducedMotion` (`true`: changes in a draft get a margin mark instead of a fading glow), `voiceSwitch` (`normal`/`quiet`/`eyes-free`), `turnDetection` (`server`, the terminal's default, or `semantic`), `realtimeModel`, `realtimeVoice`, plus the voice-mode settings documented in pi-mobile. Settings from pi-mobile's older `"voice"` section are copied over on first run.
 
 ## With pi-mobile
 

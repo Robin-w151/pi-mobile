@@ -88,7 +88,8 @@ export function chooseVoice(cfg: VoiceConfig | undefined, picked: unknown): Voic
 	const chosen = findPersona(picked);
 	const persona = chosen ?? DEFAULT_PERSONA;
 	const local = !!cfg?.ttsUrl;
-	const kokoro = (cfg?.ttsModel ?? "kokoro") === "kokoro";
+	// Servers name it by its full model id, such as "Kokoro-82M-bf16".
+	const kokoro = /kokoro/i.test(cfg?.ttsModel ?? "kokoro");
 	const own = local ? persona.kokoro : persona.openai;
 	return {
 		persona,

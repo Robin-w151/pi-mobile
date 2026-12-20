@@ -424,3 +424,81 @@ test("dictation names the likely cause when the microphone delivers only silence
 	assert.ok((await audioPeak(silent, "audio/wav"))! < SILENT_PEAK);
 	assert.ok((await audioPeak(pcmToWav(tone, 16000), "audio/wav"))! > 0.2);
 });
+
+test("recognition from your own server needs no OpenAI key", async () => {
+	const { chooseStt, findFfmpeg, pcmToWav } = await import("../src/stt.ts");
+	const { createServer } = await import("node:http");
+	const seen: { url?: string; auth?: string; body: string }[] = [];
+	let reply: [number, unknown] = [200, { text: "Fix the hub." }];
+	const server = createServer((req, res) => {
+		const chunks: Buffer[] = [];
+		req.on("data", (c) => chunks.push(c));
+		req.on("end", () => {
+			seen.push({ url: req.url, auth: req.headers.authorization, body: Buffer.concat(chunks).toString("latin1") });
+			res.writeHead(reply[0], { "content-type": "application/json" }).end(JSON.stringify(reply[1]));
+		});
+	});
+	await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+	try {
+		const sttUrl = `http://127.0.0.1:${(server.address() as any).port}/v1/`;
+		const field = (name: string) => new RegExp(`name="${name}"\\r\\n\\r\\n([^\\r]*)`).exec(seen.at(-1)!.body)?.[1];
+		const wav = pcmToWav(Buffer.alloc(3200, 1), 16000);
+
+		const stt = chooseStt({ sttUrl, sttModel: "Qwen3-ASR", sttKey: "k", locale: "de-AT" }, "/nowhere", {});
+		assert.equal(stt.name, "local");
+		assert.deepEqual(await stt.transcribe(wav, "audio/wav", ["getUserById"]), { text: "Fix the hub.", provider: "local" });
+		assert.equal(seen[0].url, "/v1/audio/transcriptions");
+		assert.equal(seen[0].auth, "Bearer k");
+		assert.equal(field("model"), "Qwen3-ASR");
+		assert.equal(field("language"), "de");
+		assert.match(field("prompt")!, /getUserById/);
+
+		// No key, no language: neither is sent. Even with an OpenAI key around, the audio stays with your server.
+		await chooseStt({ sttUrl, sttModel: "m" }, "/nowhere", { OPENAI_API_KEY: "sk" }).transcribe(wav, "audio/wav", []);
+		assert.equal(seen[1].auth, undefined);
+		assert.equal(field("language"), undefined);
+
+		// A phone's recording arrives as WAV when ffmpeg can convert it.
+		const ff = await findFfmpeg();
+		if (ff) {
+			const { execFileSync } = await import("node:child_process");
+			const webm = execFileSync(ff, ["-loglevel", "error", "-f", "lavfi", "-i", "sine=duration=0.3", "-c:a", "libopus", "-f", "webm", "-"]);
+			await stt.transcribe(webm, "audio/webm;codecs=opus", []);
+			assert.match(seen.at(-1)!.body, /filename="audio\.wav"/);
+			assert.match(seen.at(-1)!.body, /RIFF....WAVE/s);
+		}
+
+		reply = [404, { detail: "Model 'x' not found" }];
+		await assert.rejects(stt.transcribe(wav, "audio/wav", []), /Local transcription: Model 'x' not found/);
+	} finally {
+		server.close();
+	}
+	assert.throws(() => chooseStt({ sttUrl: "http://x/v1" }, "/nowhere", {}), /sttModel/);
+	assert.equal(chooseStt({ stt: "openai", sttUrl: "http://x/v1", sttModel: "m" }, "/nowhere", { OPENAI_API_KEY: "sk" }).name, "openai", "an explicit choice wins");
+	assert.equal(chooseStt({ stt: "local", sttUrl: "http://x/v1", sttModel: "m" }, "/nowhere", {}).name, "local");
+	assert.throws(() => chooseStt({ stt: "local", sttModel: "m" }, "/nowhere", { OPENAI_API_KEY: "sk" }), /needs sttUrl/);
+});
+
+test("a speech server that never answers is given up on", async () => {
+	const { localProvider, pcmToWav } = await import("../src/stt.ts");
+	const hang = ((_url: string, init: RequestInit) =>
+		new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)))) as unknown as typeof fetch;
+	const wav = pcmToWav(Buffer.alloc(320), 16000);
+	// AbortSignal.timeout doesn't hold the process open (a real connection would).
+	const alive = setInterval(() => {}, 1000);
+	try {
+		await assert.rejects(localProvider({ sttUrl: "http://x/v1", sttModel: "m" }, hang, 20).transcribe(wav, "audio/wav", []), /Local transcription: no answer within/);
+		// The caller's own abort stays an abort.
+		const ctrl = new AbortController();
+		const pending = localProvider({ sttUrl: "http://x/v1", sttModel: "m" }, hang).transcribe(wav, "audio/wav", [], ctrl.signal);
+		ctrl.abort();
+		await assert.rejects(pending, (e: any) => e?.name === "AbortError");
+	} finally {
+		clearInterval(alive);
+	}
+});
+
+test("the phone's voice pick works with a Kokoro model's full id", async () => {
+	const { chooseVoice } = await import("../src/personas.ts");
+	assert.equal(chooseVoice({ ttsUrl: "http://x/v1", ttsModel: "Kokoro-82M-bf16" }, "cedar").tts, "am_michael");
+});

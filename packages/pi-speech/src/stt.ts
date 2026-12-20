@@ -1,9 +1,10 @@
-// Speech recognition on the computer running pi. Two providers:
+// Speech recognition on the computer running pi. Three providers:
 //   apple  — Apple SpeechAnalyzer through a small Swift helper, compiled once into the state dir.
 //            On-device, free, streaming partials, contextual strings. macOS 26+ with Xcode tools.
 //   openai — gpt-4o-transcribe with OPENAI_API_KEY (any OS), vocabulary passed as a prompt. Live, it
 //            transcribes the recording in pieces of about a minute cut at pauses (piecewiseLive), so a
 //            long dictation gets settled text (and a draft, and a transcript on disk) while you talk.
+//   local  — the same requests to your own OpenAI-compatible server (`sttUrl`), without any OpenAI key.
 
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
@@ -13,7 +14,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import type { VoiceConfig } from "./config.ts";
+import { languageOf, type VoiceConfig } from "./config.ts";
 
 const run = promisify(execFile);
 const SWIFT_SOURCE = fileURLToPath(new URL("./apple-stt.swift", import.meta.url));
@@ -38,7 +39,7 @@ export interface LiveTranscription {
 }
 
 export interface SttProvider {
-	name: "apple" | "openai";
+	name: "apple" | "openai" | "local";
 	/** Transcribes a complete recording (any container ffmpeg or the provider can read). */
 	transcribe(audio: Buffer, mime: string, hints: string[], signal?: AbortSignal): Promise<Transcript>;
 	/** Streaming recognition with partial results, when supported. */
@@ -70,7 +71,7 @@ export async function findFfmpeg(): Promise<string | null> {
 }
 
 /** Writes `audio` to a temp file, converted to 16 kHz mono WAV when ffmpeg is available. */
-async function toWavFile(audio: Buffer, mime: string): Promise<{ path: string; cleanup: () => void }> {
+async function toWavFile(audio: Buffer, mime: string, signal?: AbortSignal): Promise<{ path: string; cleanup: () => void }> {
 	const dir = join(tmpdir(), `pi-speech-${randomBytes(6).toString("hex")}`);
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	const cleanup = () => rmSync(dir, { recursive: true, force: true });
@@ -81,11 +82,23 @@ async function toWavFile(audio: Buffer, mime: string): Promise<{ path: string; c
 	if (!ff) return { path: src, cleanup };
 	const out = join(dir, "in.wav");
 	try {
-		await run(ff, ["-loglevel", "error", "-i", src, "-ar", "16000", "-ac", "1", out], { timeout: 30_000 });
+		await run(ff, ["-loglevel", "error", "-i", src, "-ar", "16000", "-ac", "1", out], { timeout: 30_000, signal });
 		return { path: out, cleanup };
 	} catch (e) {
 		cleanup();
+		if (signal?.aborted) throw e;
 		throw new Error(`could not decode the recording: ${String((e as any)?.stderr || e).trim().slice(0, 200)}`);
+	}
+}
+
+/** `audio` as 16 kHz mono WAV, or null when there is no ffmpeg here to convert it. */
+async function convertToWav(audio: Buffer, mime: string, signal?: AbortSignal): Promise<Buffer | null> {
+	if (!(await findFfmpeg())) return null;
+	const file = await toWavFile(audio, mime, signal);
+	try {
+		return readFileSync(file.path);
+	} finally {
+		file.cleanup();
 	}
 }
 
@@ -281,25 +294,90 @@ export function appleProvider(stateDir: string, locale?: string): SttProvider {
 
 // ── OpenAI ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export function openaiProvider(apiKey: string, fetchImpl: typeof fetch = fetch, base = "https://api.openai.com/v1"): SttProvider {
+export function openaiProvider(apiKey: string, fetchImpl: typeof fetch = fetch): SttProvider {
+	return transcriptionProvider({ name: "openai", label: "OpenAI transcription", base: "https://api.openai.com/v1", key: apiKey, model: "gpt-4o-transcribe" }, fetchImpl);
+}
+
+/**
+ * How long a transcription may take before it is given up: a minute (a local server may first load its
+ * model), plus about two seconds per second of 16 kHz WAV.
+ */
+export const ANSWER_WITHIN_MS = 60_000;
+const answerWithin = (base: number, bytes: number) => base + bytes / 16;
+
+/** Your own OpenAI-compatible server (`sttUrl`). */
+export function localProvider(config: VoiceConfig, fetchImpl: typeof fetch = fetch, answerWithinMs = ANSWER_WITHIN_MS): SttProvider {
+	if (!config.sttModel) throw new Error("speech recognition needs sttModel: the id of the speech model on your server (sttUrl)");
+	return transcriptionProvider(
+		{
+			name: "local",
+			label: "Local transcription",
+			base: String(config.sttUrl).replace(/\/+$/, ""),
+			key: config.sttKey,
+			model: config.sttModel,
+			// Only when `locale` says so: unlike voice mode, no guess from the system language here. A
+			// local model detects the language itself, and a wrong hint is worse than none.
+			language: languageOf(config.locale),
+			toWav: true,
+			answerWithinMs,
+		},
+		fetchImpl,
+	);
+}
+
+interface TranscriptionTarget {
+	name: "openai" | "local";
+	/** What error messages call it. */
+	label: string;
+	base: string;
+	key?: string;
+	model: string;
+	language?: string;
+	/** Convert phone recordings (WebM, MP4) to WAV first when ffmpeg is here: not every server can read them. */
+	toWav?: boolean;
+	/** Base time to answer in (see ANSWER_WITHIN_MS). */
+	answerWithinMs?: number;
+}
+
+function transcriptionProvider(target: TranscriptionTarget, fetchImpl: typeof fetch): SttProvider {
 	const provider: SttProvider = {
-		name: "openai",
+		name: target.name,
 		async transcribe(audio, mime, hints, signal) {
+			if (target.toWav && !/wav/.test(mime || "wav")) {
+				const wav = await convertToWav(audio, mime, signal);
+				if (wav) [audio, mime] = [wav, "audio/wav"];
+			}
+			// A server that takes the request and never answers would leave the dictation waiting for good.
+			const ms = Math.round(answerWithin(target.answerWithinMs ?? ANSWER_WITHIN_MS, audio.length));
+			const timeout = AbortSignal.timeout(ms);
 			const fd = new FormData();
 			fd.append("file", new Blob([new Uint8Array(audio)], { type: mime || "audio/wav" }), `audio.${extFor(mime)}`);
-			fd.append("model", "gpt-4o-transcribe");
+			fd.append("model", target.model);
+			if (target.language) fd.append("language", target.language);
 			// The prompt biases recognition toward these names; it is not an instruction.
 			if (hints.length) fd.append("prompt", `Software development dictation. Names: ${hints.slice(0, 80).join(", ")}`.slice(0, 2000));
-			const res = await fetchImpl(`${base}/audio/transcriptions`, { method: "POST", headers: { authorization: `Bearer ${apiKey}` }, body: fd, signal });
-			const body: any = await res.json().catch(() => ({}));
-			if (!res.ok) throw new Error(`OpenAI transcription: ${body?.error?.message ?? `HTTP ${res.status}`}`);
+			let res: Response;
+			let body: any;
+			try {
+				res = await fetchImpl(`${target.base}/audio/transcriptions`, {
+					method: "POST",
+					headers: target.key ? { authorization: `Bearer ${target.key}` } : {},
+					body: fd,
+					signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+				});
+				body = await res.json().catch(() => ({}));
+			} catch (e) {
+				if (timeout.aborted && !signal?.aborted) throw new Error(`${target.label}: no answer within ${Math.round(ms / 1000)} s`);
+				throw e;
+			}
+			if (!res.ok) throw new Error(`${target.label}: ${body?.error?.message ?? (typeof body?.detail === "string" ? body.detail : `HTTP ${res.status}`)}`);
 			const text = String(body.text ?? "");
 			// On near-silent audio the transcriber can return its prompt as the transcript; that is no speech.
-			return { text: /Software development dictation\. Names:/i.test(text) ? "" : text, provider: "openai" };
+			return { text: /Software development dictation\. Names:/i.test(text) ? "" : text, provider: target.name };
 		},
 		// No streaming over plain HTTP: pieces of about a minute, cut at pauses, each transcribed as it ends.
 		live(rate, hints) {
-			return piecewiseLive(async (wav, signal) => (await provider.transcribe(wav, "audio/wav", hints, signal)).text, rate, "openai");
+			return piecewiseLive(async (wav, signal) => (await provider.transcribe(wav, "audio/wav", hints, signal)).text, rate, target.name);
 		},
 	};
 	return provider;
@@ -415,12 +493,19 @@ export function piecewiseLive(
 	return live;
 }
 
-/** The configured provider, or the first usable one: Apple on macOS, else OpenAI with a key. */
+/**
+ * The configured provider, or the first usable one: your own server (`sttUrl`, also on a Mac), Apple on
+ * macOS, else OpenAI with a key.
+ */
 export function chooseStt(config: VoiceConfig | undefined, stateDir: string, env = process.env): SttProvider {
 	const want = config?.stt ?? "auto";
 	const key = env.OPENAI_API_KEY;
+	if (want === "local" || (want === "auto" && config?.sttUrl)) {
+		if (!config?.sttUrl) throw new Error('speech recognition "local" needs sttUrl: the /v1 address of your speech server');
+		return localProvider(config);
+	}
 	if (want === "openai" || (want === "auto" && process.platform !== "darwin")) {
-		if (!key) throw new Error("speech recognition needs OPENAI_API_KEY on this system (or macOS 26 for on-device recognition)");
+		if (!key) throw new Error("speech recognition needs your own server (sttUrl) or OPENAI_API_KEY on this system (or macOS 26 for on-device recognition)");
 		return openaiProvider(key);
 	}
 	return appleProvider(stateDir, config?.locale);
