@@ -1,7 +1,7 @@
 // The bridge runs inside one pi session: it publishes the session's activity to the hub,
 // serves snapshots, executes remote commands, and lets a phone answer extension dialogs.
 
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { randomId } from "./crypto.ts";
@@ -604,14 +604,15 @@ export class Bridge {
 		if (!cmd) throw new Error("this pi can't redo; update pi-mobile there");
 		const edit = typeof p.text === "string";
 		let content;
+		let saved: string[] = [];
 		if (!edit) content = redoContent(entry.message.content);
 		else {
 			// An edit may drop the message's attachments and add new ones, checked as a send checks them.
 			const files = attachedFiles(p.files);
 			const change = { keepImages: positions(p.keepImages), keepFiles: positions(p.keepFiles), images: phoneImages(p.images) };
-			// Checked before new files are saved, so a refused edit leaves nothing behind.
-			content = redoContent(entry.message.content, p.text, { ...change, paths: files.map((f) => f.name) });
-			if (files.length) content = redoContent(entry.message.content, p.text, { ...change, paths: saveFiles(files) });
+			// With no new files it can be empty (redoContent refuses it); with some it can't, so save them only then.
+			saved = files.length ? saveFiles(files) : [];
+			content = redoContent(entry.message.content, p.text, { ...change, paths: saved });
 		}
 		const words = edit ? p.text : splitAttachedFiles(contentText(entry.message.content)).text;
 		const snippet = String(words).trim().split("\n")[0].slice(0, 60);
@@ -635,6 +636,8 @@ export class Bridge {
 				reject(e);
 			});
 		}).catch((e) => {
+			// pi never got the message, so nothing will read the files saved for it.
+			for (const path of saved) rmSync(path, { force: true });
 			// The terminal saw "From …: redo"; it hears that it didn't happen too.
 			notify?.(`${from}'s ${what} didn't happen: ${e instanceof Error ? e.message : e}`, "warning");
 			throw e;

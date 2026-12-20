@@ -261,6 +261,10 @@ main#scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit
 .msg.user .utext { display: block; width: 100%; text-align: inherit; white-space: inherit; line-height: inherit; overflow-wrap: anywhere; -webkit-touch-callout: none; }
 .msg.user .utext:active { opacity: .7; }
 .msg.user .utext:focus-visible { outline-color: currentColor; outline-offset: 4px; }
+/* A message of only attachments: ⋯ after them opens the same sheet (its words would, if it had any). */
+.msg.user .umore { flex: none; align-self: center; margin-left: auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; color: inherit; }
+.msg.user .umore:active { background: color-mix(in srgb, currentColor 10%, transparent); }
+.msg.user .umore:focus-visible { outline-color: currentColor; outline-offset: -2px; }
 /* Redo waiting for pi to stop: the spinner beside the words, in a row's second line or a button's label. */
 .going { display: inline-flex; align-items: center; gap: 8px; }
 .row .sub.going { display: flex; }

@@ -529,6 +529,27 @@ async function session(theme, width, flow) {
 				if (strip.join() !== "Remove monthly-report.pdf,Remove image" || after.thumbs !== 0 || !after.users[0]?.includes("monthly-report.pdf")) throw new Error(`edit's attachments: ${JSON.stringify({ strip, ...after })}`);
 				if (focused !== "TEXTAREA" || going !== " Going back…" || after.sheet || after.users.length !== 1 || !after.users[0].includes("add a test"))
 					throw new Error(`edit and redo: ${JSON.stringify({ focused, ...after })}`);
+				// Words removed: a message of only its file, opened from the ⋯ after it (no Copy: nothing to copy).
+				await tap("#transcript .msg.user .utext");
+				await tap(".sheet-panel .row", "Edit and redo");
+				await page.evaluate(() => {
+					const t = document.querySelector(".sheet-panel textarea");
+					t.value = "";
+					t.dispatchEvent(new Event("input"));
+				});
+				await tap(".sheet-panel .btn.primary");
+				await sleep(2000);
+				await shot("15f-attachments-only");
+				await tap("#transcript .msg.user .umore");
+				const only = await page.evaluate(() => ({
+					subtitle: document.querySelector(".sheet-panel .subtitle")?.textContent,
+					rows: [...document.querySelectorAll(".sheet-panel .row .title")].map((t) => t.textContent),
+				}));
+				await shot("15g-attachments-only-sheet");
+				await closeSheet();
+				report.checks[`${tag} a message of only attachments`] = only;
+				if (only.subtitle !== "monthly-report.pdf" || only.rows.join() !== "Redo from here,Edit and redo")
+					throw new Error(`attachments only: ${JSON.stringify(only)}`);
 			});
 			// pi starting a new session drops its link and comes back under the same id: the session stays on
 			// screen, empty, with no "stopped sharing". A pi that quits is let go after the wait (RETURN_MS).

@@ -620,6 +620,16 @@
 					if (item.text) strip.classList.add("after-text");
 					node.appendChild(strip);
 				}
+				// Only attachments: no words to tap, so a ⋯ at the end of the last strip opens the same sheet.
+				if (!item.text && (item.images || item.files?.length) && canRedo()) {
+					const more = el("button", "umore");
+					more.type = "button";
+					more.setAttribute("aria-label", "Redo or edit this message");
+					more.setAttribute("aria-haspopup", "dialog");
+					more.appendChild(icon("more"));
+					more.onclick = () => messageSheet(item);
+					node.lastElementChild.appendChild(more);
+				}
 				break;
 			}
 			case "assistant":
@@ -1817,7 +1827,7 @@
 					onclick: () => redoMessage(item, undefined, agent, again),
 				});
 				row(g, { lead: "pencil", title: "Edit and redo", sub: "Change it, then send it from here", onclick: () => editMessageSheet(item, agent) });
-				if (navigator.clipboard) {
+				if (item.text && navigator.clipboard) {
 					row(g, {
 						lead: "copy",
 						title: "Copy",
@@ -1830,10 +1840,19 @@
 				}
 				body.appendChild(el("p", "note", REDO_NOTE));
 			},
-			{ title: "Your message", subtitle: oneLine(item.text) },
+			{ title: "Your message", subtitle: oneLine(item.text) || attachmentWords(item) },
 		);
 	}
 	const REDO_NOTE = "pi goes back to just before this message. What came after stays in the session's history (/tree in pi), but files pi changed stay changed.";
+	/** A message without words, as the sheet's subtitle: "monthly-report.pdf", "2 images", "An image and a file". */
+	const attachmentWords = (item) => {
+		const files = item.files || [];
+		const images = item.images || 0;
+		if (files.length === 1 && !images) return files[0];
+		const parts = [images && (images === 1 ? "an image" : `${images} images`), files.length && (files.length === 1 ? "a file" : `${files.length} files`)].filter(Boolean);
+		const t = parts.join(" and ");
+		return t.charAt(0).toUpperCase() + t.slice(1);
+	};
 	const oneLine = (text) => {
 		const t = String(text).trim().split("\n")[0];
 		return t.length > 80 ? `${t.slice(0, 79)}…` : t;

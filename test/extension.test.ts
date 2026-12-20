@@ -1,7 +1,7 @@
 // Drives the extension through a fake pi host and a test phone speaking the real protocol.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
@@ -12,6 +12,7 @@ process.env.PI_CODING_AGENT_DIR = dir;
 const { default: remoteControl } = await import("../src/index.ts");
 const { processHub } = await import("../src/link.ts");
 const { linkSecret, stateDir } = await import("../src/store.ts");
+const { withAttachedFiles } = await import("../src/protocol.ts");
 const { HubLink } = await import("../src/link.ts");
 
 type Handler = (event: any, ctx: any) => Promise<any> | any;
@@ -382,6 +383,29 @@ test("redo from one of your messages, as it was or edited", async () => {
 	assert.deepEqual(image, { type: "image", data: png, mimeType: "image/png" });
 	await assert.rejects(call("redo", { id: "e1", text: "x", keepImages: ["a"] }), /list of positions/);
 
+	// A message with images and files of its own: keep image 1 (positions as the phone counts them, a
+	// malformed image included) and none of its files.
+	const inbox = join(stateDir(), "inbox");
+	const img = (data: string) => ({ type: "image", data, mimeType: "image/png" });
+	h.branch.push({
+		type: "message",
+		id: "e3",
+		parentId: "e2",
+		timestamp: "2026-10-09T10:00:02Z",
+		message: {
+			role: "user",
+			content: [{ type: "text", text: withAttachedFiles([join(inbox, "1-abcd-a.txt"), join(inbox, "2-efgh-b.txt")], "two of each") }, { type: "image" }, img("ONE"), img("TWO")],
+			timestamp: 3,
+		},
+	});
+	try {
+		const [k] = await Promise.all([call("redo", { id: "e3", text: "only the first", keepImages: [1], keepFiles: [] }), runCommand()]);
+		assert.deepEqual(k, { ok: true });
+		assert.deepEqual(h.sent.at(-1).content, [{ type: "text", text: "only the first" }, img("ONE")]);
+	} finally {
+		h.branch.pop();
+	}
+
 	await assert.rejects(call("redo", { id: "e2" }), /no longer in this session/);
 	await assert.rejects(call("redo", { id: "e1", text: " " }), /empty message/);
 	h.list([]);
@@ -433,6 +457,12 @@ test("redo: going back past a message with no reply, and when it can't happen", 
 	const [res] = await Promise.allSettled([call("redo", { id: "e1" }), run()]);
 	assert.match(String((res as PromiseRejectedResult).reason?.message), /another extension stopped it/);
 	assert.match(h.notes.at(-1)!, /test phone's redo "fix the bug" didn't happen/);
+	// An edit's new file was saved for pi; pi never got the message, so it is gone again.
+	const inboxNow = () => (existsSync(join(stateDir(), "inbox")) ? readdirSync(join(stateDir(), "inbox")) : []);
+	const had = inboxNow();
+	const [res2] = await Promise.allSettled([call("redo", { id: "e1", text: "with a log", files: [{ name: "late.log", data: "bG9n" }] }), run()]);
+	assert.equal((res2 as PromiseSettledResult<any>).status, "rejected");
+	assert.deepEqual(inboxNow(), had);
 	cancel = false;
 
 	// pi never runs the command: the phone stops waiting, and a late /redo finds nothing to do.

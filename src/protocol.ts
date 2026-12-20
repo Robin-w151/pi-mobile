@@ -157,8 +157,9 @@ export function redoContent(content: Content | readonly any[], text?: string, ch
 		return (Array.isArray(content) ? content : []).filter((c: any) => c?.type === "text" || c?.type === "image");
 	}
 	const keep = <T>(list: T[], at?: readonly number[]) => (at ? list.filter((_, i) => at.includes(i)) : list);
-	const own = Array.isArray(content) ? content.filter((c: any) => c?.type === "image" && typeof c.data === "string") : [];
-	const images: UserImage[] = [...keep(own, change.keepImages), ...(change.images ?? [])];
+	// Numbered as the phone counts them (every image part, as imageCount does); malformed ones drop after.
+	const own = Array.isArray(content) ? content.filter((c: any) => c?.type === "image") : [];
+	const images: UserImage[] = [...keep(own, change.keepImages).filter((c: any) => typeof c.data === "string"), ...(change.images ?? [])];
 	const paths = [...keep(splitAttachedFiles(contentText(content as Content)).paths, change.keepFiles), ...(change.paths ?? [])];
 	const body = withAttachedFiles(paths, text);
 	if (!body.trim() && !images.length) throw new Error("empty message");
