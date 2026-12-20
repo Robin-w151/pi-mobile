@@ -26,6 +26,7 @@ import {
 	type Prompt,
 	redoContent,
 	type Status,
+	type UserImage,
 	splitAttachedFiles,
 	toolTitle,
 	withAttachedFiles,
@@ -561,11 +562,7 @@ export class Bridge {
 
 	private send(p: any, from: string): { ok: true; delivered: "prompt" | "steer" | "followUp" | "command" } {
 		const text = typeof p.text === "string" ? p.text : "";
-		const images = Array.isArray(p.images)
-			? p.images
-					.filter((i: any) => typeof i?.data === "string" && /^image\/(png|jpeg|gif|webp)$/.test(i?.mimeType))
-					.map((i: any) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))
-			: [];
+		const images = phoneImages(p.images);
 		const files = attachedFiles(p.files);
 		if (!text.trim() && !images.length && !files.length) throw new Error("empty message");
 		const compact = /^\/compact(?:\s+([\s\S]*))?$/.exec(text.trim());
@@ -601,12 +598,21 @@ export class Bridge {
 		// Stopping pi can't dismiss every dialog (one opened without pi's signal, or the terminal's own), and
 		// going back would wait for it: say what to do instead.
 		if (this.prompts.size || this.terminalPrompt) throw new Error("pi is waiting for an answer: answer it first, then redo");
-		const edit = typeof p.text === "string";
-		const content = redoContent(entry.message.content, edit ? p.text : undefined);
 		const cmd = this.pi
 			.getCommands()
 			.find((c: any) => c.source === "extension" && /^redo(:\d+)?$/.test(c.name) && c.description === REDO_DESCRIPTION);
 		if (!cmd) throw new Error("this pi can't redo; update pi-mobile there");
+		const edit = typeof p.text === "string";
+		let content;
+		if (!edit) content = redoContent(entry.message.content);
+		else {
+			// An edit may drop the message's attachments and add new ones, checked as a send checks them.
+			const files = attachedFiles(p.files);
+			const change = { keepImages: positions(p.keepImages), keepFiles: positions(p.keepFiles), images: phoneImages(p.images) };
+			// Checked before new files are saved, so a refused edit leaves nothing behind.
+			content = redoContent(entry.message.content, p.text, { ...change, paths: files.map((f) => f.name) });
+			if (files.length) content = redoContent(entry.message.content, p.text, { ...change, paths: saveFiles(files) });
+		}
 		const words = edit ? p.text : splitAttachedFiles(contentText(entry.message.content)).text;
 		const snippet = String(words).trim().split("\n")[0].slice(0, 60);
 		const what = `${edit ? "edit and redo" : "redo"}${snippet ? ` "${snippet}"` : ""}`;
@@ -645,6 +651,22 @@ export class Bridge {
 			models: list.map((m: any) => ({ provider: m.provider, id: m.id, name: m.name ?? m.id, reasoning: !!m.reasoning })),
 		};
 	}
+}
+
+/** A phone's images, as pi takes them: only the formats models read. */
+function phoneImages(raw: unknown): UserImage[] {
+	return Array.isArray(raw)
+		? raw
+				.filter((i: any) => typeof i?.data === "string" && /^image\/(png|jpeg|gif|webp)$/.test(i?.mimeType))
+				.map((i: any) => ({ type: "image" as const, data: i.data, mimeType: i.mimeType }))
+		: [];
+}
+
+/** Positions in a list (which of a message's attachments to keep); undefined keeps them all. */
+function positions(raw: unknown): number[] | undefined {
+	if (raw === undefined) return undefined;
+	if (!Array.isArray(raw) || !raw.every((n) => Number.isInteger(n) && n >= 0)) throw new Error("expected a list of positions");
+	return raw;
 }
 
 /** At most this many files in one message. */

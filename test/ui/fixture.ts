@@ -236,11 +236,15 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				if (at < 0) throw new Error("that message is no longer in this session");
 				const was = f.items[at] as Extract<Item, { k: "user" }>;
 				const text = typeof p.text === "string" ? p.text : was.text;
-				console.log(`redo ${f.info.agent} ${JSON.stringify(text)}`);
+				// An edit keeps the attachments it names (by position) and adds new ones.
+				const keep = <T,>(list: T[], at?: number[]) => (at ? list.filter((_, i) => at.includes(i)) : list);
+				const files = [...keep(was.files ?? [], p.keepFiles), ...(p.files ?? []).map((x: any) => String(x.name))];
+				const images = keep(Array.from({ length: was.images }, (_, i) => i), p.keepImages).length + (p.images?.length ?? 0);
+				console.log(`redo ${f.info.agent} ${JSON.stringify(text)} images=${images} files=${files.join(",")}`);
 				// pi takes a moment to stop and go back: long enough to see the phone say "Going back…".
 				return new Promise((r) =>
 					setTimeout(() => {
-						f.items = [...f.items.slice(0, at), { ...was, id: `r${Date.now()}`, text, ts: Date.now() }];
+						f.items = [...f.items.slice(0, at), { ...was, id: `r${Date.now()}`, text, images, files, ts: Date.now() }];
 						emit(f, { type: "reset" });
 						r({ ok: true });
 					}, 1500),

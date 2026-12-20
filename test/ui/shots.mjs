@@ -506,6 +506,10 @@ async function session(theme, width, flow) {
 				await tap(".sheet-panel .row", "Edit and redo");
 				const focused = await page.evaluate(() => document.activeElement?.tagName);
 				await shot("15c-edit-and-redo");
+				// The message's image and file are in the sheet's strip; remove the image.
+				const strip = await page.evaluate(() => [...document.querySelectorAll(".sheet-panel .edit-atts .att-x")].map((x) => x.getAttribute("aria-label")));
+				await tap(".sheet-panel .edit-atts .att-x[aria-label='Remove image']");
+				await shot("15c2-image-removed");
 				await page.evaluate(() => {
 					const t = document.querySelector(".sheet-panel textarea");
 					t.value = "The totals in the monthly report are wrong. Fix them and add a test.";
@@ -518,9 +522,11 @@ async function session(theme, width, flow) {
 				const after = await page.evaluate(() => ({
 					sheet: !document.querySelector("#sheet").hidden,
 					users: [...document.querySelectorAll("#transcript .msg.user")].map((m) => m.textContent),
+					thumbs: document.querySelectorAll("#transcript .msg.user .thumb").length,
 				}));
 				await shot("15e-redone");
-				report.checks[`${tag} edit and redo`] = { focused, going, ...after };
+				report.checks[`${tag} edit and redo`] = { focused, going, strip, ...after };
+				if (strip.join() !== "Remove monthly-report.pdf,Remove image" || after.thumbs !== 0 || !after.users[0]?.includes("monthly-report.pdf")) throw new Error(`edit's attachments: ${JSON.stringify({ strip, ...after })}`);
 				if (focused !== "TEXTAREA" || going !== " Going back…" || after.sheet || after.users.length !== 1 || !after.users[0].includes("add a test"))
 					throw new Error(`edit and redo: ${JSON.stringify({ focused, ...after })}`);
 			});

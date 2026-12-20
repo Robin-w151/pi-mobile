@@ -1437,20 +1437,22 @@
 	// included, is what fits the hub's request limit once base64'd and sealed (×16/9).
 	const FILE_MAX = 10 * 1024 * 1024;
 	const FILES_TOTAL_MAX = 20 * 1024 * 1024;
-	const attachedBytes = () => S.attachments.reduce((n, a) => n + (a.size ?? Math.ceil((a.data.length * 3) / 4)), 0);
-	const tooMuch = (f, size) => {
-		if (attachedBytes() + size <= FILES_TOTAL_MAX) return false;
+	// What travels: a message's own attachments in an edit (`orig`) are on pi's computer already.
+	const attachedBytes = (list) => list.reduce((n, a) => n + (a.orig !== undefined ? 0 : (a.size ?? Math.ceil((a.data.length * 3) / 4))), 0);
+	const tooMuch = (f, size, list) => {
+		if (attachedBytes(list) + size <= FILES_TOTAL_MAX) return false;
 		toast(`${f.name} doesn't fit: attachments can be 20 MB together`, "error");
 		return true;
 	};
 
-	async function addFiles(files) {
+	/** Attaches picked or pasted files to `list` (the composer's, or an edit's), then `render`s it. */
+	async function addFiles(files, list = S.attachments, render = renderAttachments) {
 		for (const f of files) {
 			if (f.type.startsWith("image/")) {
 				try {
 					const img = await downscale(f);
 					// Checked after the await, against what is attached by then (another pick may have added some).
-					if (!tooMuch(f, Math.ceil((img.data.length * 3) / 4))) S.attachments.push(img);
+					if (!tooMuch(f, Math.ceil((img.data.length * 3) / 4), list)) list.push(img);
 					continue;
 				} catch {
 					// An image this browser can't draw (HEIC, say) goes as a file; pi's computer may read it.
@@ -1460,17 +1462,17 @@
 				toast(`${f.name} is larger than 10 MB`, "error");
 				continue;
 			}
-			if (tooMuch(f, f.size)) continue;
+			if (tooMuch(f, f.size, list)) continue;
 			try {
 				const data = await base64(f);
-				if (!tooMuch(f, f.size)) {
-					S.attachments.push({ kind: "file", name: f.name || "file", mimeType: f.type || "application/octet-stream", size: f.size, data });
+				if (!tooMuch(f, f.size, list)) {
+					list.push({ kind: "file", name: f.name || "file", mimeType: f.type || "application/octet-stream", size: f.size, data });
 				}
 			} catch (e) {
 				toast(`Could not read ${f.name}: ${e.message}`, "error");
 			}
 		}
-		renderAttachments();
+		render();
 	}
 
 	function base64(file) {
@@ -1517,19 +1519,27 @@
 		});
 	}
 
-	function renderAttachments() {
-		const box = $("attachments");
+	/**
+	 * The strip of attachments with their remove buttons: the composer's, or an edit's (`list`, shown in
+	 * `box`, `after` called on each change). An image still loading from pi's computer has `load`.
+	 */
+	function renderAttachments(box = $("attachments"), list = S.attachments, after = updateSend) {
 		box.replaceChildren(
-			...S.attachments.map((a, i) => {
+			...list.map((a, i) => {
 				const w = el("div", "att");
-				const n = S.attachments.filter((b) => b.kind === a.kind).indexOf(a) + 1;
-				const several = S.attachments.filter((b) => b.kind === a.kind).length > 1;
+				const n = list.filter((b) => b.kind === a.kind).indexOf(a) + 1;
+				const several = list.filter((b) => b.kind === a.kind).length > 1;
 				let thumb;
 				if (a.kind === "file") {
 					thumb = fileChip(a.name, a.size);
 				} else {
 					thumb = el("img");
-					thumb.src = a.preview;
+					if (a.preview) thumb.src = a.preview;
+					else
+						a.load?.then(
+							(src) => (thumb.src = src),
+							() => thumb.classList.add("missing"),
+						);
 					thumb.alt = several ? `Attached image ${n}` : "Attached image";
 				}
 				// A 44 px target over the thumbnail's corner; the visible 24 px disc sits in its top-right.
@@ -1539,15 +1549,17 @@
 				x.appendChild(face);
 				x.setAttribute("aria-label", a.kind === "file" ? `Remove ${a.name}` : several ? `Remove image ${n}` : "Remove image");
 				x.onclick = () => {
-					S.attachments.splice(i, 1);
-					renderAttachments();
+					list.splice(i, 1);
+					renderAttachments(box, list, after);
+					// The button is gone with its attachment: keep focus in the strip, or on what follows it.
+					(box.querySelectorAll(".att-x")[Math.min(i, list.length - 1)] || box.nextElementSibling)?.focus({ preventScroll: true });
 				};
 				w.append(thumb, x);
 				return w;
 			}),
 		);
-		box.hidden = !S.attachments.length;
-		updateSend();
+		box.hidden = !list.length;
+		after();
 	}
 
 	// ── slash command suggestions ──────────────────────────────────────────────────
@@ -1827,12 +1839,28 @@
 		return t.length > 80 ? `${t.slice(0, 79)}…` : t;
 	};
 
-	/** Edit one of your messages, then send it from where it was. */
+	/** An edit's attachments as pi takes them: which of the message's own it keeps, and the new ones. */
+	function editedAttachments(tray) {
+		const own = (kind) => tray.filter((a) => a.kind === kind && a.orig !== undefined).map((a) => a.orig);
+		const added = tray.filter((a) => a.orig === undefined);
+		return {
+			keepImages: own("image"),
+			keepFiles: own("file"),
+			images: added.filter((a) => a.kind === "image").map((a) => ({ data: a.data, mimeType: a.mimeType })),
+			files: added.filter((a) => a.kind === "file").map((a) => ({ name: a.name, mimeType: a.mimeType, data: a.data })),
+		};
+	}
+
+	/** Edit one of your messages (its words and attachments), then send it from where it was. */
 	function editMessageSheet(item, agent = S.current) {
 		const a = S.agents.get(agent);
 		if (!a) return;
 		const busy = a.status === "working";
-		const kept = [item.images && (item.images === 1 ? "its image" : `its ${item.images} images`), item.files?.length && (item.files.length === 1 ? "its file" : `its ${item.files.length} files`)].filter(Boolean);
+		// The message's own files and images (they stay on pi's computer unless removed), then any added here.
+		const tray = [
+			...(item.files || []).map((name, i) => ({ kind: "file", orig: i, name })),
+			...Array.from({ length: item.images || 0 }, (_, i) => ({ kind: "image", orig: i, load: loadImage({ agent, id: item.id, ts: item.ts, i }) })),
+		];
 		openSheet(
 			(body) => {
 				const text = el("textarea");
@@ -1841,15 +1869,27 @@
 				const f = el("label", "field");
 				f.append(el("span", "", "Message"), text);
 				const go = el("button", "btn primary", busy ? "Stop pi and send" : "Send from here");
-				go.onclick = () => {
-					const value = text.value;
-					if (!value.trim() && !kept.length) return text.focus();
-					redoMessage(item, value, agent, go);
+				const empty = () => !text.value.trim() && !tray.length;
+				const refresh = () => (go.disabled = empty());
+				go.onclick = () => (empty() ? text.focus() : redoMessage(item, text.value, agent, go, editedAttachments(tray)));
+				text.oninput = refresh;
+
+				const strip = el("div", "attachments edit-atts");
+				const draw = () => renderAttachments(strip, tray, refresh);
+				const pick = el("input");
+				pick.type = "file";
+				pick.multiple = true;
+				pick.hidden = true;
+				pick.onchange = () => {
+					addFiles([...pick.files], tray, draw);
+					pick.value = "";
 				};
-				text.oninput = () => (go.disabled = !text.value.trim() && !kept.length);
-				body.append(f);
-				if (kept.length) body.appendChild(el("p", "note", `It goes with ${kept.join(" and ")}.`));
-				body.append(go, el("p", "note", REDO_NOTE));
+				const add = el("button", "pill att-add");
+				add.type = "button";
+				add.append(icon("plus", "sm"), "Add image or file");
+				add.onclick = () => pick.click();
+				body.append(f, strip, add, pick, go, el("p", "note", REDO_NOTE));
+				draw();
 			},
 			{ title: "Edit and redo", subtitle: a.name },
 		);
@@ -1863,7 +1903,7 @@
 	 * Sends one of your messages again from where it was (`text`: edited). True once pi has gone back and
 	 * sent it. Stopping a long step can take a while, so the button says it is going back meanwhile.
 	 */
-	async function redoMessage(item, text, agent, button) {
+	async function redoMessage(item, text, agent, button, attachments = {}) {
 		// A row says it in its second line; a full-width button in place of its label.
 		const label = button?.querySelector(".sub") || button;
 		const was = label && [...label.childNodes];
@@ -1873,7 +1913,7 @@
 			label.classList.add("going");
 		}
 		try {
-			await call("redo", { id: item.id, ts: item.ts, ...(text === undefined ? {} : { text }) }, agent);
+			await call("redo", { id: item.id, ts: item.ts, ...(text === undefined ? {} : { text, ...attachments }) }, agent);
 			closeSheet();
 			toast(text === undefined ? "Sent again from there" : "Sent from there");
 			return true;

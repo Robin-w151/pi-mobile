@@ -132,19 +132,34 @@ export function splitAttachedFiles(text: string): { files: string[]; paths: stri
 	return { files, paths, text: lines.slice(0, i).join("\n") };
 }
 
-export type UserContent = string | ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+export type UserImage = { type: "image"; data: string; mimeType: string };
+export type UserContent = string | ({ type: "text"; text: string } | UserImage)[];
+
+/** How an edit changes a message's attachments: which of its own to keep (by position), and what to add. */
+export interface AttachmentEdit {
+	/** Positions of the message's images to keep; all of them when absent. */
+	keepImages?: readonly number[];
+	/** Positions of the message's attached files to keep; all of them when absent. */
+	keepFiles?: readonly number[];
+	/** New images. */
+	images?: readonly UserImage[];
+	/** Paths of new files, already saved where pi reads them. */
+	paths?: readonly string[];
+}
 
 /**
  * What to send again when the phone redoes a user message: its own content, or with `text` (an edit)
- * that text in place of its words. The message's images and attached files stay either way.
+ * that text in place of its words, with the attachments `change` keeps and adds (all of its own by default).
  */
-export function redoContent(content: Content | readonly any[], text?: string): UserContent {
+export function redoContent(content: Content | readonly any[], text?: string, change: AttachmentEdit = {}): UserContent {
 	if (text === undefined) {
 		if (typeof content === "string") return content;
 		return (Array.isArray(content) ? content : []).filter((c: any) => c?.type === "text" || c?.type === "image");
 	}
-	const { paths } = splitAttachedFiles(contentText(content as Content));
-	const images = Array.isArray(content) ? content.filter((c: any) => c?.type === "image" && typeof c.data === "string") : [];
+	const keep = <T>(list: T[], at?: readonly number[]) => (at ? list.filter((_, i) => at.includes(i)) : list);
+	const own = Array.isArray(content) ? content.filter((c: any) => c?.type === "image" && typeof c.data === "string") : [];
+	const images: UserImage[] = [...keep(own, change.keepImages), ...(change.images ?? [])];
+	const paths = [...keep(splitAttachedFiles(contentText(content as Content)).paths, change.keepFiles), ...(change.paths ?? [])];
 	const body = withAttachedFiles(paths, text);
 	if (!body.trim() && !images.length) throw new Error("empty message");
 	return images.length ? [{ type: "text", text: body }, ...images] : body;

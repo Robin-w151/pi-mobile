@@ -369,6 +369,19 @@ test("redo from one of your messages, as it was or edited", async () => {
 	assert.deepEqual(steps, ["abort", "idle", "tree e1"]);
 	assert.deepEqual(h.sent.at(-1), { content: "fix the other bug", options: { expandPromptTemplates: true } });
 
+	// An edit that drops nothing it had (no attachments) but adds an image and a file: the file is saved for pi.
+	const png = Buffer.from("png").toString("base64");
+	const [w] = await Promise.all([
+		call("redo", { id: "e1", text: "see these", keepImages: [], keepFiles: [], images: [{ data: png, mimeType: "image/png" }], files: [{ name: "log.txt", data: Buffer.from("boom").toString("base64") }] }),
+		runCommand(),
+	]);
+	assert.deepEqual(w, { ok: true });
+	const [words, image] = h.sent.at(-1).content;
+	assert.match(words.text, /^see these\n\n\[attached file: .*pi-mobile[\\/]inbox[\\/]\d+-[\w-]{4}-log\.txt\]$/);
+	assert.equal(readFileSync(words.text.match(/\[attached file: (.*)\]/)![1], "utf8"), "boom");
+	assert.deepEqual(image, { type: "image", data: png, mimeType: "image/png" });
+	await assert.rejects(call("redo", { id: "e1", text: "x", keepImages: ["a"] }), /list of positions/);
+
 	await assert.rejects(call("redo", { id: "e2" }), /no longer in this session/);
 	await assert.rejects(call("redo", { id: "e1", text: " " }), /empty message/);
 	h.list([]);

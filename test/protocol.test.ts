@@ -146,6 +146,20 @@ test("redo: the message as it was, or edited with its images and files kept", ()
 	assert.deepEqual(redoContent(both, "and this?"), [{ type: "text", text: "and this?" }, img]);
 	assert.throws(() => redoContent("fix it", "  "), /empty message/);
 
+	// An edit's attachments: keep some of the message's own (by position), add new ones.
+	const img2 = { type: "image", data: "BBBB", mimeType: "image/jpeg" };
+	const new1 = { type: "image" as const, data: "CCCC", mimeType: "image/png" };
+	const rich = [{ type: "text", text: withAttachedFiles([`${inbox}/1-abcd-a.txt`, `${inbox}/2-efgh-b.txt`], "look") }, img, img2];
+	assert.deepEqual(redoContent(rich, "look again", { keepImages: [1], keepFiles: [0], images: [new1], paths: [`${inbox}/3-ijkl-c.txt`] }), [
+		{ type: "text", text: `look again\n\n[attached file: ${inbox}/1-abcd-a.txt]\n[attached file: ${inbox}/3-ijkl-c.txt]` },
+		img2,
+		new1,
+	]);
+	assert.equal(redoContent(rich, "just words", { keepImages: [], keepFiles: [] }), "just words", "everything removed");
+	assert.throws(() => redoContent(rich, "", { keepImages: [], keepFiles: [] }), /empty message/);
+	// Only attachments, no words.
+	assert.deepEqual(redoContent("fix it", "", { images: [new1] }), [{ type: "text", text: "" }, new1]);
+
 	const branch = [
 		{ type: "message", id: "u1", message: { role: "user", content: "one", timestamp: 10 } },
 		{ type: "message", id: "a1", message: { role: "assistant", content: [], timestamp: 11 } },
