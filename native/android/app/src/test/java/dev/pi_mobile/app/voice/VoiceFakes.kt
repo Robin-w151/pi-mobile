@@ -14,6 +14,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
 import kotlin.math.roundToLong
 
@@ -169,6 +171,8 @@ class FakeHub(override var machines: List<FleetMachine>) : VoiceFleet {
     private val held = mutableMapOf<String, MutableList<CompletableDeferred<Unit>>>()
     /** Per-machine hub features (default: everything voice needs). */
     val features = mutableMapOf<String, List<String>>()
+    /** Per-machine hub `voiceMode` (default: not sent, as by older hubs). */
+    val voiceMode = mutableMapOf<String, Boolean>()
     private var channel: Channel<FleetUpdate>? = null
 
     fun release(m: String) {
@@ -183,7 +187,8 @@ class FakeHub(override var machines: List<FleetMachine>) : VoiceFleet {
 
     override suspend fun rpc(machine: String, m: String, p: JsonElement): JsonElement {
         if (m == "hub") {
-            return obj("agents" to agents[machine].orEmpty(), "protocol" to 1, "features" to (features[machine] ?: VoiceEngine.NEEDED_FEATURES))
+            val hub = obj("agents" to agents[machine].orEmpty(), "protocol" to 1, "features" to (features[machine] ?: VoiceEngine.NEEDED_FEATURES))
+            return voiceMode[machine]?.let { JsonObject(hub + ("voiceMode" to JsonPrimitive(it))) } ?: hub
         }
         val c = Call(machine, null, m, p)
         calls.add(c)

@@ -135,7 +135,9 @@ final class FakeHub: VoiceFleet {
 
     func rpc(machine: String, _ m: String, _ p: JSON) async throws -> JSON {
         if m == "hub" {
-            return ["agents": .array(agents[machine] ?? []), "protocol": 1, "features": .array((features[machine] ?? VoiceEngine.neededFeatures).map { .string($0) })]
+            var hub: [String: JSON] = ["agents": .array(agents[machine] ?? []), "protocol": 1, "features": .array((features[machine] ?? VoiceEngine.neededFeatures).map { .string($0) })]
+            if let on = voiceMode[machine] { hub["voiceMode"] = .bool(on) }
+            return .object(hub)
         }
         let c = Call(machine: machine, agent: nil, m: m, p: p)
         calls.append(c)
@@ -153,6 +155,8 @@ final class FakeHub: VoiceFleet {
     func reconnect() {}
     /// Per-machine hub features (default: everything voice needs).
     var features: [String: [String]] = [:]
+    /// Per-machine hub `voiceMode` (default: not sent, as by older hubs).
+    var voiceMode: [String: Bool] = [:]
     func setMachines(_ list: [Machine]) -> Set<String> {
         let before = Set(machines.map(\.id))
         machines = list.map { FleetMachine(id: $0.id, name: $0.name) }

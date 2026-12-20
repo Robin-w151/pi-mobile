@@ -165,6 +165,13 @@ class VoiceEngine(private val scope: CoroutineScope, deps: VoiceDeps? = null) {
             earcon("failed")
             return setState(VoiceState.PAUSED)
         }
+        // `realtime: "off"` in that computer's voice config turns voice mode off (hub `voiceMode`).
+        if (machineId in voiceOff) {
+            val name = machineNameOf(machineId).ifEmpty { "that computer" }
+            setNote("Voice mode is off in the voice config on $name.")
+            earcon("failed")
+            return setState(VoiceState.PAUSED)
+        }
         loadPersonas()
         open()
     }
@@ -422,6 +429,8 @@ class VoiceEngine(private val scope: CoroutineScope, deps: VoiceDeps? = null) {
     private val wasOffline = mutableSetOf<String>()
     /** Machines whose hub lacks what native voice needs. */
     private val incompatible = mutableSetOf<String>()
+    /** Machines whose voice config turns voice mode off (hub `voiceMode: false`; older hubs don't say). */
+    private val voiceOff = mutableSetOf<String>()
     /** Audio-session ownership taken when voice mode activated it. */
     private var audioToken: Int? = null
     /** Where speech runs (`voiceSession`, `speak`, `voices`, `transcribe`, `distill`); kept across switches. */
@@ -540,6 +549,7 @@ class VoiceEngine(private val scope: CoroutineScope, deps: VoiceDeps? = null) {
             return
         }
         if (compatible(hub)) incompatible.remove(id) else incompatible.add(id)
+        if (hub["voiceMode"].bool == false) voiceOff.add(id) else voiceOff.remove(id)
         for (a in agents) {
             val ag = a["agent"].string ?: continue
             infos[key(id, ag)] = a
@@ -566,6 +576,7 @@ class VoiceEngine(private val scope: CoroutineScope, deps: VoiceDeps? = null) {
             machineStates.remove(id)
             wasOffline.remove(id)
             incompatible.remove(id)
+            voiceOff.remove(id)
             if (speechMachine == id) speechMachine = null
         }
         render()

@@ -329,6 +329,15 @@ class VoiceEngineTest {
         assertEquals("failed", earcons.played.last())
     }
 
+    @Test fun voiceModeOffInTheVoiceConfigIsRefusedClearly() = voiceTest {
+        hub.voiceMode["m1"] = false
+        open()
+        assertNull(engine.engineKind)
+        assertTrue("off in the voice config on laptop" in engine.note)
+        assertTrue(hub.calls("voiceSession").isEmpty())
+        assertEquals("failed", earcons.played.last())
+    }
+
     private fun machine(id: String, name: String) = Machine(id = id, name = name, origin = "http://$name", d = "d", k = "k")
 
     @Test fun machineListChangesReachTheRunningVoiceMode() = voiceTest {

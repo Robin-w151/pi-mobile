@@ -3223,6 +3223,7 @@
 		speechCall,
 		machineLabel: (agent) => (several() ? machineName(agent) : ""),
 		machineOf: (agent) => fleet.machineOf(agent),
+		voiceMode,
 		reachable,
 		openAgent,
 		autosize,

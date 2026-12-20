@@ -211,6 +211,13 @@ final class VoiceEngine {
             earcon("failed")
             return setState(.paused)
         }
+        // `realtime: "off"` in that computer's voice config turns voice mode off (hub `voiceMode`).
+        if voiceOff.contains(machineId) {
+            let name = machineNameOf(machineId).isEmpty ? "that computer" : machineNameOf(machineId)
+            setNote("Voice mode is off in the voice config on \(name).")
+            earcon("failed")
+            return setState(.paused)
+        }
         loadPersonas()
         await open()
     }
@@ -476,6 +483,8 @@ final class VoiceEngine {
     @ObservationIgnored var wasOffline: Set<String> = []
     /// Machines whose hub lacks what native voice needs.
     @ObservationIgnored var incompatible: Set<String> = []
+    /// Machines whose voice config turns voice mode off (hub `voiceMode: false`; older hubs don't say).
+    @ObservationIgnored var voiceOff: Set<String> = []
     /// Audio-session ownership taken when voice mode activated it.
     @ObservationIgnored var audioToken: Int?
     /// Where speech runs (`voiceSession`, `speak`, `voices`, `transcribe`, `distill`); kept across switches.
@@ -559,6 +568,7 @@ final class VoiceEngine {
     func took(_ id: String, _ hub: JSON?) {
         guard let hub, let agents = hub["agents"]?.array else { machineStates[id] = .offline; return }
         if Self.compatible(hub) { incompatible.remove(id) } else { incompatible.insert(id) }
+        if hub["voiceMode"]?.bool == false { voiceOff.insert(id) } else { voiceOff.remove(id) }
         for a in agents {
             guard let ag = a["agent"]?.string else { continue }
             infos[key(id, ag)] = a
@@ -582,6 +592,7 @@ final class VoiceEngine {
             machineStates[id] = nil
             wasOffline.remove(id)
             incompatible.remove(id)
+            voiceOff.remove(id)
             if speechMachine == id { speechMachine = nil }
         }
         render()

@@ -331,6 +331,15 @@ final class VoiceEngineTests: XCTestCase {
         XCTAssertEqual(earcons.played.last, "failed")
     }
 
+    func testVoiceModeOffInTheVoiceConfigIsRefusedClearly() async {
+        hub.voiceMode["m1"] = false
+        await open()
+        XCTAssertNil(engine.engineKind)
+        XCTAssertTrue(engine.note.contains("off in the voice config on laptop"))
+        XCTAssertTrue(hub.calls("voiceSession").isEmpty)
+        XCTAssertEqual(earcons.played.last, "failed")
+    }
+
     func machine(_ id: String, _ name: String) -> Machine { Machine(id: id, name: name, origin: "http://\(name)", d: "d", k: "k") }
 
     func testMachineListChangesReachTheRunningVoiceMode() async {

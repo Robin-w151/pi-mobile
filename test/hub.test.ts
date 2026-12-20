@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { MAX_RECORDING } from "pi-speech/phone-drafts";
+import type { VoiceConfig } from "pi-speech/config";
 import { Hub, MAX_BODY } from "../src/hub.ts";
 import { HubLink, closeProcessHub, processHub } from "../src/link.ts";
 import { type AgentInfo, ATTACHED_FILE_MAX, ATTACHED_TOTAL_MAX, PROTOCOL } from "../src/protocol.ts";
@@ -26,7 +27,7 @@ const info = (agent: string): AgentInfo => ({ agent, pid: 1, sessionId: "sess", 
 
 async function setup() {
 	const port = await freePort();
-	const voice: { realtime?: "auto" | "off" } = {};
+	const voice: VoiceConfig = {};
 	const hub = new Hub({ config: { port, enabled: false }, secret: SECRET, devices: new DeviceStore(tmp()), voiceConfig: () => voice });
 	await hub.listen();
 	const calls: any[] = [];

@@ -2164,6 +2164,8 @@
 	async function startVoiceMode() {
 		if (!app()?.S.device) return;
 		if (!app().S.current) return app().toast("No session to talk to yet.", "warning");
+		// The button hides then, but a menu opened before the phone heard of it still offers voice mode.
+		if (!app().voiceMode(app().S.current)) return app().toast("Voice mode is off in this computer's voice config.", "warning");
 		// A dictation in the composer ends first, nothing lost (the voice-mode button hides while you dictate;
 		// this is the menu's Voice mode): its words go to the message box, a forming draft as text.
 		if (dict.rec && dict.rec !== NATIVE_REC) void finishDictation(!Draft()?.forming());

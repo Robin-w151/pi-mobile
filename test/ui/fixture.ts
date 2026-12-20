@@ -24,6 +24,7 @@ import { DeviceStore, OfferStore, PushStore } from "../../src/store.ts";
 import { personaList } from "pi-speech/personas";
 import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "pi-speech/drafting";
 import { PhoneDrafts } from "pi-speech/phone-drafts";
+import type { VoiceConfig } from "pi-speech/config";
 
 const port = Number(process.argv[2] ?? 7979);
 const dir = mkdtempSync(join(tmpdir(), "pi-mobile-ui-"));
@@ -34,6 +35,7 @@ const config = { port, enabled: true, machineOrigins: [`http://127.0.0.1:${BOX_P
 const laptop = { id: "fx-laptop", name: "MacBook Pro" };
 // PI_MOBILE_FIXTURE_HTTPS=https://… pretends Tailscale Serve gave the hub that address (for the secure-address UI).
 const https = process.env.PI_MOBILE_FIXTURE_HTTPS;
+let voiceConfig: VoiceConfig = {};
 const hub = new Hub({
 	config,
 	secret: SECRET,
@@ -44,7 +46,6 @@ const hub = new Hub({
 	serve: https ? async () => ({ url: https }) : undefined,
 	voiceConfig: () => voiceConfig,
 });
-let voiceConfig: { realtime?: "auto" | "off" } = {};
 await hub.listen();
 
 const now = Date.now();
