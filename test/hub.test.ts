@@ -26,7 +26,8 @@ const info = (agent: string): AgentInfo => ({ agent, pid: 1, sessionId: "sess", 
 
 async function setup() {
 	const port = await freePort();
-	const hub = new Hub({ config: { port, enabled: false }, secret: SECRET, devices: new DeviceStore(tmp()) });
+	const voice: { realtime?: "auto" | "off" } = {};
+	const hub = new Hub({ config: { port, enabled: false }, secret: SECRET, devices: new DeviceStore(tmp()), voiceConfig: () => voice });
 	await hub.listen();
 	const calls: any[] = [];
 	const link = new HubLink({
@@ -41,11 +42,11 @@ async function setup() {
 	});
 	link.start();
 	await until(() => link.linked);
-	return { hub, link, calls, port };
+	return { hub, link, calls, port, voice };
 }
 
 test("pairing, encrypted rpc, routing to the linked pi, and streaming with replay", async () => {
-	const { hub, link, calls } = await setup();
+	const { hub, link, calls, voice } = await setup();
 	try {
 		const index = await fetch(`http://127.0.0.1:${hub.port}/`);
 		assert.equal(index.status, 200);
@@ -63,6 +64,9 @@ test("pairing, encrypted rpc, routing to the linked pi, and streaming with repla
 		assert.deepEqual(h.agents.map((a: AgentInfo) => a.agent), ["A"]);
 		assert.equal(h.protocol, PROTOCOL);
 		assert.deepEqual(h.features, ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo"]);
+		assert.equal(h.voiceMode, true);
+		voice.realtime = "off";
+		assert.equal((await phone.rpc("hub")).voiceMode, false, "realtime off in the voice config turns voice mode off");
 		assert.deepEqual(await phone.rpc("agent", { agent: "A", m: "snapshot", p: { limit: 5 } }), { echoed: "snapshot" });
 		assert.deepEqual(calls.at(-1).p, { limit: 5, _device: { id: phone.d, name: "test phone" } });
 		await assert.rejects(phone.rpc("agent", { agent: "A", m: "fail" }), /boom/);

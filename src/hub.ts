@@ -21,6 +21,7 @@ import { type PushSubscriptionJSON, sendPush, type Vapid } from "./webpush.ts";
 import { ApnsClient, apnsConfigured, isApnsToken } from "./apns.ts";
 import { isRelayTarget, RelayClient, relayUrl } from "./relay.ts";
 import { actionKey } from "./once.ts";
+import { loadVoiceConfig, type VoiceConfig } from "pi-speech/config";
 
 export const LINK_PROTOCOL = "pi-mobile-link";
 const PUSH_LOG_MAX = 256 * 1024;
@@ -122,6 +123,8 @@ export interface HubOptions {
 	idleMs?: number;
 	/** Finds or sets up an HTTPS address in front of the hub (Tailscale Serve); off when absent. */
 	serve?: (port: number) => Promise<ServeResult>;
+	/** This machine's voice settings (default: pi-speech's `config.json`, read on each `hub` call). */
+	voiceConfig?: () => VoiceConfig;
 }
 
 export class Hub {
@@ -606,6 +609,8 @@ export class Hub {
 					protocol: PROTOCOL,
 					// What this hub can do, so a native app can refuse an incompatible hub with a clear message.
 					features: ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo"],
+					// `realtime: "off"` in the voice config turns voice mode off here, as `/voice` in the terminal does.
+					voiceMode: (this.opts.voiceConfig ?? loadVoiceConfig)().realtime !== "off",
 					seq: this.seq,
 					agents: [...this.agents.values()].map((a) => a.info),
 					device: publicDevice(device),

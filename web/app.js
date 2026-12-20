@@ -75,6 +75,7 @@
 		notifyOn: new Map(), // machine -> it holds this browser's push subscription (hub `pushOn`)
 		notifyWhy: new Map(), // machine -> why sharing the subscription with it failed
 		features: new Map(), // machine -> Set of what its hub can do (hub `features`)
+		voiceOff: new Set(), // machines whose voice config turns voice mode off (hub `voiceMode: false`)
 	};
 	const Unauthorized = window.PiFleet.Unauthorized;
 	const PROTOCOL = 1; // src/protocol.ts
@@ -277,6 +278,10 @@
 			const hub = await fleet.rpc(id, "hub");
 			fleet.identify(id, hub.machine);
 			S.features.set(id, new Set(hub.features || []));
+			// Older hubs don't say; voice mode stays available there.
+			if (hub.voiceMode === false) S.voiceOff.add(id);
+			else S.voiceOff.delete(id);
+			updateSend();
 			if (hub.protocol !== undefined && hub.protocol !== PROTOCOL) {
 				toast(`${hub.host} runs a different pi-mobile version; update it to use it here`, "warning");
 				return;
@@ -1386,10 +1391,15 @@
 		send.classList.toggle("ready", draft ? window.PiDraft.canSend() : something);
 		const had = document.activeElement;
 		send.hidden = !something;
-		voice.hidden = something || !S.device || !S.agents.get(S.current);
+		voice.hidden = something || !S.device || !S.agents.get(S.current) || !voiceMode(S.current);
 		// Keyboard focus follows the swap instead of falling back to the page.
 		if (had === send && send.hidden) (voice.hidden ? $("input") : voice).focus({ preventScroll: true });
 		else if (had === voice && voice.hidden) send.focus({ preventScroll: true });
+	}
+
+	/** Whether voice mode can talk with this session: its computer's voice config may turn it off. */
+	function voiceMode(agent) {
+		return !S.voiceOff.has(fleet.machineOf(agent));
 	}
 
 	/** After any change to the composer text, including dictation filling it in. */
@@ -2239,7 +2249,7 @@
 				section(body, "Voice");
 				g = group(body);
 				// The same as the composer's voice button, for when there's text in the composer.
-				if (S.agents.get(S.current))
+				if (S.agents.get(S.current) && voiceMode(S.current))
 					add(
 						"Voice mode",
 						() => {
