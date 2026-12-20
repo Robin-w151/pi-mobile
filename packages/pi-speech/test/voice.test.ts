@@ -475,6 +475,27 @@ test("recognition from your own server needs no OpenAI key", async () => {
 	}
 	assert.throws(() => chooseStt({ sttUrl: "http://x/v1" }, "/nowhere", {}), /sttModel/);
 	assert.equal(chooseStt({ stt: "openai", sttUrl: "http://x/v1", sttModel: "m" }, "/nowhere", { OPENAI_API_KEY: "sk" }).name, "openai", "an explicit choice wins");
+	assert.equal(chooseStt({ stt: "local", sttUrl: "http://x/v1", sttModel: "m" }, "/nowhere", {}).name, "local");
+	assert.throws(() => chooseStt({ stt: "local", sttModel: "m" }, "/nowhere", { OPENAI_API_KEY: "sk" }), /needs sttUrl/);
+});
+
+test("a speech server that never answers is given up on", async () => {
+	const { localProvider, pcmToWav } = await import("../src/stt.ts");
+	const hang = ((_url: string, init: RequestInit) =>
+		new Promise((_, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)))) as unknown as typeof fetch;
+	const wav = pcmToWav(Buffer.alloc(320), 16000);
+	// AbortSignal.timeout doesn't hold the process open (a real connection would).
+	const alive = setInterval(() => {}, 1000);
+	try {
+		await assert.rejects(localProvider({ sttUrl: "http://x/v1", sttModel: "m" }, hang, 20).transcribe(wav, "audio/wav", []), /Local transcription: no answer within/);
+		// The caller's own abort stays an abort.
+		const ctrl = new AbortController();
+		const pending = localProvider({ sttUrl: "http://x/v1", sttModel: "m" }, hang).transcribe(wav, "audio/wav", [], ctrl.signal);
+		ctrl.abort();
+		await assert.rejects(pending, (e: any) => e?.name === "AbortError");
+	} finally {
+		clearInterval(alive);
+	}
 });
 
 test("the phone's voice pick works with a Kokoro model's full id", async () => {

@@ -30,7 +30,7 @@ None of them does both jobs well, and none treats "I am driving" as its own inte
 5. **Stream what you say while you say it.** A live (dim) transcript and level meter show the mic is hearing you. Distillation runs once, when you stop. On the phone, hold the mic and let go (walkie-talkie), or tap to start and stop; a waveform shows it hears you.
 6. **Edit by voice.** With text already in the editor, dictating "make that a list", "drop the second point" or "change X to Y" edits it instead of appending the words.
 7. **Learn from corrections.** When you fix a distilled dictation before sending it, the replaced names ("get user" → `fetchUser`) go into a personal dictionary (`voice-dictionary.json` in the state dir) that biases recognition and distillation from then on.
-8. **Free and private by default.** On a Mac the recogniser is Apple's on-device SpeechAnalyzer (macOS 26): no account, no audio leaves the machine, about 2% WER on clean speech, contextual-string biasing. An OpenAI API key (`OPENAI_API_KEY`) switches to `gpt-4o-transcribe` where SpeechAnalyzer is unavailable. `sttUrl` sends recordings to your own OpenAI-compatible server instead. Distillation uses a model you already have in pi.
+8. **Free and private by default.** On a Mac the recogniser is Apple's on-device SpeechAnalyzer (macOS 26): no account, no audio leaves the machine, about 2% WER on clean speech, contextual-string biasing. An OpenAI API key (`OPENAI_API_KEY`) switches to `gpt-4o-transcribe` where SpeechAnalyzer is unavailable. `sttUrl` sends recordings to your own OpenAI-compatible server instead, on a Mac too unless `stt` is `apple`. Distillation uses a model you already have in pi.
 
 ### Voice mode
 
