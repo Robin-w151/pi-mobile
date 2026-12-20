@@ -4,7 +4,7 @@
 //   node --experimental-strip-types test/ui/fixture.ts [port]
 //
 // Control it on stdin: `work` starts a streaming turn with a running tool, `ask` opens a confirm
-// dialog, `pick` a select, `done` finishes the turn, `quiet` empties the second session.
+// dialog, `think` streams a long thinking block (as a reasoning model does) and then an answer, `pick` a select, `done` finishes the turn, `quiet` empties the second session.
 // Composer dictation longer than a chunk becomes a draft through the real drafting engine with a
 // scripted recogniser and models (set `window.PiDraftDebug = { minMs: 1500, maxMs: 2500 }` in the
 // page for short chunks). `renew` starts a new session in the first pi (as /new does), `quit` ends it.
@@ -375,9 +375,34 @@ async function work(): Promise<void> {
 	emit(api, { type: "tool_update", id: "t9", output: "Creating pull request for fix/add-sign into main in acme/api\n\nhttps://github.com/acme/api/pull/" });
 }
 
+// A reasoning model's turn: a long run of thinking deltas at pi-mobile's 60 ms batching, then a short answer.
+async function think(): Promise<void> {
+	api.info = { ...api.info, status: "working", since: Date.now() };
+	emit(api, { type: "info", info: api.info });
+	emit(api, { type: "stream_start", key: "s8", ts: Date.now() });
+	const sentence = "Let me check how `add()` rounds the totals before the report sums them, and whether the tests cover negative amounts. ";
+	let thought = "";
+	for (let n = 0; n < 150; n++) {
+		const delta = n % 12 === 11 ? `${sentence}\n\n` : sentence;
+		thought += delta;
+		emit(api, { type: "stream", key: "s8", i: 0, kind: "thinking", delta });
+		await wait(60);
+	}
+	let answer = "";
+	for (const chunk of ["The totals drift because ", "`add()` rounds each line ", "instead of the sum."]) {
+		answer += chunk;
+		emit(api, { type: "stream", key: "s8", i: 1, kind: "text", delta: chunk });
+		await wait(60);
+	}
+	emit(api, { type: "item", replaces: "s8", item: { k: "assistant", id: "s8", ts: Date.now(), blocks: [{ t: "thinking", text: thought }, { t: "text", text: answer }] } });
+	api.info = { ...api.info, status: "idle" };
+	emit(api, { type: "info", info: api.info });
+}
+
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const cmd = line.trim();
 	if (cmd === "work") await work();
+	if (cmd === "think") await think();
 	if (cmd === "ask") {
 		const p = { id: `pa${Date.now()}`, kind: "confirm", title: "Allow file change?", message: "edit wants to modify src/report.py (+12 −4)" };
 		prompts.set("f-api", [p]);

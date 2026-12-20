@@ -525,14 +525,21 @@
 				const b = (view.stream.blocks[ev.i] ||= { t: ev.kind, text: "", name: ev.name });
 				b.text += ev.delta;
 				if (ev.name) b.name = ev.name;
+				// Deltas come every 60 ms: the next render tick draws them, scrolls and updates the work bar,
+				// so no layout is read or forced per event.
 				scheduleStreamRender();
-				break;
+				return;
 			}
 			case "item": {
 				showEmpty("");
 				const el = renderItem(ev.item);
 				const old = ev.replaces && document.getElementById(`i-${ev.replaces}`);
-				if (old) old.replaceWith(el);
+				if (old) {
+					// Thinking the reader opened while it streamed stays open in the finished message.
+					const opened = [...old.querySelectorAll("details.thinking")].map((d) => d.open);
+					el.querySelectorAll("details.thinking").forEach((d, i) => opened[i] && (d.open = true));
+					old.replaceWith(el);
+				}
 				else if (ev.item.k === "tool" && attachToolResult(ev.item)) {
 					/* merged into its call card */
 				} else $("transcript").appendChild(el);
@@ -1045,32 +1052,61 @@
 		if (streamRaf) return;
 		streamRaf = setTimeout(() => {
 			streamRaf = 0;
+			if (!S.view?.stream) return;
 			const stick = nearBottom();
 			renderStream();
+			refreshWork();
 			if (stick) scrollToBottom();
+			else $("jumpBtn").hidden = false;
 		}, 80);
 	}
+	/**
+	 * Draws the streaming message in place: each block is a child marked with its index and the text
+	 * length it shows, and only blocks whose text grew are redrawn. Thinking is drawn only while it is
+	 * open, so a collapsed "Thinking" row costs nothing and stays the same node under the reader's tap.
+	 * The node is found by id each time: after a reset (`loadCurrent()`) it is built afresh.
+	 */
 	function renderStream() {
 		const s = S.view?.stream;
 		if (!s) return;
-		const node = el("div", "msg assistant");
-		node.id = `i-${s.key}`;
+		const id = `i-${s.key}`;
+		let node = document.getElementById(id);
+		if (!node) {
+			node = el("div", "msg assistant");
+			node.id = id;
+			$("transcript").appendChild(node);
+		}
 		for (const [i, b] of s.blocks.entries()) {
 			if (!b) continue;
-			if (b.t === "text") node.appendChild(mdNode(b.text));
-			else if (b.t === "thinking") node.appendChild(thinkingNode("", true));
-			else {
-				const card = toolCard(`stream-${s.key}-${i}`, b.name || "tool", "", b.text.slice(-1500));
-				setState(card, "run");
-				node.appendChild(card);
+			let part = node.querySelector(`:scope > [data-i="${i}"]`);
+			if (part && part.dataset.t !== b.t) {
+				part.remove();
+				part = null;
 			}
+			const len = String(b.text.length);
+			if (part?.dataset.len === len) continue;
+			if (b.t === "thinking") {
+				if (!part) {
+					part = thinkingNode("", true);
+					// Opening it draws what pi has thought so far; later deltas follow while it stays open.
+					part.addEventListener("toggle", () => part.open && S.view?.stream === s && renderStream());
+				}
+				if (part.open) {
+					part.querySelector(":scope > .md")?.remove();
+					part.appendChild(mdNode(b.text));
+					part.dataset.len = len;
+				}
+			} else {
+				const next = b.t === "text" ? mdNode(b.text) : toolCard(`stream-${s.key}-${i}`, b.name || "tool", "", b.text.slice(-1500));
+				if (b.t !== "text") setState(next, "run");
+				next.dataset.len = len;
+				if (part) part.replaceWith(next);
+				part = next;
+			}
+			part.dataset.i = String(i);
+			part.dataset.t = b.t;
+			if (!part.isConnected) node.insertBefore(part, [...node.children].find((c) => Number(c.dataset.i) > i) ?? null);
 		}
-		const old = document.getElementById(node.id);
-		if (old) {
-			const openThinking = old.querySelector("details.thinking[open]");
-			if (openThinking) node.querySelector("details.thinking")?.setAttribute("open", "");
-			old.replaceWith(node);
-		} else $("transcript").appendChild(node);
 	}
 
 	// Minimal, escape-first Markdown: fenced code, headings, lists, quotes, tables, inline code/bold/italic/links.
