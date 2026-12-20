@@ -223,7 +223,7 @@ export async function brief(
 ): Promise<Brief & { by: "model" | "heuristic" }> {
 	if (complete) {
 		try {
-			const b = parseBrief(await complete(BRIEF_SYSTEM(mode, surface), digestText(d), { signal, maxTokens: 400 }));
+			const b = parseBrief(await complete(BRIEF_SYSTEM(mode, surface), digestText(d), { signal, maxTokens: 400, quick: true }));
 			if (b.speech) return { ...b, by: "model" };
 		} catch (e) {
 			if (signal?.aborted) throw e;

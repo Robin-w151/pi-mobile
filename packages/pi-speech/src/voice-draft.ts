@@ -154,7 +154,7 @@ export class VoiceDraft implements DraftPort {
 	async readBack(f: DraftFacts): Promise<string> {
 		if (!f.points.length) return heuristicReadBack(f);
 		try {
-			const out = await this.d.fast(READBACK_SYSTEM, readBackPrompt(f), { signal: AbortSignal.timeout(READBACK_TIMEOUT_MS), maxTokens: 120 });
+			const out = await this.d.fast(READBACK_SYSTEM, readBackPrompt(f), { signal: AbortSignal.timeout(READBACK_TIMEOUT_MS), maxTokens: 120, quick: true });
 			const line = cleanReadBack(out);
 			if (!line) this.d.log?.({ draft: "read-back unusable", out });
 			return line ?? heuristicReadBack(f);

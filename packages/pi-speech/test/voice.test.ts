@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DISTILL_SYSTEM, distill, distillPrompt, editorText, heuristicDistill, parseDistilled } from "../src/distill.ts";
 import { VoiceHost } from "../src/host.ts";
-import { outputBudget, registryComplete, THINKING_ALLOWANCE, voiceModelCandidates } from "../src/model.ts";
+import { isLocalModel, outputBudget, registryComplete, THINKING_ALLOWANCE, voiceModelCandidates } from "../src/model.ts";
 import { chatgptAccountId, createCall, realtimeSession, VOICE_TOOLS, voiceInstructions } from "../src/realtime.ts";
 import { agentVoiceNote, BRIEF_SYSTEM, brief, changedAreas, describeActivity, digestText, heuristicBrief, parseBrief, runDigest, speakable } from "../src/speech.ts";
 import { pcmToWav } from "../src/stt.ts";
@@ -201,6 +201,34 @@ test("voice model: the session's model unless the voice setting names another", 
 	assert.deepEqual(ids(models, models[0], "nope/x"), ["qwen4"]);
 	// No session model: the first available stands in.
 	assert.deepEqual(ids(models, undefined), ["qwen4"]);
+});
+
+test("voice model: a quick call may use a fast model of a remote session's provider, never on a local server", () => {
+	const cloud = [
+		{ provider: "openai", id: "gpt-6", baseUrl: "https://api.openai.com/v1" },
+		{ provider: "openai", id: "gpt-6-mini", baseUrl: "https://api.openai.com/v1" },
+		{ provider: "google", id: "gemini-3-flash", baseUrl: "https://generativelanguage.googleapis.com" },
+		{ provider: "openai", id: "gemini-ish", baseUrl: "https://api.openai.com/v1" },
+	];
+	const ids = (...a: Parameters<typeof voiceModelCandidates>) => voiceModelCandidates(...a).map((m) => m.id);
+	// Same provider only, whole words only ("gemini" is not "mini"); not quick: the session's model.
+	assert.deepEqual(ids(cloud, cloud[0], undefined, true), ["gpt-6-mini", "gpt-6"]);
+	assert.deepEqual(ids(cloud, cloud[0]), ["gpt-6"]);
+	// The `model` setting still comes first.
+	assert.deepEqual(ids(cloud, cloud[0], "google/gemini-3-flash", true), ["gemini-3-flash", "gpt-6-mini", "gpt-6"]);
+
+	const local = [
+		{ provider: "omlx", id: "qwen4", baseUrl: "http://127.0.0.1:8000/v1" },
+		{ provider: "omlx", id: "gpt-6-mini", baseUrl: "http://127.0.0.1:8000/v1" },
+	];
+	assert.deepEqual(ids(local, local[0], undefined, true), ["qwen4"]);
+
+	for (const url of ["http://localhost:1234/v1", "http://[::1]:8080", "http://10.0.0.5:8000", "http://192.168.1.20/v1", "http://172.20.0.2", "http://100.101.102.103:8000", "http://mac-studio.tail1234.ts.net:8000", "http://studio.local:8000", "http://studio:8000"]) {
+		assert.equal(isLocalModel({ provider: "p", id: "m", baseUrl: url }), true, url);
+	}
+	for (const url of ["https://api.openai.com/v1", "https://172.32.0.1", "https://100.128.0.1", undefined]) {
+		assert.equal(isLocalModel({ provider: "p", id: "m", baseUrl: url }), false, String(url));
+	}
 });
 
 /** A context whose registry answers per model id from `answer`, recording each call. */

@@ -1,8 +1,13 @@
 // One quick text completion for voice work (intent distillation, spoken briefs, live drafting), on
-// the model selected for the session unless the voice `model` setting names another. No other model
-// is picked behind the developer's back: on a local server that would mean swapping models per send.
+// the model selected for the session unless the voice `model` setting names another. The one
+// exception: a call with a deadline (`quick`, a spoken sentence the voice is waiting for) may go to a
+// fast model of the same provider when the session's model is a remote one. Never on a local server:
+// there another model means swapping models on every call.
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
+
+/** A fast tier by name: whole words only ("gemini" is not "mini"). */
+const FAST = /(?:^|[^a-z])(?:haiku|mini|flash|lite|luna|spark|fast|small)(?:[^a-z]|$)/i;
 
 interface ModelLike {
 	provider: string;
@@ -13,6 +18,29 @@ interface ModelLike {
 	reasoning?: boolean;
 	/** The model's own output limit. */
 	maxTokens?: number;
+	/** Where its API is served (pi's model metadata). */
+	baseUrl?: string;
+}
+
+/**
+ * Served on this machine or the local network (loopback, private and Tailscale addresses, `.local`,
+ * `.ts.net`, a bare host name), where another model would be loaded in place of this one.
+ */
+export function isLocalModel(m: ModelLike): boolean {
+	if (!m.baseUrl) return false;
+	let host: string;
+	try {
+		host = new URL(m.baseUrl).hostname.toLowerCase().replace(/^\[|\]$/g, "");
+	} catch {
+		return false;
+	}
+	if (host === "localhost" || host === "::1" || host === "0.0.0.0" || (!host.includes(".") && !host.includes(":"))) return true;
+	if (/\.(local|localhost|internal|lan|home\.arpa|ts\.net)$/.test(host)) return true;
+	if (/^f[cd][0-9a-f]{2}:/.test(host) || /^fe80:/.test(host)) return true;
+	const ip = host.match(/^(\d+)\.(\d+)\.\d+\.\d+$/);
+	if (!ip) return false;
+	const [a, b] = [Number(ip[1]), Number(ip[2])];
+	return a === 127 || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
 }
 
 /**
@@ -29,7 +57,12 @@ export function outputBudget(model: ModelLike, wanted: number): number {
 }
 
 /** Text completion: `(system, user) → text`. Injectable so tests and alternative hosts need no model. */
-export type Complete = (system: string, user: string, opts?: { signal?: AbortSignal; maxTokens?: number }) => Promise<string>;
+export type Complete = (
+	system: string,
+	user: string,
+	/** `quick`: something waits for this on a deadline (a spoken sentence), so speed beats depth. */
+	opts?: { signal?: AbortSignal; maxTokens?: number; quick?: boolean },
+) => Promise<string>;
 
 function textOf(msg: any): string {
 	return ((msg.content ?? []) as any[])
@@ -71,9 +104,10 @@ export function sessionComplete(ctx: () => ExtensionContext): Complete {
 
 /**
  * Voice model candidates, best first: an explicit `provider/id` preference, then the session's own
- * model. Only without a session model does the first available one stand in.
+ * model. Only without a session model does the first available one stand in. For a `quick` call on a
+ * remote session model, fast models of the same provider come before the session's own.
  */
-export function voiceModelCandidates(available: readonly ModelLike[], current: ModelLike | undefined, preferred?: string): ModelLike[] {
+export function voiceModelCandidates(available: readonly ModelLike[], current: ModelLike | undefined, preferred?: string, quick = false): ModelLike[] {
 	const out: ModelLike[] = [];
 	const add = (m: ModelLike | undefined) => {
 		if (m && !out.some((x) => x.provider === m.provider && x.id === m.id)) out.push(m);
@@ -81,6 +115,9 @@ export function voiceModelCandidates(available: readonly ModelLike[], current: M
 	if (preferred) {
 		const [p, ...rest] = preferred.split("/");
 		add(available.find((m) => m.provider === p && m.id === rest.join("/")));
+	}
+	if (quick && current && !isLocalModel(current)) {
+		for (const m of available) if (m.provider === current.provider && (FAST.test(m.id) || FAST.test(m.name ?? ""))) add(m);
 	}
 	add(current ?? available[0]);
 	return out;
@@ -101,7 +138,7 @@ export function registryComplete(ctx: () => ExtensionContext, preferred?: () => 
 		const scoped = (c.scopedModels ?? []).map((s: any) => s.model).filter(Boolean);
 		const available: any[] = scoped.length ? scoped : (registry.getAvailable?.() ?? []);
 		const now = Date.now();
-		let candidates = voiceModelCandidates(available, c.model as any, preferred?.()).filter((m) => !(failed.get(key(m))! > now));
+		let candidates = voiceModelCandidates(available, c.model as any, preferred?.(), opts?.quick).filter((m) => !(failed.get(key(m))! > now));
 		if (!candidates.length && c.model) candidates = [c.model as any];
 		if (!candidates.length) throw new Error("no model available for voice");
 		let lastError: unknown;

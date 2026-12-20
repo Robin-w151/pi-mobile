@@ -60,7 +60,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: Wispr Flow adds corrected spellings to the personal dictionary automatically ([features](https://wisprflow.ai/features)).
 
 ### 2.9 Private and free by default; prewarm
-**What:** on macOS 26 recognition is Apple's on-device SpeechAnalyzer through a small Swift helper, compiled and its model installed in the background at startup; `OPENAI_API_KEY` switches to `gpt-4o-transcribe`. Distillation uses the session's model (or the voice `model` setting), never another model behind your back: on a local server that would swap models on every send. `packages/pi-speech/src/stt.ts`, `apple-stt.swift`, `model.ts`.
+**What:** on macOS 26 recognition is Apple's on-device SpeechAnalyzer through a small Swift helper, compiled and its model installed in the background at startup; `OPENAI_API_KEY` switches to `gpt-4o-transcribe`. Distillation uses the session's model (or the voice `model` setting): on a local server another model would swap models on every send. Only spoken sentences, which have a deadline, may use a fast model of the same provider, and only when the session's model is remote. `packages/pi-speech/src/stt.ts`, `apple-stt.swift`, `model.ts`.
 **Evidence:** *Source*: SpeechAnalyzer ~1.98% WER on LibriSpeech clean at ~130 ms ([benchmark](https://huggingface.co/datasets/researchaudio/apple-speechanalyzer-vs-whisper-cpp-mac), [comparison](https://get-inscribe.com/blog/parakeet-moss-apple-speech-benchmark.html)). *Observed*: the first-ever use compiles the helper (~6 s); prewarming removes that wait.
 
 ### 2.10 Distrust recogniser artefacts
