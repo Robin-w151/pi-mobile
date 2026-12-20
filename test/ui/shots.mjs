@@ -496,6 +496,32 @@ async function session(theme, width, flow) {
 				await shot("15-focus-in-sheet");
 				await page.keyboard.press("Escape");
 			});
+			// Your message opens Redo from here, Edit and redo, Copy; an edit is sent from where the message was.
+			await step("redo", async () => {
+				await tap("#sessionBtn");
+				await tap(".sheet-panel .row", "api");
+				await sleep(500);
+				await tap("#i-u1 .utext");
+				await shot("15b-message-actions");
+				await tap(".sheet-panel .row", "Edit and redo");
+				const focused = await page.evaluate(() => document.activeElement?.tagName);
+				await shot("15c-edit-and-redo");
+				await page.evaluate(() => {
+					const t = document.querySelector(".sheet-panel textarea");
+					t.value = "The totals in the monthly report are wrong. Fix them and add a test.";
+					t.dispatchEvent(new Event("input"));
+				});
+				await tap(".sheet-panel .btn.primary");
+				await sleep(1200);
+				const after = await page.evaluate(() => ({
+					sheet: !document.querySelector("#sheet").hidden,
+					users: [...document.querySelectorAll("#transcript .msg.user")].map((m) => m.textContent),
+				}));
+				await shot("15d-redone");
+				report.checks[`${tag} edit and redo`] = { focused, ...after };
+				if (focused !== "TEXTAREA" || after.sheet || after.users.length !== 1 || !after.users[0].includes("add a test"))
+					throw new Error(`edit and redo: ${JSON.stringify({ focused, ...after })}`);
+			});
 			// pi starting a new session drops its link and comes back under the same id: the session stays on
 			// screen, empty, with no "stopped sharing". A pi that quits is let go after the wait (RETURN_MS).
 			await step("new pi session", async () => {

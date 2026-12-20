@@ -8,7 +8,7 @@ import { randomId } from "./crypto.ts";
 import { actionKey, Once } from "./once.ts";
 
 /** Phone requests that change the session: run at most once per idempotency key. */
-const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "compact", "spawn", "rename", "close"]);
+const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "compact", "spawn", "rename", "close", "redo"]);
 import { HubLink, type LinkState } from "./link.ts";
 import {
 	type AgentEvent,
@@ -20,9 +20,11 @@ import {
 	contentText,
 	findImage,
 	findToolOutput,
+	findUserMessage,
 	type Item,
 	messageToItem,
 	type Prompt,
+	redoContent,
 	type Status,
 	splitAttachedFiles,
 	toolTitle,
@@ -31,6 +33,7 @@ import {
 import { type Config, stateDir } from "./store.ts";
 import { inHerdr, spawnPi } from "./herdr.ts";
 import { CLOSE_DESCRIPTION } from "./close.ts";
+import { dropRedo, queueRedo, REDO_DESCRIPTION } from "./redo.ts";
 import type { VoiceHost } from "pi-speech/host";
 import { countWord, describeActivity, firstSentences, speakable } from "pi-speech/speech";
 
@@ -452,6 +455,8 @@ export class Bridge {
 				void Promise.resolve(this.pi.sendUserMessage(`/${cmd.name}`, { expandPromptTemplates: true })).catch(() => {});
 				return { ok: true };
 			}
+			case "redo":
+				return this.redo(p, device?.name ?? "remote");
 			case "spawn":
 				return spawnPi({ cwd: String(p.cwd ?? ""), prompt: typeof p.prompt === "string" ? p.prompt : undefined, spawnId: String(p.spawnId ?? "") });
 			case "commands":
@@ -582,6 +587,43 @@ export class Bridge {
 		this.pi.sendUserMessage(content, { deliverAs, expandPromptTemplates: true });
 		this.pushInfo();
 		return { ok: true, delivered: deliverAs };
+	}
+
+	/**
+	 * Goes back to just before one of your messages and sends it again, or `p.text` in its place (an edit).
+	 * Going back needs a command's context, so it runs as `/redo <token>` (src/redo.ts); this waits for
+	 * the outcome, so the phone hears if pi couldn't.
+	 */
+	private redo(p: any, from: string): Promise<{ ok: true }> {
+		const ts = typeof p.ts === "number" ? p.ts : undefined;
+		const entry = findUserMessage(this.ctx.sessionManager.getBranch(), String(p.id ?? ""), ts);
+		if (!entry) throw new Error("that message is no longer in this session");
+		const edit = typeof p.text === "string";
+		const content = redoContent(entry.message.content, edit ? p.text : undefined);
+		const cmd = this.pi
+			.getCommands()
+			.find((c: any) => c.source === "extension" && /^redo(:\d+)?$/.test(c.name) && c.description === REDO_DESCRIPTION);
+		if (!cmd) throw new Error("this pi can't redo; update pi-mobile there");
+		const words = edit ? p.text : splitAttachedFiles(contentText(entry.message.content)).text;
+		const snippet = String(words).trim().split("\n")[0].slice(0, 60);
+		originalNotify(this.ctx)?.(`From ${from}: ${edit ? "edit and redo" : "redo"}${snippet ? ` "${snippet}"` : ""}`, "info");
+		return new Promise((resolve, reject) => {
+			let timer: NodeJS.Timeout | undefined;
+			const token = queueRedo({
+				entryId: entry.id,
+				content,
+				expand: edit,
+				// Once pi runs the command it may wait for a long tool to stop; that is worth waiting for.
+				started: () => clearTimeout(timer),
+				done: (e) => (e ? reject(e) : resolve({ ok: true })),
+			});
+			timer = setTimeout(() => dropRedo(token) && reject(new Error("pi didn't get to it; try again")), 15_000);
+			void Promise.resolve(this.pi.sendUserMessage(`/${cmd.name} ${token}`, { expandPromptTemplates: true })).catch((e) => {
+				clearTimeout(timer);
+				dropRedo(token);
+				reject(e);
+			});
+		});
 	}
 
 	private models() {

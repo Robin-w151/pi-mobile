@@ -257,6 +257,10 @@ main#scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit
 .msg { margin: 0 0 16px; overflow-wrap: anywhere; }
 .msg.user { margin-left: auto; width: fit-content; max-width: 86%; background: var(--user); color: var(--user-text); padding: 10px 14px; border-radius: 20px 20px 6px 20px; white-space: pre-wrap; line-height: 1.45; }
 .msg.user + .msg.assistant, .msg.assistant + .msg.user { margin-top: 20px; }
+/* Your words are a button (redo, edit and redo, copy) that reads as the bubble's text. */
+.msg.user .utext { display: block; width: 100%; text-align: inherit; white-space: inherit; line-height: inherit; overflow-wrap: anywhere; -webkit-touch-callout: none; }
+.msg.user .utext:active { opacity: .7; }
+.msg.user .utext:focus-visible { outline-color: currentColor; outline-offset: 4px; }
 .thumbs { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; }
 .thumbs.after-text { margin-top: 8px; }
 .result .thumbs { margin-top: 8px; }

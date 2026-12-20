@@ -117,15 +117,37 @@ export function withAttachedFiles(paths: readonly string[], text: string): strin
 	return text ? `${text}\n\n${lines}` : lines;
 }
 
-/** Splits withAttachedFiles' lines off the end of a user message: the files' display names and the message. */
-export function splitAttachedFiles(text: string): { files: string[]; text: string } {
+/**
+ * Splits withAttachedFiles' lines off the end of a user message: the files' display names, their saved
+ * paths, and the message.
+ */
+export function splitAttachedFiles(text: string): { files: string[]; paths: string[]; text: string } {
 	const lines = text.split("\n");
 	let i = lines.length;
 	while (i > 0 && ATTACHED_LINE.test(lines[i - 1])) i--;
-	if (i === lines.length) return { files: [], text };
-	const files = lines.slice(i).map((l) => ATTACHED_LINE.exec(l)![1].replace(/^.*[\\/]/, "").replace(INBOX_PREFIX, ""));
+	if (i === lines.length) return { files: [], paths: [], text };
+	const paths = lines.slice(i).map((l) => ATTACHED_LINE.exec(l)![1]);
+	const files = paths.map((p) => p.replace(/^.*[\\/]/, "").replace(INBOX_PREFIX, ""));
 	if (i > 0 && lines[i - 1] === "") i--;
-	return { files, text: lines.slice(0, i).join("\n") };
+	return { files, paths, text: lines.slice(0, i).join("\n") };
+}
+
+type UserContent = string | ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+
+/**
+ * What to send again when the phone redoes a user message: its own content, or with `text` (an edit)
+ * that text in place of its words. The message's images and attached files stay either way.
+ */
+export function redoContent(content: Content | readonly any[], text?: string): UserContent {
+	if (text === undefined) {
+		if (typeof content === "string") return content;
+		return (Array.isArray(content) ? content : []).filter((c: any) => c?.type === "text" || c?.type === "image");
+	}
+	const { paths } = splitAttachedFiles(contentText(content as Content));
+	const images = Array.isArray(content) ? content.filter((c: any) => c?.type === "image" && typeof c.data === "string") : [];
+	const body = withAttachedFiles(paths, text);
+	if (!body.trim() && !images.length) throw new Error("empty message");
+	return images.length ? [{ type: "text", text: body }, ...images] : body;
 }
 
 function imageCount(content: Content): number {
@@ -268,6 +290,19 @@ export function findToolOutput(entries: readonly AnyEntry[], toolCallId: string,
 	for (let i = entries.length - 1; i >= 0; i--) {
 		const m = entries[i]?.type === "message" ? entries[i].message : undefined;
 		if (m?.role === "toolResult" && m.toolCallId === toolCallId) return clip(contentText(m.content), limit).text;
+	}
+	return undefined;
+}
+
+/**
+ * One of your messages on the branch, by entry id, or by its timestamp for a live item (which carries a
+ * temporary id until the phone reloads the transcript).
+ */
+export function findUserMessage(entries: readonly AnyEntry[], id: string, ts?: number): AnyEntry | undefined {
+	for (let i = entries.length - 1; i >= 0; i--) {
+		const e = entries[i];
+		const m = e?.type === "message" ? e.message : undefined;
+		if (m?.role === "user" && (e.id === id || (ts !== undefined && m.timestamp === ts))) return e;
 	}
 	return undefined;
 }

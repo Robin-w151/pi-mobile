@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { branchToItems, clip, findImage, findToolOutput, messageToItem, splitAttachedFiles, toolTitle, withAttachedFiles } from "../src/protocol.ts";
+import {
+	branchToItems,
+	clip,
+	findImage,
+	findToolOutput,
+	findUserMessage,
+	messageToItem,
+	redoContent,
+	splitAttachedFiles,
+	toolTitle,
+	withAttachedFiles,
+} from "../src/protocol.ts";
 
 test("assistant messages become text, thinking and tool blocks", () => {
 	const item = messageToItem(
@@ -106,13 +117,42 @@ test("attached files: the bridge's lines round-trip and the transcript shows the
 	const inbox = "/h/.pi/agent/pi-mobile/inbox";
 	const text = withAttachedFiles([`${inbox}/1700000000000-Ab_9-report.pdf`, `${inbox}/1700000000001-x-Yz-a.csv`], "/review these\n[attached file: /tmp/not-mine.txt]");
 	assert.equal(text.split("\n")[0], "/review these", "the message comes first");
-	assert.deepEqual(splitAttachedFiles(text), { files: ["report.pdf", "a.csv"], text: "/review these\n[attached file: /tmp/not-mine.txt]" });
+	assert.deepEqual(splitAttachedFiles(text), {
+		files: ["report.pdf", "a.csv"],
+		paths: [`${inbox}/1700000000000-Ab_9-report.pdf`, `${inbox}/1700000000001-x-Yz-a.csv`],
+		text: "/review these\n[attached file: /tmp/not-mine.txt]",
+	});
 	assert.equal(withAttachedFiles([], "plain"), "plain");
-	assert.deepEqual(splitAttachedFiles("plain"), { files: [], text: "plain" });
+	assert.deepEqual(splitAttachedFiles("plain"), { files: [], paths: [], text: "plain" });
 	// A line that only looks like one (not in the inbox) stays text.
-	assert.deepEqual(splitAttachedFiles("see\n[attached file: /etc/passwd]"), { files: [], text: "see\n[attached file: /etc/passwd]" });
+	assert.deepEqual(splitAttachedFiles("see\n[attached file: /etc/passwd]"), { files: [], paths: [], text: "see\n[attached file: /etc/passwd]" });
 	const u = messageToItem({ role: "user", content: [{ type: "text", text: withAttachedFiles([`${inbox}/1-abcd-n.txt`], "") }] }, "u");
 	assert.deepEqual(u, { k: "user", id: "u", text: "", images: 0, files: ["n.txt"], ts: (u as any).ts });
 	const plain = messageToItem({ role: "user", content: "hi" }, "p");
 	assert.equal("files" in plain!, false);
+});
+
+test("redo: the message as it was, or edited with its images and files kept", () => {
+	const inbox = "/h/.pi/agent/pi-mobile/inbox";
+	const img = { type: "image", data: "AAAA", mimeType: "image/png" };
+	assert.equal(redoContent("fix the bug"), "fix the bug");
+	assert.equal(redoContent("fix the bug", "fix the other bug"), "fix the other bug");
+	const withFile = withAttachedFiles([`${inbox}/1-abcd-log.txt`], "why does this fail?");
+	assert.equal(redoContent(withFile, "why does this crash?"), `why does this crash?\n\n[attached file: ${inbox}/1-abcd-log.txt]`);
+	// Only the words are edited: a file alone still sends with the words emptied.
+	assert.equal(redoContent(withFile, ""), `[attached file: ${inbox}/1-abcd-log.txt]`);
+	const both = [{ type: "text", text: "what is this?" }, img];
+	assert.deepEqual(redoContent(both), both);
+	assert.deepEqual(redoContent(both, "and this?"), [{ type: "text", text: "and this?" }, img]);
+	assert.throws(() => redoContent("fix it", "  "), /empty message/);
+
+	const branch = [
+		{ type: "message", id: "u1", message: { role: "user", content: "one", timestamp: 10 } },
+		{ type: "message", id: "a1", message: { role: "assistant", content: [], timestamp: 11 } },
+		{ type: "message", id: "u2", message: { role: "user", content: "two", timestamp: 12 } },
+	];
+	assert.equal(findUserMessage(branch, "u1")?.id, "u1");
+	assert.equal(findUserMessage(branch, "m-live", 12)?.id, "u2", "a live item by its timestamp");
+	assert.equal(findUserMessage(branch, "a1"), undefined, "only your messages");
+	assert.equal(findUserMessage(branch, "gone"), undefined);
 });

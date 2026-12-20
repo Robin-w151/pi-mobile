@@ -321,6 +321,68 @@ test("rename and close from the phone's session list", async () => {
 	}
 });
 
+test("redo from one of your messages, as it was or edited", async () => {
+	const redo = h.commands.get("redo");
+	h.list([{ name: "redo", description: redo.description, source: "extension" }]);
+	const steps: string[] = [];
+	let idle = true;
+	let editor = "";
+	const cmdCtx = {
+		...h.ctx,
+		isIdle: () => idle,
+		abort: () => steps.push("abort"),
+		waitForIdle: async () => {
+			idle = true;
+			steps.push("idle");
+		},
+		sessionManager: {
+			...h.ctx.sessionManager,
+			getEntry: (id: string) => h.branch.find((e) => e.id === id),
+			getLeafId: () => h.branch.at(-1).id,
+		},
+		navigateTree: async (id: string) => {
+			steps.push(`tree ${id}`);
+			editor = "fix the bug"; // pi fills an empty editor with the message it went back to
+			return { cancelled: false };
+		},
+		ui: { ...h.ctx.ui, getEditorText: () => editor, setEditorText: (t: string) => (editor = t) },
+	};
+	// pi runs `/redo <token>` as a command: hand it to the handler, as pi would.
+	const runCommand = async () => {
+		await until(() => typeof h.sent.at(-1)?.content === "string" && h.sent.at(-1).content.startsWith("/redo "));
+		const { content } = h.sent.pop();
+		await redo.handler(content.slice("/redo ".length), cmdCtx);
+	};
+
+	const [r] = await Promise.all([call("redo", { id: "e1" }), runCommand()]);
+	assert.deepEqual(r, { ok: true });
+	assert.deepEqual(steps, ["tree e1"]);
+	assert.deepEqual(h.sent.at(-1), { content: "fix the bug", options: { expandPromptTemplates: false } });
+	assert.equal(editor, "", "the terminal's editor stays empty: the message is sent, not left there");
+	assert.match(h.notes.at(-1)!, /From test phone: redo "fix the bug"/);
+
+	// Edited, while pi works: it stops pi first; a live item is found by its timestamp.
+	steps.length = 0;
+	idle = false;
+	const [e] = await Promise.all([call("redo", { id: "m-live", ts: 1, text: "fix the other bug" }), runCommand()]);
+	assert.deepEqual(e, { ok: true });
+	assert.deepEqual(steps, ["abort", "idle", "tree e1"]);
+	assert.deepEqual(h.sent.at(-1), { content: "fix the other bug", options: { expandPromptTemplates: true } });
+
+	await assert.rejects(call("redo", { id: "e2" }), /no longer in this session/);
+	await assert.rejects(call("redo", { id: "e1", text: " " }), /empty message/);
+	h.list([]);
+	await assert.rejects(call("redo", { id: "e1" }), /can't redo/);
+
+	// Typed in the terminal: your last message, and a stale token says so.
+	steps.length = 0;
+	await redo.handler("", cmdCtx);
+	assert.deepEqual(steps, ["tree e1"]);
+	assert.deepEqual(h.sent.at(-1), { content: "fix the bug", options: { expandPromptTemplates: false } });
+	await redo.handler("nope", cmdCtx);
+	assert.match(h.notes.at(-1)!, /came too late/);
+});
+
 test("streaming output and tool activity reach the phone", async () => {
 	phone.events = [];
 	await h.fire("agent_start");

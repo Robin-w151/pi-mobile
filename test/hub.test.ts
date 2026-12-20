@@ -62,7 +62,7 @@ test("pairing, encrypted rpc, routing to the linked pi, and streaming with repla
 		const h = await phone.rpc("hub");
 		assert.deepEqual(h.agents.map((a: AgentInfo) => a.agent), ["A"]);
 		assert.equal(h.protocol, PROTOCOL);
-		assert.deepEqual(h.features, ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files"]);
+		assert.deepEqual(h.features, ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo"]);
 		assert.deepEqual(await phone.rpc("agent", { agent: "A", m: "snapshot", p: { limit: 5 } }), { echoed: "snapshot" });
 		assert.deepEqual(calls.at(-1).p, { limit: 5, _device: { id: phone.d, name: "test phone" } });
 		await assert.rejects(phone.rpc("agent", { agent: "A", m: "fail" }), /boom/);

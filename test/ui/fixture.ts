@@ -230,6 +230,17 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				}, 30);
 				return { ok: true, name };
 			}
+			// As pi does (src/redo.ts): back to just before your message, sent again (or edited), then a reload.
+			if (m === "redo") {
+				const at = f.items.findIndex((x) => x.k === "user" && (x.id === p.id || x.ts === p.ts));
+				if (at < 0) throw new Error("that message is no longer in this session");
+				const was = f.items[at] as Extract<Item, { k: "user" }>;
+				const text = typeof p.text === "string" ? p.text : was.text;
+				console.log(`redo ${f.info.agent} ${JSON.stringify(text)}`);
+				f.items = [...f.items.slice(0, at), { ...was, id: `r${Date.now()}`, text, ts: Date.now() }];
+				emit(f, { type: "reset" });
+				return { ok: true };
+			}
 			if (m === "commands") return [{ name: "review", description: "Review the current diff" }, { name: "compact", description: "Compact the conversation context" }];
 			if (m === "answer") {
 				prompts.set(f.info.agent, (prompts.get(f.info.agent) ?? []).filter((x) => x.id !== p.id));

@@ -605,7 +605,7 @@ export class Hub {
 					machine: this.machine,
 					protocol: PROTOCOL,
 					// What this hub can do, so a native app can refuse an incompatible hub with a clear message.
-					features: ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files"],
+					features: ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo"],
 					seq: this.seq,
 					agents: [...this.agents.values()].map((a) => a.info),
 					device: publicDevice(device),

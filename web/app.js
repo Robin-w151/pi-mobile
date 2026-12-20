@@ -601,7 +601,14 @@
 		switch (item.k) {
 			case "user": {
 				node = el("div", "msg user");
-				node.textContent = item.text;
+				if (item.text && canRedo()) {
+					// Your words open what you can do with them: redo from here, edit and redo, copy.
+					const words = el("button", "utext", item.text);
+					words.type = "button";
+					words.setAttribute("aria-haspopup", "dialog");
+					words.onclick = () => messageSheet(item);
+					node.appendChild(words);
+				} else node.textContent = item.text;
 				if (item.files?.length) {
 					const strip = el("div", "file-chips");
 					if (item.text) strip.classList.add("after-text");
@@ -1774,6 +1781,88 @@
 			return false;
 		} finally {
 			closingNow.delete(agent);
+		}
+	}
+
+	/** Whether the session on screen can go back to one of your messages (its computer knows `redo`). */
+	function canRedo(agent = S.current) {
+		const machine = agent && fleet.machineOf(agent);
+		return !!machine && !!S.features.get(machine)?.has("redo");
+	}
+
+	/** One of your messages: send it again from there (as it was, or edited), or copy it. */
+	function messageSheet(item, agent = S.current) {
+		const a = S.agents.get(agent);
+		if (!a) return;
+		const busy = a.status !== "idle";
+		openSheet(
+			(body) => {
+				const g = group(body);
+				const again = row(g, {
+					lead: "refresh",
+					title: "Redo from here",
+					sub: busy ? "Stops pi, then sends this message again" : "Sends this message again",
+					onclick: () => redoMessage(item, undefined, agent, again),
+				});
+				row(g, { lead: "pencil", title: "Edit and redo", sub: "Change it, then send it from here", onclick: () => editMessageSheet(item, agent) });
+				if (navigator.clipboard) {
+					row(g, { lead: "copy", title: "Copy", onclick: () => navigator.clipboard.writeText(item.text).then(() => (closeSheet(), toast("Copied"))) });
+				}
+				body.appendChild(el("p", "note", REDO_NOTE));
+			},
+			{ title: "Your message", subtitle: oneLine(item.text) },
+		);
+	}
+	const REDO_NOTE = "pi goes back to just before this message. What came after stays in the session's history (/tree in pi), but files pi changed stay changed.";
+	const oneLine = (text) => {
+		const t = String(text).trim().split("\n")[0];
+		return t.length > 80 ? `${t.slice(0, 79)}…` : t;
+	};
+
+	/** Edit one of your messages, then send it from where it was. */
+	function editMessageSheet(item, agent = S.current) {
+		const a = S.agents.get(agent);
+		if (!a) return;
+		const busy = a.status !== "idle";
+		const kept = [item.images && (item.images === 1 ? "its image" : `its ${item.images} images`), item.files?.length && (item.files.length === 1 ? "its file" : `its ${item.files.length} files`)].filter(Boolean);
+		openSheet(
+			(body) => {
+				const text = el("textarea");
+				text.value = item.text;
+				text.rows = Math.min(8, Math.max(3, item.text.split("\n").length + 1));
+				const f = el("label", "field");
+				f.append(el("span", "", "Message"), text);
+				const go = el("button", "btn primary", busy ? "Stop pi and send" : "Send from here");
+				go.onclick = () => {
+					const value = text.value;
+					if (!value.trim() && !kept.length) return text.focus();
+					redoMessage(item, value, agent, go);
+				};
+				text.oninput = () => (go.disabled = !text.value.trim() && !kept.length);
+				body.append(f);
+				if (kept.length) body.appendChild(el("p", "note", `It goes with ${kept.join(" and ")}.`));
+				body.append(go, el("p", "note", REDO_NOTE));
+			},
+			{ title: "Edit and redo", subtitle: a.name },
+		);
+		// Straight to the words, cursor at the end: editing is what this sheet is for.
+		const text = $("sheetBody").querySelector("textarea");
+		text.focus({ preventScroll: true });
+		text.setSelectionRange(text.value.length, text.value.length);
+	}
+
+	/** Sends one of your messages again from where it was (`text`: edited). True once pi has gone back and sent it. */
+	async function redoMessage(item, text, agent, button) {
+		if (button) button.disabled = true;
+		try {
+			await call("redo", { id: item.id, ts: item.ts, ...(text === undefined ? {} : { text }) }, agent);
+			closeSheet();
+			toast(text === undefined ? "Sent again from there" : "Sent from there");
+			return true;
+		} catch (e) {
+			if (button) button.disabled = false;
+			toast(e.message, "error");
+			return false;
 		}
 	}
 
