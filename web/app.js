@@ -537,10 +537,11 @@
 				if (old) {
 					// Thinking the reader opened while it streamed stays open in the finished message.
 					const opened = [...old.querySelectorAll("details.thinking")].map((d) => d.open);
-					el.querySelectorAll("details.thinking").forEach((d, i) => opened[i] && (d.open = true));
+					el.querySelectorAll("details.thinking").forEach((d, i) => {
+						if (opened[i]) d.open = true;
+					});
 					old.replaceWith(el);
-				}
-				else if (ev.item.k === "tool" && attachToolResult(ev.item)) {
+				} else if (ev.item.k === "tool" && attachToolResult(ev.item)) {
 					/* merged into its call card */
 				} else $("transcript").appendChild(el);
 				if (ev.replaces && view.stream && view.stream.key === ev.replaces) view.stream = null;
@@ -1091,9 +1092,17 @@
 					// Opening it draws what pi has thought so far; later deltas follow while it stays open.
 					part.addEventListener("toggle", () => part.open && S.view?.stream === s && renderStream());
 				}
+				// Live thinking is plain text, and only what's new is appended: re-parsing tens of KB of
+				// Markdown every tick would bring the lag back. The finished message shows it formatted.
 				if (part.open) {
-					part.querySelector(":scope > .md")?.remove();
-					part.appendChild(mdNode(b.text));
+					let live = part.querySelector(":scope > .thinking-live");
+					let shown = Number(part.dataset.len || 0);
+					if (!live || shown > b.text.length) {
+						live?.remove();
+						part.appendChild((live = el("div", "md thinking-live")));
+						shown = 0;
+					}
+					live.append(b.text.slice(shown));
 					part.dataset.len = len;
 				}
 			} else {

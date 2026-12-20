@@ -4,7 +4,8 @@
 //   node --experimental-strip-types test/ui/fixture.ts [port]
 //
 // Control it on stdin: `work` starts a streaming turn with a running tool, `ask` opens a confirm
-// dialog, `think` streams a long thinking block (as a reasoning model does) and then an answer, `pick` a select, `done` finishes the turn, `quiet` empties the second session.
+// dialog, `think` streams a long thinking block (as a reasoning model does) and then an answer,
+// `pick` a select, `done` finishes the turn, `quiet` empties the second session.
 // Composer dictation longer than a chunk becomes a draft through the real drafting engine with a
 // scripted recogniser and models (set `window.PiDraftDebug = { minMs: 1500, maxMs: 2500 }` in the
 // page for short chunks). `renew` starts a new session in the first pi (as /new does), `quit` ends it.
@@ -379,22 +380,24 @@ async function work(): Promise<void> {
 async function think(): Promise<void> {
 	api.info = { ...api.info, status: "working", since: Date.now() };
 	emit(api, { type: "info", info: api.info });
-	emit(api, { type: "stream_start", key: "s8", ts: Date.now() });
+	// A key of its own each time: a reused one would draw the new stream into the finished message.
+	const key = `s8${Date.now().toString(36)}`;
+	emit(api, { type: "stream_start", key, ts: Date.now() });
 	const sentence = "Let me check how `add()` rounds the totals before the report sums them, and whether the tests cover negative amounts. ";
 	let thought = "";
 	for (let n = 0; n < 150; n++) {
 		const delta = n % 12 === 11 ? `${sentence}\n\n` : sentence;
 		thought += delta;
-		emit(api, { type: "stream", key: "s8", i: 0, kind: "thinking", delta });
+		emit(api, { type: "stream", key, i: 0, kind: "thinking", delta });
 		await wait(60);
 	}
 	let answer = "";
 	for (const chunk of ["The totals drift because ", "`add()` rounds each line ", "instead of the sum."]) {
 		answer += chunk;
-		emit(api, { type: "stream", key: "s8", i: 1, kind: "text", delta: chunk });
+		emit(api, { type: "stream", key, i: 1, kind: "text", delta: chunk });
 		await wait(60);
 	}
-	emit(api, { type: "item", replaces: "s8", item: { k: "assistant", id: "s8", ts: Date.now(), blocks: [{ t: "thinking", text: thought }, { t: "text", text: answer }] } });
+	emit(api, { type: "item", replaces: key, item: { k: "assistant", id: key, ts: Date.now(), blocks: [{ t: "thinking", text: thought }, { t: "text", text: answer }] } });
 	api.info = { ...api.info, status: "idle" };
 	emit(api, { type: "info", info: api.info });
 }
