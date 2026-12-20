@@ -1794,19 +1794,27 @@
 	function messageSheet(item, agent = S.current) {
 		const a = S.agents.get(agent);
 		if (!a) return;
-		const busy = a.status !== "idle";
+		const waiting = a.status === "waiting";
 		openSheet(
 			(body) => {
 				const g = group(body);
 				const again = row(g, {
 					lead: "refresh",
 					title: "Redo from here",
-					sub: busy ? "Stops pi, then sends this message again" : "Sends this message again",
+					sub: waiting ? "Answer pi's question first" : a.status === "working" ? "Stops pi, then sends this message again" : "Sends this message again",
 					onclick: () => redoMessage(item, undefined, agent, again),
 				});
 				row(g, { lead: "pencil", title: "Edit and redo", sub: "Change it, then send it from here", onclick: () => editMessageSheet(item, agent) });
 				if (navigator.clipboard) {
-					row(g, { lead: "copy", title: "Copy", onclick: () => navigator.clipboard.writeText(item.text).then(() => (closeSheet(), toast("Copied"))) });
+					row(g, {
+						lead: "copy",
+						title: "Copy",
+						onclick: () =>
+							navigator.clipboard.writeText(item.text).then(
+								() => (closeSheet(), toast("Copied")),
+								() => toast("Couldn't copy: this browser didn't allow it", "error"),
+							),
+					});
 				}
 				body.appendChild(el("p", "note", REDO_NOTE));
 			},
@@ -1823,7 +1831,7 @@
 	function editMessageSheet(item, agent = S.current) {
 		const a = S.agents.get(agent);
 		if (!a) return;
-		const busy = a.status !== "idle";
+		const busy = a.status === "working";
 		const kept = [item.images && (item.images === 1 ? "its image" : `its ${item.images} images`), item.files?.length && (item.files.length === 1 ? "its file" : `its ${item.files.length} files`)].filter(Boolean);
 		openSheet(
 			(body) => {
@@ -1851,17 +1859,32 @@
 		text.setSelectionRange(text.value.length, text.value.length);
 	}
 
-	/** Sends one of your messages again from where it was (`text`: edited). True once pi has gone back and sent it. */
+	/**
+	 * Sends one of your messages again from where it was (`text`: edited). True once pi has gone back and
+	 * sent it. Stopping a long step can take a while, so the button says it is going back meanwhile.
+	 */
 	async function redoMessage(item, text, agent, button) {
-		if (button) button.disabled = true;
+		// A row says it in its second line; a full-width button in place of its label.
+		const label = button?.querySelector(".sub") || button;
+		const was = label && [...label.childNodes];
+		if (button) {
+			button.disabled = true;
+			label.replaceChildren(el("span", "spinner"), " Going back…");
+			label.classList.add("going");
+		}
 		try {
 			await call("redo", { id: item.id, ts: item.ts, ...(text === undefined ? {} : { text }) }, agent);
 			closeSheet();
 			toast(text === undefined ? "Sent again from there" : "Sent from there");
 			return true;
 		} catch (e) {
-			if (button) button.disabled = false;
-			toast(e.message, "error");
+			if (button) {
+				button.disabled = false;
+				label.replaceChildren(...was);
+				label.classList.remove("going");
+			}
+			// A pi older than its computer's hub doesn't know the request.
+			toast(/unknown request redo/.test(e.message) ? "Update pi-mobile in that pi to redo from the phone" : e.message, "error");
 			return false;
 		}
 	}
@@ -2175,7 +2198,11 @@
 					if (navigator.clipboard) {
 						const b = el("button", "btn");
 						b.append(icon("copy"), "Copy link");
-						b.onclick = () => navigator.clipboard.writeText(here.url).then(() => toast("Link copied"));
+						b.onclick = () =>
+							navigator.clipboard.writeText(here.url).then(
+								() => toast("Link copied"),
+								() => toast("Couldn't copy: this browser didn't allow it", "error"),
+							);
 						body.appendChild(b);
 					}
 				},

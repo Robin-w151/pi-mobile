@@ -383,6 +383,63 @@ test("redo from one of your messages, as it was or edited", async () => {
 	assert.match(h.notes.at(-1)!, /came too late/);
 });
 
+test("redo: going back past a message with no reply, and when it can't happen", async () => {
+	const { redoTiming } = await import("../src/redo.ts");
+	const redo = h.commands.get("redo");
+	// A message with no reply yet, after an extension's message: back to the reply before both, not one further.
+	const entries: any[] = [
+		{ type: "message", id: "a0", parentId: null, message: { role: "assistant", content: [] } },
+		{ type: "custom_message", id: "c1", parentId: "a0", content: "from an extension" },
+		{ type: "message", id: "u1", parentId: "c1", message: { role: "user", content: "again" } },
+	];
+	const went: string[] = [];
+	let cancel = false;
+	const cmdCtx = (list: any[]) => ({
+		...h.ctx,
+		isIdle: () => true,
+		sessionManager: { getBranch: () => list, getEntry: (id: string) => list.find((e) => e.id === id), getLeafId: () => list.at(-1).id },
+		navigateTree: async (id: string) => (went.push(id), { cancelled: cancel }),
+		ui: { ...h.ctx.ui, getEditorText: () => "", setEditorText: () => {} },
+	});
+	await redo.handler("", cmdCtx(entries));
+	assert.deepEqual(went, ["a0"]);
+	assert.deepEqual(h.sent.at(-1), { content: "again", options: { expandPromptTemplates: false } });
+	// Nothing before it at all: it says so and sends nothing.
+	const sent = h.sent.length;
+	await redo.handler("", cmdCtx([{ ...entries[1], parentId: null }, entries[2]]));
+	assert.match(h.notes.at(-1)!, /nothing before that message/);
+	assert.equal(h.sent.length, sent);
+
+	// Another extension stops the navigation: the phone hears it, and so does the terminal.
+	h.list([{ name: "redo", description: redo.description, source: "extension" }]);
+	cancel = true;
+	const run = async () => {
+		await until(() => typeof h.sent.at(-1)?.content === "string" && h.sent.at(-1).content.startsWith("/redo "));
+		await redo.handler(h.sent.pop().content.slice("/redo ".length), { ...cmdCtx(h.branch), sessionManager: { ...cmdCtx(h.branch).sessionManager, getLeafId: () => "e2" } });
+	};
+	const [res] = await Promise.allSettled([call("redo", { id: "e1" }), run()]);
+	assert.match(String((res as PromiseRejectedResult).reason?.message), /another extension stopped it/);
+	assert.match(h.notes.at(-1)!, /test phone's redo "fix the bug" didn't happen/);
+	cancel = false;
+
+	// pi never runs the command: the phone stops waiting, and a late /redo finds nothing to do.
+	redoTiming.pickupMs = 50;
+	try {
+		await assert.rejects(call("redo", { id: "e1", text: "late" }), /didn't get to it/);
+		const late = h.sent.pop().content.slice("/redo ".length);
+		await redo.handler(late, cmdCtx(h.branch));
+		assert.match(h.notes.at(-1)!, /came too late/);
+	} finally {
+		redoTiming.pickupMs = 15_000;
+	}
+
+	// While pi waits for an answer, stopping it might not end the wait: the phone is told to answer first.
+	await h.fire("ui_prompt_start", { kind: "custom", title: "Pick a file" });
+	await assert.rejects(call("redo", { id: "e1" }), /answer it first/);
+	await h.fire("ui_prompt_end", { kind: "custom", title: "Pick a file" });
+	h.list([]);
+});
+
 test("streaming output and tool activity reach the phone", async () => {
 	phone.events = [];
 	await h.fire("agent_start");

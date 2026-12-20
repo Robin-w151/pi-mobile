@@ -512,14 +512,16 @@ async function session(theme, width, flow) {
 					t.dispatchEvent(new Event("input"));
 				});
 				await tap(".sheet-panel .btn.primary");
-				await sleep(1200);
+				const going = await page.evaluate(() => document.querySelector(".sheet-panel .btn.primary")?.textContent);
+				await shot("15d-going-back");
+				await sleep(1800);
 				const after = await page.evaluate(() => ({
 					sheet: !document.querySelector("#sheet").hidden,
 					users: [...document.querySelectorAll("#transcript .msg.user")].map((m) => m.textContent),
 				}));
-				await shot("15d-redone");
-				report.checks[`${tag} edit and redo`] = { focused, ...after };
-				if (focused !== "TEXTAREA" || after.sheet || after.users.length !== 1 || !after.users[0].includes("add a test"))
+				await shot("15e-redone");
+				report.checks[`${tag} edit and redo`] = { focused, going, ...after };
+				if (focused !== "TEXTAREA" || going !== " Going back…" || after.sheet || after.users.length !== 1 || !after.users[0].includes("add a test"))
 					throw new Error(`edit and redo: ${JSON.stringify({ focused, ...after })}`);
 			});
 			// pi starting a new session drops its link and comes back under the same id: the session stays on

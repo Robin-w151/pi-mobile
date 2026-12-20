@@ -33,7 +33,7 @@ import {
 import { type Config, stateDir } from "./store.ts";
 import { inHerdr, spawnPi } from "./herdr.ts";
 import { CLOSE_DESCRIPTION } from "./close.ts";
-import { dropRedo, queueRedo, REDO_DESCRIPTION } from "./redo.ts";
+import { dropRedo, queueRedo, REDO_DESCRIPTION, redoTiming } from "./redo.ts";
 import type { VoiceHost } from "pi-speech/host";
 import { countWord, describeActivity, firstSentences, speakable } from "pi-speech/speech";
 
@@ -598,6 +598,9 @@ export class Bridge {
 		const ts = typeof p.ts === "number" ? p.ts : undefined;
 		const entry = findUserMessage(this.ctx.sessionManager.getBranch(), String(p.id ?? ""), ts);
 		if (!entry) throw new Error("that message is no longer in this session");
+		// Stopping pi can't dismiss every dialog (one opened without pi's signal, or the terminal's own), and
+		// going back would wait for it: say what to do instead.
+		if (this.prompts.size || this.terminalPrompt) throw new Error("pi is waiting for an answer: answer it first, then redo");
 		const edit = typeof p.text === "string";
 		const content = redoContent(entry.message.content, edit ? p.text : undefined);
 		const cmd = this.pi
@@ -606,8 +609,10 @@ export class Bridge {
 		if (!cmd) throw new Error("this pi can't redo; update pi-mobile there");
 		const words = edit ? p.text : splitAttachedFiles(contentText(entry.message.content)).text;
 		const snippet = String(words).trim().split("\n")[0].slice(0, 60);
-		originalNotify(this.ctx)?.(`From ${from}: ${edit ? "edit and redo" : "redo"}${snippet ? ` "${snippet}"` : ""}`, "info");
-		return new Promise((resolve, reject) => {
+		const what = `${edit ? "edit and redo" : "redo"}${snippet ? ` "${snippet}"` : ""}`;
+		const notify = originalNotify(this.ctx);
+		notify?.(`From ${from}: ${what}`, "info");
+		return new Promise<{ ok: true }>((resolve, reject) => {
 			let timer: NodeJS.Timeout | undefined;
 			const token = queueRedo({
 				entryId: entry.id,
@@ -617,12 +622,16 @@ export class Bridge {
 				started: () => clearTimeout(timer),
 				done: (e) => (e ? reject(e) : resolve({ ok: true })),
 			});
-			timer = setTimeout(() => dropRedo(token) && reject(new Error("pi didn't get to it; try again")), 15_000);
+			timer = setTimeout(() => dropRedo(token) && reject(new Error("pi didn't get to it; try again")), redoTiming.pickupMs);
 			void Promise.resolve(this.pi.sendUserMessage(`/${cmd.name} ${token}`, { expandPromptTemplates: true })).catch((e) => {
 				clearTimeout(timer);
 				dropRedo(token);
 				reject(e);
 			});
+		}).catch((e) => {
+			// The terminal saw "From …: redo"; it hears that it didn't happen too.
+			notify?.(`${from}'s ${what} didn't happen: ${e instanceof Error ? e.message : e}`, "warning");
+			throw e;
 		});
 	}
 

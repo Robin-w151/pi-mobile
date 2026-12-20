@@ -132,7 +132,7 @@ export function splitAttachedFiles(text: string): { files: string[]; paths: stri
 	return { files, paths, text: lines.slice(0, i).join("\n") };
 }
 
-type UserContent = string | ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
+export type UserContent = string | ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[];
 
 /**
  * What to send again when the phone redoes a user message: its own content, or with `text` (an edit)

@@ -237,9 +237,14 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				const was = f.items[at] as Extract<Item, { k: "user" }>;
 				const text = typeof p.text === "string" ? p.text : was.text;
 				console.log(`redo ${f.info.agent} ${JSON.stringify(text)}`);
-				f.items = [...f.items.slice(0, at), { ...was, id: `r${Date.now()}`, text, ts: Date.now() }];
-				emit(f, { type: "reset" });
-				return { ok: true };
+				// pi takes a moment to stop and go back: long enough to see the phone say "Going back…".
+				return new Promise((r) =>
+					setTimeout(() => {
+						f.items = [...f.items.slice(0, at), { ...was, id: `r${Date.now()}`, text, ts: Date.now() }];
+						emit(f, { type: "reset" });
+						r({ ok: true });
+					}, 1500),
+				);
 			}
 			if (m === "commands") return [{ name: "review", description: "Review the current diff" }, { name: "compact", description: "Compact the conversation context" }];
 			if (m === "answer") {

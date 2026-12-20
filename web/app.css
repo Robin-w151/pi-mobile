@@ -261,6 +261,9 @@ main#scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit
 .msg.user .utext { display: block; width: 100%; text-align: inherit; white-space: inherit; line-height: inherit; overflow-wrap: anywhere; -webkit-touch-callout: none; }
 .msg.user .utext:active { opacity: .7; }
 .msg.user .utext:focus-visible { outline-color: currentColor; outline-offset: 4px; }
+/* Redo waiting for pi to stop: the spinner beside the words, in a row's second line or a button's label. */
+.going { display: inline-flex; align-items: center; gap: 8px; }
+.row .sub.going { display: flex; }
 .thumbs { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; }
 .thumbs.after-text { margin-top: 8px; }
 .result .thumbs { margin-top: 8px; }
