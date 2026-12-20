@@ -6,7 +6,7 @@
 //   npm run shots -- --forced            forced colours (Windows high contrast)
 //   npm run shots -- --reduced           reduced motion
 //
-// Flows: app (pairing, sessions, transcript, tools, questions, sheets, focus ring), voice (dictation and
+// Flows: app (pairing, sessions, renaming one, transcript, tools, questions, sheets, focus ring), voice (dictation and
 // every voice-mode state, settings, push to talk), draft (a long dictation forming into a draft with
 // the real drafting engine and scripted models: forming, a change glowing, the 9-minute warning, the
 // check, refining by voice with and without motion, editing as text, sending, keeping as text, lost by
@@ -216,6 +216,54 @@ async function session(theme, width, flow) {
 				await tap(".sheet-panel .row-more");
 				await shot("03b-session-actions");
 				await closeSheet();
+			});
+			await step("rename", async () => {
+				// The sheet a rename goes back to shows the new name as soon as it's drawn, before pi's info event.
+				// Reading it after the info event is fine: an open sheet isn't redrawn by one.
+				const rename = async (name, back) => {
+					await page.$eval(".sheet-panel .field input", (e, v) => (e.value = v), name);
+					await tap(".sheet-panel .btn.primary");
+					await page.waitForFunction((t) => document.querySelector("#sheetTitle")?.textContent === t, { timeout: 5000 }, back);
+					return page.evaluate((back) =>
+						back === "Sessions"
+							? [...document.querySelectorAll(".sheet-panel .row-wrap .row .title")].map((e) => e.textContent)
+							: [...document.querySelectorAll(".sheet-panel .section, .sheet-panel .row .sub")].map((e) => e.textContent),
+					back);
+				};
+				try {
+					await tap("#sessionBtn");
+					await tap(".sheet-panel .row-more[aria-label^='Rename or close api']");
+					const list = await rename("totals fix", "Sessions");
+					await tap(".sheet-panel .row-more[aria-label^='Rename or close totals fix']");
+					const cleared = await rename("", "Sessions");
+					await closeSheet();
+					await tap("#sessionBtn");
+					await tap(".sheet-panel .row", "api");
+					await sleep(500);
+					await tap("#menuBtn");
+					await tap(".sheet-panel .row", "Rename session");
+					const menu = await rename("totals fix", "pi mobile");
+					await closeSheet();
+					await tap("#menuBtn");
+					await tap(".sheet-panel .row", "Rename session");
+					await rename("", "pi mobile");
+					report.checks[`${tag} rename shows at once`] = { list, cleared, menu };
+					if (!list.includes("totals fix") || !cleared.includes("api") || !menu.includes("Session · totals fix") || !menu.includes("totals fix"))
+						throw new Error(`stale name after rename: ${JSON.stringify({ list, cleared, menu })}`);
+				} finally {
+					// Whatever failed, the steps after this one need "api" back and no sheet open.
+					await closeSheet();
+					try {
+						await tap("#sessionBtn");
+						if (await page.$(".sheet-panel .row-more[aria-label^='Rename or close totals fix']")) {
+							await tap(".sheet-panel .row-more[aria-label^='Rename or close totals fix']");
+							await rename("", "Sessions");
+						}
+					} catch {}
+					await closeSheet();
+				}
+			});
+			await step("transcript", async () => {
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .row", "api");
 				await sleep(500);

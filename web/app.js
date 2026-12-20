@@ -1798,7 +1798,15 @@
 				if ((value || folder) === a.name) return back();
 				save.disabled = true;
 				try {
-					await call("rename", { name: value }, agent);
+					const r = await call("rename", { name: value }, agent);
+					// pi's info event follows a moment later; the sheet we go back to is drawn now, so it needs the name already.
+					const cur = S.agents.get(agent);
+					if (cur) {
+						S.agents.set(agent, { ...cur, name: (r && typeof r.name === "string" ? r.name : value) || folder });
+						if (agent === S.current) setHeader();
+						updateTitle();
+						renderAttention();
+					}
 					toast(value ? "Renamed" : `Named after its folder again`);
 					back();
 				} catch (e) {
