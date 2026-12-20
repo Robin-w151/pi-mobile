@@ -44,9 +44,9 @@ const LIMIT_SLACK_MS = 30_000;
 export interface PhoneDraftsDeps {
 	stt: () => SttProvider;
 	vocabulary: () => Promise<Vocabulary>;
-	/** The fast model: live updates and changes by voice. */
+	/** The voice model: live updates and changes by voice. */
 	fast: Complete;
-	/** The session's model: the finishing check (falls back to the fast one). */
+	/** The session's model: the finishing check (falls back to the voice model). */
 	careful: Complete;
 	/** Where transcripts go: `<speechDir>/drafts`, shared with the terminal. */
 	dir: () => string;

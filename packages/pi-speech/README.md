@@ -46,7 +46,7 @@ It uses OpenAI's realtime model (`gpt-realtime-2`) over WebRTC with your ChatGPT
 - **Anywhere else:** set `OPENAI_API_KEY` for `gpt-4o-transcribe`.
 - The microphone is captured with `ffmpeg`. `PI_SPEECH_MIC` picks a device (`PI_SPEECH_FFMPEG` points at ffmpeg if it isn't on `PATH`).
 
-The cleanup uses a fast model you already have in pi.
+The cleanup uses the model selected for the pi session, or the one `model` names. Voice mode's spoken sentences have a deadline: on a cloud session model (not a local server) they may use a fast model of the same provider, such as a `mini` or `haiku`; set `model` to choose one yourself.
 
 ## Settings
 

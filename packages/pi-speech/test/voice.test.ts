@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DISTILL_SYSTEM, distill, distillPrompt, editorText, heuristicDistill, parseDistilled } from "../src/distill.ts";
 import { VoiceHost } from "../src/host.ts";
-import { pickVoiceModel } from "../src/model.ts";
+import { isLocalModel, outputBudget, registryComplete, THINKING_ALLOWANCE, voiceModelCandidates } from "../src/model.ts";
 import { chatgptAccountId, createCall, realtimeSession, VOICE_TOOLS, voiceInstructions } from "../src/realtime.ts";
 import { agentVoiceNote, BRIEF_SYSTEM, brief, changedAreas, describeActivity, digestText, heuristicBrief, parseBrief, runDigest, speakable } from "../src/speech.ts";
 import { pcmToWav } from "../src/stt.ts";
@@ -187,16 +187,110 @@ test("running tools are described by what they do, never by name or path", () =>
 	assert.equal(describeActivity("bash", "git push --force"), "running a change to shared version history");
 });
 
-test("voice model: a fast model from the session's provider first", () => {
+test("voice model: the session's model unless the voice setting names another", () => {
 	const models = [
-		{ provider: "claude-sdk", id: "claude-opus-5-5" },
+		{ provider: "omlx", id: "qwen4" },
+		{ provider: "omlx", id: "gpt-6-mini" },
 		{ provider: "claude-sdk", id: "claude-haiku-5-5" },
-		{ provider: "openai-codex", id: "gpt-6-mini" },
 	];
-	assert.equal(pickVoiceModel(models, models[0])?.id, "claude-haiku-5-5");
-	assert.equal(pickVoiceModel(models, { provider: "openai-codex", id: "gpt-6" })?.id, "gpt-6-mini");
-	assert.equal(pickVoiceModel(models, models[0], "openai-codex/gpt-6-mini")?.id, "gpt-6-mini");
-	assert.equal(pickVoiceModel([models[0]], models[0])?.id, "claude-opus-5-5");
+	const ids = (...a: Parameters<typeof voiceModelCandidates>) => voiceModelCandidates(...a).map((m) => m.id);
+	// A "fast-sounding" model is not picked over the session's: on a local server that swaps models.
+	assert.deepEqual(ids(models, models[0]), ["qwen4"]);
+	assert.deepEqual(ids(models, models[0], "claude-sdk/claude-haiku-5-5"), ["claude-haiku-5-5", "qwen4"]);
+	// A preference that isn't available falls back to the session's model.
+	assert.deepEqual(ids(models, models[0], "nope/x"), ["qwen4"]);
+	// No session model: the first available stands in.
+	assert.deepEqual(ids(models, undefined), ["qwen4"]);
+});
+
+test("voice model: a quick call may use a fast model of a remote session's provider, never on a local server", () => {
+	const cloud = [
+		{ provider: "openai", id: "gpt-6", baseUrl: "https://api.openai.com/v1" },
+		{ provider: "openai", id: "gpt-6-mini", baseUrl: "https://api.openai.com/v1" },
+		{ provider: "google", id: "gemini-3-flash", baseUrl: "https://generativelanguage.googleapis.com" },
+		{ provider: "openai", id: "gemini-ish", baseUrl: "https://api.openai.com/v1" },
+	];
+	const ids = (...a: Parameters<typeof voiceModelCandidates>) => voiceModelCandidates(...a).map((m) => m.id);
+	// Same provider only, whole words only ("gemini" is not "mini"); not quick: the session's model.
+	assert.deepEqual(ids(cloud, cloud[0], undefined, true), ["gpt-6-mini", "gpt-6"]);
+	assert.deepEqual(ids(cloud, cloud[0]), ["gpt-6"]);
+	// The `model` setting still comes first.
+	assert.deepEqual(ids(cloud, cloud[0], "google/gemini-3-flash", true), ["gemini-3-flash", "gpt-6-mini", "gpt-6"]);
+
+	const local = [
+		{ provider: "omlx", id: "qwen4", baseUrl: "http://127.0.0.1:8000/v1" },
+		{ provider: "omlx", id: "gpt-6-mini", baseUrl: "http://127.0.0.1:8000/v1" },
+	];
+	assert.deepEqual(ids(local, local[0], undefined, true), ["qwen4"]);
+
+	for (const url of ["http://localhost:1234/v1", "http://[::1]:8080", "http://10.0.0.5:8000", "http://192.168.1.20/v1", "http://172.20.0.2", "http://100.101.102.103:8000", "http://mac-studio.tail1234.ts.net:8000", "http://studio.local:8000", "http://studio:8000"]) {
+		assert.equal(isLocalModel({ provider: "p", id: "m", baseUrl: url }), true, url);
+	}
+	for (const url of ["https://api.openai.com/v1", "https://172.32.0.1", "https://100.128.0.1", undefined]) {
+		assert.equal(isLocalModel({ provider: "p", id: "m", baseUrl: url }), false, String(url));
+	}
+});
+
+/** A context whose registry answers per model id from `answer`, recording each call. */
+function fakeRegistryCtx(models: any[], current: any, answer: (model: any, opts: any) => any) {
+	const calls: { id: string; maxTokens: number }[] = [];
+	const ctx: any = {
+		model: current,
+		scopedModels: [],
+		modelRegistry: {
+			getAvailable: () => models,
+			streamSimple: (model: any, _c: any, opts: any) => {
+				calls.push({ id: model.id, maxTokens: opts.maxTokens });
+				return { result: async () => answer(model, opts) };
+			},
+		},
+	};
+	return { ctx, calls };
+}
+
+const said = (text: string) => ({ stopReason: "stop", content: [{ type: "text", text }] });
+
+test("voice model: a preference that failed is tried first again after its ten minutes", async () => {
+	const pref = { provider: "cloud", id: "quick" };
+	const session = { provider: "omlx", id: "qwen4" };
+	let down = true;
+	const { ctx, calls } = fakeRegistryCtx([pref, session], session, (m) =>
+		m.id === "quick" && down ? { stopReason: "error", errorMessage: "503", content: [] } : said(m.id),
+	);
+	const complete = registryComplete(() => ctx, () => "cloud/quick");
+	const realNow = Date.now;
+	let now = realNow();
+	Date.now = () => now;
+	try {
+		assert.equal(await complete("s", "u"), "qwen4");
+		assert.equal(await complete("s", "u"), "qwen4");
+		down = false;
+		now += 10 * 60_000 + 1;
+		assert.equal(await complete("s", "u"), "quick");
+		assert.deepEqual(calls.map((c) => c.id), ["quick", "qwen4", "qwen4", "quick"]);
+	} finally {
+		Date.now = realNow;
+	}
+});
+
+test("voice model: a thinking model gets room to think; thinking without an answer is a failure", async () => {
+	assert.equal(outputBudget({ provider: "p", id: "a" }, 120), 120);
+	assert.equal(outputBudget({ provider: "p", id: "a", reasoning: true }, 120), 120 + THINKING_ALLOWANCE);
+	assert.equal(outputBudget({ provider: "p", id: "a", reasoning: true, maxTokens: 1000 }, 120), 1000);
+
+	const pref = { provider: "omlx", id: "qwen4", reasoning: true };
+	const session = { provider: "cloud", id: "big" };
+	const { ctx, calls } = fakeRegistryCtx([pref, session], session, (m) =>
+		m.id === "qwen4" ? { stopReason: "length", content: [{ type: "thinking", thinking: "hmm…" }] } : said("done"),
+	);
+	assert.equal(await registryComplete(() => ctx, () => "omlx/qwen4")("s", "u", { maxTokens: 120 }), "done");
+	assert.deepEqual(calls, [
+		{ id: "qwen4", maxTokens: 120 + THINKING_ALLOWANCE },
+		{ id: "big", maxTokens: 120 },
+	]);
+
+	const alone = fakeRegistryCtx([pref], pref, () => ({ stopReason: "length", content: [{ type: "thinking", thinking: "hmm…" }] }));
+	await assert.rejects(registryComplete(() => alone.ctx)("s", "u"), /used its output on thinking/);
 });
 
 test("realtime session: voice layer instructions, tools, semantic turn detection", () => {

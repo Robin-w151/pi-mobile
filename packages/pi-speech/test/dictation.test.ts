@@ -194,7 +194,7 @@ test("a microphone failure keeps the draft; the check runs on the session's mode
 		assert.equal(t.ui.editorSets, 0, "the draft stays open, nothing went to the editor");
 		assert.equal(t.mics[0]!.stopped, 1);
 		assert.deepEqual(t.log, [`update: ${SAID}`, "update: and log every retry."]);
-		// The check ran on the session's model even though pi-mobile supplied the fast one.
+		// The check ran on the session's model even though pi-mobile supplied the voice model.
 		assert.deepEqual(t.checks, ["session-model: check"]);
 		// A correction that came with a new section heading counts once.
 		assert.match(t.screen(), /1 correction \(highlighted\)/);

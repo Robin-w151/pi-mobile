@@ -132,7 +132,7 @@ export class VoiceHost {
 		if (/\b(full|whole|everything|entire|read (it|the reply))\b/.test(topic)) return { speech: speakable(d.final) || "There was no written reply." };
 		const mode = attention(p.mode);
 		try {
-			const out = await this.deps.complete(DETAILS_SYSTEM(mode), `QUESTION: ${topic}\n\nREPORT:\n${digestText(d)}`, { maxTokens: 400 });
+			const out = await this.deps.complete(DETAILS_SYSTEM(mode), `QUESTION: ${topic}\n\nREPORT:\n${digestText(d)}`, { maxTokens: 400, quick: true });
 			return { speech: speakable(out) };
 		} catch {
 			return { speech: speakable(d.final).slice(0, 600) || "I don't have more detail on that." };

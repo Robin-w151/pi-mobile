@@ -1,5 +1,5 @@
 // Long dictation: the draft forms while you talk. At each natural pause (or after ~15 s of speech
-// without one) the fast model gets the current draft and the speech since the last update and
+// without one) the voice model gets the current draft and the speech since the last update and
 // returns section edits; one update is in flight at a time. When you finish, one pass with the
 // session's model checks the draft against the whole transcript and corrects only what's wrong.
 // What was said is written to disk as it is recognised, so neither a crash nor Esc loses it.
