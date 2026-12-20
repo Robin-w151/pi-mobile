@@ -221,6 +221,15 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				link(nf, cfg, secret);
 				return { name: nf.info.name, paneId: `p${n}` };
 			}
+			// As pi does (src/bridge.ts): the new name arrives in an info event a beat after the reply.
+			if (m === "rename") {
+				const name = String(p.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+				setTimeout(() => {
+					f.info = { ...f.info, name: name || basename(f.info.cwd) };
+					emit(f, { type: "info", info: f.info });
+				}, 30);
+				return { ok: true, name };
+			}
 			if (m === "commands") return [{ name: "review", description: "Review the current diff" }, { name: "compact", description: "Compact the conversation context" }];
 			if (m === "answer") {
 				prompts.set(f.info.agent, (prompts.get(f.info.agent) ?? []).filter((x) => x.id !== p.id));

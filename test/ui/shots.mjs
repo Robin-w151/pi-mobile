@@ -216,6 +216,42 @@ async function session(theme, width, flow) {
 				await tap(".sheet-panel .row-more");
 				await shot("03b-session-actions");
 				await closeSheet();
+			});
+			await step("rename", async () => {
+				// The sheet a rename goes back to shows the new name as soon as it's drawn, before pi's info event.
+				const rename = async (name, back) => {
+					await page.$eval(".sheet-panel .field input", (e, v) => (e.value = v), name);
+					return page.evaluate(async (back) => {
+						document.querySelector(".sheet-panel .btn.primary").click();
+						const until = Date.now() + 5000;
+						while (document.querySelector("#sheetTitle")?.textContent !== back && Date.now() < until) await new Promise(requestAnimationFrame);
+						return back === "Sessions"
+							? [...document.querySelectorAll(".sheet-panel .row-wrap .row .title")].map((e) => e.textContent)
+							: [...document.querySelectorAll(".sheet-panel .section, .sheet-panel .row .sub")].map((e) => e.textContent);
+					}, back);
+				};
+				await tap("#sessionBtn");
+				await tap(".sheet-panel .row-more[aria-label^='Rename or close api']");
+				const list = await rename("totals fix", "Sessions");
+				await tap(".sheet-panel .row-more[aria-label^='Rename or close totals fix']");
+				const cleared = await rename("", "Sessions");
+				await closeSheet();
+				await tap("#sessionBtn");
+				await tap(".sheet-panel .row", "api");
+				await sleep(500);
+				await tap("#menuBtn");
+				await tap(".sheet-panel .row", "Rename session");
+				const menu = await rename("totals fix", "pi mobile");
+				await closeSheet();
+				await tap("#menuBtn");
+				await tap(".sheet-panel .row", "Rename session");
+				await rename("", "pi mobile");
+				await closeSheet();
+				report.checks[`${tag} rename shows at once`] = { list, cleared, menu };
+				if (!list.includes("totals fix") || !cleared.includes("api") || !menu.includes("Session · totals fix") || !menu.includes("totals fix"))
+					throw new Error(`stale name after rename: ${JSON.stringify({ list, cleared, menu })}`);
+			});
+			await step("transcript", async () => {
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .row", "api");
 				await sleep(500);
