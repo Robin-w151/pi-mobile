@@ -295,6 +295,28 @@ async function session(theme, width, flow) {
 					throw new Error(`extension message: ${JSON.stringify({ collapsed, expanded })}`);
 				await tap("#i-c1 > summary");
 			});
+			// A long thinking stream: the collapsed row opens with a tap while it streams (it was replaced under the
+			// finger every 80 ms), shows pi's words as they come, and stays open in the finished message.
+			await step("thinking", async () => {
+				const state = () =>
+					page.evaluate(() => {
+						const d = [...document.querySelectorAll("#transcript details.thinking")].at(-1);
+						return { label: d.querySelector("summary").textContent, open: d.open, chars: d.querySelector(".md")?.textContent.length ?? 0 };
+					});
+				await say("think");
+				await tap("#transcript details.thinking > summary", "Thinking");
+				const opened = await state();
+				await sleep(1000);
+				const grew = await state();
+				await shot("06d-thinking-live");
+				await page.waitForFunction(() => [...document.querySelectorAll("#transcript details.thinking summary")].at(-1).textContent === "Thought", { timeout: 15000 });
+				const done = await state();
+				await shot("06e-thinking-done");
+				report.checks[`${tag} thinking opened while it streams`] = { opened, grew, done };
+				if (opened.label !== "Thinking" || !opened.open || !opened.chars || grew.chars <= opened.chars || !done.open || done.chars < grew.chars)
+					throw new Error(`thinking: ${JSON.stringify({ opened, grew, done })}`);
+				await page.evaluate(() => ([...document.querySelectorAll("#transcript details.thinking")].at(-1).open = false));
+			});
 			await say("work");
 			await shot("07-working");
 			await say("ask");

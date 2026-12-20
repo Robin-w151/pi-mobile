@@ -344,6 +344,8 @@ details.thinking > summary::-webkit-details-marker { display: none; }
 details.thinking > summary .chev { width: 14px; height: 14px; transition: transform .2s var(--ease); }
 details.thinking[open] > summary .chev { transform: rotate(90deg); }
 details.thinking .md { margin-top: 6px; padding-left: 12px; border-left: 2px solid var(--border-strong); color: var(--text-2); }
+/* While pi thinks, its words arrive as plain text (formatted once the message is finished). */
+details.thinking .thinking-live { white-space: pre-wrap; }
 /* The one moving thing while pi works: the work bar's sparkle twists and breathes in violet.
    The transcript says the same in words ("Running", "Thinking") and colour, without motion. */
 .work-bar .sparkle { width: 18px; height: 18px; color: var(--busy); stroke-width: 2.1; flex: none; animation: twinkle 1.8s var(--ease) infinite; }
