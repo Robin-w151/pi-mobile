@@ -1805,6 +1805,7 @@
 						S.agents.set(agent, { ...cur, name: (r && typeof r.name === "string" ? r.name : value) || folder });
 						if (agent === S.current) setHeader();
 						updateTitle();
+						renderAttention();
 					}
 					toast(value ? "Renamed" : `Named after its folder again`);
 					back();
