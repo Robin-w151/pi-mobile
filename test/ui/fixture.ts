@@ -11,6 +11,7 @@
 // `lose` makes the computer lose every open draft (as when pi restarts).
 // Several machines: `box` starts a second computer (port + 1) and offers it to paired phones, as
 // `/remote add` does; `box off` / `box on` take it away and bring it back.
+// `realtime off` / `realtime on` set `realtime` in the laptop's voice config (the phone sees it on its next resync, e.g. a reload).
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,6 +24,7 @@ import { DeviceStore, OfferStore, PushStore } from "../../src/store.ts";
 import { personaList } from "pi-speech/personas";
 import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "pi-speech/drafting";
 import { PhoneDrafts } from "pi-speech/phone-drafts";
+import type { VoiceConfig } from "pi-speech/config";
 
 const port = Number(process.argv[2] ?? 7979);
 const dir = mkdtempSync(join(tmpdir(), "pi-mobile-ui-"));
@@ -33,6 +35,7 @@ const config = { port, enabled: true, machineOrigins: [`http://127.0.0.1:${BOX_P
 const laptop = { id: "fx-laptop", name: "MacBook Pro" };
 // PI_MOBILE_FIXTURE_HTTPS=https://… pretends Tailscale Serve gave the hub that address (for the secure-address UI).
 const https = process.env.PI_MOBILE_FIXTURE_HTTPS;
+let voiceConfig: VoiceConfig = {};
 const hub = new Hub({
 	config,
 	secret: SECRET,
@@ -41,6 +44,7 @@ const hub = new Hub({
 	offers: new OfferStore(dir),
 	machine: laptop,
 	serve: https ? async () => ({ url: https }) : undefined,
+	voiceConfig: () => voiceConfig,
 });
 await hub.listen();
 
@@ -415,10 +419,11 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "box again") await offerBox("fx2");
 	if (cmd === "box off") boxOff();
 	if (cmd === "box on") await boxOn();
+	if (cmd === "realtime off" || cmd === "realtime on") voiceConfig = { realtime: cmd === "realtime off" ? "off" : "auto" };
 	if (cmd === "pair") console.log(hub.createPairing().links.map((l) => l.url).join("\n"));
 });
 
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | ask | pick | done | quiet | renew | quit | lose | pair | box | box again | box off | box on");
+console.log("stdin: work | ask | pick | done | quiet | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on");
