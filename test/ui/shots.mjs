@@ -586,6 +586,56 @@ async function session(theme, width, flow) {
 				if (!stale.note?.includes("no longer in the session") || stale.disabled.join() !== "true,true")
 					throw new Error(`stale sheet: ${JSON.stringify(stale)}`);
 			});
+			// While pi streams, the transcript follows the end only as long as the reader lets it: opening thinking
+			// keeps its start in view, a slow scroll up isn't pulled back down, and a finger whose node is redrawn
+			// under it doesn't stop it following for good.
+			await step("follow", async () => {
+				const sc = await page.$("#scroller");
+				const box = await sc.boundingBox();
+				const dist = () => page.evaluate(() => { const s = document.querySelector("#scroller"); return Math.round(s.scrollHeight - s.scrollTop - s.clientHeight); });
+				const toEnd = () => page.evaluate(() => { const s = document.querySelector("#scroller"); s.scrollTop = s.scrollHeight; }).then(() => sleep(200));
+				await say("think");
+				try {
+					await toEnd();
+					await page.evaluate(() => [...document.querySelectorAll("#transcript details.thinking > summary")].at(-1).click());
+					await sleep(1000);
+					const startInView = await page.evaluate(() => {
+						const r = [...document.querySelectorAll("#transcript details.thinking > summary")].at(-1).getBoundingClientRect();
+						const v = document.querySelector("#scroller").getBoundingClientRect();
+						return r.top >= v.top && r.bottom <= v.bottom;
+					});
+					await toEnd();
+					await sleep(500);
+					const followed = await dist();
+					await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+					const up = [];
+					for (let i = 0; i < 10; i++) {
+						await page.mouse.wheel({ deltaY: -15 });
+						await sleep(80);
+						up.push(await dist());
+					}
+					await toEnd();
+					// A finger on the live thinking while that node is replaced, as a redraw or the finished message does.
+					const r = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+					await page.touchscreen.touchStart(r.x, r.y);
+					const touchedLive = await page.evaluate(({ x, y }) => {
+						const l = document.elementFromPoint(x, y)?.closest(".thinking-live");
+						l?.replaceWith(l.cloneNode(true));
+						return !!l;
+					}, r);
+					await page.touchscreen.touchEnd();
+					await toEnd();
+					await sleep(1000);
+					const afterTouch = await dist();
+					const streaming = await page.evaluate(() => [...document.querySelectorAll("#transcript details.thinking summary")].at(-1).textContent === "Thinking");
+					report.checks[`${tag} follows the end only while the reader lets it`] = { startInView, followed, up, touchedLive, afterTouch, streaming };
+					const steady = up.every((d, i) => d > (up[i - 1] ?? 0));
+					if (!startInView || followed > 4 || !steady || !touchedLive || afterTouch > 4 || !streaming) throw new Error(`follow: ${JSON.stringify({ startInView, followed, up, touchedLive, afterTouch, streaming })}`);
+				} finally {
+					// Whatever failed, the next step renews the session and must not see this turn finish after it.
+					await page.waitForFunction(() => [...document.querySelectorAll("#transcript details.thinking summary")].at(-1)?.textContent === "Thought", { timeout: 15000 }).catch(() => {});
+				}
+			});
 			// pi starting a new session drops its link and comes back under the same id: the session stays on
 			// screen, empty, with no "stopped sharing". A pi that quits is let go after the wait (RETURN_MS).
 			await step("new pi session", async () => {

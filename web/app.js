@@ -507,7 +507,6 @@
 
 	function applyAgentEvent(ev) {
 		const view = S.view;
-		const stick = nearBottom();
 		switch (ev.type) {
 			case "reset":
 				loadCurrent();
@@ -559,8 +558,8 @@
 				break;
 		}
 		refreshWork();
-		if (stick) scrollToBottom();
-		else $("jumpBtn").hidden = false;
+		if (following()) scrollToBottom();
+		else if (!nearBottom()) $("jumpBtn").hidden = false;
 	}
 
 	/** What pi is doing right now, in one word, for the work bar: the running step, else writing or thinking. */
@@ -865,7 +864,7 @@
 					// A single image takes its own shape once decoded; keep the transcript pinned to the bottom.
 					img.decode().then(
 						() => {
-							const stick = b.isConnected && nearBottom();
+							const stick = b.isConnected && following();
 							b.replaceChildren(img);
 							if (stick) scrollToBottom();
 						},
@@ -1054,11 +1053,10 @@
 		streamRaf = setTimeout(() => {
 			streamRaf = 0;
 			if (!S.view?.stream) return;
-			const stick = nearBottom();
 			renderStream();
 			refreshWork();
-			if (stick) scrollToBottom();
-			else $("jumpBtn").hidden = false;
+			if (following()) scrollToBottom();
+			else if (!nearBottom()) $("jumpBtn").hidden = false;
 		}, 80);
 	}
 	/**
@@ -3062,9 +3060,23 @@
 		const s = $("scroller");
 		return s.scrollHeight - s.scrollTop - s.clientHeight < 120;
 	}
+	/**
+	 * Whether new content should pull the transcript down. It follows the reader, not the distance to the
+	 * end: deciding by "near the bottom" on every 80 ms stream tick yanked a slow scroll up back down
+	 * before it got 120 px away. Any move up lets go (see `wire()`), and so does opening thinking or a tool
+	 * card that then reaches past the screen (it is read from its start); coming back to the very end, or
+	 * the jump button, picks it up again. A finger on the transcript holds it still: setting scrollTop
+	 * under a drag fights the drag.
+	 */
+	const follow = { on: true, top: 0, touching: false };
+	function following() {
+		return follow.on && !follow.touching;
+	}
 	function scrollToBottom() {
 		const s = $("scroller");
 		s.scrollTop = s.scrollHeight;
+		follow.on = true;
+		follow.top = s.scrollTop;
 		$("jumpBtn").hidden = true;
 	}
 
@@ -3087,9 +3099,44 @@
 		};
 		$("olderBtn").onclick = loadOlder;
 		$("jumpBtn").onclick = () => scrollToBottom(true);
-		$("scroller").addEventListener("scroll", () => {
+		const sc = $("scroller");
+		sc.addEventListener("scroll", () => {
+			// At the very end (also when shrinking content clamps scrollTop there) it follows again; any move
+			// up, by finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone.
+			if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4) follow.on = true;
+			else if (sc.scrollTop < follow.top) follow.on = false;
+			follow.top = sc.scrollTop;
 			if (nearBottom()) $("jumpBtn").hidden = true;
 		});
+		sc.addEventListener("wheel", (e) => e.deltaY < 0 && (follow.on = false), { passive: true });
+		// The end of a touch goes to the node it started on, also once that node has left the page, and then
+		// it no longer reaches the scroller: streamed text is redrawn every 80 ms and a finished message
+		// replaces the streamed one. So the touched node is told too, or the hold would never let go.
+		const release = (e) => {
+			if (!e.touches.length) follow.touching = false;
+		};
+		sc.addEventListener(
+			"touchstart",
+			(e) => {
+				follow.touching = true;
+				for (const t of ["touchend", "touchcancel"]) e.target.addEventListener(t, release, { once: true, passive: true });
+			},
+			{ passive: true },
+		);
+		sc.addEventListener("touchend", release, { passive: true });
+		sc.addEventListener("touchcancel", release, { passive: true });
+		// Opening thinking or a tool card is for reading it from the start: it lets go, unless what opened
+		// still ends on screen. Checked after its own toggle handler, which draws live thinking.
+		$("transcript").addEventListener(
+			"click",
+			(e) => {
+				const d = e.target.closest("summary")?.parentElement;
+				if (d?.tagName !== "DETAILS" || d.open) return;
+				follow.on = false;
+				d.addEventListener("toggle", () => requestAnimationFrame(() => sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4 && (follow.on = true)), { once: true });
+			},
+			true,
+		);
 		$("sheet").addEventListener("click", (e) => {
 			if (e.target.hasAttribute("data-close")) closeSheet();
 		});
