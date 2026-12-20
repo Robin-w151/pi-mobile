@@ -9,6 +9,13 @@ import { join } from "node:path";
 export interface VoiceConfig {
 	/** Speech recognition on this computer: Apple on-device (macOS 26+), OpenAI (OPENAI_API_KEY), or the first that works. */
 	stt?: "auto" | "apple" | "openai";
+	/**
+	 * Speech recognition from your own server instead: any OpenAI-compatible /v1 base URL (e.g. oMLX or a
+	 * Whisper server). Used unless `stt` names a recogniser; `sttModel` is the model's id there.
+	 */
+	sttUrl?: string;
+	sttKey?: string;
+	sttModel?: string;
 	/** `provider/id` of the model that distils dictation and writes spoken briefs (default: a fast model you have). */
 	model?: string;
 	/** Recognition language, e.g. "en-US", "fi-FI" (default: the system language). */

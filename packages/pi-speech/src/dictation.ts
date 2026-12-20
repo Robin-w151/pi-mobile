@@ -108,7 +108,7 @@ export function registerDictation(pi: ExtensionAPI, complete?: Complete, ioOverr
 		ctx = c;
 		// Only in a real interactive terminal (not tests, print or RPC modes).
 		const cfg = io.config();
-		if (c.mode === "tui" && process.stdout.isTTY && (cfg.stt ?? "auto") !== "openai") prewarmApple(io.dir(), cfg.locale);
+		if (c.mode === "tui" && process.stdout.isTTY && ((cfg.stt ?? "auto") === "auto" ? !cfg.sttUrl : cfg.stt === "apple")) prewarmApple(io.dir(), cfg.locale);
 		if (c.mode === "tui") {
 			try {
 				pruneTranscripts(draftsDir(io.dir()));
