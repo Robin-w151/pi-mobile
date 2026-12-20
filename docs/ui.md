@@ -181,6 +181,7 @@ The helpers are in `web/app.js`. `voice.js` gets them through `window.PiMobile`.
   - swallow the click that follows a press;
   - still work with Enter and Space as plain taps.
 - **Several computers** never change the single-computer UI: no chips, sections or wording appear until a second computer is added. Requests go to the session's own computer (`fleet.call`); speech goes to whichever computer can do it (`speechCall`).
+- **Sheets stay true while open.** A sheet that shows a session's state (the redo sheets) registers `liveSheet(refresh)`, rerun on info events, after a transcript reload and when a session leaves: labels follow pi's state ("Stops pi…", "Answer pi's question first"), and what stopped being possible is disabled with a `.note` saying why, keeping what you typed. A request that finishes after its sheet was closed or replaced doesn't close the sheet now open.
 - **Sheets that open by themselves** (an offer from another computer) pass `unprompted: true` to `openSheet`, so focus lands on the title instead of a pre-selected button.
 - **Haptics** happen only inside a user gesture: `navigator.vibrate` where it exists, otherwise the iOS switch trick (design-principles.md §7).
 

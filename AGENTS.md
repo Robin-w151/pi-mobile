@@ -17,6 +17,16 @@ A pi extension: an end-to-end encrypted hub inside pi plus a no-build phone web 
 - Under `--forced`, axe flags toast text contrast (`.toast > span`); that predates current work.
 - A state that only lasts while waiting (a spinner, "Going back…") won't show up in the screenshots unless the fixture's handler takes a moment (`test/ui/fixture.ts`, e.g. `redo` waits 1.5 s).
 
+## Stale views: check every UI change
+
+The phone's state changes under an open view: info events (status, name), a reset (`loadCurrent()` rebuilds the transcript after `/tree`, `/new`, a redo), a session leaving, a resync with new hub `features`. Review each change for these:
+
+- **Built once, shown for a while.** A sheet, label or closure computed from `S.agents`, `S.view` or the transcript when it opened goes stale. Keep it true while visible: `liveSheet(refresh)` in `web/app.js` reruns `refresh` on info events, after a transcript reload and when a session leaves (see `messageSheet`, `editMessageSheet`), or rebuild it. Say in the view what stopped being possible ("This message is no longer in the session"), keep what the user typed, and disable what would fail.
+- **After every `await`.** Check that what you touch next is still current: `S.view === view` (see `loadCurrent`), the button still `isConnected` before `closeSheet()` (you may have closed it or opened another sheet meanwhile), `S.current === agent` before drawing into the transcript. Older code doesn't always do this (the session sheet's Rename and Close call `back()`/`closeSheet()` after their request): fix it when you touch it.
+- **Transcript identity.** Live items carry temporary ids until a reload; find a message by `ts` too (`findUserMessage`, `messageHere`, `data-ts` on user bubbles). Never keep DOM nodes across events: a reset replaces them all.
+- **What decides rendering** (feature flags, the session on screen) must be re-read when it changes; a resync reloads the transcript, so render-time checks like `canRedo()` follow.
+- **Test it.** Open the view in `npm run ui` or `test/ui/shots.mjs`, then change the session under it with the fixture's stdin commands (`work`, `ask`, `done`, `renew`, `quit`, `box off`), and check the view (as the redo step does with `renew`).
+
 ## Adding a phone action
 
 A request from the phone that changes a session touches several places; miss one and it fails only at run time:

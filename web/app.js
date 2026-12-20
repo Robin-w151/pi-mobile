@@ -378,6 +378,7 @@
 			renderPrompts();
 			updateComposer();
 			scrollToBottom(true);
+			sheetLive?.();
 			if (!snap.items.length && !snap.streaming) showEmpty(`<h2>Nothing here yet</h2><p>Tell pi what to do in ${esc(snap.info?.name || "this session")}.</p>`);
 		} catch (e) {
 			if (e instanceof Unauthorized) return; // machineRevoked() handles it
@@ -433,6 +434,7 @@
 			loadCurrent();
 		}
 		updateTitle();
+		sheetLive?.();
 	}
 
 	function handleEvent(ev) {
@@ -460,6 +462,7 @@
 			if (agent === S.current) setHeader();
 			updateTitle();
 			renderAttention();
+			sheetLive?.();
 			return;
 		}
 		if (ev.type === "gone") {
@@ -601,6 +604,8 @@
 		switch (item.k) {
 			case "user": {
 				node = el("div", "msg user");
+				// A live item's id is temporary; its timestamp still finds it after a reload (`messageHere`).
+				node.dataset.ts = String(item.ts);
 				if (item.text && canRedo()) {
 					// Your words open what you can do with them: redo from here, edit and redo, copy.
 					const words = el("button", "utext", item.text);
@@ -1816,17 +1821,20 @@
 	function messageSheet(item, agent = S.current) {
 		const a = S.agents.get(agent);
 		if (!a) return;
-		const waiting = a.status === "waiting";
+		let again, edit, gone;
 		openSheet(
 			(body) => {
 				const g = group(body);
-				const again = row(g, {
+				again = row(g, {
 					lead: "refresh",
 					title: "Redo from here",
-					sub: waiting ? "Answer pi's question first" : a.status === "working" ? "Stops pi, then sends this message again" : "Sends this message again",
+					sub: " ",
 					onclick: () => redoMessage(item, undefined, agent, again),
 				});
-				row(g, { lead: "pencil", title: "Edit and redo", sub: "Change it, then send it from here", onclick: () => editMessageSheet(item, agent) });
+				edit = row(g, { lead: "pencil", title: "Edit and redo", sub: "Change it, then send it from here", onclick: () => editMessageSheet(item, agent) });
+				gone = el("p", "note sheet-gone");
+				gone.setAttribute("role", "status");
+				body.appendChild(gone);
 				if (item.text && navigator.clipboard) {
 					row(g, {
 						lead: "copy",
@@ -1842,6 +1850,45 @@
 			},
 			{ title: "Your message", subtitle: oneLine(item.text) || attachmentWords(item) },
 		);
+		// The session moves on while the sheet is open: its state, and whether the message is still there.
+		liveSheet(() => {
+			if (again.querySelector(".going")) return; // this redo is under way: pi going back is expected
+			const s = S.agents.get(agent)?.status;
+			const why = whyNotRedo(item, agent);
+			again.querySelector(".sub").textContent =
+				s === "waiting" ? "Answer pi's question first" : s === "working" ? "Stops pi, then sends this message again" : "Sends this message again";
+			again.disabled = edit.disabled = !!why;
+			gone.textContent = why;
+			gone.hidden = !why;
+		});
+	}
+
+	/**
+	 * Refreshes the open sheet when the session it shows changes (an info event, a reloaded transcript),
+	 * so it never offers what has stopped being true. Ends with the sheet.
+	 */
+	let sheetLive = null;
+	function liveSheet(refresh) {
+		sheetLive = refresh;
+		sheetGone = () => (sheetLive = null);
+		refresh();
+	}
+
+	/**
+	 * Whether one of your messages is still in its session, as far as the phone can tell: "here", "gone",
+	 * or "unknown" (the session isn't on screen, it is loading, or older messages aren't loaded).
+	 */
+	function messageHere(item, agent) {
+		if (agent !== S.current || !S.view || S.view.loading) return "unknown";
+		for (const n of document.querySelectorAll("#transcript .msg.user")) if (n.id === `i-${item.id}` || n.dataset.ts === String(item.ts)) return "here";
+		return S.view.start === 0 ? "gone" : "unknown";
+	}
+
+	/** Why a message can't be sent again from where it was any more, in words; empty while it can. */
+	function whyNotRedo(item, agent) {
+		if (!S.agents.has(agent)) return "This session is no longer shared.";
+		if (messageHere(item, agent) === "gone") return "This message is no longer in the session: pi went back past it or started over.";
+		return "";
 	}
 	const REDO_NOTE = "pi goes back to just before this message. What came after stays in the session's history (/tree in pi), but files pi changed stay changed.";
 	/** A message without words, as the sheet's subtitle: "monthly-report.pdf", "2 images", "An image and a file". */
@@ -1874,7 +1921,7 @@
 	function editMessageSheet(item, agent = S.current) {
 		const a = S.agents.get(agent);
 		if (!a) return;
-		const busy = a.status === "working";
+		let refresh;
 		// The message's own files and images (they stay on pi's computer unless removed), then any added here.
 		const tray = [
 			...(item.files || []).map((name, i) => ({ kind: "file", orig: i, name })),
@@ -1887,9 +1934,19 @@
 				text.rows = Math.min(8, Math.max(3, item.text.split("\n").length + 1));
 				const f = el("label", "field");
 				f.append(el("span", "", "Message"), text);
-				const go = el("button", "btn primary", busy ? "Stop pi and send" : "Send from here");
+				const go = el("button", "btn primary");
+				const gone = el("p", "note sheet-gone");
+				gone.setAttribute("role", "status");
 				const empty = () => !text.value.trim() && !tray.length;
-				const refresh = () => (go.disabled = empty());
+				// Live: the label follows pi's state; a message that is gone can't be sent from there (the edit stays, to copy).
+				refresh = () => {
+					if (go.classList.contains("going")) return;
+					const why = whyNotRedo(item, agent);
+					go.textContent = S.agents.get(agent)?.status === "working" ? "Stop pi and send" : "Send from here";
+					go.disabled = empty() || !!why;
+					gone.textContent = why;
+					gone.hidden = !why;
+				};
 				go.onclick = () => (empty() ? text.focus() : redoMessage(item, text.value, agent, go, editedAttachments(tray)));
 				text.oninput = refresh;
 
@@ -1907,11 +1964,12 @@
 				add.type = "button";
 				add.append(icon("plus", "sm"), "Add image or file");
 				add.onclick = () => pick.click();
-				body.append(f, strip, add, pick, go, el("p", "note", REDO_NOTE));
+				body.append(f, strip, add, pick, gone, go, el("p", "note", REDO_NOTE));
 				draw();
 			},
 			{ title: "Edit and redo", subtitle: a.name },
 		);
+		liveSheet(refresh);
 		// Straight to the words, cursor at the end: editing is what this sheet is for.
 		const text = $("sheetBody").querySelector("textarea");
 		text.focus({ preventScroll: true });
@@ -1933,7 +1991,8 @@
 		}
 		try {
 			await call("redo", { id: item.id, ts: item.ts, ...(text === undefined ? {} : { text, ...attachments }) }, agent);
-			closeSheet();
+			// Only the sheet that asked: you may have closed it, or opened another, while pi went back.
+			if (button?.isConnected) closeSheet();
 			toast(text === undefined ? "Sent again from there" : "Sent from there");
 			return true;
 		} catch (e) {
@@ -1941,6 +2000,7 @@
 				button.disabled = false;
 				label.replaceChildren(...was);
 				label.classList.remove("going");
+				sheetLive?.(); // what changed meanwhile (pi's state, the message gone) shows now
 			}
 			// A pi older than its computer's hub doesn't know the request.
 			toast(/unknown request redo/.test(e.message) ? "Update pi-mobile in that pi to redo from the phone" : e.message, "error");

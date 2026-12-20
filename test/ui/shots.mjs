@@ -550,6 +550,19 @@ async function session(theme, width, flow) {
 				report.checks[`${tag} a message of only attachments`] = only;
 				if (only.subtitle !== "monthly-report.pdf" || only.rows.join() !== "Redo from here,Edit and redo")
 					throw new Error(`attachments only: ${JSON.stringify(only)}`);
+				// The sheet stays true while open: pi starts a new session under it, and the message is gone.
+				await tap("#transcript .msg.user .umore");
+				await say("renew");
+				await sleep(1500);
+				const stale = await page.evaluate(() => ({
+					note: document.querySelector(".sheet-panel .sheet-gone:not([hidden])")?.textContent,
+					disabled: [...document.querySelectorAll(".sheet-panel .row")].map((r) => r.disabled),
+				}));
+				await shot("15h-message-gone");
+				await closeSheet();
+				report.checks[`${tag} a sheet whose message went away`] = stale;
+				if (!stale.note?.includes("no longer in the session") || stale.disabled.join() !== "true,true")
+					throw new Error(`stale sheet: ${JSON.stringify(stale)}`);
 			});
 			// pi starting a new session drops its link and comes back under the same id: the session stays on
 			// screen, empty, with no "stopped sharing". A pi that quits is let go after the wait (RETURN_MS).
