@@ -1,9 +1,8 @@
-// One quick text completion on a model the user already has credentials for. Voice work (intent
-// distillation, spoken briefs) needs speed far more than depth, so a fast tier model is preferred.
+// One quick text completion for voice work (intent distillation, spoken briefs, live drafting), on
+// the model selected for the session unless the voice `model` setting names another. No other model
+// is picked behind the developer's back: on a local server that would mean swapping models per send.
 
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-
-const FAST = /haiku|mini|flash|lite|luna|spark|fast|small/i;
 
 interface ModelLike {
 	provider: string;
@@ -45,8 +44,8 @@ export function sessionComplete(ctx: () => ExtensionContext): Complete {
 }
 
 /**
- * Voice model candidates, best first: an explicit `provider/id` preference, fast models from the
- * session's provider, other fast models, then the session's own model (which is known to work).
+ * Voice model candidates, best first: an explicit `provider/id` preference, then the session's own
+ * model. Only without a session model does the first available one stand in.
  */
 export function voiceModelCandidates(available: readonly ModelLike[], current: ModelLike | undefined, preferred?: string): ModelLike[] {
 	const out: ModelLike[] = [];
@@ -57,22 +56,19 @@ export function voiceModelCandidates(available: readonly ModelLike[], current: M
 		const [p, ...rest] = preferred.split("/");
 		add(available.find((m) => m.provider === p && m.id === rest.join("/")));
 	}
-	const fast = available.filter((m) => FAST.test(m.id) || FAST.test(m.name ?? ""));
-	for (const m of fast) if (m.provider === current?.provider) add(m);
-	for (const m of fast) add(m);
-	add(current);
+	add(current ?? available[0]);
 	return out;
 }
 
 export function pickVoiceModel(available: readonly ModelLike[], current: ModelLike | undefined, preferred?: string): ModelLike | undefined {
-	return voiceModelCandidates(available, current, preferred)[0] ?? available[0];
+	return voiceModelCandidates(available, current, preferred)[0];
 }
 
 const key = (m: ModelLike) => `${m.provider}/${m.id}`;
 
 /**
- * A `Complete` backed by pi's model registry, using the session's own credentials. A model that
- * fails (not offered on this account, no quota) is skipped for ten minutes and the next tried.
+ * A `Complete` backed by pi's model registry, using the session's own credentials. A preferred model
+ * that fails (not offered on this account, no quota) is skipped for ten minutes for the session's.
  */
 export function registryComplete(ctx: () => ExtensionContext, preferred?: () => string | undefined): Complete {
 	const failed = new Map<string, number>();

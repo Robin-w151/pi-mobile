@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DISTILL_SYSTEM, distill, distillPrompt, editorText, heuristicDistill, parseDistilled } from "../src/distill.ts";
 import { VoiceHost } from "../src/host.ts";
-import { pickVoiceModel } from "../src/model.ts";
+import { pickVoiceModel, voiceModelCandidates } from "../src/model.ts";
 import { chatgptAccountId, createCall, realtimeSession, VOICE_TOOLS, voiceInstructions } from "../src/realtime.ts";
 import { agentVoiceNote, BRIEF_SYSTEM, brief, changedAreas, describeActivity, digestText, heuristicBrief, parseBrief, runDigest, speakable } from "../src/speech.ts";
 import { pcmToWav } from "../src/stt.ts";
@@ -187,16 +187,21 @@ test("running tools are described by what they do, never by name or path", () =>
 	assert.equal(describeActivity("bash", "git push --force"), "running a change to shared version history");
 });
 
-test("voice model: a fast model from the session's provider first", () => {
+test("voice model: the session's model unless the voice setting names another", () => {
 	const models = [
-		{ provider: "claude-sdk", id: "claude-opus-5-5" },
+		{ provider: "omlx", id: "qwen4" },
+		{ provider: "omlx", id: "gpt-6-mini" },
 		{ provider: "claude-sdk", id: "claude-haiku-5-5" },
-		{ provider: "openai-codex", id: "gpt-6-mini" },
 	];
-	assert.equal(pickVoiceModel(models, models[0])?.id, "claude-haiku-5-5");
-	assert.equal(pickVoiceModel(models, { provider: "openai-codex", id: "gpt-6" })?.id, "gpt-6-mini");
-	assert.equal(pickVoiceModel(models, models[0], "openai-codex/gpt-6-mini")?.id, "gpt-6-mini");
-	assert.equal(pickVoiceModel([models[0]], models[0])?.id, "claude-opus-5-5");
+	// A "fast-sounding" model is not picked over the session's: on a local server that swaps models.
+	assert.equal(pickVoiceModel(models, models[0])?.id, "qwen4");
+	assert.deepEqual(voiceModelCandidates(models, models[0]).map((m) => m.id), ["qwen4"]);
+	assert.equal(pickVoiceModel(models, models[0], "claude-sdk/claude-haiku-5-5")?.id, "claude-haiku-5-5");
+	assert.deepEqual(voiceModelCandidates(models, models[0], "claude-sdk/claude-haiku-5-5").map((m) => m.id), ["claude-haiku-5-5", "qwen4"]);
+	// A preference that isn't available falls back to the session's model.
+	assert.equal(pickVoiceModel(models, models[0], "nope/x")?.id, "qwen4");
+	// No session model: the first available stands in.
+	assert.equal(pickVoiceModel(models, undefined)?.id, "qwen4");
 });
 
 test("realtime session: voice layer instructions, tools, semantic turn detection", () => {

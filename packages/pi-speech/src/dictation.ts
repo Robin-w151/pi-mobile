@@ -86,8 +86,8 @@ interface Deps {
 }
 
 /**
- * `complete`: the fast model for distillation, live drafting and changes by voice (default: a fast
- * model you have). The finishing check of a draft always uses the session's model.
+ * `complete`: the model for distillation, live drafting and changes by voice (default: the voice
+ * `model` setting, else the session's model). The finishing check of a draft always uses the session's model.
  */
 export function registerDictation(pi: ExtensionAPI, complete?: Complete, ioOverrides: Partial<DictationIO> = {}): void {
 	const io: DictationIO = { ...realIO, ...ioOverrides };
@@ -215,7 +215,7 @@ export function registerDictation(pi: ExtensionAPI, complete?: Complete, ioOverr
 				}
 				const mic = await inputDeviceName();
 				return c.ui.notify(
-					`Voice input: recogniser ${stt}${cfg?.locale ? ` (${cfg.locale})` : ""} · model ${cfg?.model ?? "auto (fast model you have)"} · after dictation: ${cfg?.afterDictation ?? "review"} · mic ${mic ? `${mic}${process.env.PI_SPEECH_MIC || process.env.PI_MOBILE_MIC ? "" : " (system default)"}` : "system default"}`,
+					`Voice input: recogniser ${stt}${cfg?.locale ? ` (${cfg.locale})` : ""} · model ${cfg?.model ?? "session model"} · after dictation: ${cfg?.afterDictation ?? "review"} · mic ${mic ? `${mic}${process.env.PI_SPEECH_MIC || process.env.PI_MOBILE_MIC ? "" : " (system default)"}` : "system default"}`,
 					"info",
 				);
 			}

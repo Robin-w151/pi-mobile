@@ -19,7 +19,7 @@ export interface VoiceConfig {
 	sttUrl?: string;
 	sttKey?: string;
 	sttModel?: string;
-	/** `provider/id` of the model that distils dictation and writes spoken briefs (default: a fast model you have). */
+	/** `provider/id` of the model that distils dictation and writes spoken briefs (default: the session's model). */
 	model?: string;
 	/** Recognition language, e.g. "en-US", "fi-FI" (default: the system language). */
 	locale?: string;
