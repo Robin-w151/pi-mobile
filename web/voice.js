@@ -132,7 +132,8 @@
 	}
 
 	async function startDictation(held) {
-		if (dict.busy || dict.rec || dict.phase !== "idle" || Draft()?.busy()) return;
+		// While a message is on its way the mic is off (app.js sending()).
+		if (dict.busy || dict.rec || dict.phase !== "idle" || Draft()?.busy() || app().S.sending) return;
 		dict.held = held;
 		dict.mode = Draft()?.refining() ? "edit" : "dictate";
 		let then = null;
@@ -2245,6 +2246,10 @@
 
 	window.PiVoice = {
 		sheet: voiceSheet,
+		/** Send turns the mic off: a recording (or one starting or stopping) is thrown away, as ✕ does. */
+		stopDictation() {
+			if (dict.rec || dict.phase === "starting" || dict.phase === "stopping") finishDictation(false);
+		},
 		persona: () => currentPersona(),
 		/** Tests only (set window.PiVoiceDebug = [] first): show a state with sample captions. */
 		preview(state, { heard = "", said = "", note = "" } = {}) {

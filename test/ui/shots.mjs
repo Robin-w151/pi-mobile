@@ -525,6 +525,7 @@ async function session(theme, width, flow) {
 						readOnly: document.querySelector("#input").readOnly,
 						removeOff: document.querySelector("#attachments .att-x").disabled,
 						attachOff: document.querySelector("#attachBtn").disabled,
+						micOff: document.querySelector("#micBtn").disabled,
 					};
 				});
 				await shot("13d2-composer-sending");
@@ -536,8 +537,54 @@ async function session(theme, width, flow) {
 					attachments: document.querySelector("#attachments").hidden,
 					attachOn: !document.querySelector("#attachBtn").disabled,
 				}));
-				report.checks[`${tag} sending`] = { during, after };
-				if (during.label !== "Sending…" || !during.spinner || !during.disabled || !during.readOnly || !during.removeOff || !during.attachOff) throw new Error(`while sending: ${JSON.stringify(during)}`);
+				// A failed send keeps the text and the attachments, and the composer works again.
+				await page.evaluate(() => {
+					const dt = new DataTransfer();
+					dt.items.add(new File(["x,y\n"], "fail.csv", { type: "text/csv" }));
+					const input = document.querySelector("#fileInput");
+					input.files = dt.files;
+					input.dispatchEvent(new Event("change"));
+				});
+				await page.waitForFunction(() => document.querySelector("#attachments .file-chip"), { timeout: 5000 });
+				await page.type("#input", "Try again");
+				await page.evaluate(() => document.querySelector("#input").blur());
+				await tap("#sendBtn");
+				await page.waitForFunction(() => !document.querySelector("#sendBtn").classList.contains("sending"), { timeout: 5000 });
+				const failed = await page.evaluate(() => ({
+					text: document.querySelector("#input").value,
+					files: document.querySelectorAll("#attachments .att").length,
+					readOnly: document.querySelector("#input").readOnly,
+					removeOn: !document.querySelector("#attachments .att-x").disabled,
+					micOn: !document.querySelector("#micBtn").disabled,
+					toast: [...document.querySelectorAll(".toast")].some((t) => /couldn't save fail\.csv/.test(t.textContent)),
+				}));
+				await page.evaluate(() => {
+					const i = document.querySelector("#input");
+					i.value = "";
+					i.dispatchEvent(new Event("input"));
+				});
+				await tap("#attachments .att-x");
+				// Send tapped while a picked file is still being read: it waits, and the file goes with the message.
+				await page.type("#input", "And this one");
+				await page.evaluate(() => {
+					const dt = new DataTransfer();
+					dt.items.add(new File([new Uint8Array(6 * 1024 * 1024)], "late.bin", { type: "application/octet-stream" }));
+					const input = document.querySelector("#fileInput");
+					input.files = dt.files;
+					input.dispatchEvent(new Event("change"));
+					document.querySelector("#sendBtn").click();
+				});
+				await page.waitForFunction(() => !document.querySelector("#sendBtn").classList.contains("sending") && document.querySelector("#attachments").hidden, { timeout: 8000 });
+				const late = await page
+					.waitForFunction(() => [...document.querySelectorAll("#transcript .msg.user")].some((m) => m.textContent.includes("And this one") && m.textContent.includes("late.bin")), { timeout: 3000 })
+					.then(
+						() => true,
+						() => page.evaluate(() => [...document.querySelectorAll("#transcript .msg.user")].slice(-2).map((m) => m.textContent.slice(0, 120))),
+					);
+				report.checks[`${tag} sending`] = { during, after, failed, late };
+				if (late !== true) throw new Error(`a file still being read when Send was tapped didn't go with the message: ${JSON.stringify(late)}`);
+				if (failed.text !== "Try again" || failed.files !== 1 || failed.readOnly || !failed.removeOn || !failed.micOn || !failed.toast) throw new Error(`failed send: ${JSON.stringify(failed)}`);
+				if (during.label !== "Sending…" || !during.spinner || !during.disabled || !during.readOnly || !during.removeOff || !during.attachOff || !during.micOff) throw new Error(`while sending: ${JSON.stringify(during)}`);
 				if (after.label !== "Send" || after.text || after.readOnly || !after.attachments || !after.attachOn) throw new Error(`after sending: ${JSON.stringify(after)}`);
 				await page.evaluate(() => document.querySelectorAll(".toast").forEach((t) => t.remove()));
 			});

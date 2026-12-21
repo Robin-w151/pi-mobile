@@ -1429,8 +1429,8 @@
 
 	/**
 	 * While a message travels (large attachments take a while), Send turns into a spinner that says
-	 * "Sending…", and what is being sent holds still: the text, the attachments and + wait until pi has it,
-	 * so nothing typed or attached meanwhile is cleared with it.
+	 * "Sending…", and what is being sent holds still: the text, the attachments, + and the mic wait until
+	 * pi has it (a draft's pills and text too), so nothing typed, said or attached meanwhile is lost or sent twice.
 	 */
 	function sending(on) {
 		S.sending = on;
@@ -1439,10 +1439,11 @@
 		btn.setAttribute("aria-label", on ? "Sending…" : "Send");
 		if (on) btn.setAttribute("aria-busy", "true");
 		else btn.removeAttribute("aria-busy");
-		$("composer").classList.toggle("sending", on);
 		$("input").readOnly = on;
 		$("attachBtn").disabled = on;
+		$("micBtn").disabled = on;
 		for (const x of $("attachments").querySelectorAll(".att-x")) x.disabled = on;
+		window.PiDraft?.sending?.(on);
 		updateComposer();
 	}
 
@@ -1482,12 +1483,18 @@
 		if (S.sending) return;
 		if (window.PiDraft?.open()) return window.PiDraft.send();
 		const input = $("input");
+		if (!input.value.trim() && !S.attachments.length && !reading.size) return;
+		// Send turns the mic off: what is in the box is what goes, and a dictation finishing later would
+		// fold the sent words into the box again.
+		window.PiVoice?.stopDictation?.();
+		// A file picked a moment ago may still be reading: it goes with the message, not after it.
+		await attachmentsRead();
 		const text = input.value;
 		if (!text.trim() && !S.attachments.length) return;
+		const sent = S.attachments.slice();
 		if (!(await sendText(text, composerImages(), S.current, composerFiles()))) return;
-		// Dictation may have added to the text meanwhile: keep that.
-		input.value = input.value.startsWith(text) ? input.value.slice(text.length).trimStart() : input.value;
-		clearAttachments();
+		if (input.value === text) input.value = "";
+		clearAttachments(sent);
 		autosize();
 		hideSuggest();
 	}
@@ -1497,10 +1504,26 @@
 	/** The other files attached in the composer; pi's computer saves them and pi reads them from there. */
 	const composerFiles = () =>
 		S.attachments.filter((a) => a.kind === "file").map((a) => ({ name: a.name, mimeType: a.mimeType, data: a.data }));
-	function clearAttachments() {
-		S.attachments = [];
+	/** Removes the composer's attachments once sent: `sent` only, when given (others came in meanwhile). */
+	function clearAttachments(sent) {
+		// In place: a file still being read holds this list and adds itself to it.
+		const kept = sent ? S.attachments.filter((a) => !sent.includes(a)) : [];
+		S.attachments.splice(0, S.attachments.length, ...kept);
 		renderAttachments();
 		updateSend();
+	}
+
+	/** The composer's files still being read (`addFiles` with the composer's list). */
+	const reading = new Set();
+	/** Waits, showing Send's spinner, for files still being read into the composer. */
+	async function attachmentsRead() {
+		if (!reading.size) return;
+		sending(true);
+		try {
+			while (reading.size) await Promise.allSettled([...reading]);
+		} finally {
+			sending(false);
+		}
 	}
 
 	/** Sends a message to pi (the composer's text, or a draft); true once pi has it, else an error toast. */
@@ -1541,7 +1564,16 @@
 	};
 
 	/** Attaches picked or pasted files to `list` (the composer's, or an edit's), then `render`s it. */
-	async function addFiles(files, list = S.attachments, render = renderAttachments) {
+	function addFiles(files, list = S.attachments, render = renderAttachments) {
+		const done = readFiles(files, list, render);
+		if (list === S.attachments) {
+			reading.add(done);
+			done.finally(() => reading.delete(done));
+		}
+		return done;
+	}
+
+	async function readFiles(files, list, render) {
 		for (const f of files) {
 			if (f.type.startsWith("image/")) {
 				try {
@@ -3504,6 +3536,7 @@
 		images: composerImages,
 		files: composerFiles,
 		clearAttachments,
+		attachmentsRead,
 		mdNode,
 		openSheet,
 		sessionsSheet,
