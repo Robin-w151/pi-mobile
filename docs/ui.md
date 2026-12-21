@@ -171,7 +171,7 @@ The helpers are in `web/app.js`. `voice.js` gets them through `window.PiMobile`.
 - **Destructive actions** are red, say what they do, and sit after the safe option. In voice mode they also need the action named out loud.
 - **Empty, loading and error states** are part of every view:
   - empty: `.empty`, a title and the exact command to run;
-  - loading: a word plus `.spinner`, never a bare spinner; an icon-only button that turns into a spinner carries the word in its label (Send: "Sending…");
+  - loading: a word plus `.spinner`, never a bare spinner; an icon-only button that turns into a spinner carries the word in its label (Send: "Sending…"); a session opening says "Loading the conversation…" in `.empty.loading` (`role="status"`), fading in only after 300 ms so a quick load doesn't flash it (fixture: `slow`);
   - error: what happened and what to do next.
 - **Focus.**
   - Every control shows `:focus-visible` (2 px accent outline).

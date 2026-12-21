@@ -14,6 +14,7 @@
 // `/remote add` does; `box off` / `box on` take it away and bring it back.
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
+// `slow` / `slow off`: opening a session takes 2 s (its snapshot waits), to see the loading state.
 // `realtime off` / `realtime on` set `realtime` in the laptop's voice config (the phone sees it on its next resync, e.g. a reload).
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -214,6 +215,7 @@ let heardChunks = 0;
 let changing = false;
 const openDrafts = new Set<string>();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+let slowSnapshots = false;
 const drafts = new PhoneDrafts({
 	stt: () => ({
 		name: "apple",
@@ -250,6 +252,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 		secret,
 		info: () => f.info,
 		onRequest: (m, p) => {
+			if (m === "snapshot" && slowSnapshots) return wait(2000).then(() => ({ n: f.n, info: f.info, items: f.items, start: 0, total: f.items.length, tools: [], prompts: prompts.get(f.info.agent) ?? [] }));
 			if (m === "snapshot") return { n: f.n, info: f.info, items: f.items, start: 0, total: f.items.length, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
 			if (m === "models")
 				return {
@@ -486,6 +489,7 @@ async function think(): Promise<void> {
 
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const cmd = line.trim();
+	if (cmd === "slow" || cmd === "slow off") slowSnapshots = cmd === "slow";
 	if (cmd === "work") await work();
 	if (cmd === "think") await think();
 	if (cmd === "ask") {
