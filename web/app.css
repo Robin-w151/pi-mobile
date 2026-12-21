@@ -406,6 +406,17 @@ pre.diff .h { color: var(--muted); }
 .jump { position: fixed; right: 16px; bottom: calc(var(--composer-h, 120px) + var(--nav-gap, 12px)); width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; z-index: 3; }
 /* Its twin at the top, just under the transcript's top edge (the header, banner and attention bar move it). */
 .jump.prev { bottom: auto; top: calc(var(--scroller-top, 64px) + var(--nav-gap, 12px)); }
+/* They pop in (180 ms) and out faster (120 ms), each from its own edge: a short slide with a scale.
+   `[hidden]` is display: none, so display transitions discretely (it holds until the fade ends) and
+   @starting-style gives the first frame; a browser without them just shows and hides. A leaving
+   button takes no taps. */
+.jump { transition: opacity .18s var(--ease), transform .18s var(--ease), display .18s allow-discrete; }
+.jump[hidden] { opacity: 0; transform: translateY(8px) scale(.8); pointer-events: none; transition-duration: .12s; }
+.jump.prev[hidden] { transform: translateY(-8px) scale(.8); }
+@starting-style {
+	.jump:not([hidden]) { opacity: 0; transform: translateY(8px) scale(.8); }
+	.jump.prev:not([hidden]) { transform: translateY(-8px) scale(.8); }
+}
 
 /* Empty and onboarding states */
 .empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 14vh 12px 24px; color: var(--text-2); }
