@@ -268,6 +268,7 @@
 			b.className = "banner";
 			b.hidden = false;
 		}
+		placeCite(); // the Cite pill keeps clear of the chip
 		updateComposer();
 		// An open sheet that shows sessions (the session list) follows a computer going away and coming back.
 		sheetLive?.();
@@ -2324,7 +2325,9 @@
 			const h = btn.offsetHeight;
 			// Clear of the selection's end handle: iOS's knob, and Android's taller teardrop under a touch.
 			const gap = matchMedia("(pointer: coarse)").matches ? 28 : 14;
-			const top = view.top + 8;
+			// Under the connection chip while it shows (it floats at the transcript's top edge, on the same layer).
+			const chip = $("banner");
+			const top = chip.hidden ? view.top + 8 : chip.getBoundingClientRect().bottom + 8;
 			const bottom = view.bottom - h - 8;
 			// Below the selection's end; above its start when there's no room; else at the transcript's bottom edge.
 			let y = last.bottom + gap;
@@ -3637,8 +3640,8 @@
 		$("jumpBtn").onclick = () => scrollToBottom(true);
 		$("prevBtn").onclick = scrollToPrevious;
 		const sc = $("scroller");
-		// The top button (and the floating connection chip) sits just under the transcript's top edge, which moves with the
-		// attention bar and the keyboard. offsetTop is the layout position: iOS scrolling the page as the
+		// The top button and the floating connection chip sit just under the transcript's top edge, which moves with
+		// the attention bar and the keyboard. offsetTop is the layout position: iOS scrolling the page as the
 		// keyboard opens doesn't change it (#app isn't positioned, so it counts from the page's top).
 		document.documentElement.style.setProperty("--nav-gap", `${NAV_GAP}px`);
 		const navSizes = new ResizeObserver(() => {
