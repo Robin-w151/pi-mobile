@@ -359,6 +359,37 @@ async function session(theme, width, flow) {
 			await shot("05-tools-open-top");
 			await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 99999));
 			await shot("06-tools-open-bottom");
+			// Away from the end, an arrow at the top goes back to your previous message and one at the bottom to the end.
+			await step("previous message and end", async () => {
+				const state = () =>
+					page.evaluate(() => {
+						const sc = document.querySelector("#scroller");
+						const user = document.querySelector("#transcript .msg.user");
+						return {
+							prev: !document.querySelector("#prevBtn").hidden,
+							end: !document.querySelector("#jumpBtn").hidden,
+							userTop: Math.round(user.getBoundingClientRect().top - sc.getBoundingClientRect().top),
+							atEnd: sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4,
+						};
+					});
+				await page.evaluate(() => {
+					const sc = document.querySelector("#scroller");
+					sc.scrollTop = document.querySelector("#transcript .msg.user").offsetTop + 300;
+				});
+				await sleep(200);
+				const away = await state();
+				await shot("06a1-away-from-end");
+				await page.tap("#prevBtn"); // fixed: tap() looks for an offsetParent
+				await sleep(200);
+				const back = await state();
+				await shot("06a2-previous-message");
+				await page.tap("#jumpBtn");
+				await sleep(200);
+				const end = await state();
+				report.checks[`${tag} previous message and end`] = { away, back, end };
+				if (!away.prev || !away.end || back.prev || !back.end || Math.abs(back.userTop - 12) > 2 || !end.atEnd || end.end)
+					throw new Error(`previous message and end: ${JSON.stringify({ away, back, end })}`);
+			});
 			// An extension's long message is collapsed like pi's terminal shows it (source + two lines); a tap opens it.
 			await step("extension message", async () => {
 				const state = () =>
