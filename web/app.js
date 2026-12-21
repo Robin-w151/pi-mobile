@@ -78,6 +78,7 @@
 		notifyWhy: new Map(), // machine -> why sharing the subscription with it failed
 		features: new Map(), // machine -> Set of what its hub can do (hub `features`)
 		voiceOff: new Set(), // machines whose voice config turns voice mode off (hub `voiceMode: false`)
+		compacted: null, // { agent, id, tokensBefore, reason }: a compaction that just finished, shown once the transcript reloads
 	};
 	const Unauthorized = window.PiFleet.Unauthorized;
 	const PROTOCOL = 1; // src/protocol.ts
@@ -343,6 +344,7 @@
 
 	async function loadCurrent() {
 		const agent = S.current;
+		if (S.compacted && S.compacted.agent !== agent) S.compacted = null; // you moved on: not news here
 		S.commands = null;
 		S.models = null;
 		$("transcript").replaceChildren();
@@ -385,11 +387,16 @@
 			view.loading = false;
 			for (const ev of view.pending) if (ev.n === undefined || ev.n > view.n) applyAgentEvent(ev);
 			view.pending = [];
+			if (S.view !== view) return; // a reset among them is loading the transcript again
 			setHeader();
 			renderPrompts();
 			updateComposer();
 			scrollToBottom(true);
 			sheetLive?.();
+			if (S.compacted?.agent === agent) {
+				showCompacted(S.compacted);
+				S.compacted = null;
+			}
 			if (!snap.items.length && !snap.streaming) showEmpty(`<h2>Nothing here yet</h2><p>Tell pi what to do in ${esc(snap.info?.name || "this session")}.</p>`);
 		} catch (e) {
 			if (e instanceof Unauthorized) return; // machineRevoked() handles it
@@ -455,6 +462,7 @@
 		if (ev.type === "info" && S.leaving.has(agent)) window.PiVoice?.onEvent({ type: "renewed", agent, info: ev.info });
 		else if (ev.type !== "gone") window.PiVoice?.onEvent(ev);
 		// A session this phone closed that starts afresh instead: pi found it was the last one on its computer.
+		if (ev.type === "reset" && ev.compacted && agent === S.current) S.compacted = { agent, ...ev.compacted };
 		if (ev.type === "reset" && S.closing.delete(agent)) toast(`${S.agents.get(agent)?.name || "pi"} started a new session: it's the last pi there`);
 		if (ev.type === "info") {
 			S.agents.set(agent, ev.info);
@@ -689,6 +697,10 @@
 				node = customNode(item);
 				break;
 			case "summary":
+				if (item.kind === "compaction") {
+					node = compactMark(item);
+					break;
+				}
 				node = el("details", "msg summary");
 				{
 					const s = el("summary", "tag");
@@ -700,7 +712,76 @@
 				node = el("div");
 		}
 		node.id = `i-${item.id}`;
+		// Before the latest compaction's line: kept for you to read, but pi works from the summary now.
+		if (item.old) node.classList.add("old");
 		return node;
+	}
+
+	/**
+	 * Where a compaction drew the line: a rule that says so, then pi's summary of what came before as an
+	 * extension-style card (start of the text, opens on tap). Messages above it are dimmed (`.old`).
+	 */
+	function compactMark(item) {
+		const node = el("div", "compact-mark");
+		const rule = el("div", "compact-rule");
+		const label = el("span");
+		label.append(icon("compact", "sm"), `Context compacted · ${clockTime(item.ts)}`);
+		rule.appendChild(label);
+		node.append(rule, customNode({ customType: "pi's summary of the messages above", text: item.text }));
+		return node;
+	}
+
+	/** "14:02" today, else "Dec 3, 14:02". */
+	function clockTime(ts) {
+		const t = new Date(ts);
+		const time = t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+		return t.toDateString() === new Date().toDateString() ? time : `${t.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
+	}
+
+	/** "182k", "1.2M": a token count at a glance. */
+	function tokenCount(n) {
+		return n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+	}
+
+	/**
+	 * A compaction of the session on screen just finished and the transcript reloaded: say so and light up
+	 * the new line. Only one you asked for moves the view there: pi compacts by itself right after a run,
+	 * while you read its answer, or in the middle of one, which it goes straight on with.
+	 */
+	function showCompacted(done) {
+		toast(done.tokensBefore ? `Context compacted · was ${tokenCount(done.tokensBefore)} tokens` : "Context compacted");
+		const mark = document.getElementById(`i-${done.id}`);
+		if (!mark) return;
+		mark.classList.add("fresh");
+		if (done.reason === "manual") {
+			mark.scrollIntoView({ block: "center" });
+			// Stay on the line: content that loads late (images) would otherwise pull the transcript down.
+			follow.on = false;
+			follow.top = $("scroller").scrollTop;
+			if (!nearBottom()) $("jumpBtn").hidden = false;
+		}
+		setTimeout(() => mark.classList.remove("fresh"), 1200);
+	}
+
+	/**
+	 * While pi compacts the session on screen, the transcript ends in a still line that says so: the work
+	 * bar carries the motion. The reload when it's done replaces it with the real line.
+	 */
+	function renderCompacting() {
+		const info = S.agents.get(S.current);
+		const on = !!info?.compacting && !S.leaving.has(S.current) && !!S.view && !S.view.loading;
+		const row = $("compactingRow");
+		if (!on) return row?.remove();
+		if (row) return;
+		const node = el("div", "compact-mark pending");
+		node.id = "compactingRow";
+		const rule = el("div", "compact-rule");
+		const label = el("span");
+		label.append(icon("compact", "sm"), "Compacting context");
+		rule.appendChild(label);
+		node.append(rule, el("p", "compact-note", "pi is summarising older messages to free up context"));
+		$("liveTools").appendChild(node);
+		if (following()) scrollToBottom();
 	}
 
 	/**
@@ -1266,6 +1347,7 @@
 		const ask = [...(S.prompts.get(info.agent)?.values() || [])][0];
 		if (ask) return { text: `Needs you · ${ask.title}`, cls: "waiting" };
 		if (info.status === "waiting") return { text: "Needs you in the terminal", cls: "waiting" };
+		if (info.compacting) return { text: `Compacting context · ${elapsed(Date.now() - info.compacting.since)}${info.queued ? " · message queued" : ""}`, cls: "working" };
 		if (info.status === "working") return { text: `Working${info.since ? ` · ${elapsed(Date.now() - info.since)}` : ""}${info.queued ? " · message queued" : ""}`, cls: "working" };
 		const bits = [info.task || shortPath(info.cwd)];
 		if (info.context?.percent != null) bits.push(`${Math.round(info.context.percent)}% context`);
@@ -1274,6 +1356,7 @@
 	}
 
 	function workLine(info) {
+		if (info.compacting) return `Compacting context · ${elapsed(Date.now() - info.compacting.since)}${info.queued ? " · message queued" : ""}`;
 		return `${phase()}${info.since ? ` · ${elapsed(Date.now() - info.since)}` : ""}${info.queued ? " · message queued" : ""}`;
 	}
 
@@ -1302,7 +1385,7 @@
 		const where = several() ? machineName(S.current) : "";
 		sub.textContent = where ? `${where} · ${line.text}` : line.text;
 		sub.className = `session-sub ${line.cls}`;
-		dot.className = `dot ${S.leaving.has(S.current) ? "gone" : line.cls === "waiting" ? "waiting" : info.status}`;
+		dot.className = `dot ${S.leaving.has(S.current) ? "gone" : line.cls || info.status}`;
 		$("sessionBtn").setAttribute("aria-label", `${info.name}${where ? ` on ${where}` : ""}: ${line.text}. Switch session${others ? `, ${others} other${others > 1 ? "s" : ""} need you` : ""}`);
 		const mb = $("modelBtn");
 		if (info.model) {
@@ -1312,6 +1395,7 @@
 		} else mb.hidden = true;
 		updateComposer();
 		updateTitle();
+		renderCompacting();
 	}
 
 	function shortModel(name) {
@@ -1321,7 +1405,7 @@
 	// Elapsed times tick while something runs.
 	setInterval(() => {
 		const info = S.agents.get(S.current);
-		if (info?.status === "working" && !S.leaving.has(S.current)) {
+		if ((info?.status === "working" || info?.compacting) && !S.leaving.has(S.current)) {
 			const line = statusLine(info);
 			$("sessionSub").textContent = line.text;
 			$("workText").textContent = workLine(info);
@@ -1417,9 +1501,13 @@
 	function updateComposer() {
 		const info = S.agents.get(S.current);
 		$("composer").hidden = !S.device || !info;
-		const working = !S.leaving.has(S.current) && info?.status === "working" && !(S.prompts.get(S.current)?.size > 0);
-		$("workBar").hidden = !working;
-		if (working) $("workText").textContent = workLine(info);
+		const free = !S.leaving.has(S.current) && !(S.prompts.get(S.current)?.size > 0);
+		const working = free && info?.status === "working";
+		const busy = working || (free && !!info?.compacting);
+		$("workBar").hidden = !busy;
+		// Compacting between runs: nothing to stop or steer, only what is happening.
+		$("workBar").classList.toggle("only", busy && !working);
+		if (busy) $("workText").textContent = workLine(info);
 		$("modeSteer").setAttribute("aria-pressed", String(S.mode !== "followUp"));
 		$("modeQueue").setAttribute("aria-pressed", String(S.mode === "followUp"));
 		$("input").placeholder = working ? (S.mode === "followUp" ? "Queue a follow-up" : "Steer pi") : info ? `Message ${info.name}` : "Message pi";
@@ -1859,7 +1947,7 @@
 		wrap.dataset.agent = a.agent;
 		g.appendChild(wrap);
 		row(wrap, {
-			lead: el("span", `lead dot ${a.status}`),
+			lead: el("span", `lead dot ${dotState(a)}`),
 			title: a.name,
 			sub: [where, when, a.task || shortPath(a.cwd)].filter(Boolean).join(" · "),
 			extra,
@@ -1967,7 +2055,7 @@
 						query,
 						S.current,
 						several(),
-						groups.map(([n, l]) => [n, l.map((a) => [a.agent, a.name, a.status, a.task, a.cwd, a.last, sort === "recent" && a.active ? ago(a.active) : "", asks(a), machineName(a.agent)])]),
+						groups.map(([n, l]) => [n, l.map((a) => [a.agent, a.name, dotState(a), a.task, a.cwd, a.last, sort === "recent" && a.active ? ago(a.active) : "", asks(a), machineName(a.agent)])]),
 						away.map((m) => [m.id, m.name, awayLine(m)]),
 					]);
 					if (sig === drawn) return;
@@ -2460,8 +2548,9 @@
 				add("Compact context", async () => {
 					closeSheet();
 					try {
-						await call("compact", {});
-						toast("Compacting…");
+						const r = await call("compact", {});
+						// A pi that reports compaction shows it in the header and transcript; an older one only here.
+						if (!r?.reports) toast("Compacting…");
 					} catch (e) {
 						toast(e.message, "error");
 					}
@@ -2630,7 +2719,11 @@
 
 	// ── several sessions ───────────────────────────────────────────────────────────
 	function urgency(a) {
-		return S.prompts.get(a.agent)?.size || a.status === "waiting" ? 0 : a.status === "working" ? 1 : 2;
+		return S.prompts.get(a.agent)?.size || a.status === "waiting" ? 0 : a.status === "working" || a.compacting ? 1 : 2;
+	}
+	/** A session's status dot: compacting between runs counts as working. */
+	function dotState(a) {
+		return a.status === "idle" && a.compacting ? "working" : a.status;
 	}
 	function reachable(agent) {
 		const id = fleet.machineOf(agent);
@@ -2891,7 +2984,7 @@
 					const g = group(body);
 					for (const a of sessions)
 						row(g, {
-							lead: el("span", `lead dot ${a.status}`),
+							lead: el("span", `lead dot ${dotState(a)}`),
 							title: a.name,
 							sub: statusLine(a).text,
 							trail: icon("chev-right", "trail"),

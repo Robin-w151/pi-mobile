@@ -3,7 +3,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionCompactEvent } from "@earendil-works/pi-coding-agent";
 import { randomId } from "./crypto.ts";
 import { actionKey, Once } from "./once.ts";
 
@@ -14,6 +14,7 @@ import {
 	type AgentEvent,
 	type AgentInfo,
 	ATTACHED_FILE_MAX,
+	type CompactReason,
 	ATTACHED_TOTAL_MAX,
 	branchToItems,
 	clip,
@@ -94,6 +95,7 @@ export class Bridge {
 	private streamTimer?: NodeJS.Timeout;
 	private tools = new Map<string, RunningTool>();
 	private runStartedAt = 0;
+	private compacting?: { since: number; reason: CompactReason };
 	private infoTimer?: NodeJS.Timeout;
 	private keyCounter = 0;
 	private readonly pi: ExtensionAPI;
@@ -226,6 +228,7 @@ export class Bridge {
 			since: this.status === "working" && this.runStartedAt ? this.runStartedAt : undefined,
 			// A run that just started counts as activity before its first message lands.
 			active: Math.max(active, this.status === "working" ? this.runStartedAt : 0) || undefined,
+			compacting: this.compacting,
 		};
 	}
 
@@ -238,12 +241,36 @@ export class Bridge {
 		}, 30);
 	}
 
-	reset(): void {
+	reset(compacted?: { id: string; tokensBefore: number; reason: CompactReason }): void {
 		this.streamKey = undefined;
 		this.partial = undefined;
 		this.tools.clear();
-		this.emit({ type: "reset" });
+		this.emit(compacted ? { type: "reset", compacted } : { type: "reset" });
 		this.pushInfo();
+	}
+
+	// ── compaction ─────────────────────────────────────────────────────────────────
+
+	/** pi starts summarising older messages (from `/compact`, the phone, or on its own). */
+	compactStart(reason: CompactReason): void {
+		this.compacting = { since: Date.now(), reason };
+		this.pushInfo();
+	}
+
+	/** It worked: the phone reloads the transcript and shows where the context now starts. */
+	compacted(entry: SessionCompactEvent["compactionEntry"] | undefined, reason: CompactReason): void {
+		this.compacting = undefined;
+		this.reset(entry?.id ? { id: entry.id, tokensBefore: Number(entry.tokensBefore) || 0, reason } : undefined);
+	}
+
+	/** It failed, or was cancelled: say so (a cancel before it started, by another extension, stays quiet). */
+	compactFailed(e: { reason: CompactReason; errorMessage?: string; aborted: boolean }): void {
+		const was = this.compacting;
+		this.compacting = undefined;
+		this.pushInfo();
+		if (e.aborted) {
+			if (was) this.emit({ type: "notice", level: "info", text: "Compaction cancelled" });
+		} else this.emit({ type: "notice", level: "error", text: e.errorMessage || "Compaction failed" });
 	}
 
 	// ── pi lifecycle → events ──────────────────────────────────────────────────────
@@ -441,7 +468,8 @@ export class Bridge {
 				return { ok: true, level: this.pi.getThinkingLevel() };
 			case "compact":
 				this.ctx.compact(p.instructions ? { customInstructions: String(p.instructions) } : undefined);
-				return { ok: true };
+				// `reports`: this pi shows the compaction in its info and transcript (an older one only says ok).
+				return { ok: true, reports: true };
 			case "rename": {
 				// Empty clears the name: pi then goes by the project folder again.
 				const name = String(p.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -520,6 +548,7 @@ export class Bridge {
 		let speech: string;
 		if (prompts.length) speech = `Pi is waiting for your answer: ${prompts[0].title}`;
 		else if (this.terminalPrompt) speech = "Pi is waiting for input in the terminal.";
+		else if (info.compacting) speech = "Pi is compacting its context: summarising older messages to free up room.";
 		else if (info.status === "working") {
 			const mins = Math.round(elapsed / 60_000);
 			const took = mins >= 1 ? `for ${mins === 1 ? "a minute" : countWord(mins, "minute")}` : "for a few seconds";
