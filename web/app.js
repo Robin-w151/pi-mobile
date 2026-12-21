@@ -264,7 +264,7 @@
 		if (S.online || !S.device) b.hidden = true;
 		else {
 			const name = fleet.get(fleet.machineOf(S.current) || id)?.name;
-			b.innerHTML = `<span class="spinner" aria-hidden="true"></span>${several() && name ? `Reconnecting to ${esc(name)}…` : "Reconnecting…"}`;
+			b.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>${several() && name ? `Reconnecting to ${esc(name)}…` : "Reconnecting…"}</span>`;
 			b.className = "banner";
 			b.hidden = false;
 		}
@@ -3637,7 +3637,7 @@
 		$("jumpBtn").onclick = () => scrollToBottom(true);
 		$("prevBtn").onclick = scrollToPrevious;
 		const sc = $("scroller");
-		// The top button sits just under the transcript's top edge, which moves with the banner, the
+		// The top button (and the floating connection chip) sits just under the transcript's top edge, which moves with the
 		// attention bar and the keyboard. offsetTop is the layout position: iOS scrolling the page as the
 		// keyboard opens doesn't change it (#app isn't positioned, so it counts from the page's top).
 		document.documentElement.style.setProperty("--nav-gap", `${NAV_GAP}px`);
