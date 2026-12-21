@@ -164,6 +164,18 @@ test("the phone sees the session and its transcript", async () => {
 	assert.equal(hub.agents[0].task, "fix the bug");
 	assert.equal(hub.agents[0].cost, 0.25);
 	assert.equal(hub.agents[0].active, 2, "last active: the newest message's time");
+	// A newer message moves it on; a session with no messages has none.
+	const saved = h.branch.splice(0);
+	try {
+		assert.equal((await call("snapshot")).info.active, undefined, "no messages, no activity");
+		h.branch.push(...saved, { type: "message", id: "e3", timestamp: "2026-10-09T10:05:00Z", message: { role: "user", content: "and the docs", timestamp: 5 } });
+		assert.equal((await call("snapshot")).info.active, 5, "the newest message's time");
+		h.branch.splice(2);
+		h.branch.push({ type: "message", id: "e4", timestamp: "2026-10-09T10:06:00Z", message: { role: "user", content: "no time of its own" } });
+		assert.equal((await call("snapshot")).info.active, Date.parse("2026-10-09T10:06:00Z"), "else the entry's time");
+	} finally {
+		h.branch.splice(0, h.branch.length, ...saved);
+	}
 	const snap = await call("snapshot");
 	assert.deepEqual(
 		snap.items.map((i: any) => [i.k, i.id]),

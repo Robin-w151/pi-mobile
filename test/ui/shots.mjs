@@ -247,13 +247,28 @@ async function session(theme, width, flow) {
 					await page.keyboard.type("the");
 					await shot("03f-sessions-search");
 					const found = await titles();
+					const said = () => page.$eval(".sessions-controls [role=status]", (e) => e.textContent);
+					const heard = await said();
 					await say("many off");
 					await page.waitForFunction(() => ![...document.querySelectorAll(".sessions-list .row .title")].some((e) => e.textContent === "docs"), { timeout: 10000 });
 					const after = { titles: await titles(), typed: await page.$eval(".sheet-search input", (e) => e.value) };
-					report.checks[`${tag} session search`] = { found, after };
+					report.checks[`${tag} session search`] = { found, after, heard };
 					if (!found.includes("docs") || after.typed !== "the") throw new Error(`search: ${JSON.stringify({ found, after })}`);
-					await page.keyboard.type("re is nothing");
+					if (heard !== `${found.length} sessions`) throw new Error(`announced "${heard}" for ${found.length} sessions`);
+					// The folder counts by its last parts only: "you" (in every /Users/you/… path) matches nothing.
+					await page.$eval(".sheet-search input", (e) => (e.value = ""));
+					await page.keyboard.type("you");
+					const you = await titles();
+					if (you.length) throw new Error(`"you" matched the folder path: ${you}`);
+					await page.$eval(".sheet-search input", (e) => (e.value = ""));
+					await page.keyboard.type("there is nothing");
 					await shot("03g-sessions-no-match");
+					if ((await said()) !== "No session matches") throw new Error(`announced "${await said()}" for no match`);
+					// Escape clears the words first; the sheet stays open.
+					await page.keyboard.press("Escape");
+					const cleared = await page.evaluate(() => ({ open: !document.querySelector("#sheet").hidden, typed: document.querySelector(".sheet-search input")?.value, rows: document.querySelectorAll(".sessions-list .row-wrap").length }));
+					report.checks[`${tag} escape clears the search`] = cleared;
+					if (!cleared.open || cleared.typed) throw new Error(`escape: ${JSON.stringify(cleared)}`);
 					// The sort is remembered; the search starts empty.
 					await closeSheet();
 					await tap("#sessionBtn");
@@ -924,6 +939,20 @@ async function session(theme, width, flow) {
 				await say("box on");
 				await page.waitForFunction(() => !document.querySelector("#banner") || document.querySelector("#banner").hidden, { timeout: 12000 });
 				await shot("m7-box-back");
+			});
+			await step("open list follows a computer", async () => {
+				// Opened before the box goes away: its sessions turn into one Offline row, then come back, without reopening.
+				const seen = () => page.evaluate(() => ({ sections: [...document.querySelectorAll(".sessions-list .section")].map((x) => x.firstChild.textContent.trim()), titles: [...document.querySelectorAll(".sessions-list .row .title")].map((x) => x.textContent) }));
+				await tap("#sessionBtn");
+				await say("box off");
+				await page.waitForFunction(() => [...document.querySelectorAll(".sessions-list .section")].some((x) => x.textContent.startsWith("Offline")), { timeout: 12000 });
+				const off = await seen();
+				await say("box on");
+				await page.waitForFunction(() => [...document.querySelectorAll(".sessions-list .row .title")].some((x) => x.textContent === "deploy") && ![...document.querySelectorAll(".sessions-list .section")].some((x) => x.textContent.startsWith("Offline")), { timeout: 15000 });
+				const on = await seen();
+				report.checks[`${tag} open session list follows a computer`] = { off, on };
+				if (off.titles.includes("deploy")) throw new Error(`the offline box's session stayed listed: ${JSON.stringify(off)}`);
+				await closeSheet();
 			});
 			await step("add from the notification", async () => {
 				// What the service worker opens after "Add" on an offer's notification: no sheet, just added.

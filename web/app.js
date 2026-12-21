@@ -253,7 +253,8 @@
 			b.hidden = false;
 		}
 		updateComposer();
-		if (!$("sheet").hidden) window.dispatchEvent(new Event("pi-machines"));
+		// An open sheet that shows sessions (the session list) follows a computer going away and coming back.
+		sheetLive?.();
 	}
 
 	function machineRevoked(id, reason) {
@@ -271,6 +272,7 @@
 			S.current = pickAgent();
 			loadCurrent();
 		} else setHeader();
+		sheetLive?.();
 	}
 
 	/** A machine said hello (first connect, or after a gap it couldn't replay): take its sessions fresh. */
@@ -319,6 +321,8 @@
 				updateTitle();
 				renderAttention();
 			}
+			// loadCurrent() refreshes it only once the session on screen loads; the list wants this computer's sessions now.
+			sheetLive?.();
 		} catch (e) {
 			if (e instanceof Unauthorized) return;
 			toast(`Sync failed: ${e.message}`, "error");
@@ -1766,10 +1770,15 @@
 	}
 	const STATUS_WORDS = ["Needs you", "Working", "Idle"];
 	const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
-	/** Whether a session matches the session list's search: its name, task, folder, last reply or computer. */
+	/**
+	 * Whether a session matches the session list's search: its name, task, folder, last reply or computer.
+	 * The folder is its last two parts, as the row shows it: the whole path ("/Users/you/work/…") would
+	 * match "you" or "work" in every session.
+	 */
 	function sessionMatches(a, q) {
 		if (!q) return true;
-		const hay = [a.name, a.task, a.cwd, a.last, several() ? machineName(a.agent) : ""].filter(Boolean).join("\n").toLocaleLowerCase();
+		const folder = String(a.cwd || "").split(/[\\/]/).filter(Boolean).slice(-2).join("/");
+		const hay = [a.name, a.task, folder, a.last, several() ? machineName(a.agent) : ""].filter(Boolean).join("\n").toLocaleLowerCase();
 		return q
 			.toLocaleLowerCase()
 			.split(/\s+/)
@@ -1864,8 +1873,19 @@
 					list.scrollTop = 0;
 					draw();
 				};
+				// Escape with words in the field clears them; only an empty field lets Escape close the sheet.
+				input.addEventListener("keydown", (e) => {
+					if (e.key !== "Escape" || !input.value) return;
+					e.preventDefault();
+					e.stopPropagation();
+					input.value = "";
+					input.oninput();
+				});
 				search.appendChild(input);
-				controls.append(seg, search);
+				// What a search found, for screen readers: the list changes without moving focus.
+				const found = el("p", "sr-only");
+				found.setAttribute("role", "status");
+				controls.append(seg, search, found);
 				const add = el("button", "btn");
 				add.append(icon("plus"), "New session");
 				add.onclick = () => newSessionSheet();
@@ -1897,6 +1917,8 @@
 					]);
 					if (sig === drawn) return;
 					drawn = sig;
+					const said = !query ? "" : !shown.length ? "No session matches" : shown.length === 1 ? "1 session" : `${shown.length} sessions`;
+					if (found.textContent !== said) found.textContent = said;
 					// Focus inside the list follows its session across the redraw.
 					const focused = list.contains(document.activeElement) ? document.activeElement : null;
 					const keep = focused && { agent: focused.closest(".row-wrap")?.dataset.agent, more: focused.classList.contains("row-more") };
@@ -1922,6 +1944,13 @@
 					}
 				}
 				liveSheet(draw);
+				// "9 min ago" keeps up while the list is open; the redraw is skipped when no label changed.
+				const tick = setInterval(() => sort === "recent" && draw(), 60_000);
+				const gone = sheetGone;
+				sheetGone = () => {
+					clearInterval(tick);
+					gone?.();
+				};
 			},
 			{
 				title: "Sessions",
@@ -2791,6 +2820,7 @@
 			loadCurrent();
 		} else setHeader();
 		renderAttention();
+		sheetLive?.();
 		void rotatePushKey();
 	}
 
