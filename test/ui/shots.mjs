@@ -502,6 +502,92 @@ async function session(theme, width, flow) {
 				report.checks[`${tag} voice or send`] = { empty, typed, cleared };
 				if (!empty.voice || empty.send || typed.voice || !typed.send || !cleared.voice || cleared.send || empty.header) throw new Error(`voice/send: ${JSON.stringify({ empty, typed, cleared })}`);
 			});
+			// Sending with an attachment (the fixture takes 1.5 s): Send is a spinner labelled "Sending…", and the text
+			// and attachments hold still until pi has them; then the composer clears.
+			await step("sending", async () => {
+				await page.evaluate(() => {
+					const dt = new DataTransfer();
+					dt.items.add(new File(["a,b\n1,2\n".repeat(20000)], "measurements.csv", { type: "text/csv" }));
+					const input = document.querySelector("#fileInput");
+					input.files = dt.files;
+					input.dispatchEvent(new Event("change"));
+				});
+				await page.waitForFunction(() => document.querySelector("#attachments .file-chip"), { timeout: 5000 });
+				await page.type("#input", "Plot these");
+				await page.evaluate(() => document.querySelector("#input").blur());
+				await tap("#sendBtn");
+				const during = await page.evaluate(() => {
+					const b = document.querySelector("#sendBtn");
+					return {
+						label: b.getAttribute("aria-label"),
+						spinner: b.classList.contains("sending") && getComputedStyle(b, "::after").animationName === "spin",
+						disabled: b.disabled,
+						readOnly: document.querySelector("#input").readOnly,
+						removeOff: document.querySelector("#attachments .att-x").disabled,
+						attachOff: document.querySelector("#attachBtn").disabled,
+						micOff: document.querySelector("#micBtn").disabled,
+					};
+				});
+				await shot("13d2-composer-sending");
+				await page.waitForFunction(() => !document.querySelector("#sendBtn").classList.contains("sending"), { timeout: 5000 });
+				const after = await page.evaluate(() => ({
+					label: document.querySelector("#sendBtn").getAttribute("aria-label"),
+					text: document.querySelector("#input").value,
+					readOnly: document.querySelector("#input").readOnly,
+					attachments: document.querySelector("#attachments").hidden,
+					attachOn: !document.querySelector("#attachBtn").disabled,
+				}));
+				// A failed send keeps the text and the attachments, and the composer works again.
+				await page.evaluate(() => {
+					const dt = new DataTransfer();
+					dt.items.add(new File(["x,y\n"], "fail.csv", { type: "text/csv" }));
+					const input = document.querySelector("#fileInput");
+					input.files = dt.files;
+					input.dispatchEvent(new Event("change"));
+				});
+				await page.waitForFunction(() => document.querySelector("#attachments .file-chip"), { timeout: 5000 });
+				await page.type("#input", "Try again");
+				await page.evaluate(() => document.querySelector("#input").blur());
+				await tap("#sendBtn");
+				await page.waitForFunction(() => !document.querySelector("#sendBtn").classList.contains("sending"), { timeout: 5000 });
+				const failed = await page.evaluate(() => ({
+					text: document.querySelector("#input").value,
+					files: document.querySelectorAll("#attachments .att").length,
+					readOnly: document.querySelector("#input").readOnly,
+					removeOn: !document.querySelector("#attachments .att-x").disabled,
+					micOn: !document.querySelector("#micBtn").disabled,
+					toast: [...document.querySelectorAll(".toast")].some((t) => /couldn't save fail\.csv/.test(t.textContent)),
+				}));
+				await page.evaluate(() => {
+					const i = document.querySelector("#input");
+					i.value = "";
+					i.dispatchEvent(new Event("input"));
+				});
+				await tap("#attachments .att-x");
+				// Send tapped while a picked file is still being read: it waits, and the file goes with the message.
+				await page.type("#input", "And this one");
+				await page.evaluate(() => {
+					const dt = new DataTransfer();
+					dt.items.add(new File([new Uint8Array(6 * 1024 * 1024)], "late.bin", { type: "application/octet-stream" }));
+					const input = document.querySelector("#fileInput");
+					input.files = dt.files;
+					input.dispatchEvent(new Event("change"));
+					document.querySelector("#sendBtn").click();
+				});
+				await page.waitForFunction(() => !document.querySelector("#sendBtn").classList.contains("sending") && document.querySelector("#attachments").hidden, { timeout: 8000 });
+				const late = await page
+					.waitForFunction(() => [...document.querySelectorAll("#transcript .msg.user")].some((m) => m.textContent.includes("And this one") && m.textContent.includes("late.bin")), { timeout: 3000 })
+					.then(
+						() => true,
+						() => page.evaluate(() => [...document.querySelectorAll("#transcript .msg.user")].slice(-2).map((m) => m.textContent.slice(0, 120))),
+					);
+				report.checks[`${tag} sending`] = { during, after, failed, late };
+				if (late !== true) throw new Error(`a file still being read when Send was tapped didn't go with the message: ${JSON.stringify(late)}`);
+				if (failed.text !== "Try again" || failed.files !== 1 || failed.readOnly || !failed.removeOn || !failed.micOn || !failed.toast) throw new Error(`failed send: ${JSON.stringify(failed)}`);
+				if (during.label !== "Sending…" || !during.spinner || !during.disabled || !during.readOnly || !during.removeOff || !during.attachOff || !during.micOff) throw new Error(`while sending: ${JSON.stringify(during)}`);
+				if (after.label !== "Send" || after.text || after.readOnly || !after.attachments || !after.attachOn) throw new Error(`after sending: ${JSON.stringify(after)}`);
+				await page.evaluate(() => document.querySelectorAll(".toast").forEach((t) => t.remove()));
+			});
 			// The on-screen keyboard, as iOS reports it: the visual viewport shrinks, the layout viewport doesn't,
 			// and the bottom safe-area inset stays (34 px, emulated where Chrome can). The composer must sit on it.
 			await step("keyboard", async () => {

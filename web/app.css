@@ -451,6 +451,11 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .send .i { stroke-width: 2.4; width: 20px; height: 20px; }
 .send.ready { background: var(--accent); color: var(--accent-text); }
 .send:active { transform: scale(.94); }
+/* Sending (large attachments take a while): the arrow gives way to a spinner in the button's own colour, and what is
+   being sent holds still until pi has it (not dimmed: it stays legible). The label says "Sending…". */
+.send.sending .i { display: none; }
+.send.sending::after { content: ""; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 2.4px solid color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; animation: spin .8s linear infinite; }
+.send.sending, .send.sending:active { opacity: 1; transform: none; }
 /* Voice mode, where Send goes once there's something to send: the composer's primary button while it is empty. */
 .send.voice-go { background: var(--accent); color: var(--accent-text); }
 .send.voice-go .i { stroke-width: 2.2; }

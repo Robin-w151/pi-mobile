@@ -330,11 +330,23 @@
 	async function send() {
 		if (!canSend()) return;
 		const d = D;
+		// A file picked a moment ago may still be reading: it goes with the draft.
+		await app().attachmentsRead();
+		if (D !== d || !canSend()) return;
 		const md = markdown();
 		if (!md.trim()) return setUi(d.ui, "The draft is empty. Keep as text closes it.");
+		const sent = app().S.attachments.slice();
 		if (!(await app().sendText(md, app().images(), app().S.current, app().files()))) return;
-		app().clearAttachments();
+		app().clearAttachments(sent);
 		if (D === d) close("sent");
+	}
+
+	/** While the draft is on its way it holds still: Keep as text, Edit as text and its text wait for pi. */
+	function sending(on) {
+		if (!$("draftActions")) return;
+		$("draftKeep").disabled = on;
+		$("draftEdit").disabled = on;
+		$("draftText").readOnly = on;
 	}
 
 	/** Into the message box, after anything in it now; the transcript stays on the computer for a week. */
@@ -591,6 +603,7 @@
 		send,
 		canSend,
 		recording,
+		sending,
 		keepAsText,
 		tick,
 		/** The sheet is on screen. */
