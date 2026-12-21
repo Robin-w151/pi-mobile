@@ -215,11 +215,21 @@
 		fleet.start();
 	}
 
+	let emptySeq = 0;
 	function showEmpty(html, kind) {
 		const el = $("empty");
+		const seq = ++emptySeq;
 		el.classList.toggle("loading", kind === "loading");
-		if (kind === "loading") el.setAttribute("role", "status");
-		else el.removeAttribute("role");
+		if (kind === "loading") {
+			// A live region announces what changes in it, not what it starts with: the words go in a frame
+			// after the role, unless something else was shown meanwhile.
+			el.setAttribute("role", "status");
+			el.replaceChildren();
+			el.hidden = false;
+			requestAnimationFrame(() => seq === emptySeq && (el.innerHTML = html));
+			return;
+		}
+		el.removeAttribute("role");
 		if (html) {
 			el.innerHTML = html;
 			el.hidden = false;

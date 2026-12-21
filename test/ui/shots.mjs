@@ -334,8 +334,9 @@ async function session(theme, width, flow) {
 					await tap("#sessionBtn");
 					await tap(".sheet-panel .row", "web");
 					await sleep(700);
-					await shot("04a-loading-session");
 					const loading = await page.evaluate(() => ({ text: document.querySelector("#empty")?.textContent, shown: !document.querySelector("#empty").hidden, role: document.querySelector("#empty").getAttribute("role") }));
+					await shot("04a-loading-session");
+					await say("slow off");
 					await page.waitForFunction(() => document.querySelector("#transcript").childElementCount > 0, { timeout: 10000 });
 					const after = await page.evaluate(() => ({ shown: !document.querySelector("#empty").hidden, loading: document.querySelector("#empty").classList.contains("loading") }));
 					report.checks[`${tag} loading a session`] = { loading, after };
