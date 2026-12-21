@@ -268,6 +268,16 @@
 			b.className = "banner";
 			b.hidden = false;
 		}
+		// The transcript makes room at its top for the chip; what you're reading doesn't move (unless you're at the
+		// very top, where the room is the point).
+		const sc = $("scroller");
+		if (sc.classList.contains("under-chip") === b.hidden) {
+			const pad = () => parseFloat(getComputedStyle(sc).paddingTop);
+			const before = pad();
+			const top = sc.scrollTop;
+			sc.classList.toggle("under-chip", !b.hidden);
+			if (top > 0) sc.scrollTop = top + pad() - before;
+		}
 		placeCite(); // the Cite pill keeps clear of the chip
 		updateComposer();
 		// An open sheet that shows sessions (the session list) follows a computer going away and coming back.
