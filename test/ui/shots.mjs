@@ -766,7 +766,7 @@ async function session(theme, width, flow) {
 				await shot("15-focus-in-sheet");
 				await page.keyboard.press("Escape");
 			});
-			// Text selected in pi's reply gets a Cite pill under it; Cite quotes it at the end of the message box.
+			// Text selected in pi's reply gets a Cite pill above it; Cite quotes it at the end of the message box.
 			// Your own message's sheet cites it too. A reload under the pill takes it away.
 			await step("cite", async () => {
 				await tap("#sessionBtn");
@@ -788,9 +788,9 @@ async function session(theme, width, flow) {
 				const pill = await page.evaluate(() => {
 					const b = document.querySelector("#citeBtn");
 					const r = b.getBoundingClientRect();
-					const end = [...getSelection().getRangeAt(0).getClientRects()].at(-1);
+					const start = getSelection().getRangeAt(0).getClientRects()[0];
 					const view = document.querySelector("#scroller").getBoundingClientRect();
-					return { shown: !b.hidden, height: r.height, below: r.top >= end.bottom, inView: r.top >= view.top && r.bottom <= view.bottom && r.left >= 0 && r.right <= innerWidth };
+					return { shown: !b.hidden, height: r.height, above: r.bottom <= start.top, inView: r.top >= view.top && r.bottom <= view.bottom && r.left >= 0 && r.right <= innerWidth };
 				});
 				await shot("15a1-cite-selection");
 				// A real tap (the harness's tap() looks for an offsetParent, which a fixed pill hasn't): a touch on it
@@ -803,7 +803,23 @@ async function session(theme, width, flow) {
 				await tap(".sheet-panel .row", "Cite");
 				const own = await page.evaluate(() => ({ value: document.querySelector("#input").value, sheet: !document.querySelector("#sheet").hidden }));
 				await shot("15a3-cited-your-message");
-				// A selection at the bottom of the view: the pill goes above it, clear of the down arrow.
+				// A selection at the top of the view: no room above, so the pill goes below it.
+				const high = await page.evaluate(async () => {
+					const p = document.querySelector("#i-a3 .md p");
+					const sc = document.querySelector("#scroller");
+					p.scrollIntoView({ block: "start" });
+					sc.scrollTop -= 4;
+					const r = document.createRange();
+					r.selectNodeContents(p);
+					getSelection().removeAllRanges();
+					getSelection().addRange(r);
+					await new Promise((ok) => setTimeout(ok, 400));
+					const b = document.querySelector("#citeBtn").getBoundingClientRect();
+					const view = sc.getBoundingClientRect();
+					return { shown: !document.querySelector("#citeBtn").hidden, below: b.top >= [...r.getClientRects()].at(-1).bottom, inView: b.top >= view.top && b.bottom <= view.bottom };
+				});
+				await shot("15a4-cite-below");
+				// A selection at the bottom of the view: the pill stays above it, clear of the down arrow.
 				const low = await page.evaluate(async () => {
 					const p = document.querySelector("#i-a3 .md p");
 					p.scrollIntoView({ block: "end" });
@@ -819,7 +835,7 @@ async function session(theme, width, flow) {
 					const overlap = !j.hidden && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top;
 					return { shown: !document.querySelector("#citeBtn").hidden, above: b.bottom <= r.getClientRects()[0].top, arrow: !j.hidden, overlap, inView: b.top >= view.top && b.bottom <= view.bottom };
 				});
-				await shot("15a4-cite-above");
+				await shot("15a4b-cite-above-arrow");
 				// Scrolled away from the selection: the pill goes; back, and it returns.
 				const away = await page.evaluate(async () => {
 					const sc = document.querySelector("#scroller");
@@ -854,9 +870,10 @@ async function session(theme, width, flow) {
 					t.dispatchEvent(new Event("input"));
 					t.blur();
 				});
-				report.checks[`${tag} cite`] = { pill, cited, own, low, away, draft, reloaded };
+				report.checks[`${tag} cite`] = { pill, cited, own, high, low, away, draft, reloaded };
 				const quote = `> ${picked.replace(/\n/g, "\n> ")}\n\n`;
-				if (!pill.shown || pill.height < 44 || !pill.below || !pill.inView) throw new Error(`cite pill: ${JSON.stringify(pill)}`);
+				if (!pill.shown || pill.height < 44 || !pill.above || !pill.inView) throw new Error(`cite pill: ${JSON.stringify(pill)}`);
+				if (!high.shown || !high.below || !high.inView) throw new Error(`cite pill at the top: ${JSON.stringify(high)}`);
 				if (cited.value !== quote || cited.focused !== "input" || cited.pill) throw new Error(`cited: ${JSON.stringify(cited)}`);
 				if (!own.value.startsWith(`${quote}> The totals in the monthly report are wrong.`) || own.sheet) throw new Error(`cite your message: ${JSON.stringify(own)}`);
 				if (!low.shown || !low.above || low.overlap || !low.inView) throw new Error(`cite pill at the bottom: ${JSON.stringify(low)}`);

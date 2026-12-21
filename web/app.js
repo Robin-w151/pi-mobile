@@ -2250,8 +2250,8 @@
 
 	// ── cite ───────────────────────────────────────────────────────────────────────
 	// Select text in the transcript and a Cite pill floats next to it: it quotes the selection at the end
-	// of the message box (web/cite.js). The phone's own menu (Copy, Look Up) stays; a page can't add to it,
-	// so the pill sits below the selection, where that menu usually isn't.
+	// of the message box (web/cite.js). The phone's own menu (Copy, Look Up) stays; a page can't add to it.
+	// The pill sits above the selection, at its start, and below it only when there's no room above.
 	// `text` and `ends` are read once per selection change (`dirty`); a frame only measures the two ends.
 	const cite = { text: "", ends: null, dirty: true, hold: false, raf: 0 };
 
@@ -2322,16 +2322,17 @@
 			btn.hidden = false;
 			const w = btn.offsetWidth;
 			const h = btn.offsetHeight;
-			// Clear of the selection's end handle: iOS's knob, and Android's taller teardrop under a touch.
+			// Clear of the selection's handles: iOS's knob above the start, Android's taller teardrop under the end.
 			const gap = matchMedia("(pointer: coarse)").matches ? 28 : 14;
 			const top = view.top + 8;
 			const bottom = view.bottom - h - 8;
-			// Below the selection's end; above its start when there's no room; else at the transcript's bottom edge.
-			let y = last.bottom + gap;
-			if (y > bottom) y = first.top - gap - h >= top ? first.top - gap - h : bottom;
-			y = Math.max(top, y);
+			// Above the selection's start; below its end when there's no room; else at the transcript's top edge.
+			let y = first.top - gap - h;
+			const below = y < top;
+			if (below) y = last.bottom + gap <= bottom ? last.bottom + gap : top;
+			y = Math.min(Math.max(top, y), bottom);
 			const fit = (x) => Math.min(Math.max(x, 8), window.innerWidth - w - 8);
-			let x = fit(last.right - w / 2);
+			let x = fit(below ? last.right - w / 2 : first.left);
 			// Never under the transcript's arrows (the same layer): to their left instead.
 			const arrow = underArrow(x, y, w, h);
 			if (arrow) x = fit(arrow.left - w - 8);
