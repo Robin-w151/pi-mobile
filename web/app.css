@@ -176,6 +176,8 @@ button, input, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { opacity: .45; cursor: default; }
 [hidden] { display: none !important; }
+/* Words for screen readers only, e.g. a live status line ("3 sessions") next to a search. */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-s); }
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 .i { width: 22px; height: 22px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -501,6 +503,19 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-head h2 { margin: 6px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
 .sheet-head h2:focus { outline: none; }
 .sheet-head .subtitle { font-size: 13px; color: var(--muted); margin-top: 2px; }
+/* A sheet whose middle scrolls by itself (the session list), so what's above and below it stays in reach.
+   The middle keeps two rows' room; on a shorter screen the whole sheet scrolls again. */
+.sheet-panel.col { display: flex; flex-direction: column; }
+.sheet-panel.col > #sheetBody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.sheet-panel.col > #sheetBody > * { flex: none; }
+.sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
+.sessions-controls { display: grid; gap: 8px; margin: 4px 0 6px; }
+.sessions-list > .group:first-child { margin-top: 10px; }
+.sheet-search { position: relative; display: block; }
+.sheet-search > .i { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; margin-top: -9px; color: var(--muted); pointer-events: none; }
+.sheet-search input { display: block; width: 100%; min-height: 48px; padding: 12px 14px 12px 42px; border-radius: var(--r-m); border: 1px solid transparent; background: var(--panel-2); font-size: 16px; color: var(--text); -webkit-appearance: none; appearance: none; }
+.sheet-search input::placeholder { color: var(--muted); }
+.sheet-search input:focus { outline: none; border-color: var(--accent); background: var(--surface); }
 .sheet-close { width: 36px; height: 36px; border-radius: 50%; background: var(--panel-2); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .sheet-close .i { width: 18px; height: 18px; stroke-width: 2.2; }
 .section { display: flex; align-items: center; gap: 6px; margin: 18px 4px 8px; font-size: 13px; font-weight: 650; color: var(--muted); }
@@ -564,7 +579,7 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 }
 @media (forced-colors: active) {
 	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .onboard,
-	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn { border: 1px solid CanvasText; }
+	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
 	.primary, .chips button[aria-pressed="true"], .seg button[aria-pressed="true"] { border-width: 3px; }
 	.dot, .badge, .others { forced-color-adjust: none; }
 }

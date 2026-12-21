@@ -129,17 +129,17 @@ interface Fake {
 
 const fakes: Fake[] = [
 	{
-		info: { agent: "f-api", pid: 101, sessionId: "s1", name: "api", task: "The totals in the monthly report are wrong", cwd: "/Users/you/work/api", status: "idle", model: { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", reasoning: true }, thinking: "medium", context: { tokens: 41_000, window: 1_000_000, percent: 4.1 }, cost: 0.42, last: "All green. Want me to open a PR?", herdr: true },
+		info: { agent: "f-api", pid: 101, sessionId: "s1", name: "api", task: "The totals in the monthly report are wrong", cwd: "/Users/you/work/api", status: "idle", model: { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", reasoning: true }, thinking: "medium", context: { tokens: 41_000, window: 1_000_000, percent: 4.1 }, cost: 0.42, last: "All green. Want me to open a PR?", herdr: true, active: now - 559_000 },
 		items,
 		n: 0,
 	},
 	{
-		info: { agent: "f-web", pid: 102, sessionId: "s2", name: "web", task: "Migrate the settings page to the new form components", cwd: "/Users/you/work/web", status: "working", since: now - 72_000, model: { provider: "anthropic", id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", reasoning: true }, thinking: "low", cost: 1.87, last: "Moving the validation into the shared hook next.", herdr: true },
+		info: { agent: "f-web", pid: 102, sessionId: "s2", name: "web", task: "Migrate the settings page to the new form components", cwd: "/Users/you/work/web", status: "working", since: now - 72_000, active: now - 72_000, model: { provider: "anthropic", id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", reasoning: true }, thinking: "low", cost: 1.87, last: "Moving the validation into the shared hook next.", herdr: true },
 		items: [{ k: "user", id: "w1", text: "Migrate the settings page to the new form components", images: 0, ts: now - 300_000 }],
 		n: 0,
 	},
 	{
-		info: { agent: "f-infra", pid: 103, sessionId: "s3", name: "infra", task: "Add a staging environment to the OpenTofu stack", cwd: "/Users/you/work/infra", status: "waiting", model: { provider: "openai-codex", id: "gpt-6-luna", name: "GPT-6 Luna", reasoning: true }, thinking: "high", cost: 0.12, herdr: true },
+		info: { agent: "f-infra", pid: 103, sessionId: "s3", name: "infra", task: "Add a staging environment to the OpenTofu stack", cwd: "/Users/you/work/infra", status: "waiting", model: { provider: "openai-codex", id: "gpt-6-luna", name: "GPT-6 Luna", reasoning: true }, thinking: "high", cost: 0.12, herdr: true, active: now - 3 * 3_600_000 },
 		items: [],
 		n: 0,
 	},
@@ -360,8 +360,35 @@ async function offerBox(prefix = "fx"): Promise<void> {
 }
 
 const [api, web] = fakes;
+
+// A long session list (`many` on stdin): enough idle sessions to scroll the list and offer its search.
+const MANY: [string, string, number][] = [
+	["docs", "Document the export API", 26],
+	["billing", "Prorate plan changes mid-cycle", 47],
+	["auth", "Rotate the signing keys without downtime", 2 * 60],
+	["mobile", "Fix the share sheet on Android 17", 5 * 60],
+	["search", "Rank exact matches above fuzzy ones", 26 * 60],
+	["ops", "Alert when the queue backs up", 3 * 24 * 60],
+	["design", "Tokens for the dark theme's charts", 9 * 24 * 60],
+];
+const many: Fake[] = [];
+function manyOn(): void {
+	if (many.length) return;
+	for (const [i, [name, task, min]] of MANY.entries()) {
+		const f: Fake = { info: { ...fakes[0]!.info, agent: `f-many${i}`, pid: 300 + i, sessionId: `sm${i}`, name, task, cwd: `/Users/you/work/${name}`, status: "idle", cost: 0, last: undefined, active: Date.now() - min * 60_000 }, items: [], n: 0 };
+		many.push(f);
+		fakes.push(f);
+		link(f, config, SECRET);
+	}
+}
+function manyOff(): void {
+	for (const f of many.splice(0)) {
+		f.link?.stop();
+		fakes.splice(fakes.indexOf(f), 1);
+	}
+}
 async function work(): Promise<void> {
-	api.info = { ...api.info, status: "working", since: Date.now() - 4000 };
+	api.info = { ...api.info, status: "working", since: Date.now() - 4000, active: Date.now() };
 	emit(api, { type: "info", info: api.info });
 	emit(api, { type: "item", item: { k: "user", id: "u9", text: "Yes, open a PR and link the ticket.", images: 0, ts: Date.now() } });
 	emit(api, { type: "stream_start", key: "s9", ts: Date.now() });
@@ -378,7 +405,7 @@ async function work(): Promise<void> {
 
 // A reasoning model's turn: a long run of thinking deltas at pi-mobile's 60 ms batching, then a short answer.
 async function think(): Promise<void> {
-	api.info = { ...api.info, status: "working", since: Date.now() };
+	api.info = { ...api.info, status: "working", since: Date.now(), active: Date.now() };
 	emit(api, { type: "info", info: api.info });
 	// A key of its own each time: a reused one would draw the new stream into the finished message.
 	const key = `s8${Date.now().toString(36)}`;
@@ -421,7 +448,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "done") {
 		emit(api, { type: "tool_end", id: "t9", isError: false });
 		emit(api, { type: "item", item: { k: "tool", id: "t9", name: "bash", output: "https://github.com/acme/api/pull/918", isError: false, truncated: false, ts: Date.now() } });
-		api.info = { ...api.info, status: "idle" };
+		api.info = { ...api.info, status: "idle", active: Date.now() };
 		emit(api, { type: "info", info: api.info });
 	}
 	if (cmd === "quiet") {
@@ -446,6 +473,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "box") await offerBox();
 	if (cmd === "box again") await offerBox("fx2");
 	if (cmd === "box off") boxOff();
+	if (cmd === "many") manyOn();
+	if (cmd === "many off") manyOff();
 	if (cmd === "box on") await boxOn();
 	if (cmd === "realtime off" || cmd === "realtime on") voiceConfig = { realtime: cmd === "realtime off" ? "off" : "auto" };
 	if (cmd === "pair") console.log(hub.createPairing().links.map((l) => l.url).join("\n"));
@@ -454,4 +483,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | ask | pick | done | quiet | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on");
+console.log("stdin: work | ask | pick | done | quiet | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");

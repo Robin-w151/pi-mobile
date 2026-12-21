@@ -189,9 +189,12 @@ export class Bridge {
 		let cost = 0;
 		let firstUser = "";
 		let last = "";
+		let active = 0;
 		try {
 			for (const e of sm.getBranch() as any[]) {
 				if (e.type !== "message") continue;
+				const at = typeof e.message.timestamp === "number" ? e.message.timestamp : Date.parse(e.timestamp);
+				if (at > active) active = at;
 				if (e.message.role === "assistant") {
 					cost += e.message.usage?.cost?.total ?? 0;
 					const text = contentText(e.message.content).trim();
@@ -221,6 +224,8 @@ export class Bridge {
 			herdr: inHerdr() || undefined,
 			spawn: process.env.PI_MOBILE_SPAWN || undefined,
 			since: this.status === "working" && this.runStartedAt ? this.runStartedAt : undefined,
+			// A run that just started counts as activity before its first message lands.
+			active: Math.max(active, this.status === "working" ? this.runStartedAt : 0) || undefined,
 		};
 	}
 
