@@ -21,7 +21,7 @@ If a change only works with full attention and two hands, it is wrong for this a
 
 `ui.md` lists the visual ones (the conversation is the surface, steps not boxes, say what is happening in words, pi's questions win, one thumb). These add the behavioural ones:
 
-1. **What needs you comes first.** A waiting question outranks everything: the raised question card, the bar for other sessions' questions, the session list grouped Needs you → Working → Idle. Never put a waiting dialog behind navigation.
+1. **What needs you comes first.** A waiting question outranks everything: the raised question card, the bar for other sessions' questions, the session list grouped Needs you → Working → Idle (unless you sort it by recent activity or name). Never put a waiting dialog behind navigation.
 2. **One obvious action per state.** Each state has a single primary action (accent fill, at the bottom). Secondary actions are quieter. Destructive answers are red and name what they do ("Yes, do it", "Revoke"), never a bare "OK".
 3. **State in words, colour and sound.** The header says "Working · 0:42"; status dots reinforce it; voice states also have an earcon. Never colour alone.
 4. **One colour language, everywhere.** A colour means the same thing in the app, in dictation and in voice mode: **blue** is you and what you can tap (your messages, the recorder, listening, primary buttons), **violet** is pi working (the "Working" status, running steps, distilling, the working orb), **teal** is pi speaking, **amber** is pi needing you, **green** is done, **red** is stop, failure and irreversible answers, **grey** is off. The tokens are `--you`, `--busy`, `--speak`, `--needs`, `--ok`, `--danger`/`--err` and `--off` (`ui.md`).

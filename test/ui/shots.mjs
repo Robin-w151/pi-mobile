@@ -217,9 +217,58 @@ async function session(theme, width, flow) {
 				await shot("03b-session-actions");
 				await closeSheet();
 			});
+			await step("session sort and search", async () => {
+				const titles = () => page.evaluate(() => [...document.querySelectorAll(".sessions-list .row-wrap .row .title")].map((e) => e.textContent));
+				try {
+					await say("many");
+					await sleep(800);
+					await tap("#sessionBtn");
+					// A long list scrolls by itself; New session stays on screen under it, and focus is on the first session.
+					const fit = await page.evaluate(() => {
+						const list = document.querySelector(".sessions-list");
+						const add = [...document.querySelectorAll(".sheet-panel .btn")].find((b) => b.textContent.includes("New session"));
+						const r = add?.getBoundingClientRect();
+						return { scrolls: list.scrollHeight > list.clientHeight, newSessionOnScreen: !!r && r.top >= 0 && r.bottom <= innerHeight, focus: document.activeElement?.className };
+					});
+					report.checks[`${tag} long session list`] = fit;
+					if (!fit.scrolls || !fit.newSessionOnScreen) throw new Error(`long list: ${JSON.stringify(fit)}`);
+					await shot("03c-sessions-many");
+					await tap(".sheet-panel .seg button", "Recent");
+					const recent = await titles();
+					await shot("03d-sessions-recent");
+					await tap(".sheet-panel .seg button", "Name");
+					const byName = await titles();
+					await shot("03e-sessions-name");
+					report.checks[`${tag} session sorts`] = { recent, byName };
+					if (recent.slice(0, 3).join() !== "web,api,docs") throw new Error(`recent order: ${recent}`);
+					if (byName.join() !== [...byName].sort((a, b) => a.localeCompare(b)).join()) throw new Error(`name order: ${byName}`);
+					// Search: by task words; a session leaving while it's open drops out, and what you typed stays.
+					await tap(".sheet-search input");
+					await page.keyboard.type("the");
+					await shot("03f-sessions-search");
+					const found = await titles();
+					await say("many off");
+					await page.waitForFunction(() => ![...document.querySelectorAll(".sessions-list .row .title")].some((e) => e.textContent === "docs"), { timeout: 10000 });
+					const after = { titles: await titles(), typed: await page.$eval(".sheet-search input", (e) => e.value) };
+					report.checks[`${tag} session search`] = { found, after };
+					if (!found.includes("docs") || after.typed !== "the") throw new Error(`search: ${JSON.stringify({ found, after })}`);
+					await page.keyboard.type("re is nothing");
+					await shot("03g-sessions-no-match");
+					// The sort is remembered; the search starts empty.
+					await closeSheet();
+					await tap("#sessionBtn");
+					const again = await page.evaluate(() => ({ sort: document.querySelector(".sheet-panel .seg button[aria-pressed=true]")?.textContent, typed: document.querySelector(".sheet-search input")?.value }));
+					report.checks[`${tag} session sort remembered`] = again;
+					if (again.sort !== "Name" || again.typed) throw new Error(`reopened: ${JSON.stringify(again)}`);
+				} finally {
+					await closeSheet();
+					await say("many off");
+					await page.evaluate(() => localStorage.removeItem("pi-mobile-session-sort"));
+				}
+			});
 			await step("rename", async () => {
-				// The sheet a rename goes back to shows the new name as soon as it's drawn, before pi's info event.
-				// Reading it after the info event is fine: an open sheet isn't redrawn by one.
+				// The sheet a rename goes back to shows the new name as soon as it's drawn, before pi's info event
+				// (which redraws the list with the same name).
 				const rename = async (name, back) => {
 					await page.$eval(".sheet-panel .field input", (e, v) => (e.value = v), name);
 					await tap(".sheet-panel .btn.primary");

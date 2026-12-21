@@ -8,6 +8,7 @@
 	const DEVICE_KEY = "pi-mobile-device";
 	const AGENT_KEY = "pi-mobile-agent";
 	const MODE_KEY = "pi-mobile-mode";
+	const SORT_KEY = "pi-mobile-session-sort";
 
 	// ── storage ────────────────────────────────────────────────────────────────────
 	const store = {
@@ -1695,6 +1696,7 @@
 		}
 		build(body);
 		const panel = $("sheet").querySelector(".sheet-panel");
+		panel.className = `sheet-panel${head?.cls ? ` ${head.cls}` : ""}`;
 		if (head) panel.setAttribute("aria-labelledby", "sheetTitle");
 		else panel.removeAttribute("aria-labelledby");
 		if ($("sheet").hidden) sheetOpener = document.activeElement;
@@ -1703,7 +1705,10 @@
 		// A sheet that opened by itself (an offer from another computer) starts at its title, so nothing
 		// looks pre-selected; one you opened starts at its first control, unless that would only bring up
 		// the keyboard over what you came for (`focusTitle`: the session sheet's Close).
-		const first = head?.unprompted || head?.focusTitle ? $("sheetTitle") : panel.querySelector(".row, .btn, input, button:not(.sheet-close)") || panel.querySelector("button");
+		const first =
+			head?.unprompted || head?.focusTitle
+				? $("sheetTitle")
+				: (head?.focusSel && panel.querySelector(head.focusSel)) || panel.querySelector(".row, .btn, input, button:not(.sheet-close)") || panel.querySelector("button");
 		first?.focus({ preventScroll: true });
 	}
 	function closeSheet() {
@@ -1739,70 +1744,192 @@
 		return r;
 	}
 
+	/** How the session list is ordered: "status" (Needs you → Working → Idle), "recent" or "name". */
+	const SORTS = [
+		["status", "Status"],
+		["recent", "Recent"],
+		["name", "Name"],
+	];
+	function sessionSort() {
+		const v = store.get(SORT_KEY);
+		return SORTS.some(([k]) => k === v) ? v : "status";
+	}
+	/** A short "how long ago" for the session list: "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago". */
+	function ago(ts) {
+		const min = Math.floor((Date.now() - ts) / 60000);
+		if (min < 1) return "just now";
+		if (min < 60) return `${min} min ago`;
+		const h = Math.floor(min / 60);
+		if (h < 24) return `${h} h ago`;
+		const d = Math.floor(h / 24);
+		return d === 1 ? "yesterday" : `${d} days ago`;
+	}
+	const STATUS_WORDS = ["Needs you", "Working", "Idle"];
+	const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+	/** Whether a session matches the session list's search: its name, task, folder, last reply or computer. */
+	function sessionMatches(a, q) {
+		if (!q) return true;
+		const hay = [a.name, a.task, a.cwd, a.last, several() ? machineName(a.agent) : ""].filter(Boolean).join("\n").toLocaleLowerCase();
+		return q
+			.toLocaleLowerCase()
+			.split(/\s+/)
+			.filter(Boolean)
+			.every((w) => hay.includes(w));
+	}
+
+	/** One session in the list: the row opens it, ⋯ beside it (a sibling, not nested) renames or closes it. */
+	function sessionRow(g, a, { recent }) {
+		const asks = [...(S.prompts.get(a.agent)?.values() || [])];
+		let extra;
+		if (asks.length) extra = el("span", "ask", asks[0].title);
+		else if (a.status === "waiting") extra = el("span", "ask", "Waiting for input in the terminal");
+		else if (a.last) extra = el("span", "last", a.last);
+		const trail = el("span", "");
+		trail.style.display = "contents";
+		if (asks.length) trail.appendChild(el("span", "badge", String(asks.length)));
+		trail.appendChild(a.agent === S.current ? icon("check", "check") : icon("chev-right", "trail"));
+		const where = several() ? machineName(a.agent) : "";
+		const when = recent && a.active ? ago(a.active) : "";
+		const status = STATUS_WORDS[urgency(a)].toLowerCase();
+		const wrap = el("div", `row-wrap${a.agent === S.current ? " current" : ""}`);
+		wrap.dataset.agent = a.agent;
+		g.appendChild(wrap);
+		row(wrap, {
+			lead: el("span", `lead dot ${a.status}`),
+			title: a.name,
+			sub: [where, when, a.task || shortPath(a.cwd)].filter(Boolean).join(" · "),
+			extra,
+			trail,
+			cls: a.agent === S.current ? "current" : "",
+			label: `${a.name}${where ? ` on ${where}` : ""}, ${status}${when ? `, active ${when}` : ""}${a.task ? `: ${a.task}` : ""}`,
+			onclick: () => {
+				closeSheet();
+				openAgent(a.agent);
+			},
+		});
+		const more = el("button", "row-more");
+		more.appendChild(icon("more"));
+		more.setAttribute("aria-label", `Rename or close ${a.name}`);
+		more.setAttribute("aria-haspopup", "dialog");
+		more.onclick = () => sessionSheet(a.agent);
+		wrap.appendChild(more);
+	}
+
+	/**
+	 * The session list: sorted by status (Needs you → Working → Idle), recent activity or name, and
+	 * searchable once it's long. The list scrolls by itself, so New session stays in reach under it, and
+	 * it stays true while open (info events, a session leaving), keeping what you typed.
+	 */
 	function sessionsSheet() {
-		const all = sortedAgents();
+		let sort = sessionSort();
+		let query = "";
+		let drawn = "";
 		openSheet(
 			(body) => {
-				if (!all.length) body.appendChild(el("p", "note", "No pi session is shared right now. Run /remote in pi on your computer."));
-				const buckets = [
-					["Needs you", all.filter((a) => urgency(a) === 0)],
-					["Working", all.filter((a) => urgency(a) === 1)],
-					["Idle", all.filter((a) => urgency(a) === 2)],
-				];
-				for (const [name, list] of buckets) {
-					if (!list.length) continue;
-					section(body, name, list.length);
-					const g = group(body);
-					for (const a of list) {
-						const asks = [...(S.prompts.get(a.agent)?.values() || [])];
-						let extra;
-						if (asks.length) extra = el("span", "ask", asks[0].title);
-						else if (a.status === "waiting") extra = el("span", "ask", "Waiting for input in the terminal");
-						else if (a.last) extra = el("span", "last", a.last);
-						const trail = el("span", "");
-						trail.style.display = "contents";
-						if (asks.length) trail.appendChild(el("span", "badge", String(asks.length)));
-						trail.appendChild(a.agent === S.current ? icon("check", "check") : icon("chev-right", "trail"));
-						const where = several() ? machineName(a.agent) : "";
-						// The row opens the session; ⋯ beside it (a sibling, not nested) renames or closes it.
-						const wrap = el("div", `row-wrap${a.agent === S.current ? " current" : ""}`);
-						g.appendChild(wrap);
-						row(wrap, {
-							lead: el("span", `lead dot ${a.status}`),
-							title: a.name,
-							sub: [where, a.task || shortPath(a.cwd)].filter(Boolean).join(" · "),
-							extra,
-							trail,
-							cls: a.agent === S.current ? "current" : "",
-							label: `${a.name}${where ? ` on ${where}` : ""}, ${name.toLowerCase()}${a.task ? `: ${a.task}` : ""}`,
-							onclick: () => {
-								closeSheet();
-								openAgent(a.agent);
-							},
-						});
-						const more = el("button", "row-more");
-						more.appendChild(icon("more"));
-						more.setAttribute("aria-label", `Rename or close ${a.name}`);
-						more.setAttribute("aria-haspopup", "dialog");
-						more.onclick = () => sessionSheet(a.agent);
-						wrap.appendChild(more);
+				const controls = el("div", "sessions-controls");
+				const list = el("div", "sessions-list");
+				list.id = "sessionsList";
+				body.append(controls, list);
+				const seg = el("div", "seg wide");
+				seg.setAttribute("role", "group");
+				seg.setAttribute("aria-label", "Sort sessions");
+				seg.style.gridTemplateColumns = `repeat(${SORTS.length}, 1fr)`;
+				for (const [key, label] of SORTS) {
+					const b = el("button", "", label);
+					b.dataset.sort = key;
+					b.setAttribute("aria-pressed", String(key === sort));
+					b.onclick = () => {
+						sort = key;
+						store.set(SORT_KEY, key);
+						for (const x of seg.children) x.setAttribute("aria-pressed", String(x.dataset.sort === key));
+						list.scrollTop = 0;
+						draw();
+					};
+					seg.appendChild(b);
+				}
+				const search = el("label", "sheet-search");
+				search.appendChild(icon("search"));
+				const input = el("input");
+				input.type = "search";
+				input.placeholder = "Search sessions";
+				input.setAttribute("aria-label", "Search sessions");
+				input.setAttribute("aria-controls", "sessionsList");
+				input.autocomplete = "off";
+				input.spellcheck = false;
+				input.enterKeyHint = "search";
+				input.oninput = () => {
+					// The sheet keeps its height while you search, so its top doesn't jump under your typing.
+					if (!list.style.minHeight) list.style.minHeight = `${list.clientHeight}px`;
+					query = input.value.trim();
+					list.scrollTop = 0;
+					draw();
+				};
+				search.appendChild(input);
+				controls.append(seg, search);
+				const add = el("button", "btn");
+				add.append(icon("plus"), "New session");
+				add.onclick = () => newSessionSheet();
+				body.appendChild(add);
+
+				function draw() {
+					const all = sortedAgents();
+					// Sorting a single session is no choice; searching a short list is no help.
+					seg.hidden = all.length < 2;
+					search.hidden = all.length < 5 && !query;
+					controls.hidden = seg.hidden && search.hidden;
+					add.hidden = !all.some((a) => a.herdr);
+					const shown = all.filter((a) => sessionMatches(a, query));
+					const groups =
+						sort === "status"
+							? STATUS_WORDS.map((name, u) => [name, shown.filter((a) => urgency(a) === u)])
+							: [["", sort === "name" ? [...shown].sort(byName) : [...shown].sort((a, b) => (b.active || 0) - (a.active || 0) || byName(a, b))]];
+					// A computer that can't be reached says so, instead of its sessions silently vanishing.
+					const away = query ? [] : fleet.machines.filter((m) => m.state !== "online" && m.state !== "connecting");
+					// Redraw only what changed: a row replaced under a finger loses its tap.
+					const asks = (a) => [...(S.prompts.get(a.agent)?.values() || [])].map((p) => p.title);
+					const sig = JSON.stringify([
+						sort,
+						query,
+						S.current,
+						several(),
+						groups.map(([n, l]) => [n, l.map((a) => [a.agent, a.name, a.status, a.task, a.cwd, a.last, sort === "recent" && a.active ? ago(a.active) : "", asks(a), machineName(a.agent)])]),
+						away.map((m) => [m.id, m.name, awayLine(m)]),
+					]);
+					if (sig === drawn) return;
+					drawn = sig;
+					// Focus inside the list follows its session across the redraw.
+					const focused = list.contains(document.activeElement) ? document.activeElement : null;
+					const keep = focused && { agent: focused.closest(".row-wrap")?.dataset.agent, more: focused.classList.contains("row-more") };
+					const top = list.scrollTop;
+					list.replaceChildren();
+					if (!all.length) list.appendChild(el("p", "note", "No pi session is shared right now. Run /remote in pi on your computer."));
+					else if (!shown.length) list.appendChild(el("p", "note", `No session matches “${query}”.`));
+					for (const [name, rows] of groups) {
+						if (!rows.length) continue;
+						if (name) section(list, name, rows.length);
+						const g = group(list);
+						for (const a of rows) sessionRow(g, a, { recent: sort === "recent" });
+					}
+					if (away.length) {
+						section(list, "Offline", away.length);
+						const g = group(list);
+						for (const m of away) row(g, { lead: el("span", "lead dot gone"), title: m.name || "Computer", sub: awayLine(m), cls: "plain", onclick: () => machineSheet(m.id) });
+					}
+					list.scrollTop = top;
+					if (keep?.agent) {
+						const wrap = [...list.querySelectorAll(".row-wrap")].find((w) => w.dataset.agent === keep.agent);
+						(wrap?.querySelector(keep.more ? ".row-more" : ".row") || list.querySelector(".row") || input).focus({ preventScroll: true });
 					}
 				}
-				// A computer that can't be reached says so, instead of its sessions silently vanishing.
-				const away = fleet.machines.filter((m) => m.state !== "online" && m.state !== "connecting");
-				if (away.length) {
-					section(body, "Offline", away.length);
-					const g = group(body);
-					for (const m of away) row(g, { lead: el("span", "lead dot gone"), title: m.name || "Computer", sub: awayLine(m), cls: "plain", onclick: () => machineSheet(m.id) });
-				}
-				if (all.some((a) => a.herdr)) {
-					const add = el("button", "btn");
-					add.append(icon("plus"), "New session");
-					add.onclick = () => newSessionSheet();
-					body.appendChild(add);
-				}
+				liveSheet(draw);
 			},
-			{ title: "Sessions", subtitle: several() ? `On ${fleet.machines.length} computers` : `On ${S.device?.host || "your computer"}` },
+			{
+				title: "Sessions",
+				subtitle: several() ? `On ${fleet.machines.length} computers` : `On ${S.device?.host || "your computer"}`,
+				cls: "col",
+				// The first session, as before: focusing the search would bring up the keyboard over the list.
+				focusSel: ".sessions-list .row",
+			},
 		);
 	}
 

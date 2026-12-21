@@ -163,6 +163,7 @@ test("the phone sees the session and its transcript", async () => {
 	assert.equal(hub.agents[0].name, "project", "named after the project folder");
 	assert.equal(hub.agents[0].task, "fix the bug");
 	assert.equal(hub.agents[0].cost, 0.25);
+	assert.equal(hub.agents[0].active, 2, "last active: the newest message's time");
 	const snap = await call("snapshot");
 	assert.deepEqual(
 		snap.items.map((i: any) => [i.k, i.id]),
@@ -502,6 +503,7 @@ test("streaming output and tool activity reach the phone", async () => {
 	const snap = await call("snapshot");
 	assert.equal(snap.streaming.id, start.key, "a mid-stream snapshot includes the partial message");
 	assert.ok(snap.n >= delta.n, "the snapshot's counter covers events already published");
+	assert.ok(snap.info.active >= snap.info.since, "a run that just started counts as activity");
 
 	const final = {
 		role: "assistant",
