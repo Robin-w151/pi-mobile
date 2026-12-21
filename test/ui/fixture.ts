@@ -309,12 +309,16 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				return img;
 			}
 			if (m === "send") {
-				const id = `u${Date.now()}`;
-				if (p.images?.length) images.set(id, p.images);
-				const files = (p.files ?? []).map((x: { name: string }) => x.name);
-				f.items.push({ k: "user", id, text: p.text, images: p.images?.length ?? 0, ...(files.length ? { files } : {}), ts: Date.now() });
-				emit(f, { type: "item", item: f.items.at(-1) });
-				return { ok: true, delivered: f.info.status === "idle" ? "prompt" : p.mode === "followUp" ? "followUp" : "steer" };
+				const sent = () => {
+					const id = `u${Date.now()}`;
+					if (p.images?.length) images.set(id, p.images);
+					const files = (p.files ?? []).map((x: { name: string }) => x.name);
+					f.items.push({ k: "user", id, text: p.text, images: p.images?.length ?? 0, ...(files.length ? { files } : {}), ts: Date.now() });
+					emit(f, { type: "item", item: f.items.at(-1) });
+					return { ok: true, delivered: f.info.status === "idle" ? "prompt" : p.mode === "followUp" ? "followUp" : "steer" };
+				};
+				// Attachments take a moment to travel, so the screenshots catch Send's sending state.
+				return p.files?.length ? new Promise((r) => setTimeout(() => r(sent()), 1500)) : sent();
 			}
 			return { ok: true };
 		},

@@ -66,6 +66,7 @@
 		mode: store.get(MODE_KEY) || "steer",
 		commands: null,
 		attachments: [],
+		sending: false, // while a message from the composer is on its way (sending())
 		models: null,
 		push: { key: null, on: false },
 		offers: [], // machines offered by another of your computers, waiting for "Add"
@@ -1422,8 +1423,27 @@
 		$("modeSteer").setAttribute("aria-pressed", String(S.mode !== "followUp"));
 		$("modeQueue").setAttribute("aria-pressed", String(S.mode === "followUp"));
 		$("input").placeholder = working ? (S.mode === "followUp" ? "Queue a follow-up" : "Steer pi") : info ? `Message ${info.name}` : "Message pi";
-		$("sendBtn").disabled = !S.online || S.leaving.has(S.current);
+		$("sendBtn").disabled = S.sending || !S.online || S.leaving.has(S.current);
 		updateSend();
+	}
+
+	/**
+	 * While a message travels (large attachments take a while), Send turns into a spinner that says
+	 * "Sending…", and what is being sent holds still: the text, the attachments and + wait until pi has it,
+	 * so nothing typed or attached meanwhile is cleared with it.
+	 */
+	function sending(on) {
+		S.sending = on;
+		const btn = $("sendBtn");
+		btn.classList.toggle("sending", on);
+		btn.setAttribute("aria-label", on ? "Sending…" : "Send");
+		if (on) btn.setAttribute("aria-busy", "true");
+		else btn.removeAttribute("aria-busy");
+		$("composer").classList.toggle("sending", on);
+		$("input").readOnly = on;
+		$("attachBtn").disabled = on;
+		for (const x of $("attachments").querySelectorAll(".att-x")) x.disabled = on;
+		updateComposer();
 	}
 
 	/**
@@ -1459,12 +1479,14 @@
 	}
 
 	async function send() {
+		if (S.sending) return;
 		if (window.PiDraft?.open()) return window.PiDraft.send();
 		const input = $("input");
 		const text = input.value;
 		if (!text.trim() && !S.attachments.length) return;
 		if (!(await sendText(text, composerImages(), S.current, composerFiles()))) return;
-		input.value = "";
+		// Dictation may have added to the text meanwhile: keep that.
+		input.value = input.value.startsWith(text) ? input.value.slice(text.length).trimStart() : input.value;
 		clearAttachments();
 		autosize();
 		hideSuggest();
@@ -1489,7 +1511,7 @@
 			toast(`${fleet.get(machine)?.name || "That computer"} runs an older pi-mobile; update it to send files`, "error");
 			return false;
 		}
-		$("sendBtn").disabled = true;
+		sending(true);
 		try {
 			const r = await call("send", { text, images, files, mode: S.mode }, agent);
 			if (r.delivered === "steer") toast("Steering message queued");
@@ -1500,7 +1522,7 @@
 			toast(e.message, "error");
 			return false;
 		} finally {
-			$("sendBtn").disabled = !S.online || S.leaving.has(S.current);
+			sending(false);
 		}
 	}
 
@@ -1617,6 +1639,7 @@
 				}
 				// A 44 px target over the thumbnail's corner; the visible 24 px disc sits in its top-right.
 				const x = el("button", "att-x");
+				x.disabled = list === S.attachments && !!S.sending;
 				const face = el("span", "att-x-face");
 				face.appendChild(icon("x"));
 				x.appendChild(face);
@@ -3348,7 +3371,7 @@
 			const files = [...(e.clipboardData?.files || [])];
 			if (files.length) {
 				e.preventDefault();
-				addFiles(files);
+				if (!S.sending) addFiles(files);
 			}
 		});
 		$("attachBtn").onclick = () => $("fileInput").click();

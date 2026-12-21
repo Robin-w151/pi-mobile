@@ -502,6 +502,45 @@ async function session(theme, width, flow) {
 				report.checks[`${tag} voice or send`] = { empty, typed, cleared };
 				if (!empty.voice || empty.send || typed.voice || !typed.send || !cleared.voice || cleared.send || empty.header) throw new Error(`voice/send: ${JSON.stringify({ empty, typed, cleared })}`);
 			});
+			// Sending with an attachment (the fixture takes 1.5 s): Send is a spinner labelled "Sending…", and the text
+			// and attachments hold still until pi has them; then the composer clears.
+			await step("sending", async () => {
+				await page.evaluate(() => {
+					const dt = new DataTransfer();
+					dt.items.add(new File(["a,b\n1,2\n".repeat(20000)], "measurements.csv", { type: "text/csv" }));
+					const input = document.querySelector("#fileInput");
+					input.files = dt.files;
+					input.dispatchEvent(new Event("change"));
+				});
+				await page.waitForFunction(() => document.querySelector("#attachments .file-chip"), { timeout: 5000 });
+				await page.type("#input", "Plot these");
+				await page.evaluate(() => document.querySelector("#input").blur());
+				await tap("#sendBtn");
+				const during = await page.evaluate(() => {
+					const b = document.querySelector("#sendBtn");
+					return {
+						label: b.getAttribute("aria-label"),
+						spinner: b.classList.contains("sending") && getComputedStyle(b, "::after").animationName === "spin",
+						disabled: b.disabled,
+						readOnly: document.querySelector("#input").readOnly,
+						removeOff: document.querySelector("#attachments .att-x").disabled,
+						attachOff: document.querySelector("#attachBtn").disabled,
+					};
+				});
+				await shot("13d2-composer-sending");
+				await page.waitForFunction(() => !document.querySelector("#sendBtn").classList.contains("sending"), { timeout: 5000 });
+				const after = await page.evaluate(() => ({
+					label: document.querySelector("#sendBtn").getAttribute("aria-label"),
+					text: document.querySelector("#input").value,
+					readOnly: document.querySelector("#input").readOnly,
+					attachments: document.querySelector("#attachments").hidden,
+					attachOn: !document.querySelector("#attachBtn").disabled,
+				}));
+				report.checks[`${tag} sending`] = { during, after };
+				if (during.label !== "Sending…" || !during.spinner || !during.disabled || !during.readOnly || !during.removeOff || !during.attachOff) throw new Error(`while sending: ${JSON.stringify(during)}`);
+				if (after.label !== "Send" || after.text || after.readOnly || !after.attachments || !after.attachOn) throw new Error(`after sending: ${JSON.stringify(after)}`);
+				await page.evaluate(() => document.querySelectorAll(".toast").forEach((t) => t.remove()));
+			});
 			// The on-screen keyboard, as iOS reports it: the visual viewport shrinks, the layout viewport doesn't,
 			// and the bottom safe-area inset stays (34 px, emulated where Chrome can). The composer must sit on it.
 			await step("keyboard", async () => {
