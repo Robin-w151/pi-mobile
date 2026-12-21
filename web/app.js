@@ -1520,6 +1520,7 @@
 	function updateComposer() {
 		const info = S.agents.get(S.current);
 		$("composer").hidden = !S.device || !info;
+		placeCite(); // nowhere to cite into without a composer
 		const free = !S.leaving.has(S.current) && !(S.prompts.get(S.current)?.size > 0);
 		const working = free && info?.status === "working";
 		const busy = working || (free && !!info?.compacting);
@@ -1867,6 +1868,7 @@
 		else panel.removeAttribute("aria-labelledby");
 		if ($("sheet").hidden) sheetOpener = document.activeElement;
 		$("sheet").hidden = false;
+		placeCite(); // the Cite pill gives way to a sheet
 		panel.scrollTop = 0;
 		// A sheet that opened by itself (an offer from another computer) starts at its title, so nothing
 		// looks pre-selected; one you opened starts at its first control, unless that would only bring up
@@ -1881,6 +1883,7 @@
 		if ($("sheet").hidden) return;
 		endSheet();
 		$("sheet").hidden = true;
+		placeCite(); // and comes back for a selection still there
 		sheetOpener?.focus?.({ preventScroll: true });
 		sheetOpener = null;
 	}
@@ -2249,18 +2252,50 @@
 	// Select text in the transcript and a Cite pill floats next to it: it quotes the selection at the end
 	// of the message box (web/cite.js). The phone's own menu (Copy, Look Up) stays; a page can't add to it,
 	// so the pill sits below the selection, where that menu usually isn't.
-	const cite = { text: "", hold: false, raf: 0 };
+	// `text` and `ends` are read once per selection change (`dirty`); a frame only measures the two ends.
+	const cite = { text: "", ends: null, dirty: true, hold: false, raf: 0 };
 
 	/** The selection, when it is text in the transcript that can be quoted into the message box now. */
 	function citeRange() {
 		const sel = getSelection();
 		if (!sel?.rangeCount || sel.isCollapsed) return null;
-		if (!S.view || $("composer").hidden || window.PiDraft?.open() || !$("sheet").hidden) return null;
+		if (!S.view || $("composer").hidden || !$("sheet").hidden) return null;
 		const r = sel.getRangeAt(0);
 		const node = r.commonAncestorContainer;
 		const host = node.nodeType === 1 ? node : node.parentElement;
-		if (!host?.isConnected || !$("scroller").contains(host) || host.closest("textarea, input, .empty")) return null;
+		if (!host?.isConnected || !$("scroller").contains(host) || host.closest(".empty")) return null;
 		return r;
+	}
+
+	/**
+	 * A collapsed range at one end of `r` that has a box to measure. At an element boundary (a whole
+	 * paragraph selected) a collapsed range has none, so it moves into the nearest selected text.
+	 */
+	function citeEdge(r, start) {
+		const c = r.cloneRange();
+		c.collapse(start);
+		if (c.getBoundingClientRect().height) return c;
+		const walk = document.createTreeWalker(r.commonAncestorContainer, NodeFilter.SHOW_TEXT, {
+			acceptNode: (n) => (n.data.trim() && r.intersectsNode(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+		});
+		let n = walk.nextNode();
+		if (!start) for (let m; (m = walk.nextNode()); ) n = m;
+		if (!n) return c;
+		const e = document.createRange();
+		if (start) e.setStart(n, n === r.startContainer ? r.startOffset : 0);
+		else e.setStart(n, n === r.endContainer ? r.endOffset : n.length);
+		return e;
+	}
+
+	/** The pill's box would sit under one of the transcript's arrows (they float at the right, above it). */
+	function underArrow(x, y, w, h) {
+		for (const id of ["jumpBtn", "prevBtn"]) {
+			const b = $(id);
+			if (b.hidden) continue;
+			const a = b.getBoundingClientRect();
+			if (x < a.right + 8 && x + w > a.left - 8 && y < a.bottom + 8 && y + h > a.top - 8) return a;
+		}
+		return null;
 	}
 
 	/** Shows, moves or hides the pill for the selection now: once a frame, after selection, scroll and layout changes. */
@@ -2271,29 +2306,37 @@
 		cite.raf = requestAnimationFrame(() => {
 			if (cite.hold) return; // a press on the pill may clear the selection before its click
 			const r = citeRange();
-			const text = r ? window.PiCite.clean(r.toString()) : "";
-			const rects = r ? [...r.getClientRects()].filter((x) => x.width || x.height) : [];
+			if (r && cite.dirty) {
+				cite.dirty = false;
+				cite.text = window.PiCite.clean(r.toString());
+				cite.ends = [citeEdge(r, true), citeEdge(r, false)];
+			}
+			const first = r && cite.ends?.[0].getBoundingClientRect();
+			const last = r && cite.ends?.[1].getBoundingClientRect();
 			const view = $("scroller").getBoundingClientRect();
-			const first = rects[0];
-			const last = rects.at(-1);
 			// Hidden once the selection has scrolled out of the transcript's view.
-			if (!text.trim() || !last || last.bottom < view.top || first.top > view.bottom) {
+			if (!r || !cite.text.trim() || !first?.height || !last?.height || last.bottom < view.top || first.top > view.bottom) {
 				btn.hidden = true;
 				return;
 			}
-			cite.text = text;
 			btn.hidden = false;
 			const w = btn.offsetWidth;
 			const h = btn.offsetHeight;
-			const gap = 14; // clear of the selection's end handle
+			// Clear of the selection's end handle: iOS's knob, and Android's taller teardrop under a touch.
+			const gap = matchMedia("(pointer: coarse)").matches ? 28 : 14;
 			const top = view.top + 8;
 			const bottom = view.bottom - h - 8;
 			// Below the selection's end; above its start when there's no room; else at the transcript's bottom edge.
 			let y = last.bottom + gap;
 			if (y > bottom) y = first.top - gap - h >= top ? first.top - gap - h : bottom;
-			const x = Math.min(Math.max(last.right - w / 2, 8), window.innerWidth - w - 8);
+			y = Math.max(top, y);
+			const fit = (x) => Math.min(Math.max(x, 8), window.innerWidth - w - 8);
+			let x = fit(last.right - w / 2);
+			// Never under the transcript's arrows (the same layer): to their left instead.
+			const arrow = underArrow(x, y, w, h);
+			if (arrow) x = fit(arrow.left - w - 8);
 			btn.style.left = `${Math.round(x)}px`;
-			btn.style.top = `${Math.round(Math.max(top, y))}px`;
+			btn.style.top = `${Math.round(y)}px`;
 		});
 	}
 
@@ -2307,6 +2350,7 @@
 	function citeText(text) {
 		hideCite();
 		if ($("composer").hidden) return;
+		// A draft is the composer while it is open: the message box is hidden under it.
 		if (window.PiDraft?.open()) return toast("Send the draft or keep it as text first, then cite", "warning");
 		const input = $("input");
 		const next = window.PiCite.appendQuote(input.value, text);
@@ -2321,7 +2365,10 @@
 
 	function wireCite() {
 		const btn = $("citeBtn");
-		document.addEventListener("selectionchange", placeCite);
+		document.addEventListener("selectionchange", () => {
+			cite.dirty = true;
+			placeCite();
+		});
 		$("scroller").addEventListener("scroll", placeCite, { passive: true });
 		window.addEventListener("resize", placeCite);
 		// A mouse press would take the selection away (and focus the pill); a touch may clear it before the

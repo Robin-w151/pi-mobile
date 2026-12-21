@@ -803,6 +803,45 @@ async function session(theme, width, flow) {
 				await tap(".sheet-panel .row", "Cite");
 				const own = await page.evaluate(() => ({ value: document.querySelector("#input").value, sheet: !document.querySelector("#sheet").hidden }));
 				await shot("15a3-cited-your-message");
+				// A selection at the bottom of the view: the pill goes above it, clear of the down arrow.
+				const low = await page.evaluate(async () => {
+					const p = document.querySelector("#i-a3 .md p");
+					p.scrollIntoView({ block: "end" });
+					const r = document.createRange();
+					r.selectNodeContents(p);
+					getSelection().removeAllRanges();
+					getSelection().addRange(r);
+					await new Promise((ok) => setTimeout(ok, 400));
+					const b = document.querySelector("#citeBtn").getBoundingClientRect();
+					const j = document.querySelector("#jumpBtn");
+					const a = j.getBoundingClientRect();
+					const view = document.querySelector("#scroller").getBoundingClientRect();
+					const overlap = !j.hidden && b.left < a.right && b.right > a.left && b.top < a.bottom && b.bottom > a.top;
+					return { shown: !document.querySelector("#citeBtn").hidden, above: b.bottom <= r.getClientRects()[0].top, arrow: !j.hidden, overlap, inView: b.top >= view.top && b.bottom <= view.bottom };
+				});
+				await shot("15a4-cite-above");
+				// Scrolled away from the selection: the pill goes; back, and it returns.
+				const away = await page.evaluate(async () => {
+					const sc = document.querySelector("#scroller");
+					const was = sc.scrollTop;
+					sc.scrollTop = 0;
+					await new Promise((ok) => setTimeout(ok, 300));
+					const gone = document.querySelector("#citeBtn").hidden;
+					sc.scrollTop = was;
+					await new Promise((ok) => setTimeout(ok, 300));
+					return { gone, back: !document.querySelector("#citeBtn").hidden };
+				});
+				// With a draft open the message box is under it: Cite says what to do instead of quoting.
+				const draft = await page.evaluate(async () => {
+					const open = window.PiDraft.open;
+					window.PiDraft.open = () => true;
+					const before = document.querySelector("#input").value;
+					document.querySelector("#citeBtn").click();
+					await new Promise((ok) => setTimeout(ok, 300));
+					window.PiDraft.open = open;
+					return { toast: [...document.querySelectorAll(".toast")].at(-1)?.textContent || "", same: document.querySelector("#input").value === before };
+				});
+				await shot("15a5-cite-with-draft");
 				// The transcript reloads (a /tree, a resync) while the pill is up: it goes with the selection.
 				await select();
 				await sleep(300);
@@ -815,11 +854,14 @@ async function session(theme, width, flow) {
 					t.dispatchEvent(new Event("input"));
 					t.blur();
 				});
-				report.checks[`${tag} cite`] = { pill, cited, own, reloaded };
+				report.checks[`${tag} cite`] = { pill, cited, own, low, away, draft, reloaded };
 				const quote = `> ${picked.replace(/\n/g, "\n> ")}\n\n`;
 				if (!pill.shown || pill.height < 44 || !pill.below || !pill.inView) throw new Error(`cite pill: ${JSON.stringify(pill)}`);
 				if (cited.value !== quote || cited.focused !== "input" || cited.pill) throw new Error(`cited: ${JSON.stringify(cited)}`);
 				if (!own.value.startsWith(`${quote}> The totals in the monthly report are wrong.`) || own.sheet) throw new Error(`cite your message: ${JSON.stringify(own)}`);
+				if (!low.shown || !low.above || low.overlap || !low.inView) throw new Error(`cite pill at the bottom: ${JSON.stringify(low)}`);
+				if (!away.gone || !away.back) throw new Error(`cite pill scrolled away: ${JSON.stringify(away)}`);
+				if (!draft.toast.includes("Send the draft") || !draft.same) throw new Error(`cite with a draft: ${JSON.stringify(draft)}`);
 				if (reloaded) throw new Error("the cite pill outlived a reload");
 			});
 			// Your message opens Redo from here, Edit and redo, Cite, Copy; an edit is sent from where the message was.
