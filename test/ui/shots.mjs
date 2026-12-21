@@ -386,8 +386,9 @@ async function session(theme, width, flow) {
 				await page.tap("#jumpBtn");
 				await sleep(200);
 				const end = await state();
-				report.checks[`${tag} previous message and end`] = { away, back, end };
-				if (!away.prev || !away.end || back.prev || !back.end || Math.abs(back.userTop - 12) > 2 || !end.atEnd || end.end)
+				const gap = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nav-gap")));
+				report.checks[`${tag} previous message and end`] = { away, back, end, gap };
+				if (!away.prev || !away.end || back.prev || !back.end || !(Math.abs(back.userTop - gap) <= 2) || !end.atEnd || end.end)
 					throw new Error(`previous message and end: ${JSON.stringify({ away, back, end })}`);
 			});
 			// An extension's long message is collapsed like pi's terminal shows it (source + two lines); a tap opens it.
@@ -475,7 +476,8 @@ async function session(theme, width, flow) {
 					const v = document.querySelector("#scroller").getBoundingClientRect();
 					return r.top >= v.top && r.bottom <= v.bottom;
 				});
-				await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 0));
+				// Into the second message, so both arrows show when pi renews the session.
+				await page.evaluate(() => (document.querySelector("#scroller").scrollTop = [...document.querySelectorAll("#transcript .msg.user")].at(-1).offsetTop + 300));
 				await shot("10d-compacted-history");
 				await say("compact fail");
 				const auto = await state();
@@ -881,6 +883,50 @@ async function session(theme, width, flow) {
 					// Whatever failed, the next step renews the session and must not see this turn finish after it.
 					await page.waitForFunction(() => [...document.querySelectorAll("#transcript details.thinking summary")].at(-1)?.textContent === "Thought", { timeout: 15000 }).catch(() => {});
 				}
+			});
+			// The up arrow steps back one message per tap (each longer than the screen, so neither starts on it at the end); pressing the down arrow by keyboard hands focus to the
+			// up arrow instead of dropping it; pi starting a new session under them hides both.
+			await step("stepping back through messages", async () => {
+				const words = (n) => `${n}: ${"Check the totals once more and tell me what changed. ".repeat(40)}`;
+				for (const n of ["First", "Second"]) {
+					await page.evaluate((text) => {
+						const i = document.querySelector("#input");
+						i.value = text;
+						i.dispatchEvent(new Event("input"));
+					}, words(n));
+					await tap("#sendBtn");
+					await page.waitForFunction((n) => [...document.querySelectorAll("#transcript .msg.user")].at(-1)?.textContent.startsWith(n), { timeout: 5000 }, n);
+				}
+				await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 1e6));
+				await sleep(200);
+				const atTop = () =>
+					page.evaluate(() => {
+						const sc = document.querySelector("#scroller").getBoundingClientRect().top;
+						const gap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--nav-gap"));
+						const n = [...document.querySelectorAll("#transcript .msg.user")].find((u) => Math.abs(u.getBoundingClientRect().top - sc - gap) <= 2);
+						return n?.textContent.split(":")[0] ?? null;
+					});
+				await page.tap("#prevBtn");
+				await sleep(200);
+				const first = await atTop();
+				await page.tap("#prevBtn");
+				await sleep(200);
+				const second = await atTop();
+				await shot("06a3-stepped-back");
+				await page.focus("#jumpBtn");
+				await page.keyboard.press("Enter");
+				await sleep(200);
+				const focus = await page.evaluate(() => ({ on: document.activeElement?.id ?? null, end: document.querySelector("#jumpBtn").hidden }));
+				// Into the second message, so both arrows show when pi renews the session.
+				await page.evaluate(() => (document.querySelector("#scroller").scrollTop = [...document.querySelectorAll("#transcript .msg.user")].at(-1).offsetTop + 300));
+				await sleep(200);
+				const shown = await page.evaluate(() => ({ prev: !document.querySelector("#prevBtn").hidden, end: !document.querySelector("#jumpBtn").hidden }));
+				await say("renew");
+				await sleep(1500);
+				const renewed = await page.evaluate(() => ({ prev: !document.querySelector("#prevBtn").hidden, end: !document.querySelector("#jumpBtn").hidden }));
+				report.checks[`${tag} stepping back through messages`] = { first, second, focus, shown, renewed };
+				if (first !== "Second" || second !== "First" || focus.on !== "prevBtn" || !focus.end || !shown.prev || !shown.end || renewed.prev || renewed.end)
+					throw new Error(`stepping back: ${JSON.stringify({ first, second, focus, shown, renewed })}`);
 			});
 			// pi starting a new session drops its link and comes back under the same id: the session stays on
 			// screen, empty, with no "stopped sharing". A pi that quits is let go after the wait (RETURN_MS).

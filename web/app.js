@@ -3402,20 +3402,18 @@
 		follow.top = s.scrollTop;
 		updateNav();
 	}
+	/** Room between the transcript's edges and the arrow buttons, and between the top edge and the message the up arrow goes to. */
+	const NAV_GAP = 12;
 	/**
 	 * Your message above the top of the transcript's view, the one going back reaches: the last whose top
 	 * is above the view (a long one you are in the middle of counts, it goes to its start). Read from the
-	 * DOM each time: a reset replaces every node.
+	 * DOM each time: a reset replaces every node. Searched from the end, so it stops after a node or two.
 	 */
 	function previousPrompt() {
-		const s = $("scroller");
-		const top = s.getBoundingClientRect().top + 8;
-		let found = null;
-		for (const n of document.querySelectorAll("#transcript .msg.user")) {
-			if (n.getBoundingClientRect().top < top) found = n;
-			else break;
-		}
-		return found;
+		const top = $("scroller").getBoundingClientRect().top + NAV_GAP / 2;
+		const list = document.querySelectorAll("#transcript .msg.user");
+		for (let i = list.length - 1; i >= 0; i--) if (list[i].getBoundingClientRect().top < top) return list[i];
+		return null;
 	}
 	/** Go back to your previous message, put at the top of the view. Repeated taps step further back. */
 	function scrollToPrevious() {
@@ -3423,23 +3421,39 @@
 		if (!n) return updateNav();
 		const s = $("scroller");
 		follow.on = false;
-		s.scrollTop += n.getBoundingClientRect().top - s.getBoundingClientRect().top - 12;
+		s.scrollTop += n.getBoundingClientRect().top - s.getBoundingClientRect().top - NAV_GAP;
 		follow.top = s.scrollTop;
 		updateNav();
 	}
 	/**
 	 * The two floating buttons over the transcript: "your previous message" at the top while one is above
-	 * the view, "the end" at the bottom while you are away from it. Both follow the scroll, every redraw
-	 * and a reload; with no session on screen neither shows.
+	 * the view, "the end" at the bottom while you are away from it. Rechecked on scroll, on pi's events and
+	 * whenever the transcript or its content changes size (cards opening, images loading, the keyboard,
+	 * rotating); with no session on screen neither shows. On a transcript too short for both (landscape
+	 * with the keyboard up) the up arrow gives way. All reads come before the writes: one layout a frame.
 	 */
 	let navRaf = 0;
 	function updateNav() {
 		if (navRaf) return;
 		navRaf = requestAnimationFrame(() => {
 			navRaf = 0;
-			const on = !!S.view && !$("scroller").hidden;
-			$("jumpBtn").hidden = !on || nearBottom();
-			$("prevBtn").hidden = !on || !previousPrompt();
+			const sc = $("scroller");
+			const on = !!S.view;
+			const end = on && !nearBottom();
+			const prev = on && sc.clientHeight >= 140 && !!previousPrompt();
+			const jumpBtn = $("jumpBtn");
+			const prevBtn = $("prevBtn");
+			// A button that hides itself while focused (the oldest message reached, the end reached) would drop
+			// focus to the page: hand it to the other arrow, else, for keyboard use, to the message field.
+			const focused = document.activeElement;
+			const losing = (focused === jumpBtn && !end) || (focused === prevBtn && !prev);
+			const keyboardFocus = losing && focused.matches(":focus-visible");
+			jumpBtn.hidden = !end;
+			prevBtn.hidden = !prev;
+			if (!losing) return;
+			const other = focused === jumpBtn ? prevBtn : jumpBtn;
+			if (!other.hidden) other.focus({ preventScroll: true });
+			else if (keyboardFocus && !$("composer").hidden) $("input").focus({ preventScroll: true });
 		});
 	}
 
@@ -3465,8 +3479,15 @@
 		$("prevBtn").onclick = scrollToPrevious;
 		const sc = $("scroller");
 		// The top button sits just under the transcript's top edge, which moves with the banner, the
-		// attention bar and the keyboard.
-		new ResizeObserver(() => document.documentElement.style.setProperty("--scroller-top", `${sc.getBoundingClientRect().top}px`)).observe(sc);
+		// attention bar and the keyboard. offsetTop is the layout position: iOS scrolling the page as the
+		// keyboard opens doesn't change it (#app isn't positioned, so it counts from the page's top).
+		document.documentElement.style.setProperty("--nav-gap", `${NAV_GAP}px`);
+		const navSizes = new ResizeObserver(() => {
+			document.documentElement.style.setProperty("--scroller-top", `${sc.offsetTop}px`);
+			updateNav();
+		});
+		// Content growing or shrinking without a scroll (a card opening, an image loading) moves the end too.
+		for (const n of [sc, $("transcript"), $("liveTools")]) navSizes.observe(n);
 		sc.addEventListener("scroll", () => {
 			// At the very end (also when shrinking content clamps scrollTop there) it follows again; any move
 			// up, by finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone.
