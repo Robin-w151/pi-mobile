@@ -3,7 +3,7 @@
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, SessionCompactEvent } from "@earendil-works/pi-coding-agent";
 import { randomId } from "./crypto.ts";
 import { actionKey, Once } from "./once.ts";
 
@@ -258,10 +258,9 @@ export class Bridge {
 	}
 
 	/** It worked: the phone reloads the transcript and shows where the context now starts. */
-	compacted(entry: any, reason: CompactReason): void {
+	compacted(entry: SessionCompactEvent["compactionEntry"] | undefined, reason: CompactReason): void {
 		this.compacting = undefined;
-		const id = typeof entry?.id === "string" ? entry.id : "";
-		this.reset(id ? { id, tokensBefore: Number(entry.tokensBefore) || 0, reason } : undefined);
+		this.reset(entry?.id ? { id: entry.id, tokensBefore: Number(entry.tokensBefore) || 0, reason } : undefined);
 	}
 
 	/** It failed, or was cancelled: say so (a cancel before it started, by another extension, stays quiet). */
@@ -469,7 +468,8 @@ export class Bridge {
 				return { ok: true, level: this.pi.getThinkingLevel() };
 			case "compact":
 				this.ctx.compact(p.instructions ? { customInstructions: String(p.instructions) } : undefined);
-				return { ok: true };
+				// `reports`: this pi shows the compaction in its info and transcript (an older one only says ok).
+				return { ok: true, reports: true };
 			case "rename": {
 				// Empty clears the name: pi then goes by the project folder again.
 				const name = String(p.name ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -548,6 +548,7 @@ export class Bridge {
 		let speech: string;
 		if (prompts.length) speech = `Pi is waiting for your answer: ${prompts[0].title}`;
 		else if (this.terminalPrompt) speech = "Pi is waiting for input in the terminal.";
+		else if (info.compacting) speech = "Pi is compacting its context: summarising older messages to free up room.";
 		else if (info.status === "working") {
 			const mins = Math.round(elapsed / 60_000);
 			const took = mins >= 1 ? `for ${mins === 1 ? "a minute" : countWord(mins, "minute")}` : "for a few seconds";

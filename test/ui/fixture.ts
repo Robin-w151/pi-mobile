@@ -301,7 +301,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			}
 			if (m === "compact") {
 				compact(f, "manual");
-				return { ok: true };
+				return { ok: true, reports: true };
 			}
 			if (m === "commands") return [{ name: "review", description: "Review the current diff" }, { name: "compact", description: "Compact the conversation context" }];
 			if (m === "answer") {

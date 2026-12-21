@@ -744,15 +744,16 @@
 	}
 
 	/**
-	 * A compaction of the session on screen just finished and the transcript reloaded: say so, and show
-	 * the new line, unless pi goes straight on with the run it interrupted (the reader follows that).
+	 * A compaction of the session on screen just finished and the transcript reloaded: say so and light up
+	 * the new line. Only one you asked for moves the view there: pi compacts by itself right after a run,
+	 * while you read its answer, or in the middle of one, which it goes straight on with.
 	 */
 	function showCompacted(done) {
-		toast(done.tokensBefore ? `Context compacted · ${tokenCount(done.tokensBefore)} tokens summarised` : "Context compacted");
+		toast(done.tokensBefore ? `Context compacted · was ${tokenCount(done.tokensBefore)} tokens` : "Context compacted");
 		const mark = document.getElementById(`i-${done.id}`);
 		if (!mark) return;
 		mark.classList.add("fresh");
-		if (done.reason !== "overflow") {
+		if (done.reason === "manual") {
 			mark.scrollIntoView({ block: "center" });
 			// Stay on the line: content that loads late (images) would otherwise pull the transcript down.
 			follow.on = false;
@@ -1346,7 +1347,7 @@
 		const ask = [...(S.prompts.get(info.agent)?.values() || [])][0];
 		if (ask) return { text: `Needs you · ${ask.title}`, cls: "waiting" };
 		if (info.status === "waiting") return { text: "Needs you in the terminal", cls: "waiting" };
-		if (info.compacting) return { text: `Compacting context · ${elapsed(Date.now() - info.compacting.since)}`, cls: "working" };
+		if (info.compacting) return { text: `Compacting context · ${elapsed(Date.now() - info.compacting.since)}${info.queued ? " · message queued" : ""}`, cls: "working" };
 		if (info.status === "working") return { text: `Working${info.since ? ` · ${elapsed(Date.now() - info.since)}` : ""}${info.queued ? " · message queued" : ""}`, cls: "working" };
 		const bits = [info.task || shortPath(info.cwd)];
 		if (info.context?.percent != null) bits.push(`${Math.round(info.context.percent)}% context`);
@@ -1355,7 +1356,7 @@
 	}
 
 	function workLine(info) {
-		if (info.compacting) return `Compacting context · ${elapsed(Date.now() - info.compacting.since)}`;
+		if (info.compacting) return `Compacting context · ${elapsed(Date.now() - info.compacting.since)}${info.queued ? " · message queued" : ""}`;
 		return `${phase()}${info.since ? ` · ${elapsed(Date.now() - info.since)}` : ""}${info.queued ? " · message queued" : ""}`;
 	}
 
@@ -2164,12 +2165,8 @@
 
 	/** Whether the session on screen can go back to one of your messages (its computer knows `redo`). */
 	function canRedo(agent = S.current) {
-		return hasFeature("redo", agent);
-	}
-	/** Whether the hub of the session's computer can do `name` (its `features`). */
-	function hasFeature(name, agent = S.current) {
 		const machine = agent && fleet.machineOf(agent);
-		return !!machine && !!S.features.get(machine)?.has(name);
+		return !!machine && !!S.features.get(machine)?.has("redo");
 	}
 
 	/** One of your messages: send it again from there (as it was, or edited), or copy it. */
@@ -2551,9 +2548,9 @@
 				add("Compact context", async () => {
 					closeSheet();
 					try {
-						await call("compact", {});
-						// A computer that reports compaction shows it in the header and transcript; an older one only here.
-						if (!hasFeature("compaction")) toast("Compacting…");
+						const r = await call("compact", {});
+						// A pi that reports compaction shows it in the header and transcript; an older one only here.
+						if (!r?.reports) toast("Compacting…");
 					} catch (e) {
 						toast(e.message, "error");
 					}

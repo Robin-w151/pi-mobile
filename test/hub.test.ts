@@ -64,7 +64,7 @@ test("pairing, encrypted rpc, routing to the linked pi, and streaming with repla
 		const h = await phone.rpc("hub");
 		assert.deepEqual(h.agents.map((a: AgentInfo) => a.agent), ["A"]);
 		assert.equal(h.protocol, PROTOCOL);
-		assert.deepEqual(h.features, ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo", "compaction"]);
+		assert.deepEqual(h.features, ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo"]);
 		assert.equal(h.voiceMode, true);
 		voice.realtime = "off";
 		assert.equal((await phone.rpc("hub")).voiceMode, false, "realtime off in the voice config turns voice mode off");

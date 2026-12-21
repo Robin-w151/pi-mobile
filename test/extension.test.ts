@@ -571,6 +571,7 @@ test("compaction: the phone sees it running, how it ended, and where the context
 	assert.equal(busy.info.compacting.reason, "threshold");
 	assert.equal(typeof busy.info.compacting.since, "number");
 	assert.equal((await call("snapshot")).info.compacting.reason, "threshold", "a phone that opens now sees it too");
+	assert.match((await call("voiceStatus")).speech, /compacting its context/, "voice mode says the same");
 
 	const saved = h.branch.slice();
 	const entry = { type: "compaction", id: "c1", timestamp: "2026-10-09T10:02:00Z", summary: "Fixed the bug.", firstKeptEntryId: "e2", tokensBefore: 150000 };
@@ -607,6 +608,16 @@ test("compaction: the phone sees it running, how it ended, and where the context
 	await h.fire("session_compact_failed", { reason: "manual", aborted: true });
 	assert.equal((await phone.waitFor((e) => e.type === "notice")).text, "Compaction cancelled");
 	await phone.waitFor((e) => e.type === "info" && !e.info.compacting);
+
+	// Cancelled before it started (another extension said no): nothing to tell.
+	phone.events = [];
+	await h.fire("session_compact_failed", { reason: "threshold", aborted: true });
+	await new Promise((r) => setTimeout(r, 200));
+	assert.equal(phone.events.filter((e) => e.type === "notice").length, 0);
+
+	// The phone's Compact context hears that this pi shows the compaction itself.
+	assert.deepEqual(await call("compact"), { ok: true, reports: true });
+	assert.deepEqual(h.sent.at(-1), { compact: {} });
 	phone.events = [];
 });
 

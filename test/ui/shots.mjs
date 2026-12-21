@@ -436,7 +436,7 @@ async function session(theme, width, flow) {
 				report.checks[`${tag} compaction`] = { running, done, auto, failed };
 				if (!running.sub.startsWith("Compacting context") || !running.work.startsWith("Compacting context") || running.stop || !running.pending)
 					throw new Error(`compacting: ${JSON.stringify(running)}`);
-				if (done.pending || done.marks.length !== 1 || !done.marks[0].startsWith("Context compacted") || !done.fresh || !done.old || !done.after || !done.lineInView || !done.toasts.some((t) => t.includes("182k tokens summarised")))
+				if (done.pending || done.marks.length !== 1 || !done.marks[0].startsWith("Context compacted") || !done.fresh || !done.old || !done.after || !done.lineInView || !done.toasts.some((t) => t.includes("was 182k tokens")))
 					throw new Error(`compacted: ${JSON.stringify(done)}`);
 				if (!auto.sub.startsWith("Compacting context") || !auto.pending || failed.pending || failed.sub.startsWith("Compacting") || !failed.toasts.some((t) => t.includes("Compaction failed")))
 					throw new Error(`compaction failed: ${JSON.stringify({ auto, failed })}`);

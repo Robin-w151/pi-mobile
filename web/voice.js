@@ -1180,7 +1180,7 @@
 
 		statusLine() {
 			const info = app().S.agents.get(this.agent);
-			return info ? `Status: ${info.status}.${info.task ? ` Its task: ${info.task}.` : ""}${info.last ? ` Its latest reply begins: ${info.last}` : ""}` : "";
+			return info ? `Status: ${info.compacting ? "compacting context" : info.status}.${info.task ? ` Its task: ${info.task}.` : ""}${info.last ? ` Its latest reply begins: ${info.last}` : ""}` : "";
 		}
 
 		/** Soft working tick every few seconds while pi works and nobody talks: "still on it", eyes-free. */
