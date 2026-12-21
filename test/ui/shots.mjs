@@ -923,7 +923,11 @@ async function session(theme, width, flow) {
 				const shown = await page.evaluate(() => ({ prev: !document.querySelector("#prevBtn").hidden, end: !document.querySelector("#jumpBtn").hidden }));
 				await say("renew");
 				await sleep(1500);
-				const renewed = await page.evaluate(() => ({ prev: !document.querySelector("#prevBtn").hidden, end: !document.querySelector("#jumpBtn").hidden }));
+				// Gone, not just marked hidden: the arrows fade out and only then leave the layout (display transitions with them).
+				const renewed = await page.evaluate(() => {
+					const shows = (id) => { const b = document.querySelector(id); return !b.hidden || getComputedStyle(b).display !== "none"; };
+					return { prev: shows("#prevBtn"), end: shows("#jumpBtn") };
+				});
 				report.checks[`${tag} stepping back through messages`] = { first, second, focus, shown, renewed };
 				if (first !== "Second" || second !== "First" || focus.on !== "prevBtn" || !focus.end || !shown.prev || !shown.end || renewed.prev || renewed.end)
 					throw new Error(`stepping back: ${JSON.stringify({ first, second, focus, shown, renewed })}`);
