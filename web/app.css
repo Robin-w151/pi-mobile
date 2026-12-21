@@ -231,8 +231,12 @@ header#top.bare .chev, header#top.bare .dot { display: none; }
 	#modelBtn { display: none; }
 }
 
-.banner { align-self: center; margin-top: 8px; display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--panel-2); color: var(--text-2); font-size: 13px; font-weight: 550; }
-.banner.err { color: var(--err); }
+/* The connection chip floats over the transcript's top edge, centred, raised like the transcript arrows: it covers
+   only itself, not the row. It stays clear of the up arrow at the right (and the same room at the left). */
+.banner { position: fixed; top: calc(var(--scroller-top, 64px) + 8px); left: 50%; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 2 * (16px + 44px + 8px)); display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); color: var(--text-2); font-size: 13px; font-weight: 550; white-space: nowrap; }
+.banner > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* While it shows, the transcript starts under it, so the first message can still be read at the top. */
+main#scroller.under-chip { padding-top: 52px; }
 
 .attention { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 8px 12px 0; padding: 8px 10px 8px 12px; border-radius: var(--r-m); background: var(--warn-soft); border: 1px solid var(--warn-line); text-align: left; font-size: 14px; color: var(--text); }
 .attention .i { color: var(--warn); }
@@ -624,7 +628,7 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 	.dot.working::after, .dot.waiting::after { display: none; }
 }
 @media (forced-colors: active) {
-	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .onboard,
+	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .onboard, .banner,
 	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
 	.primary, .chips button[aria-pressed="true"], .seg button[aria-pressed="true"] { border-width: 3px; }
 	.dot, .badge, .others { forced-color-adjust: none; }
