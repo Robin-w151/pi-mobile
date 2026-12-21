@@ -215,8 +215,21 @@
 		fleet.start();
 	}
 
-	function showEmpty(html) {
+	let emptySeq = 0;
+	function showEmpty(html, kind) {
 		const el = $("empty");
+		const seq = ++emptySeq;
+		el.classList.toggle("loading", kind === "loading");
+		if (kind === "loading") {
+			// A live region announces what changes in it, not what it starts with: the words go in a frame
+			// after the role, unless something else was shown meanwhile.
+			el.setAttribute("role", "status");
+			el.replaceChildren();
+			el.hidden = false;
+			requestAnimationFrame(() => seq === emptySeq && (el.innerHTML = html));
+			return;
+		}
+		el.removeAttribute("role");
 		if (html) {
 			el.innerHTML = html;
 			el.hidden = false;
@@ -358,7 +371,8 @@
 			updateComposer();
 			return;
 		}
-		showEmpty("");
+		// Fades in after a moment (.empty.loading), so a quick load doesn't flash it.
+		showEmpty(`<span class="spinner" aria-hidden="true"></span><p>Loading the conversation…</p>`, "loading");
 		store.set(AGENT_KEY, agent);
 		// Inside the app: "Start voice" from Siri or Control Center opens this session next.
 		toNative({ type: "focus", agent, machine: fleet.machineOf(agent) || "", name: S.agents.get(agent)?.name || "" });
@@ -369,6 +383,7 @@
 			await fleet.focus(agent);
 			const snap = await call("snapshot", { limit: 120 }, agent);
 			if (S.view !== view) return;
+			showEmpty("");
 			view.n = snap.n || 0;
 			view.start = snap.start;
 			view.total = snap.total;

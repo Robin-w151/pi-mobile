@@ -416,6 +416,8 @@ pre.diff .h { color: var(--muted); }
 .empty li::before { content: counter(step); width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-weight: 700; font-size: 14px; display: inline-flex; align-items: center; justify-content: center; }
 .empty > .btn { width: 100%; max-width: 320px; margin-top: 24px; }
 .empty .spinner { margin-bottom: 14px; }
+/* The session on screen loading: shown only if it takes a moment (loadCurrent). */
+.empty.loading { animation: fade .2s var(--ease) .3s both; }
 .spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--fill-2); border-top-color: var(--busy); animation: spin .8s linear infinite; flex: none; }
 
 /* ── pi asks ──────────────────────────────────────────────────────────────────── */

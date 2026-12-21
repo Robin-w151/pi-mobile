@@ -327,6 +327,25 @@ async function session(theme, width, flow) {
 					await closeSheet();
 				}
 			});
+			await step("loading a session", async () => {
+				// A slow load says so after a moment (never a bare spinner), then makes way for the transcript.
+				try {
+					await say("slow");
+					await tap("#sessionBtn");
+					await tap(".sheet-panel .row", "web");
+					await sleep(700);
+					const loading = await page.evaluate(() => ({ text: document.querySelector("#empty")?.textContent, shown: !document.querySelector("#empty").hidden, role: document.querySelector("#empty").getAttribute("role") }));
+					await shot("04a-loading-session");
+					await say("slow off");
+					await page.waitForFunction(() => document.querySelector("#transcript").childElementCount > 0, { timeout: 10000 });
+					const after = await page.evaluate(() => ({ shown: !document.querySelector("#empty").hidden, loading: document.querySelector("#empty").classList.contains("loading") }));
+					report.checks[`${tag} loading a session`] = { loading, after };
+					if (!loading.shown || loading.text !== "Loading the conversation…" || loading.role !== "status" || after.shown || after.loading)
+						throw new Error(`loading: ${JSON.stringify({ loading, after })}`);
+				} finally {
+					await say("slow off");
+				}
+			});
 			await step("transcript", async () => {
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .row", "api");

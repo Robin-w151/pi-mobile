@@ -14,6 +14,7 @@
 // `/remote add` does; `box off` / `box on` take it away and bring it back.
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
+// `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
 // `realtime off` / `realtime on` set `realtime` in the laptop's voice config (the phone sees it on its next resync, e.g. a reload).
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -214,6 +215,8 @@ let heardChunks = 0;
 let changing = false;
 const openDrafts = new Set<string>();
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Snapshots waiting for `slow off` while `slow` is on; null when they answer at once. */
+let held: (() => void)[] | null = null;
 const drafts = new PhoneDrafts({
 	stt: () => ({
 		name: "apple",
@@ -240,6 +243,10 @@ const drafts = new PhoneDrafts({
 	dir: () => join(dir, "drafts"),
 });
 
+function snapshotOf(f: Fake) {
+	return { n: f.n, info: f.info, items: f.items, start: 0, total: f.items.length, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
+}
+
 function emit(f: Fake, ev: any): void {
 	f.link?.send({ t: "ev", ev: { ...ev, n: ++f.n } });
 }
@@ -250,7 +257,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 		secret,
 		info: () => f.info,
 		onRequest: (m, p) => {
-			if (m === "snapshot") return { n: f.n, info: f.info, items: f.items, start: 0, total: f.items.length, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
+			if (m === "snapshot") return held ? new Promise<void>((r) => held!.push(r)).then(() => snapshotOf(f)) : snapshotOf(f);
 			if (m === "models")
 				return {
 					current: f.info.model,
@@ -486,6 +493,12 @@ async function think(): Promise<void> {
 
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const cmd = line.trim();
+	if (cmd === "slow") held ??= [];
+	if (cmd === "slow off") {
+		const waiting = held ?? [];
+		held = null;
+		for (const r of waiting) r();
+	}
 	if (cmd === "work") await work();
 	if (cmd === "think") await think();
 	if (cmd === "ask") {
