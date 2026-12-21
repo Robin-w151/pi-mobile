@@ -317,6 +317,24 @@ details.msg.custom .preview { display: -webkit-box; -webkit-line-clamp: 2; -webk
 details.msg.custom[open] .preview { display: none; }
 details.msg.custom > .md { padding: 0 12px 10px; overflow-wrap: anywhere; }
 .msg.summary > summary::-webkit-details-marker { display: none; }
+/* A compaction's line. Messages above the latest one stay to read, dimmed: pi now knows them only from
+   the summary under the line. While pi compacts, a still line in violet ends the transcript (the work bar
+   carries the motion); when it's done the new line shows green for a moment. Lines are borders, so
+   forced colours keep them. */
+.compact-mark { margin: 28px 0 20px; }
+.compact-rule { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.compact-rule::before, .compact-rule::after { content: ""; flex: 1; min-width: 12px; border-top: 1px solid var(--border-strong); transition: border-color 2s var(--ease-fade); }
+.compact-rule > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 10px; border-radius: 999px; text-align: center; transition: background-color 2s var(--ease-fade); }
+.compact-rule .i { flex: none; }
+.compact-mark > .msg { margin: 10px 0 0; }
+.compact-mark.pending .compact-rule { color: var(--busy); }
+.compact-mark.pending .compact-rule::before, .compact-mark.pending .compact-rule::after { border-top-style: dashed; border-color: var(--busy); }
+.compact-note { margin: 4px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+.compact-mark.fresh .compact-rule > span { background: var(--ok-soft); transition: none; }
+.compact-mark.fresh .compact-rule::before, .compact-mark.fresh .compact-rule::after { border-color: var(--ok); transition: none; }
+.msg.old, .tool.old, .compact-mark.old .compact-rule { color: var(--muted); }
+.msg.user.old { background: var(--panel-2); color: var(--text-2); }
+.old .tool .tname, .tool.old .tname, .old .tool .ttitle, .tool.old .ttitle { color: var(--muted); }
 
 /* Markdown */
 .md p { margin: 0 0 10px; }
@@ -434,6 +452,7 @@ footer#composer > * { max-width: var(--measure); margin-inline: auto; }
 .seg.wide button { height: 44px; font-size: 14px; }
 .stop-btn { display: inline-flex; align-items: center; gap: 4px; height: 36px; padding: 0 12px 0 8px; border-radius: 999px; background: var(--err-soft); color: var(--err); font-size: 14px; font-weight: 650; flex: none; }
 .stop-btn .i { width: 18px; height: 18px; }
+.work-bar.only .seg, .work-bar.only .stop-btn { display: none; }
 @media (max-width: 360px) {
 	.seg button { padding: 0 9px; }
 	.stop-btn { width: 36px; padding: 0; justify-content: center; }

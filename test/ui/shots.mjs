@@ -395,6 +395,52 @@ async function session(theme, width, flow) {
 				await shot("10-menu");
 				await closeSheet();
 			});
+			// Compaction from the menu: while pi summarises, the header, the work bar and a still line at the end
+			// say so; when it's done the transcript draws the line where the kept messages start, dims what's
+			// above it and shows the line green for a moment. pi compacting by itself, and failing, read the same.
+			await step("compaction", async () => {
+				const state = () =>
+					page.evaluate(() => ({
+						sub: document.querySelector("#sessionSub").textContent,
+						work: document.querySelector("#workBar").hidden ? "" : document.querySelector("#workText").textContent,
+						stop: !document.querySelector("#workBar").hidden && getComputedStyle(document.querySelector("#stopBtn")).display !== "none",
+						pending: !!document.querySelector("#compactingRow"),
+						marks: [...document.querySelectorAll("#transcript .compact-mark")].map((m) => m.querySelector(".compact-rule").textContent),
+						fresh: !!document.querySelector("#transcript .compact-mark.fresh"),
+						old: document.querySelectorAll("#transcript .old").length,
+						after: document.querySelectorAll("#transcript .compact-mark ~ :not(.old)").length,
+						toasts: [...document.querySelectorAll(".toast")].map((t) => t.textContent),
+					}));
+				await tap("#menuBtn");
+				await tap(".sheet-panel .row", "Compact context");
+				await sleep(500);
+				const running = await state();
+				await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 99999));
+				await shot("10b-compacting");
+				await page.waitForFunction(() => !!document.querySelector("#transcript .compact-mark.fresh"), { timeout: 6000 });
+				const done = await state();
+				await shot("10c-compacted");
+				done.lineInView = await page.evaluate(() => {
+					const r = document.querySelector("#transcript .compact-mark .compact-rule").getBoundingClientRect();
+					const v = document.querySelector("#scroller").getBoundingClientRect();
+					return r.top >= v.top && r.bottom <= v.bottom;
+				});
+				await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 0));
+				await shot("10d-compacted-history");
+				await say("compact fail");
+				const auto = await state();
+				await sleep(3000);
+				const failed = await state();
+				await shot("10e-compact-failed");
+				await say("uncompact");
+				report.checks[`${tag} compaction`] = { running, done, auto, failed };
+				if (!running.sub.startsWith("Compacting context") || !running.work.startsWith("Compacting context") || running.stop || !running.pending)
+					throw new Error(`compacting: ${JSON.stringify(running)}`);
+				if (done.pending || done.marks.length !== 1 || !done.marks[0].startsWith("Context compacted") || !done.fresh || !done.old || !done.after || !done.lineInView || !done.toasts.some((t) => t.includes("182k tokens summarised")))
+					throw new Error(`compacted: ${JSON.stringify(done)}`);
+				if (!auto.sub.startsWith("Compacting context") || !auto.pending || failed.pending || failed.sub.startsWith("Compacting") || !failed.toasts.some((t) => t.includes("Compaction failed")))
+					throw new Error(`compaction failed: ${JSON.stringify({ auto, failed })}`);
+			});
 			await step("models", async () => {
 				// Below 300 px the header has no model chip; the menu's Model row opens the same sheet.
 				if (width <= 300) {

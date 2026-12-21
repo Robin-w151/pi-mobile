@@ -203,7 +203,9 @@ export default function piMobile(pi: ExtensionAPI): void {
 	pi.on("model_select", withBridge((b) => b.pushInfo()));
 	pi.on("thinking_level_select", withBridge((b) => b.pushInfo()));
 	pi.on("session_info_changed", withBridge((b) => b.pushInfo()));
-	pi.on("session_compact", withBridge((b) => b.reset()));
+	pi.on("session_before_compact", withBridge((b, e: any) => b.compactStart(e.reason ?? "manual")));
+	pi.on("session_compact", withBridge((b, e: any) => b.compacted(e.compactionEntry, e.reason ?? "manual")));
+	pi.on("session_compact_failed", withBridge((b, e: any) => b.compactFailed({ reason: e.reason ?? "manual", errorMessage: e.errorMessage, aborted: !!e.aborted })));
 	pi.on("session_tree", withBridge((b) => b.reset()));
 	pi.on("ui_prompt_start", withBridge((b, e: any) => b.terminalPromptChanged(1, e.kind, e.title)));
 	pi.on("ui_prompt_end", withBridge((b, e: any) => b.terminalPromptChanged(-1, e.kind, e.title)));

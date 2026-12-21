@@ -564,6 +564,52 @@ test("a repeated phone action runs once and answers with the first result", asyn
 	phone.events = [];
 });
 
+test("compaction: the phone sees it running, how it ended, and where the context now starts", async () => {
+	phone.events = [];
+	await h.fire("session_before_compact", { reason: "threshold", willRetry: false });
+	const busy = await phone.waitFor((e) => e.type === "info" && !!e.info.compacting);
+	assert.equal(busy.info.compacting.reason, "threshold");
+	assert.equal(typeof busy.info.compacting.since, "number");
+	assert.equal((await call("snapshot")).info.compacting.reason, "threshold", "a phone that opens now sees it too");
+
+	const saved = h.branch.slice();
+	const entry = { type: "compaction", id: "c1", timestamp: "2026-10-09T10:02:00Z", summary: "Fixed the bug.", firstKeptEntryId: "e2", tokensBefore: 150000 };
+	h.branch.push(entry);
+	try {
+		await h.fire("session_compact", { compactionEntry: entry, reason: "threshold", fromExtension: false, willRetry: false });
+		const reset = await phone.waitFor((e) => e.type === "reset");
+		assert.deepEqual(reset.compacted, { id: "c1", tokensBefore: 150000, reason: "threshold" });
+		await phone.waitFor((e) => e.type === "info" && !e.info.compacting);
+		const snap = await call("snapshot");
+		assert.deepEqual(
+			snap.items.map((i: any) => [i.id, !!i.old]),
+			[
+				["e1", true],
+				["c1", false],
+				["e2", false],
+			],
+			"the summary sits where the kept messages start",
+		);
+	} finally {
+		h.branch.splice(0, h.branch.length, ...saved);
+	}
+
+	phone.events = [];
+	await h.fire("session_before_compact", { reason: "manual" });
+	await phone.waitFor((e) => e.type === "info" && !!e.info.compacting);
+	await h.fire("session_compact_failed", { reason: "manual", errorMessage: "Compaction failed: no model", aborted: false });
+	const failed = await phone.waitFor((e) => e.type === "notice");
+	assert.deepEqual([failed.level, failed.text], ["error", "Compaction failed: no model"]);
+	await phone.waitFor((e) => e.type === "info" && !e.info.compacting);
+
+	phone.events = [];
+	await h.fire("session_before_compact", { reason: "manual" });
+	await h.fire("session_compact_failed", { reason: "manual", aborted: true });
+	assert.equal((await phone.waitFor((e) => e.type === "notice")).text, "Compaction cancelled");
+	await phone.waitFor((e) => e.type === "info" && !e.info.compacting);
+	phone.events = [];
+});
+
 test("extension dialogs can be answered from the phone; the terminal dialog is dismissed", async () => {
 	phone.events = [];
 	const answer = h.ctx.ui.confirm("Allow rm -rf build?", "bash wants to run it");

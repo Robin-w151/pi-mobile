@@ -31,20 +31,30 @@ export interface AgentInfo {
 	since?: number;
 	/** When the session last had a message, or its current run started (ms epoch), for sorting by recent activity. */
 	active?: number;
+	/** Set while pi summarises older messages to free context: since when, and what started it. */
+	compacting?: { since: number; reason: CompactReason };
 }
+
+/** What started a compaction: `/compact` or the phone, the context threshold, or a context overflow. */
+export type CompactReason = "manual" | "threshold" | "overflow";
 
 export type Block =
 	| { t: "text"; text: string }
 	| { t: "thinking"; text: string }
 	| { t: "tool"; id: string; name: string; title: string; args: string };
 
-export type Item =
+export type Item = (
 	| { k: "user"; id: string; text: string; images: number; files?: string[]; ts: number }
 	| { k: "assistant"; id: string; blocks: Block[]; model?: string; stop?: string; error?: string; ts: number }
 	| { k: "tool"; id: string; name: string; output: string; isError: boolean; truncated: boolean; diff?: string; images?: number; ts: number }
 	| { k: "bash"; id: string; command: string; output: string; exitCode?: number; ts: number }
 	| { k: "custom"; id: string; customType: string; text: string; ts: number }
-	| { k: "summary"; id: string; kind: "compaction" | "branch"; text: string; ts: number };
+	/** `tokens`: the context's size when it was compacted. */
+	| { k: "summary"; id: string; kind: "compaction" | "branch"; text: string; tokens?: number; ts: number }
+) & {
+	/** Before the latest compaction's context line: pi's model no longer sees it, only its summary. */
+	old?: true;
+};
 
 export type PromptKind = "select" | "confirm" | "input";
 
@@ -61,7 +71,8 @@ export interface Prompt {
 /** Events a bridge publishes; the hub stamps them with `agent` and a hub-wide `seq`. */
 export type AgentEvent =
 	| { type: "info"; info: AgentInfo }
-	| { type: "reset" }
+	/** The transcript changed under the phone: reload it. `compacted`: because pi just compacted it. */
+	| { type: "reset"; compacted?: { id: string; tokensBefore: number; reason: CompactReason } }
 	| { type: "gone" }
 	| { type: "item"; item: Item; replaces?: string }
 	| { type: "stream_start"; key: string; ts: number }
@@ -261,22 +272,40 @@ export function messageToItem(message: AnyMessage, id: string): Item | undefined
 
 type AnyEntry = any;
 
-/** Converts the active branch (root → leaf) to transcript items. */
+/**
+ * Converts the active branch (root → leaf) to transcript items.
+ *
+ * A compaction's summary goes where its kept messages start (`firstKeptEntryId`), not where it was
+ * written: pi keeps the latest messages and reads the summary before them, so that is the context
+ * line. Everything before the latest one is marked `old`.
+ */
 export function branchToItems(entries: readonly AnyEntry[]): Item[] {
 	const items: Item[] = [];
+	/** Where each entry's items start, to place a summary at its first kept entry. */
+	const at = new Map<string, number>();
+	let line = -1;
 	for (const e of entries) {
 		const ts = Date.parse(e.timestamp) || Date.now();
+		if (typeof e.id === "string") at.set(e.id, items.length);
 		if (e.type === "message") {
 			const item = messageToItem(e.message, e.id);
 			if (item) items.push(item);
 		} else if (e.type === "custom_message" && e.display) {
 			items.push({ k: "custom", id: e.id, customType: e.customType, text: contentText(e.content), ts });
 		} else if (e.type === "compaction") {
-			items.push({ k: "summary", id: e.id, kind: "compaction", text: e.summary, ts });
+			const tokens = typeof e.tokensBefore === "number" ? { tokens: e.tokensBefore } : {};
+			const summary: Item = { k: "summary", id: e.id, kind: "compaction", text: e.summary, ...tokens, ts };
+			// An older compaction's kept start can't be before the previous line.
+			const i = Math.max(at.get(e.firstKeptEntryId) ?? items.length, line + 1);
+			items.splice(i, 0, summary);
+			// Later entries' starts shift with the insert.
+			for (const [id, n] of at) if (n >= i) at.set(id, n + 1);
+			line = i;
 		} else if (e.type === "branch_summary") {
 			items.push({ k: "summary", id: e.id, kind: "branch", text: e.summary, ts });
 		}
 	}
+	for (let i = 0; i < line; i++) items[i].old = true;
 	return items;
 }
 

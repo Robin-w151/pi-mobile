@@ -84,6 +84,52 @@ test("user images are counted, hidden custom messages dropped, summaries kept", 
 	);
 });
 
+test("a compaction's summary marks the context line at its first kept message", () => {
+	const at = "2026-01-01T00:00:00Z";
+	const msg = (id: string, role: string, text: string) => ({
+		type: "message",
+		id,
+		timestamp: at,
+		message: role === "user" ? { role, content: text } : { role, content: [{ type: "text", text }] },
+	});
+	const items = branchToItems([
+		msg("1", "user", "old ask"),
+		msg("2", "assistant", "old answer"),
+		msg("3", "user", "kept ask"),
+		msg("4", "assistant", "kept answer"),
+		{ type: "compaction", id: "c1", timestamp: at, summary: "first", firstKeptEntryId: "3", tokensBefore: 180000 },
+		msg("5", "user", "next ask"),
+		msg("6", "assistant", "next answer"),
+		{ type: "compaction", id: "c2", timestamp: at, summary: "second", firstKeptEntryId: "6", tokensBefore: 90000 },
+		msg("7", "user", "latest"),
+	]);
+	assert.deepEqual(
+		items.map((i) => [i.id, !!i.old]),
+		[
+			["1", true],
+			["2", true],
+			["c1", true],
+			["3", true],
+			["4", true],
+			["5", true],
+			["c2", false],
+			["6", false],
+			["7", false],
+		],
+	);
+	const c1 = items.find((i) => i.id === "c1");
+	assert.equal(c1?.k === "summary" && c1.tokens, 180000);
+	// A kept start pi no longer has: the summary stays where it was written.
+	const lone = branchToItems([msg("1", "user", "a"), { type: "compaction", id: "c", timestamp: at, summary: "s", firstKeptEntryId: "gone" }]);
+	assert.deepEqual(
+		lone.map((i) => [i.id, !!i.old]),
+		[
+			["1", true],
+			["c", false],
+		],
+	);
+});
+
 test("findImage finds user images by entry id or timestamp and tool images by call id", () => {
 	const png = { type: "image", data: "UE5H", mimeType: "image/png" };
 	const entries = [

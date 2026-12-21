@@ -12,6 +12,8 @@
 // `lose` makes the computer lose every open draft (as when pi restarts).
 // Several machines: `box` starts a second computer (port + 1) and offers it to paired phones, as
 // `/remote add` does; `box off` / `box on` take it away and bring it back.
+// `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
+// `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `realtime off` / `realtime on` set `realtime` in the laptop's voice config (the phone sees it on its next resync, e.g. a reload).
 
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -125,6 +127,48 @@ interface Fake {
 	items: Item[];
 	link?: HubLink;
 	n: number;
+	/** The transcript before `compact`, for `uncompact`. */
+	uncompacted?: Item[];
+}
+
+const SUMMARY = `## Goal
+Fix the wrong totals in the monthly report.
+
+## Done
+- \`add()\` in \`src/calc.py\` subtracted; it adds now, with a regression test for negative numbers.
+- All 42 tests pass, lint is clean.
+
+## Next
+- Round once at the end in \`report.py\`, add the changelog entry, then open the PR.`;
+
+/**
+ * As pi does (src/bridge.ts): the session says it is compacting for a while, then the transcript reloads
+ * with the summary where the kept messages start and everything before it marked old.
+ */
+function compact(f: Fake, reason: "manual" | "threshold" | "overflow", fail = false): void {
+	f.info = { ...f.info, compacting: { since: Date.now(), reason } };
+	emit(f, { type: "info", info: f.info });
+	setTimeout(() => {
+		const { compacting: _, ...info } = f.info;
+		f.info = info;
+		if (fail) {
+			emit(f, { type: "info", info: f.info });
+			emit(f, { type: "notice", level: "error", text: "Compaction failed: the model didn't answer" });
+			return;
+		}
+		f.uncompacted ??= f.items;
+		const keep = Math.max(0, f.items.length - 3);
+		const id = `cmp${Date.now()}`;
+		const fresh = ({ old: _, ...x }: Item) => x as Item;
+		f.items = [
+			...f.items.slice(0, keep).map((x) => ({ ...x, old: true as const })),
+			{ k: "summary", id, kind: "compaction", text: SUMMARY, tokens: 182_000, ts: Date.now() },
+			...f.items.slice(keep).map(fresh),
+		];
+		f.info = { ...f.info, context: f.info.context && { ...f.info.context, tokens: null, percent: null } };
+		emit(f, { type: "reset", compacted: { id, tokensBefore: 182_000, reason } });
+		emit(f, { type: "info", info: f.info });
+	}, 3000);
 }
 
 const fakes: Fake[] = [
@@ -254,6 +298,10 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 						r({ ok: true });
 					}, 1500),
 				);
+			}
+			if (m === "compact") {
+				compact(f, "manual");
+				return { ok: true };
 			}
 			if (m === "commands") return [{ name: "review", description: "Review the current diff" }, { name: "compact", description: "Compact the conversation context" }];
 			if (m === "answer") {
@@ -473,6 +521,12 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		api.info = { ...api.info, sessionId: `s${Date.now()}`, task: undefined, last: undefined, status: "idle" };
 		link(api, config, SECRET);
 	}
+	if (cmd === "compact" || cmd === "compact fail") compact(api, "threshold", cmd === "compact fail");
+	if (cmd === "uncompact" && api.uncompacted) {
+		api.items = api.uncompacted;
+		api.uncompacted = undefined;
+		emit(api, { type: "reset" });
+	}
 	if (cmd === "lose") {
 		for (const id of openDrafts) drafts.close({ id, how: "discard" });
 		openDrafts.clear();
@@ -490,4 +544,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | ask | pick | done | quiet | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");
+console.log("stdin: work | ask | pick | done | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");

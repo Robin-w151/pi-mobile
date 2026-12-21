@@ -14,6 +14,7 @@ import {
 	type AgentEvent,
 	type AgentInfo,
 	ATTACHED_FILE_MAX,
+	type CompactReason,
 	ATTACHED_TOTAL_MAX,
 	branchToItems,
 	clip,
@@ -94,6 +95,7 @@ export class Bridge {
 	private streamTimer?: NodeJS.Timeout;
 	private tools = new Map<string, RunningTool>();
 	private runStartedAt = 0;
+	private compacting?: { since: number; reason: CompactReason };
 	private infoTimer?: NodeJS.Timeout;
 	private keyCounter = 0;
 	private readonly pi: ExtensionAPI;
@@ -226,6 +228,7 @@ export class Bridge {
 			since: this.status === "working" && this.runStartedAt ? this.runStartedAt : undefined,
 			// A run that just started counts as activity before its first message lands.
 			active: Math.max(active, this.status === "working" ? this.runStartedAt : 0) || undefined,
+			compacting: this.compacting,
 		};
 	}
 
@@ -238,12 +241,37 @@ export class Bridge {
 		}, 30);
 	}
 
-	reset(): void {
+	reset(compacted?: { id: string; tokensBefore: number; reason: CompactReason }): void {
 		this.streamKey = undefined;
 		this.partial = undefined;
 		this.tools.clear();
-		this.emit({ type: "reset" });
+		this.emit(compacted ? { type: "reset", compacted } : { type: "reset" });
 		this.pushInfo();
+	}
+
+	// ── compaction ─────────────────────────────────────────────────────────────────
+
+	/** pi starts summarising older messages (from `/compact`, the phone, or on its own). */
+	compactStart(reason: CompactReason): void {
+		this.compacting = { since: Date.now(), reason };
+		this.pushInfo();
+	}
+
+	/** It worked: the phone reloads the transcript and shows where the context now starts. */
+	compacted(entry: any, reason: CompactReason): void {
+		this.compacting = undefined;
+		const id = typeof entry?.id === "string" ? entry.id : "";
+		this.reset(id ? { id, tokensBefore: Number(entry.tokensBefore) || 0, reason } : undefined);
+	}
+
+	/** It failed, or was cancelled: say so (a cancel before it started, by another extension, stays quiet). */
+	compactFailed(e: { reason: CompactReason; errorMessage?: string; aborted: boolean }): void {
+		const was = this.compacting;
+		this.compacting = undefined;
+		this.pushInfo();
+		if (e.aborted) {
+			if (was) this.emit({ type: "notice", level: "info", text: "Compaction cancelled" });
+		} else this.emit({ type: "notice", level: "error", text: e.errorMessage || "Compaction failed" });
 	}
 
 	// ── pi lifecycle → events ──────────────────────────────────────────────────────

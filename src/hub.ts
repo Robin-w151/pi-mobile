@@ -608,7 +608,7 @@ export class Hub {
 					machine: this.machine,
 					protocol: PROTOCOL,
 					// What this hub can do, so a native app can refuse an incompatible hub with a clear message.
-					features: ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo"],
+					features: ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo", "compaction"],
 					// `realtime: "off"` in the voice config turns voice mode off here, as `/voice` in the terminal does.
 					voiceMode: (this.opts.voiceConfig ?? loadVoiceConfig)().realtime !== "off",
 					seq: this.seq,
