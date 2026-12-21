@@ -197,6 +197,7 @@
 		$("transcript").replaceChildren();
 		$("prompts").replaceChildren();
 		$("olderBtn").hidden = true;
+		updateNav();
 		setHeader();
 		showEmpty(
 			`<img class="logo" src="icon.svg" alt=""><h2>Connect to pi</h2>${reason ? `<p>${esc(reason)}.</p>` : "<p>Use your pi sessions from this phone.</p>"}<ol><li><span>On iPhone, add this page to your Home Screen and open it from there</span></li><li><span>In pi on your computer, run <code>/remote pair</code></span></li><li><span>Tap Connect to pi, then scan its QR code or paste its link</span></li></ol>`,
@@ -363,6 +364,7 @@
 		$("transcript").replaceChildren();
 		$("liveTools").replaceChildren();
 		$("olderBtn").hidden = true;
+		updateNav();
 		setHeader();
 		renderPrompts();
 		renderAttention();
@@ -435,6 +437,7 @@
 			view.start = snap.start;
 			$("olderBtn").hidden = view.start === 0;
 			sc.scrollTop = sc.scrollHeight - fromBottom;
+			updateNav();
 		} catch (e) {
 			toast(e.message, "error");
 		} finally {
@@ -588,7 +591,7 @@
 		}
 		refreshWork();
 		if (following()) scrollToBottom();
-		else if (!nearBottom()) $("jumpBtn").hidden = false;
+		else updateNav();
 	}
 
 	/** What pi is doing right now, in one word, for the work bar: the running step, else writing or thinking. */
@@ -773,7 +776,7 @@
 			// Stay on the line: content that loads late (images) would otherwise pull the transcript down.
 			follow.on = false;
 			follow.top = $("scroller").scrollTop;
-			if (!nearBottom()) $("jumpBtn").hidden = false;
+			updateNav();
 		}
 		setTimeout(() => mark.classList.remove("fresh"), 1200);
 	}
@@ -1158,7 +1161,7 @@
 			renderStream();
 			refreshWork();
 			if (following()) scrollToBottom();
-			else if (!nearBottom()) $("jumpBtn").hidden = false;
+			else updateNav();
 		}, 80);
 	}
 	/**
@@ -3397,7 +3400,61 @@
 		s.scrollTop = s.scrollHeight;
 		follow.on = true;
 		follow.top = s.scrollTop;
-		$("jumpBtn").hidden = true;
+		updateNav();
+	}
+	/** Room between the transcript's edges and the arrow buttons, and between the top edge and the message the up arrow goes to. */
+	const NAV_GAP = 12;
+	/**
+	 * Your message above the top of the transcript's view, the one going back reaches: the last whose top
+	 * is above the view (a long one you are in the middle of counts, it goes to its start). Read from the
+	 * DOM each time: a reset replaces every node. Searched from the end, so it stops after a node or two.
+	 */
+	function previousPrompt() {
+		const top = $("scroller").getBoundingClientRect().top + NAV_GAP / 2;
+		const list = document.querySelectorAll("#transcript .msg.user");
+		for (let i = list.length - 1; i >= 0; i--) if (list[i].getBoundingClientRect().top < top) return list[i];
+		return null;
+	}
+	/** Go back to your previous message, put at the top of the view. Repeated taps step further back. */
+	function scrollToPrevious() {
+		const n = previousPrompt();
+		if (!n) return updateNav();
+		const s = $("scroller");
+		follow.on = false;
+		s.scrollTop += n.getBoundingClientRect().top - s.getBoundingClientRect().top - NAV_GAP;
+		follow.top = s.scrollTop;
+		updateNav();
+	}
+	/**
+	 * The two floating buttons over the transcript: "your previous message" at the top while one is above
+	 * the view, "the end" at the bottom while you are away from it. Rechecked on scroll, on pi's events and
+	 * whenever the transcript or its content changes size (cards opening, images loading, the keyboard,
+	 * rotating); with no session on screen neither shows. On a transcript too short for both (landscape
+	 * with the keyboard up) the up arrow gives way. All reads come before the writes: one layout a frame.
+	 */
+	let navRaf = 0;
+	function updateNav() {
+		if (navRaf) return;
+		navRaf = requestAnimationFrame(() => {
+			navRaf = 0;
+			const sc = $("scroller");
+			const on = !!S.view;
+			const end = on && !nearBottom();
+			const prev = on && sc.clientHeight >= 140 && !!previousPrompt();
+			const jumpBtn = $("jumpBtn");
+			const prevBtn = $("prevBtn");
+			// A button that hides itself while focused (the oldest message reached, the end reached) would drop
+			// focus to the page: hand it to the other arrow, else, for keyboard use, to the message field.
+			const focused = document.activeElement;
+			const losing = (focused === jumpBtn && !end) || (focused === prevBtn && !prev);
+			const keyboardFocus = losing && focused.matches(":focus-visible");
+			jumpBtn.hidden = !end;
+			prevBtn.hidden = !prev;
+			if (!losing) return;
+			const other = focused === jumpBtn ? prevBtn : jumpBtn;
+			if (!other.hidden) other.focus({ preventScroll: true });
+			else if (keyboardFocus && !$("composer").hidden) $("input").focus({ preventScroll: true });
+		});
 	}
 
 	// ── wiring ─────────────────────────────────────────────────────────────────────
@@ -3419,14 +3476,25 @@
 		};
 		$("olderBtn").onclick = loadOlder;
 		$("jumpBtn").onclick = () => scrollToBottom(true);
+		$("prevBtn").onclick = scrollToPrevious;
 		const sc = $("scroller");
+		// The top button sits just under the transcript's top edge, which moves with the banner, the
+		// attention bar and the keyboard. offsetTop is the layout position: iOS scrolling the page as the
+		// keyboard opens doesn't change it (#app isn't positioned, so it counts from the page's top).
+		document.documentElement.style.setProperty("--nav-gap", `${NAV_GAP}px`);
+		const navSizes = new ResizeObserver(() => {
+			document.documentElement.style.setProperty("--scroller-top", `${sc.offsetTop}px`);
+			updateNav();
+		});
+		// Content growing or shrinking without a scroll (a card opening, an image loading) moves the end too.
+		for (const n of [sc, $("transcript"), $("liveTools")]) navSizes.observe(n);
 		sc.addEventListener("scroll", () => {
 			// At the very end (also when shrinking content clamps scrollTop there) it follows again; any move
 			// up, by finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone.
 			if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4) follow.on = true;
 			else if (sc.scrollTop < follow.top) follow.on = false;
 			follow.top = sc.scrollTop;
-			if (nearBottom()) $("jumpBtn").hidden = true;
+			updateNav();
 		});
 		sc.addEventListener("wheel", (e) => e.deltaY < 0 && (follow.on = false), { passive: true });
 		// The end of a touch goes to the node it started on, also once that node has left the page, and then
