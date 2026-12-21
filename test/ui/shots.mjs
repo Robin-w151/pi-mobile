@@ -766,7 +766,63 @@ async function session(theme, width, flow) {
 				await shot("15-focus-in-sheet");
 				await page.keyboard.press("Escape");
 			});
-			// Your message opens Redo from here, Edit and redo, Copy; an edit is sent from where the message was.
+			// Text selected in pi's reply gets a Cite pill under it; Cite quotes it at the end of the message box.
+			// Your own message's sheet cites it too. A reload under the pill takes it away.
+			await step("cite", async () => {
+				await tap("#sessionBtn");
+				await tap(".sheet-panel .row", "api");
+				await sleep(500);
+				// The selection a finger leaves (the phone draws its own Copy menu above it, not in screenshots).
+				const select = () =>
+					page.evaluate(() => {
+						const p = document.querySelector("#i-a3 .md p");
+						p.scrollIntoView({ block: "center" });
+						const r = document.createRange();
+						r.selectNodeContents(p);
+						getSelection().removeAllRanges();
+						getSelection().addRange(r);
+						return p.textContent;
+					});
+				const picked = await select();
+				await sleep(300);
+				const pill = await page.evaluate(() => {
+					const b = document.querySelector("#citeBtn");
+					const r = b.getBoundingClientRect();
+					const end = [...getSelection().getRangeAt(0).getClientRects()].at(-1);
+					const view = document.querySelector("#scroller").getBoundingClientRect();
+					return { shown: !b.hidden, height: r.height, below: r.top >= end.bottom, inView: r.top >= view.top && r.bottom <= view.bottom && r.left >= 0 && r.right <= innerWidth };
+				});
+				await shot("15a1-cite-selection");
+				// A real tap (the harness's tap() looks for an offsetParent, which a fixed pill hasn't): a touch on it
+				// may clear the selection before the click, and Cite still quotes what was selected.
+				await page.tap("#citeBtn");
+				await sleep(350);
+				const cited = await page.evaluate(() => ({ value: document.querySelector("#input").value, focused: document.activeElement?.id, pill: !document.querySelector("#citeBtn").hidden }));
+				await shot("15a2-cited");
+				await tap("#i-u1 .utext");
+				await tap(".sheet-panel .row", "Cite");
+				const own = await page.evaluate(() => ({ value: document.querySelector("#input").value, sheet: !document.querySelector("#sheet").hidden }));
+				await shot("15a3-cited-your-message");
+				// The transcript reloads (a /tree, a resync) while the pill is up: it goes with the selection.
+				await select();
+				await sleep(300);
+				await page.evaluate(() => window.PiMobile.loadCurrent());
+				await sleep(800);
+				const reloaded = await page.evaluate(() => !document.querySelector("#citeBtn").hidden);
+				await page.evaluate(() => {
+					const t = document.querySelector("#input");
+					t.value = "";
+					t.dispatchEvent(new Event("input"));
+					t.blur();
+				});
+				report.checks[`${tag} cite`] = { pill, cited, own, reloaded };
+				const quote = `> ${picked.replace(/\n/g, "\n> ")}\n\n`;
+				if (!pill.shown || pill.height < 44 || !pill.below || !pill.inView) throw new Error(`cite pill: ${JSON.stringify(pill)}`);
+				if (cited.value !== quote || cited.focused !== "input" || cited.pill) throw new Error(`cited: ${JSON.stringify(cited)}`);
+				if (!own.value.startsWith(`${quote}> The totals in the monthly report are wrong.`) || own.sheet) throw new Error(`cite your message: ${JSON.stringify(own)}`);
+				if (reloaded) throw new Error("the cite pill outlived a reload");
+			});
+			// Your message opens Redo from here, Edit and redo, Cite, Copy; an edit is sent from where the message was.
 			await step("redo", async () => {
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .row", "api");

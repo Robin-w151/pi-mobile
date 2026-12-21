@@ -361,6 +361,7 @@
 		if (S.compacted && S.compacted.agent !== agent) S.compacted = null; // you moved on: not news here
 		S.commands = null;
 		S.models = null;
+		hideCite();
 		$("transcript").replaceChildren();
 		$("liveTools").replaceChildren();
 		$("olderBtn").hidden = true;
@@ -2205,6 +2206,17 @@
 				gone = el("p", "note sheet-gone");
 				gone.setAttribute("role", "status");
 				body.appendChild(gone);
+				if (item.text) {
+					row(g, {
+						lead: "quote",
+						title: "Cite",
+						sub: "Quote it in your next message",
+						onclick: () => {
+							closeSheet();
+							citeText(item.text);
+						},
+					});
+				}
 				if (item.text && navigator.clipboard) {
 					row(g, {
 						lead: "copy",
@@ -2231,6 +2243,104 @@
 			gone.textContent = why;
 			gone.hidden = !why;
 		});
+	}
+
+	// ── cite ───────────────────────────────────────────────────────────────────────
+	// Select text in the transcript and a Cite pill floats next to it: it quotes the selection at the end
+	// of the message box (web/cite.js). The phone's own menu (Copy, Look Up) stays; a page can't add to it,
+	// so the pill sits below the selection, where that menu usually isn't.
+	const cite = { text: "", hold: false, raf: 0 };
+
+	/** The selection, when it is text in the transcript that can be quoted into the message box now. */
+	function citeRange() {
+		const sel = getSelection();
+		if (!sel?.rangeCount || sel.isCollapsed) return null;
+		if (!S.view || $("composer").hidden || window.PiDraft?.open() || !$("sheet").hidden) return null;
+		const r = sel.getRangeAt(0);
+		const node = r.commonAncestorContainer;
+		const host = node.nodeType === 1 ? node : node.parentElement;
+		if (!host?.isConnected || !$("scroller").contains(host) || host.closest("textarea, input, .empty")) return null;
+		return r;
+	}
+
+	/** Shows, moves or hides the pill for the selection now: once a frame, after selection, scroll and layout changes. */
+	function placeCite() {
+		const btn = $("citeBtn");
+		if (btn.hidden && getSelection()?.isCollapsed !== false) return; // nothing selected, nothing shown: no layout reads
+		cancelAnimationFrame(cite.raf);
+		cite.raf = requestAnimationFrame(() => {
+			if (cite.hold) return; // a press on the pill may clear the selection before its click
+			const r = citeRange();
+			const text = r ? window.PiCite.clean(r.toString()) : "";
+			const rects = r ? [...r.getClientRects()].filter((x) => x.width || x.height) : [];
+			const view = $("scroller").getBoundingClientRect();
+			const first = rects[0];
+			const last = rects.at(-1);
+			// Hidden once the selection has scrolled out of the transcript's view.
+			if (!text.trim() || !last || last.bottom < view.top || first.top > view.bottom) {
+				btn.hidden = true;
+				return;
+			}
+			cite.text = text;
+			btn.hidden = false;
+			const w = btn.offsetWidth;
+			const h = btn.offsetHeight;
+			const gap = 14; // clear of the selection's end handle
+			const top = view.top + 8;
+			const bottom = view.bottom - h - 8;
+			// Below the selection's end; above its start when there's no room; else at the transcript's bottom edge.
+			let y = last.bottom + gap;
+			if (y > bottom) y = first.top - gap - h >= top ? first.top - gap - h : bottom;
+			const x = Math.min(Math.max(last.right - w / 2, 8), window.innerWidth - w - 8);
+			btn.style.left = `${Math.round(x)}px`;
+			btn.style.top = `${Math.round(Math.max(top, y))}px`;
+		});
+	}
+
+	function hideCite() {
+		cancelAnimationFrame(cite.raf);
+		cite.hold = false;
+		$("citeBtn").hidden = true;
+	}
+
+	/** Quotes `text` at the end of the message box and puts the cursor after it, for your words. */
+	function citeText(text) {
+		hideCite();
+		if ($("composer").hidden) return;
+		if (window.PiDraft?.open()) return toast("Send the draft or keep it as text first, then cite", "warning");
+		const input = $("input");
+		const next = window.PiCite.appendQuote(input.value, text);
+		if (next === input.value) return;
+		input.value = next;
+		getSelection()?.removeAllRanges();
+		autosize();
+		input.focus({ preventScroll: true });
+		input.setSelectionRange(next.length, next.length);
+		input.scrollTop = input.scrollHeight;
+	}
+
+	function wireCite() {
+		const btn = $("citeBtn");
+		document.addEventListener("selectionchange", placeCite);
+		$("scroller").addEventListener("scroll", placeCite, { passive: true });
+		window.addEventListener("resize", placeCite);
+		// A mouse press would take the selection away (and focus the pill); a touch may clear it before the
+		// click, so the text is the one read when the pill was placed.
+		btn.addEventListener("pointerdown", (e) => {
+			cite.hold = true;
+			if (e.pointerType === "mouse") e.preventDefault();
+		});
+		const release = () => {
+			cite.hold = false;
+			placeCite();
+		};
+		btn.addEventListener("pointercancel", release);
+		// A press that ends anywhere else (dragged off the pill) gives the pill back to the selection.
+		window.addEventListener("pointerup", () => cite.hold && setTimeout(() => cite.hold && release(), 300));
+		btn.onclick = () => {
+			cite.hold = false;
+			if (cite.text) citeText(cite.text);
+		};
 	}
 
 	/**
@@ -3434,6 +3544,7 @@
 	 */
 	let navRaf = 0;
 	function updateNav() {
+		placeCite(); // what moved the transcript may have moved the selection too
 		if (navRaf) return;
 		navRaf = requestAnimationFrame(() => {
 			navRaf = 0;
@@ -3462,6 +3573,7 @@
 		// The composer grows and shrinks (working bar, dictation, attachments); floating controls follow it.
 		const composer = $("composer");
 		new ResizeObserver(() => document.documentElement.style.setProperty("--composer-h", `${composer.offsetHeight || 0}px`)).observe(composer);
+		wireCite();
 		$("sessionBtn").onclick = () => S.device && sessionsSheet();
 		$("modelBtn").onclick = modelSheet;
 		$("menuBtn").onclick = () => {
