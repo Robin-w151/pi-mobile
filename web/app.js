@@ -2314,7 +2314,15 @@
 		const headings = () => [...text.querySelectorAll(":scope > .md > :is(h1, h2, h3, h4, h5, h6)")].filter((h) => h.textContent.trim());
 		/** Where a chosen heading lands: at the text's top, clear of "Show latest". */
 		const headingTop = () => (fresh.hidden ? 14 : fresh.offsetTop + fresh.offsetHeight + 10);
+		/** A heading's words on one line: a line break in it is a space. */
+		const headingText = (h) => {
+			const c = h.cloneNode(true);
+			for (const b of c.querySelectorAll("br")) b.replaceWith(" ");
+			return c.textContent;
+		};
 		const closeContents = () => toc.hasAttribute("data-open") && toc.hidePopover();
+		/** iOS before 18.3 has popovers but doesn't close them on a tap outside. The button toggles by itself. */
+		const pressedOutside = (e) => !toc.contains(e.target) && !contents.contains(e.target) && closeContents();
 		const goTo = (h) => {
 			closeContents();
 			text.scrollTop += h.getBoundingClientRect().top - text.getBoundingClientRect().top - headingTop();
@@ -2331,7 +2339,7 @@
 			const depths = window.PiMd.depths(all.map((h) => Number(h.tagName[1])));
 			toc.replaceChildren();
 			all.forEach((h, n) => {
-				const r = row(toc, { title: h.textContent, trail: icon("check", "check"), cls: `plain${h === here ? " current" : ""}`, onclick: () => goTo(h) });
+				const r = row(toc, { title: headingText(h), trail: icon("check", "check"), cls: `plain${h === here ? " current" : ""}`, onclick: () => goTo(h) });
 				r.style.setProperty("--depth", Math.min(depths[n], 4));
 				if (h === here) r.setAttribute("aria-current", "location");
 			});
@@ -2346,8 +2354,9 @@
 				contents.setAttribute("aria-expanded", String(open));
 				toc.toggleAttribute("data-open", open);
 				// It is placed once: turning the phone closes it.
-				if (open) addEventListener("resize", closeContents);
-				else removeEventListener("resize", closeContents);
+				const listen = open ? addEventListener : removeEventListener;
+				listen("resize", closeContents);
+				listen("pointerdown", pressedOutside, true);
 				if (open) fillContents();
 			} else if (open && toc.hasAttribute("data-open")) {
 				const at = toc.querySelector("[aria-current]") || toc.firstChild;
@@ -2458,6 +2467,12 @@
 				} else if (/no longer in this session|was deleted/.test(e.message)) say(documentError(e));
 			}
 		});
+		// Closed or replaced with Contents open: close that first, or its listeners would stay.
+		const gone = sheetGone;
+		sheetGone = () => {
+			closeContents();
+			gone?.();
+		};
 		retry.onclick = () => {
 			retry.hidden = true;
 			say("Loading…");
