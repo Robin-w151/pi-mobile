@@ -468,6 +468,36 @@ async function session(theme, width, flow) {
 				await sleep(300);
 				const first = await look();
 				await shot("10a2-document");
+				// Contents: the headings in the text's place; a tap goes to one, and a last section too short to
+				// reach the top still counts as where you are. Escape goes back to the text, not out of the sheet.
+				const toc = () =>
+					page.evaluate(() => ({
+						rows: [...document.querySelectorAll(".doc-toc .row")].map((r) => `${r.style.getPropertyValue("--depth")} ${r.textContent}`).join(),
+						here: document.querySelector(".doc-toc [aria-current]")?.textContent,
+						focus: document.activeElement.textContent,
+						expanded: document.querySelector(".doc-actions [aria-expanded]").getAttribute("aria-expanded"),
+						open: !document.querySelector("#sheet").hidden,
+					}));
+				await tap(".doc-actions .pill", "Contents");
+				const tocOpen = await toc();
+				await shot("10a2b-document-contents");
+				await tap(".doc-toc .row", "Progress");
+				const tocWent = await toc();
+				tocWent.seen = await page.evaluate(() => {
+					const [h, b] = [document.activeElement, document.querySelector(".doc-body")].map((n) => n.getBoundingClientRect());
+					return h.top >= b.top && h.bottom <= b.bottom;
+				});
+				await tap(".doc-actions .pill", "Contents");
+				const tocAgain = await toc();
+				await page.keyboard.press("Escape");
+				const tocEscaped = await toc();
+				report.checks[`${tag} document contents`] = { tocOpen, tocWent, tocAgain, tocEscaped };
+				if (
+					tocOpen.rows !== "0 Round totals once,1 Steps,1 Progress" || tocOpen.expanded !== "true" || tocOpen.focus !== "Round totals once" ||
+					tocWent.rows || tocWent.focus !== "Progress" || !tocWent.seen || tocWent.expanded !== "false" ||
+					tocAgain.here !== "Progress" || tocAgain.focus !== "Progress" || tocEscaped.rows || !tocEscaped.open || tocEscaped.focus !== "Contents"
+				)
+					throw new Error(`document contents: ${JSON.stringify(report.checks[`${tag} document contents`])}`);
 				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 260));
 				const reading = await look();
 				await say("doc");

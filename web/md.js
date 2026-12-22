@@ -351,5 +351,17 @@
 		return front + blocks(lines, 0);
 	}
 
-	globalThis.PiMd = { chat, doc };
+	/**
+	 * How deep each heading sits in a table of contents, from the headings' levels (1–6) in order: under
+	 * the nearest higher heading before it, so a skipped level, or no h1 at all, leaves no gap.
+	 */
+	function depths(levels) {
+		const above = [];
+		return levels.map((level) => {
+			while (above.length && above.at(-1) >= level) above.pop();
+			return above.push(level) - 1;
+		});
+	}
+
+	globalThis.PiMd = { chat, doc, depths };
 })();

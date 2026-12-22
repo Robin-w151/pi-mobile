@@ -2284,7 +2284,9 @@
 	function documentSheet(doc, agent = S.current) {
 		let shown = null;
 		let next = null; // newer than what is shown
-		let note, fresh, heard, text, copy, retry;
+		let note, fresh, heard, read, text, contents, copy, retry;
+		let toc = null; // the open Contents
+		let jumped = null; // the heading last chosen there, and where that scrolled to
 		const say = (words) => {
 			const top = text.getBoundingClientRect().top;
 			if (note.textContent !== words) note.textContent = words;
@@ -2309,9 +2311,53 @@
 		const subtitle = (d) => {
 			$("sheetBody").querySelector(".subtitle").textContent = documentSub(d) || agentName(agent);
 		};
+		/** The document's own headings, not ones inside a quote or a list. */
+		const headings = () => [...text.querySelectorAll(":scope > .md > :is(h1, h2, h3, h4, h5, h6)")].filter((h) => h.textContent.trim());
+		/** Where a chosen heading lands: at the text's top, clear of "Show latest". */
+		const headingTop = () => (fresh.hidden ? 14 : fresh.offsetTop + fresh.offsetHeight + 10);
+		const closeContents = () => {
+			toc?.remove();
+			toc = null;
+			read.classList.remove("contents");
+			contents.setAttribute("aria-expanded", "false");
+		};
+		const goTo = (h) => {
+			closeContents();
+			text.scrollTop += h.getBoundingClientRect().top - text.getBoundingClientRect().top - headingTop();
+			jumped = { h, top: text.scrollTop };
+			h.tabIndex = -1;
+			h.focus({ preventScroll: true });
+		};
+		/** The headings in the text's place, starting at the section being read; a tap goes there. */
+		const openContents = () => {
+			const all = headings();
+			// A short last section can't reach the top: until you scroll, you are where you chose to go.
+			const line = text.getBoundingClientRect().top + headingTop() + 2;
+			const here = jumped?.top === text.scrollTop ? jumped.h : all.findLast((h) => h.getBoundingClientRect().top <= line);
+			toc = el("nav", "doc-toc");
+			toc.setAttribute("aria-label", "Contents");
+			const g = group(toc);
+			const depths = window.PiMd.depths(all.map((h) => Number(h.tagName[1])));
+			const rows = all.map((h, n) => {
+				const r = row(g, { title: h.textContent, trail: icon("check", "check"), cls: `plain${h === here ? " current" : ""}`, onclick: () => goTo(h) });
+				r.style.setProperty("--depth", Math.min(depths[n], 4));
+				if (h === here) r.setAttribute("aria-current", "location");
+				return r;
+			});
+			read.append(toc);
+			read.classList.add("contents");
+			contents.setAttribute("aria-expanded", "true");
+			const at = rows[Math.max(0, all.indexOf(here))];
+			const box = toc.getBoundingClientRect();
+			const b = at.getBoundingClientRect();
+			toc.scrollTop = b.top - box.top - (box.height - b.height) / 2;
+			at.focus({ preventScroll: true });
+		};
 		const draw = (d) => {
 			shown = d;
 			next = null;
+			jumped = null;
+			closeContents();
 			offer(false);
 			copy.hidden = !navigator.clipboard;
 			retry.hidden = true;
@@ -2320,6 +2366,7 @@
 			const top = text.scrollTop;
 			text.replaceChildren(d.text.trim() ? mdNode(d.text, window.PiMd.doc) : el("p", "note", "This document is empty."));
 			text.scrollTop = top;
+			contents.hidden = headings().length < 2;
 		};
 		openSheet(
 			(body) => {
@@ -2337,14 +2384,28 @@
 				text = scrollBox(el("div", "doc-body"));
 				text.setAttribute("role", "region");
 				text.setAttribute("aria-label", "Document");
-				const read = el("div", "doc-read");
+				read = el("div", "doc-read");
 				read.append(fresh, text);
 				const actions = el("div", "doc-actions");
 				const all = el("button", "pill");
 				all.append(icon("file", "sm"), "All documents");
 				all.onclick = () => documentsSheet(agent);
-				copy = el("button", "pill");
-				copy.append(icon("copy", "sm"), "Copy");
+				contents = el("button", "pill");
+				contents.append(icon("list", "sm"), "Contents");
+				contents.setAttribute("aria-expanded", "false");
+				contents.hidden = true;
+				contents.onclick = () => (toc ? closeContents() : openContents());
+				// Escape goes back to the text first, and only then closes the sheet.
+				for (const n of [read, actions])
+					n.addEventListener("keydown", (e) => {
+						if (e.key !== "Escape" || !toc) return;
+						e.stopPropagation();
+						closeContents();
+						contents.focus({ preventScroll: true });
+					});
+				copy = el("button", "pill only-icon");
+				copy.setAttribute("aria-label", "Copy");
+				copy.append(icon("copy", "md"));
 				copy.hidden = true;
 				copy.onclick = () =>
 					navigator.clipboard.writeText(shown.text).then(
@@ -2353,7 +2414,7 @@
 					);
 				retry = el("button", "pill", "Try again");
 				retry.hidden = true;
-				actions.append(all, copy, retry);
+				actions.append(contents, all, copy, retry);
 				body.append(note, heard, read, actions);
 			},
 			{ title: doc.name, subtitle: documentSub(doc) || agentName(agent), cls: "col doc", focusTitle: true },

@@ -581,9 +581,19 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-panel .doc-note { margin: 0 0 10px; }
 /* Over the text, not above it: the lines being read stay where they are. */
 .doc-fresh { position: absolute; z-index: 1; top: 10px; left: 50%; transform: translateX(-50%); height: 44px; white-space: nowrap; box-shadow: var(--shadow-2); }
+/* Contents: the document's headings in the text's place. The text only hides, so it keeps its scroll position. */
+.doc-toc { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 24px; border-top: 1px solid var(--border); }
+.doc-read.contents > :not(.doc-toc) { visibility: hidden; }
+.doc-toc .row { padding-left: calc(14px + var(--depth) * 16px); }
+.doc-toc .row .title { white-space: normal; overflow-wrap: anywhere; }
+.doc-toc .row:not(.current) .check { visibility: hidden; }
+.doc-actions .pill[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .doc-retry { height: 44px; margin-top: 12px; }
 .doc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); margin: 0 -16px; padding-inline: 16px; }
 .doc-actions .pill { height: 44px; padding: 0 16px; }
+.doc-actions .pill.only-icon { width: 44px; padding: 0; }
+/* One row on a narrow phone: the words stay, their icons go. */
+@media (max-width: 360px) { .doc-actions .pill:not(.only-icon) .i { display: none; } }
 .documents { margin-top: 10px; }
 .sessions-controls { display: grid; gap: 8px; margin: 4px 0 6px; }
 .sessions-list > .group:first-child { margin-top: 10px; }
