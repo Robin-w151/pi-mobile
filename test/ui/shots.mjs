@@ -468,12 +468,12 @@ async function session(theme, width, flow) {
 				await sleep(300);
 				const first = await look();
 				await shot("10a2-document");
-				// Contents: the headings in the text's place; a tap goes to one, and a last section too short to
+				// Contents: a popover of the headings; a tap goes to one, and a last section too short to
 				// reach the top still counts as where you are. Escape goes back to the text, not out of the sheet.
 				const toc = () =>
 					page.evaluate(() => ({
-						rows: [...document.querySelectorAll(".doc-toc .row")].map((r) => `${r.style.getPropertyValue("--depth")} ${r.textContent}`).join(),
-						here: document.querySelector(".doc-toc [aria-current]")?.textContent,
+						rows: [...document.querySelectorAll(".doc-toc[data-open] .row")].map((r) => `${r.style.getPropertyValue("--depth")} ${r.textContent}`).join(),
+						here: document.querySelector(".doc-toc[data-open] [aria-current]")?.textContent,
 						focus: document.activeElement.textContent,
 						expanded: document.querySelector(".doc-actions [aria-expanded]").getAttribute("aria-expanded"),
 						open: !document.querySelector("#sheet").hidden,
@@ -491,11 +491,20 @@ async function session(theme, width, flow) {
 				const tocAgain = await toc();
 				await page.keyboard.press("Escape");
 				const tocEscaped = await toc();
-				report.checks[`${tag} document contents`] = { tocOpen, tocWent, tocAgain, tocEscaped };
+				// A tap outside closes it and nothing else; so does its own button.
+				await tap(".doc-actions .pill", "Contents");
+				await tap("#sheetTitle");
+				const tocOutside = await toc();
+				await tap(".doc-actions .pill", "Contents");
+				await tap(".doc-actions .pill", "Contents");
+				const tocToggled = await toc();
+				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 0));
+				report.checks[`${tag} document contents`] = { tocOpen, tocWent, tocAgain, tocEscaped, tocOutside, tocToggled };
 				if (
 					tocOpen.rows !== "0 Round totals once,1 Steps,1 Progress" || tocOpen.expanded !== "true" || tocOpen.focus !== "Round totals once" ||
 					tocWent.rows || tocWent.focus !== "Progress" || !tocWent.seen || tocWent.expanded !== "false" ||
-					tocAgain.here !== "Progress" || tocAgain.focus !== "Progress" || tocEscaped.rows || !tocEscaped.open || tocEscaped.focus !== "Contents"
+					tocAgain.here !== "Progress" || tocAgain.focus !== "Progress" || tocEscaped.rows || !tocEscaped.open || tocEscaped.focus !== "Contents" ||
+					tocOutside.rows || !tocOutside.open || tocToggled.rows || tocToggled.expanded !== "false"
 				)
 					throw new Error(`document contents: ${JSON.stringify(report.checks[`${tag} document contents`])}`);
 				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 260));
