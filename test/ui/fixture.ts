@@ -142,7 +142,7 @@ owner: api
 The report rounds **each line** before summing, so a long report can
 drift by a few cents. Round the sum instead, and keep the lines exact.
 
-## Steps
+## Steps<br>to take
 
 1. Change \`report.py\`:
    - sum the exact amounts

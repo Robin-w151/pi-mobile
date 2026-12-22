@@ -2284,7 +2284,8 @@
 	function documentSheet(doc, agent = S.current) {
 		let shown = null;
 		let next = null; // newer than what is shown
-		let note, fresh, heard, text, copy, retry;
+		let note, fresh, heard, text, contents, toc, copy, retry;
+		let jumped = null; // the heading last chosen there, and where that scrolled to
 		const say = (words) => {
 			const top = text.getBoundingClientRect().top;
 			if (note.textContent !== words) note.textContent = words;
@@ -2309,9 +2310,65 @@
 		const subtitle = (d) => {
 			$("sheetBody").querySelector(".subtitle").textContent = documentSub(d) || agentName(agent);
 		};
+		/** The document's own headings, not ones inside a quote or a list. */
+		const headings = () => [...text.querySelectorAll(":scope > .md > :is(h1, h2, h3, h4, h5, h6)")].filter((h) => h.textContent.trim());
+		/** Where a chosen heading lands: at the text's top, clear of "Show latest". */
+		const headingTop = () => (fresh.hidden ? 14 : fresh.offsetTop + fresh.offsetHeight + 10);
+		/** A heading's words on one line: a line break in it is a space. */
+		const headingText = (h) => {
+			const c = h.cloneNode(true);
+			for (const b of c.querySelectorAll("br")) b.replaceWith(" ");
+			return c.textContent;
+		};
+		const closeContents = () => toc.hasAttribute("data-open") && toc.hidePopover();
+		/** iOS before 18.3 has popovers but doesn't close them on a tap outside. The button toggles by itself. */
+		const pressedOutside = (e) => !toc.contains(e.target) && !contents.contains(e.target) && closeContents();
+		const goTo = (h) => {
+			closeContents();
+			text.scrollTop += h.getBoundingClientRect().top - text.getBoundingClientRect().top - headingTop();
+			jumped = { h, top: text.scrollTop };
+			h.tabIndex = -1;
+			h.focus({ preventScroll: true });
+		};
+		/** Lists the headings above the button, the section being read marked; a tap goes there. */
+		const fillContents = () => {
+			const all = headings();
+			// A short last section can't reach the top: until you scroll, you are where you chose to go.
+			const line = text.getBoundingClientRect().top + headingTop() + 2;
+			const here = jumped?.top === text.scrollTop ? jumped.h : all.findLast((h) => h.getBoundingClientRect().top <= line);
+			const depths = window.PiMd.depths(all.map((h) => Number(h.tagName[1])));
+			toc.replaceChildren();
+			all.forEach((h, n) => {
+				const r = row(toc, { title: headingText(h), trail: icon("check", "check"), cls: `plain${h === here ? " current" : ""}`, onclick: () => goTo(h) });
+				r.style.setProperty("--depth", Math.min(depths[n], 4));
+				if (h === here) r.setAttribute("aria-current", "location");
+			});
+			const b = contents.getBoundingClientRect();
+			toc.style.setProperty("--x", `${b.left}px`);
+			toc.style.setProperty("--y", `${b.top}px`);
+		};
+		/** The popover opens or closes, by its button, a tap outside, Escape or a choice. */
+		const onContents = (e) => {
+			const open = e.newState === "open";
+			if (e.type === "beforetoggle") {
+				contents.setAttribute("aria-expanded", String(open));
+				toc.toggleAttribute("data-open", open);
+				// It is placed once: turning the phone closes it.
+				const listen = open ? addEventListener : removeEventListener;
+				listen("resize", closeContents);
+				listen("pointerdown", pressedOutside, true);
+				if (open) fillContents();
+			} else if (open && toc.hasAttribute("data-open")) {
+				const at = toc.querySelector("[aria-current]") || toc.firstChild;
+				toc.scrollTop = at.offsetTop - (toc.clientHeight - at.offsetHeight) / 2;
+				at.focus({ preventScroll: true });
+			}
+		};
 		const draw = (d) => {
 			shown = d;
 			next = null;
+			jumped = null;
+			closeContents();
 			offer(false);
 			copy.hidden = !navigator.clipboard;
 			retry.hidden = true;
@@ -2320,6 +2377,7 @@
 			const top = text.scrollTop;
 			text.replaceChildren(d.text.trim() ? mdNode(d.text, window.PiMd.doc) : el("p", "note", "This document is empty."));
 			text.scrollTop = top;
+			contents.hidden = !toc.showPopover || headings().length < 2;
 		};
 		openSheet(
 			(body) => {
@@ -2343,8 +2401,19 @@
 				const all = el("button", "pill");
 				all.append(icon("file", "sm"), "All documents");
 				all.onclick = () => documentsSheet(agent);
-				copy = el("button", "pill");
-				copy.append(icon("copy", "sm"), "Copy");
+				contents = el("button", "pill");
+				contents.append(icon("list", "sm"), "Contents");
+				contents.setAttribute("aria-expanded", "false");
+				contents.hidden = true;
+				toc = el("nav", "doc-toc");
+				toc.popover = "auto";
+				toc.setAttribute("aria-label", "Contents");
+				toc.addEventListener("beforetoggle", onContents);
+				toc.addEventListener("toggle", onContents);
+				contents.popoverTargetElement = toc;
+				copy = el("button", "pill only-icon");
+				copy.setAttribute("aria-label", "Copy");
+				copy.append(icon("copy", "md"));
 				copy.hidden = true;
 				copy.onclick = () =>
 					navigator.clipboard.writeText(shown.text).then(
@@ -2353,7 +2422,8 @@
 					);
 				retry = el("button", "pill", "Try again");
 				retry.hidden = true;
-				actions.append(all, copy, retry);
+				actions.append(contents, all, copy, retry);
+				if (toc.showPopover) actions.append(toc);
 				body.append(note, heard, read, actions);
 			},
 			{ title: doc.name, subtitle: documentSub(doc) || agentName(agent), cls: "col doc", focusTitle: true },
@@ -2397,6 +2467,12 @@
 				} else if (/no longer in this session|was deleted/.test(e.message)) say(documentError(e));
 			}
 		});
+		// Closed or replaced with Contents open: close that first, or its listeners would stay.
+		const gone = sheetGone;
+		sheetGone = () => {
+			closeContents();
+			gone?.();
+		};
 		retry.onclick = () => {
 			retry.hidden = true;
 			say("Loading…");
@@ -3878,7 +3954,12 @@
 				}
 				return;
 			}
-			if (e.key === "Escape" && !$("sheet").hidden) closeSheet();
+			if (e.key !== "Escape" || $("sheet").hidden) return;
+			// A popover in the sheet goes first. (The browser would close it too, but only after this.)
+			const pop = $("sheet").querySelector("[popover][data-open]");
+			if (!pop) return closeSheet();
+			e.preventDefault();
+			pop.hidePopover();
 		});
 		const input = $("input");
 		input.addEventListener("input", () => {

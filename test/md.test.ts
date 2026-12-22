@@ -8,6 +8,7 @@ import { test } from "node:test";
 const script = "../web/md.js";
 await import(script);
 const { chat, doc } = (globalThis as any).PiMd as Record<string, (s: string) => string>;
+const { depths } = (globalThis as any).PiMd as { depths: (levels: number[]) => number[] };
 
 test("chat keeps line breaks; a document's hard-wrapped lines flow", () => {
 	assert.equal(chat("one\ntwo"), "<p>one<br>two</p>");
@@ -47,6 +48,13 @@ test("headings, rules, front matter, comments", () => {
 	assert.equal(doc("<!-- a -->\n# H"), "<h1>H</h1>");
 	assert.equal(doc("one\n\n<!-- never closed\n\ntwo"), "<p>one</p><p>&lt;!-- never closed</p><p>two</p>", "nothing disappears");
 	assert.equal(doc("```\n<!-- code -->\n```"), "<pre><code>&lt;!-- code --&gt;</code></pre>");
+});
+
+test("contents: a heading sits under the nearest higher one, without gaps", () => {
+	assert.deepEqual(depths([1, 2, 3, 2, 1, 2]), [0, 1, 2, 1, 0, 1]);
+	assert.deepEqual(depths([2, 2, 4, 3]), [0, 0, 1, 1], "no h1, a skipped level");
+	assert.deepEqual(depths([3, 1, 2]), [0, 0, 1], "a small heading first");
+	assert.deepEqual(depths([]), []);
 });
 
 test("quotes, alerts, tables, code", () => {

@@ -446,6 +446,26 @@ async function session(theme, width, flow) {
 				await shot("10-menu");
 				await closeSheet();
 			});
+			// Contents where the browser doesn't close it on a tap outside (iOS before 18.3; a manual popover is the
+			// same), and when its sheet closes under it.
+			await step("contents without the browser's help", async () => {
+				const open = () => page.evaluate(() => !!document.querySelector(".doc-toc[data-open]"));
+				await tap(".tool-open");
+				await page.evaluate(() => (document.querySelector(".doc-toc").popover = "manual"));
+				await tap(".doc-actions .pill", "Contents");
+				const opened = await open();
+				await tap("#sheetTitle");
+				const outside = await open();
+				await tap(".doc-actions .pill", "Contents");
+				await tap(".doc-actions .pill", "Contents");
+				const toggled = await open();
+				await tap(".doc-actions .pill", "Contents");
+				await page.evaluate(() => document.querySelector(".sheet-close").click());
+				await sleep(300);
+				const closed = await open();
+				report.checks[`${tag} contents without the browser's help`] = { opened, outside, toggled, closed };
+				if (!opened || outside || toggled || closed) throw new Error(JSON.stringify({ opened, outside, toggled, closed }));
+			});
 			// A document pi wrote: Open on its row, the reader; pi edits it underneath (the text stays until you
 			// ask for the latest), it is deleted; then the menu's list.
 			await step("documents", async () => {
@@ -468,10 +488,65 @@ async function session(theme, width, flow) {
 				await sleep(300);
 				const first = await look();
 				await shot("10a2-document");
+				// Contents: a popover of the headings; a tap goes to one, and a last section too short to
+				// reach the top still counts as where you are. Escape goes back to the text, not out of the sheet.
+				const toc = () =>
+					page.evaluate(() => ({
+						rows: [...document.querySelectorAll(".doc-toc[data-open] .row")].map((r) => `${r.style.getPropertyValue("--depth")} ${r.textContent}`).join(),
+						here: document.querySelector(".doc-toc[data-open] [aria-current]")?.textContent,
+						focus: document.activeElement.textContent,
+						expanded: document.querySelector(".doc-actions [aria-expanded]").getAttribute("aria-expanded"),
+						open: !document.querySelector("#sheet").hidden,
+					}));
+				await tap(".doc-actions .pill", "Contents");
+				const tocOpen = await toc();
+				await shot("10a2b-document-contents");
+				await tap(".doc-toc .row", "Progress");
+				const tocWent = await toc();
+				tocWent.seen = await page.evaluate(() => {
+					const [h, b] = [document.activeElement, document.querySelector(".doc-body")].map((n) => n.getBoundingClientRect());
+					return h.top >= b.top && h.bottom <= b.bottom;
+				});
+				await tap(".doc-actions .pill", "Contents");
+				const tocAgain = await toc();
+				await page.keyboard.press("Escape");
+				const tocEscaped = await toc();
+				// A tap outside closes it and nothing else; so does its own button.
+				await tap(".doc-actions .pill", "Contents");
+				await tap("#sheetTitle");
+				const tocOutside = await toc();
+				await tap(".doc-actions .pill", "Contents");
+				await tap(".doc-actions .pill", "Contents");
+				const tocToggled = await toc();
+				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 0));
+				report.checks[`${tag} document contents`] = { tocOpen, tocWent, tocAgain, tocEscaped, tocOutside, tocToggled };
+				if (
+					tocOpen.rows !== "0 Round totals once,1 Steps to take,1 Progress" || tocOpen.expanded !== "true" || tocOpen.focus !== "Round totals once" ||
+					tocWent.rows || tocWent.focus !== "Progress" || !tocWent.seen || tocWent.expanded !== "false" ||
+					tocAgain.here !== "Progress" || tocAgain.focus !== "Progress" || tocEscaped.rows || !tocEscaped.open || tocEscaped.focus !== "Contents" ||
+					tocOutside.rows || !tocOutside.open || tocToggled.rows || tocToggled.expanded !== "false"
+				)
+					throw new Error(`document contents: ${JSON.stringify(report.checks[`${tag} document contents`])}`);
 				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 260));
 				const reading = await look();
+				// pi edits the document while Contents is open: the list stays, and a heading chosen there lands
+				// below "Show latest". Turning the phone closes Contents.
+				await tap(".doc-actions .pill", "Contents");
 				await say("doc");
 				const changed = await look();
+				const tocChanged = await toc();
+				await tap(".doc-toc .row", "Steps");
+				const tocUnder = await page.evaluate(() => Math.round(document.activeElement.getBoundingClientRect().top - document.querySelector(".doc-fresh").getBoundingClientRect().bottom));
+				await tap(".doc-actions .pill", "Contents");
+				await page.setViewport({ ...page.viewport(), height: 700 });
+				await sleep(300);
+				const tocTurned = await toc();
+				await page.setViewport({ ...page.viewport(), height: 844 });
+				await sleep(300);
+				report.checks[`${tag} document contents, changed underneath`] = { tocChanged, tocUnder, tocTurned };
+				if (tocChanged.rows !== tocOpen.rows || tocUnder !== 10 || tocTurned.rows || !tocTurned.open)
+					throw new Error(`contents changed underneath: ${JSON.stringify({ tocChanged, tocUnder, tocTurned })}`);
+				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 260));
 				await shot("10a3-document-updated");
 				await tap(".doc-fresh");
 				const latest = await look();

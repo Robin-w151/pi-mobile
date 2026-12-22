@@ -581,9 +581,22 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-panel .doc-note { margin: 0 0 10px; }
 /* Over the text, not above it: the lines being read stay where they are. */
 .doc-fresh { position: absolute; z-index: 1; top: 10px; left: 50%; transform: translateX(-50%); height: 44px; white-space: nowrap; box-shadow: var(--shadow-2); }
+/* Contents: a popover over the text, above its button (--x, --y: the button's corner), as tall as there is room. */
+.doc-toc { position: fixed; inset: auto auto calc(100% - var(--y) + 8px) var(--x); margin: 0; width: max-content; min-width: 220px; max-width: min(360px, 100vw - var(--x) - 16px); max-height: min(60dvh, var(--y) - 24px - var(--safe-t)); overflow-y: auto; overscroll-behavior: contain; padding: 4px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-l); box-shadow: var(--shadow-2); transform-origin: 0 100%; opacity: 0; transform: translateY(8px) scale(.96); transition: opacity .12s var(--ease), transform .12s var(--ease), display .12s allow-discrete, overlay .12s allow-discrete; }
+.doc-toc:popover-open { opacity: 1; transform: none; transition-duration: .18s; }
+@starting-style { .doc-toc:popover-open { opacity: 0; transform: translateY(8px) scale(.96); } }
+.doc-toc .row { min-height: 44px; padding: 8px 12px 8px calc(12px + var(--depth) * 16px); border-radius: var(--r-m); }
+.doc-toc .row + .row::before { content: none; }
+.doc-toc .row:focus-visible { outline-offset: -2px; }
+.doc-toc .row .title { white-space: normal; overflow-wrap: anywhere; }
+.doc-toc .row:not(.current) .check { visibility: hidden; }
+.doc-actions .pill[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .doc-retry { height: 44px; margin-top: 12px; }
 .doc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); margin: 0 -16px; padding-inline: 16px; }
 .doc-actions .pill { height: 44px; padding: 0 16px; }
+.doc-actions .pill.only-icon { width: 44px; padding: 0; }
+/* One row on a narrow phone: the words stay, their icons go. */
+@media (max-width: 360px) { .doc-actions .pill:not(.only-icon) .i { display: none; } }
 .documents { margin-top: 10px; }
 .sessions-controls { display: grid; gap: 8px; margin: 4px 0 6px; }
 .sessions-list > .group:first-child { margin-top: 10px; }
