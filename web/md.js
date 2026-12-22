@@ -109,21 +109,37 @@
 	// ── documents ──────────────────────────────────────────────────────────────────
 	const link = (href, html) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${html}</a>`;
 
+	/** The document's link definitions (`[id]: url`), by id; set by doc(). */
+	let refs = new Map();
+	const refId = (s) => s.trim().replace(/\s+/g, " ").toLowerCase();
+	const REF = /^ {0,3}\[(?!\^)([^\][]+)\]:\s+<?([^\s<>]+)>?(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/;
+
 	/** One run of text. Finished pieces are set aside as \0n\0 while the rest is escaped and formatted. */
 	function docInline(src) {
 		const kept = [];
 		const keep = (html) => `\u0000${kept.push(html) - 1}\u0000`;
+		const linked = (text, href) => {
+			// Other files and headings can't be opened from here: keep the words, not a dead link.
+			if (!/^(https?:\/\/|mailto:)/i.test(href)) return text;
+			const [open, close] = link(href, "\u0001").split("\u0001");
+			// An address in the words is part of this link, not one of its own.
+			return keep(open) + text.replace(/<?(https?:\/\/[^\s<>*\u0000]+)>?/g, (_, u) => keep(esc(u))) + keep(close);
+		};
+		/** `[words][id]`, `[id][]` and `[id]`, where the document defines the id. */
+		const byRef = (all, text, id) => {
+			const href = refs.get(refId(id || text));
+			const nested = [...text.matchAll(/\u0000(\d+)\u0000/g)].some(([, i]) => kept[+i]?.startsWith("<a "));
+			return href === undefined || nested ? all : linked(text, href);
+		};
 		let s = src
-			.replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, _t, c) => keep(`<code>${esc(/^ .*\S.* $/.test(c) ? c.slice(1, -1) : c)}</code>`))
+			.replace(/(?<![`\\])(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_, _t, c) => keep(`<code>${esc(/^ .*\S.* $/.test(c) ? c.slice(1, -1) : c)}</code>`))
 			.replace(/\\([!-/:-@[-`{-~])/g, (_, c) => keep(esc(c)))
+			.replace(/<!--.*?-->/g, "")
+			.replace(/<br\s*\/?>/gi, () => keep("<br>"))
 			// The phone has no way to fetch a document's images: say what is there.
 			.replace(/!\[([^\]\u0000]*)\]\([^)\u0000]*\)/g, (_, alt) => keep(`<span class="md-img">Image${alt.trim() ? `: ${esc(alt.trim())}` : ""}</span>`))
-			.replace(/\[([^\][]+)\]\(\s*<?([^\s()<>\u0000]*(?:\([^\s()<>\u0000]*\)[^\s()<>\u0000]*)*)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, (_, text, href) => {
-				// Other files and headings can't be opened from here: keep the words, not a dead link.
-				if (!/^(https?:\/\/|mailto:)/i.test(href)) return text;
-				const [open, close] = link(href, "\u0001").split("\u0001");
-				return keep(open) + text + keep(close);
-			})
+			.replace(/\[([^\][]+)\]\(\s*<?([^\s()<>\u0000]*(?:\([^\s()<>\u0000]*\)[^\s()<>\u0000]*)*)>?(?:\s+(?:"[^"]*"|'[^']*'))?\s*\)/g, (_, text, href) => linked(text, href))
+			.replace(/\[([^\][]+)\](?:\[([^\][]*)\])?/g, byRef)
 			.replace(/<(https?:\/\/[^\s<>\u0000]+)>/g, (_, u) => keep(link(u, esc(u))))
 			.replace(/(^|[\s(])(https?:\/\/[^\s<>)\u0000]*[^\s<>).,;:!?*_'"\u0000])/g, (_, b, u) => b + keep(link(u, esc(u))));
 		s = esc(s)
@@ -156,7 +172,7 @@
 		const out = [""];
 		for (const [t] of line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "").matchAll(/\\\||`[^`]*`|[\s\S]/g)) {
 			if (t === "|") out.push("");
-			else out[out.length - 1] += t === "\\|" ? "|" : t;
+			else out[out.length - 1] += t.replaceAll("\\|", "|");
 		}
 		return out.map((c) => c.trim());
 	}
@@ -165,6 +181,7 @@
 	function blocks(lines, depth, tight) {
 		const out = [];
 		let i = 0;
+		let unclosed = false; // a comment without an end was seen: no later one has an end either
 		while (i < lines.length) {
 			const line = lines[i];
 			if (!line.trim()) {
@@ -187,8 +204,20 @@
 				out.push(`<pre><code>${esc(body.join("\n").trimEnd())}</code></pre>`);
 				continue;
 			}
-			if (/^ {0,3}<!--/.test(line)) {
-				while (i < lines.length && !lines[i].includes("-->")) i++;
+			if (!unclosed && /^ {0,3}<!--/.test(line)) {
+				let end = i;
+				let at = line.indexOf("-->", line.indexOf("<!--") + 4);
+				while (at < 0 && ++end < lines.length) at = lines[end].indexOf("-->");
+				if (at >= 0) {
+					// What follows the comment on its last line is text.
+					lines[end] = lines[end].slice(at + 3).trimStart();
+					i = end;
+					continue;
+				}
+				unclosed = true; // shown as text: better too much than a document that silently stops
+			}
+			const ref = REF.exec(line);
+			if (ref && refs.has(refId(ref[1]))) {
 				i++;
 				continue;
 			}
@@ -257,7 +286,7 @@
 			const m = ITEM.exec(lines[i]);
 			if (!m || kind(m[2]) !== kind(first) || Math.abs(m[1].length - pad.length) > 1 || RULE.test(lines[i])) break;
 			// Where the item's own text starts; what is indented as far belongs to it.
-			const own = m[1].length + m[2].length + (m[3] && m[3].length <= 4 ? m[3].length : 1);
+			let own = m[1].length + m[2].length + (m[3] && m[3].length <= 4 ? m[3].length : 1);
 			const body = [(m[3] && m[3].length > 4 ? m[3].slice(1) : "") + (m[4] ?? "")];
 			let blank = false;
 			let fence = null;
@@ -270,10 +299,11 @@
 				}
 				const deep = indentOf(l);
 				// A nested list is often indented less than the rule asks (two spaces under "1. ").
-				const nested = deep > m[1].length + 1 && ITEM.test(l);
+				const nested = !fence && deep > m[1].length + 1 && ITEM.test(l);
 				if (deep < own && !nested && !(fence && deep > m[1].length) && (blank || fence || interrupts(lines, i) || ITEM.test(l))) break;
 				if (blank && !fence && !nested) loose = true;
 				blank = false;
+				if (nested && deep < own) own = deep; // the rest of the item is indented as little
 				const inner = outdent(l, own);
 				body.push(inner);
 				const f = FENCE.exec(inner)?.[1];
@@ -308,6 +338,15 @@
 		if (lines[0].trimEnd() === "---" && /^[\w-]+\s*:/.test(lines[1] ?? "")) {
 			const end = lines.findIndex((l, n) => n > 0 && /^(---|\.\.\.)\s*$/.test(l));
 			if (end > 0) front = `<pre class="md-front"><code>${esc(lines.splice(0, end + 1).slice(1, -1).join("\n"))}</code></pre>`;
+		}
+		refs = new Map();
+		let fence = null;
+		for (const l of lines) {
+			const f = FENCE.exec(l)?.[1];
+			if (f && !fence) fence = f;
+			else if (f && f[0] === fence[0] && f.length >= fence.length) fence = null;
+			const ref = !fence && REF.exec(l);
+			if (ref && !refs.has(refId(ref[1]))) refs.set(refId(ref[1]), ref[2]);
 		}
 		return front + blocks(lines, 0);
 	}

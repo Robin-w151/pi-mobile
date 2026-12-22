@@ -575,10 +575,13 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
 .sheet-panel.doc { height: 92dvh; max-height: 92dvh; }
-.sheet-panel.col > #sheetBody > .doc-body { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 14px 16px 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
+.sheet-panel.col > #sheetBody > .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 -16px; }
+.doc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
 .doc-body:focus-visible { outline-offset: -2px; }
 .sheet-panel .doc-note { margin: 0 0 10px; }
-.sheet-panel.col > #sheetBody > .doc-fresh { align-self: center; height: 44px; margin-bottom: 10px; }
+/* Over the text, not above it: the lines being read stay where they are. */
+.doc-fresh { position: absolute; z-index: 1; top: 10px; left: 50%; transform: translateX(-50%); height: 44px; white-space: nowrap; box-shadow: var(--shadow-2); }
+.doc-retry { height: 44px; margin-top: 12px; }
 .doc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); margin: 0 -16px; padding-inline: 16px; }
 .doc-actions .pill { height: 44px; padding: 0 16px; }
 .documents { margin-top: 10px; }

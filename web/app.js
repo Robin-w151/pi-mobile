@@ -511,7 +511,7 @@
 			if (agent === S.current) setHeader();
 			updateTitle();
 			renderAttention();
-			sheetLive?.();
+			sheetLive?.(agent);
 			return;
 		}
 		if (ev.type === "gone") {
@@ -589,7 +589,7 @@
 				} else $("transcript").appendChild(el);
 				if (ev.replaces && view.stream && view.stream.key === ev.replaces) view.stream = null;
 				if (ev.item.k === "assistant") linkToolResults();
-				if (ev.item.k === "tool") sheetLive?.(); // a document that is open may have changed
+				if (ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
 				break;
 			}
 			case "tool_start":
@@ -2192,19 +2192,22 @@
 	// The Markdown files pi wrote or edited in a session (src/documents.ts): a list, and a reader.
 	const canList = (agent = S.current) => !!agent && !!S.features.get(fleet.machineOf(agent))?.has("documents");
 	const documentError = (e) => (/unknown request document/.test(e.message) ? "Update pi-mobile in that pi to read its documents on the phone." : `${e.message.charAt(0).toUpperCase()}${e.message.slice(1).replace(/\.?$/, ".")}`);
+	/** Whether asking again could help. */
+	const canRetry = (e) => e.message !== NOT_SHARED && !/unknown request/.test(e.message);
 	const NOT_SHARED = "This session is no longer shared.";
 	const documentSub = (d) => [d.gone && "Deleted", d.folder, d.ts && `edited ${ago(d.ts)}`].filter(Boolean).join(" · ");
 
 	/**
 	 * Keeps the open sheet true from the computer: `load` runs now, and again when the session moves on
-	 * (`liveSheet`), one at a time and at most once a second. It gets `mine()`, to check after each await
+	 * (`liveSheet`; another session's events don't count), one at a time and at most once a second. It gets `mine()`, to check after each await
 	 * that its sheet is still the open one. Returns the refresh, for Try again.
 	 */
-	function loadedSheet(load) {
+	function loadedSheet(agent, load) {
 		let busy = false;
 		let again = false;
 		const mine = () => sheetLive === refresh;
-		async function refresh() {
+		async function refresh(from) {
+			if (from && from !== agent) return;
 			if (busy) return void (again = true);
 			busy = true;
 			again = false;
@@ -2219,18 +2222,20 @@
 
 	/** Every document of a session, latest change first. */
 	function documentsSheet(agent = S.current) {
-		let list, note;
+		let list, note, retry;
 		let drawn = "";
 		openSheet(
 			(body) => {
 				list = el("div", "documents");
 				note = el("p", "note", "Loading documents…");
 				note.setAttribute("role", "status");
-				body.append(list, note);
+				retry = el("button", "pill doc-retry", "Try again");
+				retry.hidden = true;
+				body.append(list, note, retry);
 			},
 			{ title: "Documents", subtitle: agentName(agent), focusTitle: true },
 		);
-		loadedSheet(async (mine) => {
+		const refresh = loadedSheet(agent, async (mine) => {
 			let docs;
 			try {
 				if (!S.agents.has(agent)) throw new Error(NOT_SHARED);
@@ -2239,13 +2244,16 @@
 				// What is listed stays, unless its session is gone; a passing failure is retried on the next event.
 				if (!mine() || (drawn && S.agents.has(agent))) return;
 				for (const r of list.querySelectorAll(".row")) r.disabled = true;
+				drawn = ""; // drawn afresh, and working, once the session is back
 				note.textContent = documentError(e);
 				note.hidden = false;
+				retry.hidden = !canRetry(e);
 				return;
 			}
 			if (!mine()) return;
 			note.textContent = "Markdown files pi writes in this session appear here.";
 			note.hidden = docs.length > 0;
+			retry.hidden = true;
 			// Redraw only what changed: a row replaced under a finger loses its tap.
 			const sig = JSON.stringify(docs.map((d) => [d.id, d.i, d.name, documentSub(d)]));
 			if (sig === drawn) return;
@@ -2261,6 +2269,12 @@
 				if (focused === key(d)) r.focus({ preventScroll: true });
 			}
 		});
+		retry.onclick = () => {
+			retry.hidden = true;
+			note.textContent = "Loading documents…";
+			$("sheetTitle").focus({ preventScroll: true });
+			refresh();
+		};
 	}
 
 	/**
@@ -2270,10 +2284,19 @@
 	function documentSheet(doc, agent = S.current) {
 		let shown = null;
 		let next = null; // newer than what is shown
-		let note, fresh, text, copy, retry;
+		let note, fresh, heard, text, copy, retry;
 		const say = (words) => {
+			const top = text.getBoundingClientRect().top;
 			if (note.textContent !== words) note.textContent = words;
 			note.hidden = !words;
+			// The note takes room above the text: scroll as far, so the lines you are reading stay put.
+			text.scrollTop += text.getBoundingClientRect().top - top;
+		};
+		/** Whether to offer `next`; said aloud too, as focus stays in the text. */
+		const offer = (on) => {
+			fresh.hidden = !on;
+			const words = on ? "Document updated" : "";
+			if (heard.textContent !== words) heard.textContent = words;
 		};
 		const about = (d) =>
 			d.kept
@@ -2289,7 +2312,7 @@
 		const draw = (d) => {
 			shown = d;
 			next = null;
-			fresh.hidden = true;
+			offer(false);
 			copy.hidden = !navigator.clipboard;
 			retry.hidden = true;
 			subtitle(d);
@@ -2305,6 +2328,8 @@
 				fresh = el("button", "pill primary doc-fresh");
 				fresh.append(icon("refresh", "sm"), "Updated · Show latest");
 				fresh.hidden = true;
+				heard = el("p", "sr-only");
+				heard.setAttribute("role", "status");
 				fresh.onclick = () => {
 					draw(next);
 					text.focus({ preventScroll: true });
@@ -2312,6 +2337,8 @@
 				text = scrollBox(el("div", "doc-body"));
 				text.setAttribute("role", "region");
 				text.setAttribute("aria-label", "Document");
+				const read = el("div", "doc-read");
+				read.append(fresh, text);
 				const actions = el("div", "doc-actions");
 				const all = el("button", "pill");
 				all.append(icon("file", "sm"), "All documents");
@@ -2327,11 +2354,11 @@
 				retry = el("button", "pill", "Try again");
 				retry.hidden = true;
 				actions.append(all, copy, retry);
-				body.append(note, fresh, text, actions);
+				body.append(note, heard, read, actions);
 			},
 			{ title: doc.name, subtitle: documentSub(doc) || agentName(agent), cls: "col doc", focusTitle: true },
 		);
-		const refresh = loadedSheet(async (mine) => {
+		const refresh = loadedSheet(agent, async (mine) => {
 			if (!S.agents.has(agent)) {
 				retry.hidden = true;
 				return say(NOT_SHARED);
@@ -2354,11 +2381,11 @@
 					// Saved again unchanged, or changed back.
 					shown = d;
 					next = null;
-					fresh.hidden = true;
+					offer(false);
 					say(about(d));
 				} else {
 					next = d;
-					fresh.hidden = false;
+					offer(true);
 				}
 				if (!next) subtitle(shown);
 			} catch (e) {
@@ -2366,7 +2393,7 @@
 				// With the text on screen, only what stopped being true matters; a dropped connection comes back.
 				if (!shown) {
 					say(documentError(e));
-					retry.hidden = false;
+					retry.hidden = !canRetry(e);
 				} else if (/no longer in this session|was deleted/.test(e.message)) say(documentError(e));
 			}
 		});

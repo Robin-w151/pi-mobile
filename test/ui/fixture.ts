@@ -15,6 +15,7 @@
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
+// `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents (until `old pi off`).
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
 // `realtime off` / `realtime on` set `realtime` in the laptop's voice config (the phone sees it on its next resync, e.g. a reload).
 
@@ -177,6 +178,7 @@ const wrote = (id: string, name: string, args: object, ts: number) => [
 	{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] } },
 	{ type: "message", message: { role: "toolResult", toolCallId: id, content: [], timestamp: ts } },
 ];
+let oldPi = false;
 let docEntries: any[] = [
 	...wrote("t0", "write", { path: "notes/first-look.md", content: "# First look\n\nThe totals are off by twice the second operand.\n" }, now - 595_000),
 	...wrote("t4", "write", { path: "docs/plans/rounding.md", content: PLAN }, now - 574_000),
@@ -418,6 +420,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			if (m === "voices") return { personas: personaList(), sample: false };
 			if (m === "voiceStatus") return { speech: "pi is idle.", status: f.info.status, elapsedMs: 0, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
 			if (m === "brief") return { speech: "Done. The totals now add instead of subtract.", more: [], report: "", by: "fixture" };
+			if (oldPi && m.startsWith("document")) throw new Error(`unknown request ${m}`);
 			if (m === "documents") return listDocuments(f === api ? docEntries : [], docDir).then((documents) => ({ documents }));
 			if (m === "document") return readDocument(f === api ? docEntries : [], docDir, String(p.id), p.i, p.since);
 			if (m === "image") {
@@ -582,6 +585,14 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "edit", title: "docs/plans/rounding.md", args: "", docs: 1 }] } });
 		emit(api, { type: "item", item: { k: "tool", id, name: "edit", output: "", diff: "@@ -29 +29 @@\n-- [ ] Round once at the end\n+- [x] Round once at the end", isError: false, truncated: false, ts: Date.now() } });
 	}
+	if (cmd === "doc two") {
+		const id = `t${Date.now()}`;
+		docEntries.push(...wrote(id, "multi_edit", { edits: [{ path: "docs/plans/rounding.md" }, { path: "CHANGELOG.md" }] }, Date.now()));
+		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "multi_edit", title: "docs/plans/rounding.md, CHANGELOG.md", args: "", docs: 2 }] } });
+		emit(api, { type: "item", item: { k: "tool", id, name: "multi_edit", output: "Edited 2 files", isError: false, truncated: false, ts: Date.now() } });
+	}
+	if (cmd === "back") link(api, config, SECRET);
+	if (cmd === "old pi" || cmd === "old pi off") oldPi = cmd === "old pi";
 	if (cmd === "doc delete") {
 		rmSync(docFile, { force: true });
 		emit(api, { type: "info", info: api.info });
@@ -631,4 +642,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | ask | pick | done | doc | doc delete | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");
+console.log("stdin: work | ask | pick | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");
