@@ -70,7 +70,7 @@ function host() {
 			find: (p: string, id: string) => (p === "anthropic" && id === "sonnet" ? { provider: p, id, name: "Sonnet" } : undefined),
 			getAvailable: () => [model],
 		},
-		sessionManager: { getBranch: () => branch, getSessionId: () => "sess-1" },
+		sessionManager: { getBranch: () => branch, getEntries: () => branch, getSessionId: () => "sess-1" },
 		isIdle: () => idle,
 		hasPendingMessages: () => false,
 		getContextUsage: () => ({ tokens: 1000, contextWindow: 200000, percent: 0.5 }),
@@ -332,6 +332,29 @@ test("rename and close from the phone's session list", async () => {
 		assert.deepEqual(done, ["idle", "shutdown"]);
 	} finally {
 		other.stop();
+	}
+});
+
+test("the phone lists and reads the documents pi wrote", async () => {
+	const cwd = mkdtempSync(join(tmpdir(), "remote-docs-"));
+	const was = h.ctx.cwd;
+	h.ctx.cwd = cwd;
+	writeFileSync(join(cwd, "plan.md"), "# Plan\n");
+	h.branch.push(
+		{ type: "message", id: "d1", message: { role: "assistant", content: [{ type: "toolCall", id: "w1", name: "write", arguments: { path: "plan.md", content: "# Plan\n" } }], timestamp: 3 } },
+		{ type: "message", id: "d2", message: { role: "toolResult", toolCallId: "w1", toolName: "write", content: [], timestamp: 4 } },
+	);
+	try {
+		assert.equal((await call("snapshot")).items.at(-2).blocks[0].docs, 1, "its row can offer Open");
+		assert.deepEqual(await call("documents"), { documents: [{ id: "w1", i: 0, name: "plan.md", folder: "", ts: 4 }] });
+		const d = await call("document", { id: "w1", i: 0 });
+		assert.equal(d.text, "# Plan\n");
+		assert.deepEqual(await call("document", { id: "w1", since: d.version }), { same: true });
+		await assert.rejects(call("document", { id: "/etc/passwd" }), /no longer in this session/);
+	} finally {
+		h.branch.splice(-2);
+		h.ctx.cwd = was;
+		rmSync(cwd, { recursive: true, force: true });
 	}
 });
 

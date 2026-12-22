@@ -446,6 +446,61 @@ async function session(theme, width, flow) {
 				await shot("10-menu");
 				await closeSheet();
 			});
+			// A document pi wrote: Open on its row, the reader; pi edits it underneath (the text stays until you
+			// ask for the latest), it is deleted; then the menu's list.
+			await step("documents", async () => {
+				const opens = await page.evaluate(() => [...document.querySelectorAll(".tool-open:not([hidden])")].map((b) => b.getAttribute("aria-label")));
+				await page.evaluate(() => document.querySelector(".tool-open")?.scrollIntoView({ block: "center" }));
+				await shot("10a1-document-row");
+				await tap(".tool-open");
+				const look = () =>
+					page.evaluate(() => ({
+						title: document.querySelector("#sheetTitle")?.textContent,
+						sub: document.querySelector(".sheet-panel .subtitle")?.textContent,
+						done: document.querySelectorAll(".doc-body .md-box.done").length,
+						fresh: !!document.querySelector(".doc-fresh:not([hidden])"),
+						note: document.querySelector(".doc-note:not([hidden])")?.textContent ?? "",
+						top: document.querySelector(".doc-body")?.scrollTop,
+						heard: document.querySelector(".sheet-panel .sr-only")?.textContent,
+						// Where a line being read is on the screen: it may not move by itself.
+						y: Math.round(document.querySelector(".doc-body table")?.getBoundingClientRect().y),
+					}));
+				await sleep(300);
+				const first = await look();
+				await shot("10a2-document");
+				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 260));
+				const reading = await look();
+				await say("doc");
+				const changed = await look();
+				await shot("10a3-document-updated");
+				await tap(".doc-fresh");
+				const latest = await look();
+				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 9999));
+				await shot("10a4-document-end");
+				const end = await look();
+				await say("doc delete");
+				await sleep(1200);
+				const gone = await look();
+				await tap(".doc-actions .pill", "All documents");
+				await sleep(300);
+				await shot("10a5-documents");
+				const rows = await page.evaluate(() => [...document.querySelectorAll(".documents .row")].map((r) => [r.querySelector(".title").textContent, r.querySelector(".sub").textContent]));
+				await closeSheet();
+				await tap("#menuBtn");
+				await tap(".sheet-panel .row", "Documents");
+				await tap(".documents .row", "first-look.md");
+				await sleep(300);
+				const deleted = await look();
+				await shot("10a6-document-deleted");
+				await closeSheet();
+				report.checks[`${tag} documents`] = { opens, first, reading, changed, latest, end, gone, rows, deleted };
+				if (
+					opens.join() !== "Open docs/plans/rounding.md" || first.title !== "rounding.md" || first.done !== 1 || first.fresh || first.note ||
+					changed.y !== reading.y || changed.heard !== "Document updated" || Math.abs(gone.y - end.y) > 1 || !changed.fresh || changed.done !== 1 || changed.top !== 260 || latest.fresh || latest.done !== 2 || latest.top !== 260 || gone.fresh || gone.done !== 2 || !gone.note.includes("stays here") ||
+					rows.map((r) => r[0]).join() !== "rounding.md,CHANGELOG.md,first-look.md" || !rows[0][1].startsWith("Deleted") || !deleted.note.startsWith("Deleted")
+				)
+					throw new Error(`documents: ${JSON.stringify(report.checks[`${tag} documents`])}`);
+			});
 			// Compaction from the menu: while pi summarises, the header, the work bar and a still line at the end
 			// say so; when it's done the transcript draws the line where the kept messages start, dims what's
 			// above it and shows the line green for a moment. pi compacting by itself, and failing, read the same.
@@ -1030,6 +1085,27 @@ async function session(theme, width, flow) {
 				if (first !== "Second" || second !== "First" || focus.on !== "prevBtn" || !focus.end || !shown.prev || !shown.end || renewed.prev || renewed.end)
 					throw new Error(`stepping back: ${JSON.stringify({ first, second, focus, shown, renewed })}`);
 			});
+			// An open document, then pi starts a new session under it: the text stays and the sheet says so.
+			await step("a document whose session is left", async () => {
+				await say("doc");
+				await tap(".tool-open");
+				await sleep(300);
+				await say("renew");
+				await sleep(2500);
+				const left = await page.evaluate(() => ({
+					note: document.querySelector(".doc-note:not([hidden])")?.textContent ?? "",
+					heading: document.querySelector(".doc-body h1")?.textContent,
+				}));
+				await shot("15i-document-left");
+				await tap(".doc-actions .pill", "All documents");
+				await sleep(300);
+				const empty = await page.evaluate(() => document.querySelector(".sheet-panel .note:not([hidden])")?.textContent);
+				await shot("15j-no-documents");
+				await closeSheet();
+				report.checks[`${tag} a document whose session is left`] = { ...left, empty };
+				if (!left.note.includes("no longer in this session") || left.heading !== "Round totals once" || !empty?.includes("appear here"))
+					throw new Error(`document left: ${JSON.stringify({ ...left, empty })}`);
+			});
 			// pi starting a new session drops its link and comes back under the same id: the session stays on
 			// screen, empty, with no "stopped sharing". A pi that quits is let go after the wait (RETURN_MS).
 			await step("new pi session", async () => {
@@ -1064,6 +1140,43 @@ async function session(theme, width, flow) {
 				if (renewed.name !== before.name || renewed.items !== 0 || renewed.warned) throw new Error(`new session: ${JSON.stringify({ before, renewed })}`);
 				if (waiting.name !== before.name || !waiting.sub.includes("Reconnecting") || !waiting.send) throw new Error(`waiting: ${JSON.stringify(waiting)}`);
 				if (quit.name === before.name || !quit.warned) throw new Error(`quit: ${JSON.stringify(quit)}`);
+			});
+			// Open on a batched edit leads to the list. The list goes dead with its session and works again when
+			// it is back; a pi too old for documents says what to do.
+			await step("documents as the session leaves and returns", async () => {
+				await say("back");
+				await openApi();
+				await say("doc two");
+				await tap(".tool-open");
+				await sleep(300);
+				const rows = () =>
+					page.evaluate(() => ({
+						rows: [...document.querySelectorAll(".documents .row")].map((r) => `${r.querySelector(".title").textContent} ${r.disabled ? "off" : "on"}`).join(),
+						note: document.querySelector(".sheet-panel .note:not([hidden])")?.textContent ?? "",
+						retry: !!document.querySelector(".doc-retry:not([hidden])"),
+					}));
+				const open = await rows();
+				await say("quit");
+				await sleep(5000);
+				const left = await rows();
+				await shot("18-documents-session-gone");
+				await say("back");
+				await sleep(1500);
+				const back = await rows();
+				await closeSheet();
+				await openApi();
+				await say("old pi");
+				await tap("#menuBtn");
+				await tap(".sheet-panel .row", "Documents");
+				await sleep(300);
+				const old = await rows();
+				await shot("19-documents-old-pi");
+				await closeSheet();
+				await say("old pi off");
+				report.checks[`${tag} documents as the session leaves and returns`] = { open, left, back, old };
+				const on = "CHANGELOG.md on,rounding.md on";
+				if (open.rows !== on || left.rows !== on.replaceAll(" on", " off") || !left.note.includes("no longer shared") || left.retry || back.rows !== on || back.note || old.rows || !old.note.startsWith("Update pi-mobile") || old.retry)
+					throw new Error(JSON.stringify({ open, left, back, old }));
 			});
 		}
 

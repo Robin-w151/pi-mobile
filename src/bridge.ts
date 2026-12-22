@@ -32,6 +32,7 @@ import {
 	toolTitle,
 	withAttachedFiles,
 } from "./protocol.ts";
+import { listDocuments, readDocument } from "./documents.ts";
 import { type Config, stateDir } from "./store.ts";
 import { inHerdr, spawnPi } from "./herdr.ts";
 import { CLOSE_DESCRIPTION } from "./close.ts";
@@ -445,6 +446,11 @@ export class Bridge {
 				if (!img) throw new Error("that image is no longer in this session");
 				return img;
 			}
+			// Markdown files pi wrote or edited, on every branch (src/documents.ts): the list, and one of them.
+			case "documents":
+				return { documents: await listDocuments(this.ctx.sessionManager.getEntries(), this.ctx.cwd) };
+			case "document":
+				return readDocument(this.ctx.sessionManager.getEntries(), this.ctx.cwd, String(p.id), Number(p.i) || 0, typeof p.since === "string" ? p.since : undefined);
 			case "send":
 				return this.send(p, device?.name ?? "remote");
 			case "abort":

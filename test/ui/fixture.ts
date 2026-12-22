@@ -14,15 +14,18 @@
 // `/remote add` does; `box off` / `box on` take it away and bring it back.
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
+// `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
+// `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents (until `old pi off`).
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
 // `realtime off` / `realtime on` set `realtime` in the laptop's voice config (the phone sees it on its next resync, e.g. a reload).
 
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { Hub } from "../../src/hub.ts";
 import { HubLink } from "../../src/link.ts";
+import { listDocuments, readDocument } from "../../src/documents.ts";
 import type { AgentInfo, Item } from "../../src/protocol.ts";
 import { DeviceStore, OfferStore, PushStore } from "../../src/store.ts";
 import { personaList } from "pi-speech/personas";
@@ -111,6 +114,9 @@ const items: Item[] = [
 		blocks: [{ t: "tool", id: "t3", name: "edit", title: "src/calc.py", args: "" }],
 	},
 	{ k: "tool", id: "t3", name: "edit", output: "", diff: "@@ -1,2 +1,2 @@\n def add(a, b):\n-    return a - b\n+    return a + b", isError: false, truncated: false, ts: now - 579_000 },
+	// A document, opened from its row or the menu's Documents.
+	{ k: "assistant", id: "a2b", ts: now - 575_000, stop: "toolUse", blocks: [{ t: "tool", id: "t4", name: "write", title: "docs/plans/rounding.md", args: "", docs: 1 }] },
+	{ k: "tool", id: "t4", name: "write", output: "Successfully wrote 1482 bytes to docs/plans/rounding.md", isError: false, truncated: false, ts: now - 574_000 },
 	{ k: "assistant", id: "a3", ts: now - 570_000, stop: "stop", blocks: [{ t: "text", text: md }] },
 	// Extension messages: a long one (a pi-actors delivery, collapsed until tapped) and a short one (plain).
 	{
@@ -121,6 +127,62 @@ const items: Item[] = [
 		ts: now - 560_000,
 	},
 	{ k: "custom", id: "c2", customType: "notes", text: "Saved the review to `notes/totals.md`.", ts: now - 559_000 },
+];
+
+// What pi's session file and folder would hold for the documents: read by the real src/documents.ts.
+const docDir = join(dir, "api");
+const docFile = join(docDir, "docs/plans/rounding.md");
+const PLAN = `---
+status: draft
+owner: api
+---
+
+# Round totals once
+
+The report rounds **each line** before summing, so a long report can
+drift by a few cents. Round the sum instead, and keep the lines exact.
+
+## Steps
+
+1. Change \`report.py\`:
+   - sum the exact amounts
+   - round at the end:
+
+     \`\`\`python
+     total = round(sum(line.amount for line in lines), 2)
+     \`\`\`
+2. Update the tests.
+
+## Progress
+
+- [x] Find where lines are rounded
+- [ ] Round once at the end
+- [ ] Add a changelog entry
+
+> [!NOTE]
+> Old reports keep their totals; see [the export plan](export.md).
+
+| Report | Before | After |
+|---|---:|---:|
+| March | 1 204.48 | 1 204.50 |
+| April | 998.11 | 998.12 |
+
+![Totals before and after](totals.png)
+
+Background: https://en.wikipedia.org/wiki/Rounding
+`;
+mkdirSync(join(docDir, "docs/plans"), { recursive: true });
+writeFileSync(docFile, PLAN);
+writeFileSync(join(docDir, "CHANGELOG.md"), "# Changelog\n\n- Totals add instead of subtract.\n");
+const wrote = (id: string, name: string, args: object, ts: number) => [
+	{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] } },
+	{ type: "message", message: { role: "toolResult", toolCallId: id, content: [], timestamp: ts } },
+];
+let oldPi = false;
+let docEntries: any[] = [
+	...wrote("t0", "write", { path: "notes/first-look.md", content: "# First look\n\nThe totals are off by twice the second operand.\n" }, now - 595_000),
+	...wrote("t4", "write", { path: "docs/plans/rounding.md", content: PLAN }, now - 574_000),
+	...wrote("t5", "edit", { path: "CHANGELOG.md", edits: [] }, now - 572_000),
 ];
 
 interface Fake {
@@ -358,6 +420,9 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			if (m === "voices") return { personas: personaList(), sample: false };
 			if (m === "voiceStatus") return { speech: "pi is idle.", status: f.info.status, elapsedMs: 0, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
 			if (m === "brief") return { speech: "Done. The totals now add instead of subtract.", more: [], report: "", by: "fixture" };
+			if (oldPi && m.startsWith("document")) throw new Error(`unknown request ${m}`);
+			if (m === "documents") return listDocuments(f === api ? docEntries : [], docDir).then((documents) => ({ documents }));
+			if (m === "document") return readDocument(f === api ? docEntries : [], docDir, String(p.id), p.i, p.since);
 			if (m === "image") {
 				const img = images.get(String(p.id))?.[Number(p.i) || 0];
 				if (!img) throw new Error("that image is no longer in this session");
@@ -513,6 +578,25 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		prompts.set("f-api", [p]);
 		emit(api, { type: "prompt", prompt: p });
 	}
+	if (cmd === "doc") {
+		writeFileSync(docFile, PLAN.replace("- [ ] Round once", "- [x] Round once"));
+		const id = `t${Date.now()}`;
+		docEntries.push(...wrote(id, "edit", { path: "docs/plans/rounding.md", edits: [] }, Date.now()));
+		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "edit", title: "docs/plans/rounding.md", args: "", docs: 1 }] } });
+		emit(api, { type: "item", item: { k: "tool", id, name: "edit", output: "", diff: "@@ -29 +29 @@\n-- [ ] Round once at the end\n+- [x] Round once at the end", isError: false, truncated: false, ts: Date.now() } });
+	}
+	if (cmd === "doc two") {
+		const id = `t${Date.now()}`;
+		docEntries.push(...wrote(id, "multi_edit", { edits: [{ path: "docs/plans/rounding.md" }, { path: "CHANGELOG.md" }] }, Date.now()));
+		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "multi_edit", title: "docs/plans/rounding.md, CHANGELOG.md", args: "", docs: 2 }] } });
+		emit(api, { type: "item", item: { k: "tool", id, name: "multi_edit", output: "Edited 2 files", isError: false, truncated: false, ts: Date.now() } });
+	}
+	if (cmd === "back") link(api, config, SECRET);
+	if (cmd === "old pi" || cmd === "old pi off") oldPi = cmd === "old pi";
+	if (cmd === "doc delete") {
+		rmSync(docFile, { force: true });
+		emit(api, { type: "info", info: api.info });
+	}
 	if (cmd === "done") {
 		emit(api, { type: "tool_end", id: "t9", isError: false });
 		emit(api, { type: "item", item: { k: "tool", id: "t9", name: "bash", output: "https://github.com/acme/api/pull/918", isError: false, truncated: false, ts: Date.now() } });
@@ -529,6 +613,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		if (cmd === "quit") return;
 		await wait(600);
 		api.items = [];
+		docEntries = [];
 		api.n = 0;
 		prompts.delete(api.info.agent);
 		api.info = { ...api.info, sessionId: `s${Date.now()}`, task: undefined, last: undefined, status: "idle" };
@@ -557,4 +642,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | ask | pick | done | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");
+console.log("stdin: work | ask | pick | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");

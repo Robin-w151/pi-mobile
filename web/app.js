@@ -511,7 +511,7 @@
 			if (agent === S.current) setHeader();
 			updateTitle();
 			renderAttention();
-			sheetLive?.();
+			sheetLive?.(agent);
 			return;
 		}
 		if (ev.type === "gone") {
@@ -589,6 +589,7 @@
 				} else $("transcript").appendChild(el);
 				if (ev.replaces && view.stream && view.stream.key === ev.replaces) view.stream = null;
 				if (ev.item.k === "assistant") linkToolResults();
+				if (ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
 				break;
 			}
 			case "tool_start":
@@ -845,7 +846,26 @@
 	function renderBlock(b) {
 		if (b.t === "text") return mdNode(b.text);
 		if (b.t === "thinking") return thinkingNode(b.text, false);
-		return toolCard(b.id, b.name, b.title, b.args);
+		const card = toolCard(b.id, b.name, b.title, b.args);
+		return b.docs ? withOpen(card, b) : card;
+	}
+
+	/**
+	 * A step that wrote or edited Markdown gets Open beside its card (a sibling: a summary can't hold a
+	 * button), shown once the step succeeded (`setState`).
+	 */
+	function withOpen(card, b) {
+		const agent = S.current;
+		const wrap = el("div", "tool-wrap");
+		const open = el("button", "tool-open", "Open");
+		open.type = "button";
+		open.hidden = true;
+		open.setAttribute("aria-haspopup", "dialog");
+		open.setAttribute("aria-label", b.docs > 1 ? `Open documents: ${b.title}` : `Open ${b.title}`);
+		// A batched edit names several files: pick from the list.
+		open.onclick = () => (b.docs > 1 ? documentsSheet(agent) : documentSheet({ id: b.id, i: 0, name: b.title.split(/[\\/]/).pop() }, agent));
+		wrap.append(card, open);
+		return wrap;
 	}
 
 	function thinkingNode(text, live) {
@@ -883,6 +903,8 @@
 		st.setAttribute("aria-label", state === "run" ? "running" : state === "err" ? "failed" : state === "ok" ? "done" : "");
 		card.classList.toggle("running", state === "run");
 		card.classList.toggle("err", state === "err");
+		const open = card.parentElement?.classList.contains("tool-wrap") && card.parentElement.querySelector(":scope > .tool-open");
+		if (open) open.hidden = state !== "ok";
 		const name = card.querySelector(".tname");
 		if (name?.dataset.doing) {
 			name.textContent = state === "run" ? name.dataset.doing : name.dataset.done;
@@ -1233,106 +1255,13 @@
 		}
 	}
 
-	// Minimal, escape-first Markdown: fenced code, headings, lists, quotes, tables, inline code/bold/italic/links.
-	function mdNode(text) {
+	// Markdown is rendered by web/md.js, which escapes everything first.
+	/** Markdown as an element: a chat message, or with `render: PiMd.doc` a whole document. */
+	function mdNode(text, render = window.PiMd.chat) {
 		const div = el("div", "md");
-		div.innerHTML = md(String(text || ""));
+		div.innerHTML = render(String(text || ""));
 		for (const p of div.querySelectorAll("pre, table")) p.tabIndex = 0;
 		return div;
-	}
-	function inline(s) {
-		const codes = [];
-		s = s.replace(/`([^`\n]+)`/g, (_, c) => `\u0000${codes.push(c) - 1}\u0000`);
-		s = esc(s)
-			.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>")
-			.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
-			.replace(/(^|[\s(])_([^_\n]+)_(?=[\s).,;:!?]|$)/g, "$1<em>$2</em>")
-			.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
-			.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
-		return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${esc(codes[+i])}</code>`);
-	}
-	function md(src) {
-		const out = [];
-		const lines = src.replace(/\r\n/g, "\n").split("\n");
-		let i = 0;
-		let para = [];
-		const flush = () => {
-			if (para.length) out.push(`<p>${para.map(inline).join("<br>")}</p>`);
-			para = [];
-		};
-		while (i < lines.length) {
-			const line = lines[i];
-			const fence = /^\s*(```+|~~~+)\s*([\w+-]*)/.exec(line);
-			if (fence) {
-				flush();
-				const close = fence[1];
-				const body = [];
-				i++;
-				while (i < lines.length && !lines[i].trim().startsWith(close)) body.push(lines[i++]);
-				i++;
-				out.push(`<pre><code>${esc(body.join("\n"))}</code></pre>`);
-				continue;
-			}
-			const h = /^(#{1,4})\s+(.*)$/.exec(line);
-			if (h) {
-				flush();
-				out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`);
-				i++;
-				continue;
-			}
-			if (/^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(line)) {
-				flush();
-				out.push("<hr>");
-				i++;
-				continue;
-			}
-			if (/^\s*\|.*\|\s*$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
-				flush();
-				const row = (l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => inline(c.trim()));
-				const head = row(line);
-				i += 2;
-				const rows = [];
-				while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(row(lines[i++]));
-				out.push(
-					`<table><thead><tr>${head.map((c) => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows
-						.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join("")}</tr>`)
-						.join("")}</tbody></table>`,
-				);
-				continue;
-			}
-			const list = /^\s*([-*+]|\d+[.)])\s+/.exec(line);
-			if (list) {
-				flush();
-				const ordered = /\d/.test(list[1]);
-				const items = [];
-				while (i < lines.length) {
-					const m = /^\s*([-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
-					if (m) items.push(m[2]);
-					else if (/^\s{2,}\S/.test(lines[i]) && items.length) items[items.length - 1] += ` ${lines[i].trim()}`;
-					else break;
-					i++;
-				}
-				const tag = ordered ? "ol" : "ul";
-				out.push(`<${tag}>${items.map((t) => `<li>${inline(t)}</li>`).join("")}</${tag}>`);
-				continue;
-			}
-			if (/^\s*>/.test(line)) {
-				flush();
-				const q = [];
-				while (i < lines.length && /^\s*>/.test(lines[i])) q.push(lines[i++].replace(/^\s*>\s?/, ""));
-				out.push(`<blockquote>${md(q.join("\n"))}</blockquote>`);
-				continue;
-			}
-			if (!line.trim()) {
-				flush();
-				i++;
-				continue;
-			}
-			para.push(line);
-			i++;
-		}
-		flush();
-		return out.join("");
 	}
 
 	// ── header, prompts, composer ──────────────────────────────────────────────────
@@ -2259,6 +2188,223 @@
 		});
 	}
 
+	// ── documents ──────────────────────────────────────────────────────────────────
+	// The Markdown files pi wrote or edited in a session (src/documents.ts): a list, and a reader.
+	const canList = (agent = S.current) => !!agent && !!S.features.get(fleet.machineOf(agent))?.has("documents");
+	const documentError = (e) => (/unknown request document/.test(e.message) ? "Update pi-mobile in that pi to read its documents on the phone." : `${e.message.charAt(0).toUpperCase()}${e.message.slice(1).replace(/\.?$/, ".")}`);
+	/** Whether asking again could help. */
+	const canRetry = (e) => e.message !== NOT_SHARED && !/unknown request/.test(e.message);
+	const NOT_SHARED = "This session is no longer shared.";
+	const documentSub = (d) => [d.gone && "Deleted", d.folder, d.ts && `edited ${ago(d.ts)}`].filter(Boolean).join(" · ");
+
+	/**
+	 * Keeps the open sheet true from the computer: `load` runs now, and again when the session moves on
+	 * (`liveSheet`; another session's events don't count), one at a time and at most once a second. It gets `mine()`, to check after each await
+	 * that its sheet is still the open one. Returns the refresh, for Try again.
+	 */
+	function loadedSheet(agent, load) {
+		let busy = false;
+		let again = false;
+		const mine = () => sheetLive === refresh;
+		async function refresh(from) {
+			if (from && from !== agent) return;
+			if (busy) return void (again = true);
+			busy = true;
+			again = false;
+			await load(mine);
+			if (again) await new Promise((r) => setTimeout(r, 1000));
+			busy = false;
+			if (again && mine()) refresh();
+		}
+		liveSheet(refresh);
+		return refresh;
+	}
+
+	/** Every document of a session, latest change first. */
+	function documentsSheet(agent = S.current) {
+		let list, note, retry;
+		let drawn = "";
+		openSheet(
+			(body) => {
+				list = el("div", "documents");
+				note = el("p", "note", "Loading documents…");
+				note.setAttribute("role", "status");
+				retry = el("button", "pill doc-retry", "Try again");
+				retry.hidden = true;
+				body.append(list, note, retry);
+			},
+			{ title: "Documents", subtitle: agentName(agent), focusTitle: true },
+		);
+		const refresh = loadedSheet(agent, async (mine) => {
+			let docs;
+			try {
+				if (!S.agents.has(agent)) throw new Error(NOT_SHARED);
+				docs = (await call("documents", {}, agent)).documents;
+			} catch (e) {
+				// What is listed stays, unless its session is gone; a passing failure is retried on the next event.
+				if (!mine() || (drawn && S.agents.has(agent))) return;
+				for (const r of list.querySelectorAll(".row")) r.disabled = true;
+				drawn = ""; // drawn afresh, and working, once the session is back
+				note.textContent = documentError(e);
+				note.hidden = false;
+				retry.hidden = !canRetry(e);
+				return;
+			}
+			if (!mine()) return;
+			note.textContent = "Markdown files pi writes in this session appear here.";
+			note.hidden = docs.length > 0;
+			retry.hidden = true;
+			// Redraw only what changed: a row replaced under a finger loses its tap.
+			const sig = JSON.stringify(docs.map((d) => [d.id, d.i, d.name, documentSub(d)]));
+			if (sig === drawn) return;
+			drawn = sig;
+			const key = (d) => `${d.folder}/${d.name}`;
+			const focused = list.contains(document.activeElement) && document.activeElement.dataset.key;
+			list.replaceChildren();
+			if (!docs.length) return void (focused && $("sheetTitle").focus({ preventScroll: true }));
+			const g = group(list);
+			for (const d of docs) {
+				const r = row(g, { lead: "file", title: d.name, sub: documentSub(d), trail: icon("chev-right", "trail"), onclick: () => documentSheet(d, agent) });
+				r.dataset.key = key(d);
+				if (focused === key(d)) r.focus({ preventScroll: true });
+			}
+		});
+		retry.onclick = () => {
+			retry.hidden = true;
+			note.textContent = "Loading documents…";
+			$("sheetTitle").focus({ preventScroll: true });
+			refresh();
+		};
+	}
+
+	/**
+	 * Reads one document (`doc`: its tool call's id and position, and what is known of it). When pi changes
+	 * it meanwhile, the text stays where you are reading and a button offers the latest.
+	 */
+	function documentSheet(doc, agent = S.current) {
+		let shown = null;
+		let next = null; // newer than what is shown
+		let note, fresh, heard, text, copy, retry;
+		const say = (words) => {
+			const top = text.getBoundingClientRect().top;
+			if (note.textContent !== words) note.textContent = words;
+			note.hidden = !words;
+			// The note takes room above the text: scroll as far, so the lines you are reading stay put.
+			text.scrollTop += text.getBoundingClientRect().top - top;
+		};
+		/** Whether to offer `next`; said aloud too, as focus stays in the text. */
+		const offer = (on) => {
+			fresh.hidden = !on;
+			const words = on ? "Document updated" : "";
+			if (heard.textContent !== words) heard.textContent = words;
+		};
+		const about = (d) =>
+			d.kept
+				? "Deleted on the computer. The text you opened stays here until you close it."
+				: d.gone
+					? `Deleted on the computer. This is how pi wrote it${d.older ? ", without its later edits" : ""}.`
+					: d.truncated
+						? "Only the start: this document is too long to show here whole."
+						: "";
+		const subtitle = (d) => {
+			$("sheetBody").querySelector(".subtitle").textContent = documentSub(d) || agentName(agent);
+		};
+		const draw = (d) => {
+			shown = d;
+			next = null;
+			offer(false);
+			copy.hidden = !navigator.clipboard;
+			retry.hidden = true;
+			subtitle(d);
+			say(about(d));
+			const top = text.scrollTop;
+			text.replaceChildren(d.text.trim() ? mdNode(d.text, window.PiMd.doc) : el("p", "note", "This document is empty."));
+			text.scrollTop = top;
+		};
+		openSheet(
+			(body) => {
+				note = el("p", "note doc-note", "Loading…");
+				note.setAttribute("role", "status");
+				fresh = el("button", "pill primary doc-fresh");
+				fresh.append(icon("refresh", "sm"), "Updated · Show latest");
+				fresh.hidden = true;
+				heard = el("p", "sr-only");
+				heard.setAttribute("role", "status");
+				fresh.onclick = () => {
+					draw(next);
+					text.focus({ preventScroll: true });
+				};
+				text = scrollBox(el("div", "doc-body"));
+				text.setAttribute("role", "region");
+				text.setAttribute("aria-label", "Document");
+				const read = el("div", "doc-read");
+				read.append(fresh, text);
+				const actions = el("div", "doc-actions");
+				const all = el("button", "pill");
+				all.append(icon("file", "sm"), "All documents");
+				all.onclick = () => documentsSheet(agent);
+				copy = el("button", "pill");
+				copy.append(icon("copy", "sm"), "Copy");
+				copy.hidden = true;
+				copy.onclick = () =>
+					navigator.clipboard.writeText(shown.text).then(
+						() => toast("Copied"),
+						() => toast("Couldn't copy: this browser didn't allow it", "error"),
+					);
+				retry = el("button", "pill", "Try again");
+				retry.hidden = true;
+				actions.append(all, copy, retry);
+				body.append(note, heard, read, actions);
+			},
+			{ title: doc.name, subtitle: documentSub(doc) || agentName(agent), cls: "col doc", focusTitle: true },
+		);
+		const refresh = loadedSheet(agent, async (mine) => {
+			if (!S.agents.has(agent)) {
+				retry.hidden = true;
+				return say(NOT_SHARED);
+			}
+			try {
+				const d = await call("document", { id: doc.id, i: doc.i, since: (next || shown)?.version }, agent);
+				if (!mine()) return;
+				if (d.same) {
+					if (!next) say(about(shown)); // e.g. its session came back
+				} else if (!shown) draw(d);
+				else if (d.gone && !shown.gone) {
+					// Deleted while you read: what the phone has is newer than pi's original in the session.
+					const kept = { gone: true, kept: true, version: d.version };
+					if (next) next = { ...next, ...kept };
+					else {
+						shown = { ...shown, ...kept };
+						say(about(shown));
+					}
+				} else if (d.text === shown.text) {
+					// Saved again unchanged, or changed back.
+					shown = d;
+					next = null;
+					offer(false);
+					say(about(d));
+				} else {
+					next = d;
+					offer(true);
+				}
+				if (!next) subtitle(shown);
+			} catch (e) {
+				if (!mine()) return;
+				// With the text on screen, only what stopped being true matters; a dropped connection comes back.
+				if (!shown) {
+					say(documentError(e));
+					retry.hidden = !canRetry(e);
+				} else if (/no longer in this session|was deleted/.test(e.message)) say(documentError(e));
+			}
+		});
+		retry.onclick = () => {
+			retry.hidden = true;
+			say("Loading…");
+			$("sheetTitle").focus({ preventScroll: true });
+			refresh();
+		};
+	}
+
 	// ── cite ───────────────────────────────────────────────────────────────────────
 	// Select text in the transcript and a Cite pill floats next to it: it quotes the selection at the end
 	// of the message box (web/cite.js). The phone's own menu (Copy, Look Up) stays; a page can't add to it,
@@ -2744,6 +2890,7 @@
 					}
 				}, "", "compact", "Summarise older messages to free context");
 			}
+			if (canList()) add("Documents", () => documentsSheet(), "", "file", "Markdown files pi wrote in this session");
 			add(
 				"Reload transcript",
 				() => {
