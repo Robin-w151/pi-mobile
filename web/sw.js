@@ -2,8 +2,8 @@
 // sleeps (your other computers still answer). Payloads arrive encrypted to this browser (RFC 8291).
 "use strict";
 
-const SHELL = "pi-shell-v5";
-const FILES = ["./", "app.css", "app.js", "fleet.js", "cite.js", "voice-core.js", "draft.js", "voice.js", "nacl.js", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.json"];
+const SHELL = "pi-shell-v6";
+const FILES = ["./", "app.css", "app.js", "fleet.js", "cite.js", "md.js", "voice-core.js", "draft.js", "voice.js", "nacl.js", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.json"];
 
 self.addEventListener("install", (e) => {
 	e.waitUntil(

@@ -1,6 +1,8 @@
 // Wire shapes shared by the bridge (inside each pi), the hub, and web/app.js, plus the
 // normalization of pi session messages into compact transcript items for a phone.
 
+import { documentPaths } from "./documents.ts";
+
 export const PROTOCOL = 1;
 
 export type Status = "idle" | "working" | "waiting";
@@ -41,7 +43,8 @@ export type CompactReason = "manual" | "threshold" | "overflow";
 export type Block =
 	| { t: "text"; text: string }
 	| { t: "thinking"; text: string }
-	| { t: "tool"; id: string; name: string; title: string; args: string };
+	/** `docs`: how many Markdown files a write or edit names, which the phone can open once it succeeded. */
+	| { t: "tool"; id: string; name: string; title: string; args: string; docs?: number };
 
 export type Item = (
 	| { k: "user"; id: string; text: string; images: number; files?: string[]; ts: number }
@@ -225,8 +228,10 @@ export function messageToItem(message: AnyMessage, id: string): Item | undefined
 			for (const c of message.content ?? []) {
 				if (c.type === "text" && c.text) blocks.push({ t: "text", text: c.text });
 				else if (c.type === "thinking" && c.thinking) blocks.push({ t: "thinking", text: c.thinking });
-				else if (c.type === "toolCall")
-					blocks.push({ t: "tool", id: c.id, name: c.name, title: toolTitle(c.name, c.arguments), args: argsText(c.arguments) });
+				else if (c.type === "toolCall") {
+					const docs = documentPaths(c.name, c.arguments).length;
+					blocks.push({ t: "tool", id: c.id, name: c.name, title: toolTitle(c.name, c.arguments), args: argsText(c.arguments), ...(docs ? { docs } : {}) });
+				}
 			}
 			return {
 				k: "assistant",
