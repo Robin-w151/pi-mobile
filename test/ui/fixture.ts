@@ -28,10 +28,10 @@ import { HubLink } from "../../src/link.ts";
 import { listDocuments, readDocument } from "../../src/documents.ts";
 import type { AgentInfo, Item } from "../../src/protocol.ts";
 import { DeviceStore, OfferStore, PushStore } from "../../src/store.ts";
-import { personaList } from "pi-speech/personas";
-import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "pi-speech/drafting";
-import { PhoneDrafts } from "pi-speech/phone-drafts";
-import type { VoiceConfig } from "pi-speech/config";
+import { personaList } from "../../packages/pi-speech/src/personas.ts";
+import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../../packages/pi-speech/src/drafting.ts";
+import { PhoneDrafts } from "../../packages/pi-speech/src/phone-drafts.ts";
+import type { VoiceConfig } from "../../packages/pi-speech/src/config.ts";
 
 const port = Number(process.argv[2] ?? 7979);
 const dir = mkdtempSync(join(tmpdir(), "pi-mobile-ui-"));
@@ -382,7 +382,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			}
 			// Voice: dictation is "transcribed" after a beat; realtime is unavailable so voice mode runs basic.
 			if (m === "transcribe") {
-				// Logged so native end-to-end checks can see the call (native/ios/scripts/e2e.sh).
+				// Logged so whoever runs the fixture can see the call.
 				console.log(`transcribe ${f.info.agent} ${String(p?.audio ?? "").length} chars ${p?.mime ?? ""}`);
 				return new Promise((r) =>
 					setTimeout(

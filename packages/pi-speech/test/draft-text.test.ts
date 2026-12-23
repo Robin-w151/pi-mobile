@@ -244,7 +244,7 @@ test("a long stretch of speech is drafted in pieces cut at sentences, none over 
 		return JSON.stringify({ edits: [{ op: "add", section: "Requirements", text: `piece ${asked.length}` }] });
 	};
 	const dr = new Drafter({ complete, draft: new Draft(), now: () => 0 });
-	// Ten minutes of talking heard at once (a whole recording from the iPhone app): 1300 words.
+	// Ten minutes of talking heard at once (a whole recording in one piece): 1300 words.
 	const sentences = Array.from({ length: 130 }, (_, i) => `Sentence number ${i} has exactly ten words in it ok.`);
 	dr.heard(sentences.join(" "));
 	await dr.settle();

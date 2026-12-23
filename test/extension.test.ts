@@ -11,6 +11,7 @@ const dir = mkdtempSync(join(tmpdir(), "remote-ext-"));
 process.env.PI_CODING_AGENT_DIR = dir;
 const { default: remoteControl } = await import("../src/index.ts");
 const { processHub } = await import("../src/link.ts");
+const { APP_MISSING } = await import("../src/hub.ts");
 const { linkSecret, stateDir } = await import("../src/store.ts");
 const { withAttachedFiles } = await import("../src/protocol.ts");
 const { HubLink } = await import("../src/link.ts");
@@ -136,7 +137,7 @@ before(async () => {
 
 after(async () => {
 	// Shutting down drops the phone's drafts (their model calls and timers end with the session).
-	const { PhoneDrafts } = await import("pi-speech/phone-drafts");
+	const { PhoneDrafts } = await import("../packages/pi-speech/src/phone-drafts.ts");
 	const open = phone ? await call("draftStart").catch(() => undefined) : undefined;
 	const dispose = PhoneDrafts.prototype.dispose;
 	const left: number[] = [];
@@ -332,6 +333,39 @@ test("rename and close from the phone's session list", async () => {
 		assert.deepEqual(done, ["idle", "shutdown"]);
 	} finally {
 		other.stop();
+	}
+});
+
+test("/remote settings offers the HTTPS address, the port and Done; Done changes nothing", async () => {
+	const path = join(stateDir(), "config.json");
+	const before = readFileSync(path, "utf8");
+	const offered: string[][] = [];
+	const select = async (_title: string, options: string[]) => (offered.push(options), "Done");
+	await h.commands.get("remote").handler("settings", { ...h.ctx, ui: { ...h.ctx.ui, select } });
+	assert.equal(offered.length, 1);
+	assert.deepEqual(offered[0].map((o) => o.split(/[ :]/)[0]), ["HTTPS", "Port", "Done"]);
+	assert.equal(readFileSync(path, "utf8"), before);
+});
+
+test("/remote says first when the phone app isn't built, also without an HTTPS address", async () => {
+	const hub = processHub() as any;
+	const { web, devices } = hub;
+	const run = async (args = "") => {
+		const shown: string[] = [];
+		const ui = { ...h.ctx.ui, notify: (m: string, kind: string) => shown.push(`${kind}: ${m}`), custom: async () => void shown.push("panel") };
+		await h.commands.get("remote").handler(args, { ...h.ctx, ui });
+		return shown;
+	};
+	try {
+		assert.deepEqual(await run(), ["panel"]);
+		hub.web = new Map();
+		assert.deepEqual(await run(), [`warning: ${APP_MISSING}`, "panel"]);
+		assert.deepEqual(await run("pair"), [`warning: ${APP_MISSING}`, "panel"]);
+		// No phone paired yet: `/remote` goes on to pairing, and says it once.
+		hub.devices = { list: () => [] };
+		assert.deepEqual(await run(), [`warning: ${APP_MISSING}`, "panel"]);
+	} finally {
+		Object.assign(hub, { web, devices });
 	}
 });
 

@@ -1,7 +1,7 @@
 {
-  "name": "pi-mobile",
+  "name": "@robin-w151/pi-mobile",
   "version": "0.4.0",
-  "description": "Continue every pi session from your phone: end-to-end encrypted, no server needed, answer any extension's dialogs, lock-screen notifications. Works in the browser, or with the native iPhone and Android apps.",
+  "description": "Continue every pi session from your phone: end-to-end encrypted, no server needed, answer any extension's dialogs, lock-screen notifications.",
   "keywords": [
     "pi-package",
     "pi",
@@ -16,11 +16,11 @@
   "author": "Jarno Keskikangas",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jkeskikangas/pi-mobile.git"
+    "url": "git+https://github.com/Robin-w151/pi-mobile.git"
   },
-  "homepage": "https://github.com/jkeskikangas/pi-mobile#readme",
-  "bugs": {
-    "url": "https://github.com/jkeskikangas/pi-mobile/issues"
+  "homepage": "https://github.com/Robin-w151/pi-mobile#readme",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
   },
   "type": "module",
   "engines": {
@@ -28,8 +28,9 @@
   },
   "files": [
     "bin",
+    "packages/pi-speech/src",
     "src",
-    "web",
+    "web/build",
     "README.md",
     "LICENSE"
   ],
@@ -38,35 +39,51 @@
       "./src/index.ts"
     ]
   },
-  "workspaces": [
-    "packages/pi-speech"
-  ],
   "scripts": {
+    "build": "cd web && vite build",
+    "check": "cd web && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "prepack": "npm run build",
+    "pretest": "npm run build",
     "test": "PI_MOBILE_TAILSCALE=off node --experimental-strip-types --test test/*.test.ts packages/pi-speech/test/*.test.ts",
-    "test:relay": "node --experimental-strip-types --no-warnings --test relay/test/*.test.ts",
+    "pretest:sw": "npm run build",
+    "test:sw": "node --experimental-strip-types --no-warnings test/ui/sw.mjs",
     "typecheck": "tsc --noEmit -p .",
+    "preui": "npm run build",
     "ui": "node --experimental-strip-types --no-warnings test/ui/fixture.ts",
+    "preshots": "npm run build",
     "shots": "node test/ui/shots.mjs",
+    "shots:compare": "node test/ui/compare.mjs",
     "icons": "node test/ui/icons.mjs",
-    "vectors": "node --experimental-strip-types --no-warnings test/vectors.ts"
+    "vectors": "node --experimental-strip-types --no-warnings test/vectors.ts",
+    "version": "changeset version && npm install --package-lock-only"
   },
   "dependencies": {
-    "pi-speech": "^0.1.0",
+    "opusscript": "^0.1.1",
     "qrcode": "^1.5.4",
-    "tweetnacl": "^1.0.3"
+    "tweetnacl": "^1.0.3",
+    "werift": "^0.25.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",
     "@earendil-works/pi-tui": "*"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "@earendil-works/pi-coding-agent": "^1.1.0",
     "@earendil-works/pi-tui": "^1.1.0",
+    "@sveltejs/adapter-static": "^4.0.2",
+    "@sveltejs/kit": "^3.7.0",
+    "@sveltejs/ts-content-mapper": "^0.2.2",
+    "@sveltejs/vite-plugin-svelte": "^7.4.0",
     "@types/node": "^26.6.4",
     "@types/qrcode": "^1.5.5",
+    "@vite-pwa/sveltekit": "^2.0.6",
     "axe-core": "^4.14.0",
     "puppeteer-core": "^24.43.1",
-    "typescript": "^7.0.2"
+    "svelte": "^5.63.0",
+    "svelte-check": "^4.8.2",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
   },
   "bin": {
     "pi-mobile": "bin/pi-mobile.mjs"

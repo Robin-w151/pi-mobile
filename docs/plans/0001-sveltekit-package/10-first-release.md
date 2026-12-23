@@ -15,13 +15,14 @@ Merging the version pull request publishes under your name, so you decide when. 
 ### Runbook
 
 #### Prerequisites
-- [ ] Story 09 is merged to `main`
-- [ ] Its release workflow run finished without errors
+- [ ] You have read `.changeset/one-web-app.md`. It becomes the changelog entry of 0.5.0.
+- [ ] Pull request [#28](https://github.com/Robin-w151/pi-mobile/pull/28) (stories 01 to 09) is merged to `main`: select **Ready for review**, then **Squash and merge**. Squashing keeps the commits that fail CI on purpose out of `main`.
+- [ ] The **Release** run this starts in the Actions tab finished without errors. It publishes nothing: the jobs `version` and `registry` are green, `publish` and `tag` are skipped.
 
 #### Steps
 1. **Open the version pull request**
    Go to <https://github.com/Robin-w151/pi-mobile/pulls> and open **Version Packages**.
-   **Expected:** it changes `package.json`, `package-lock.json` and `CHANGELOG.md` to 0.5.0.
+   **Expected:** it changes `package.json`, `package-lock.json` and `CHANGELOG.md` to 0.5.0, and deletes `.changeset/one-web-app.md`.
 2. **Let CI run on it**
    In the merge box, select **Approve workflows to run**.
    **Expected:** all checks turn green.
@@ -37,7 +38,7 @@ Merging the version pull request publishes under your name, so you decide when. 
 4. **Merge the version pull request**
    **Expected:** a new release run starts in the Actions tab.
 5. **Wait for the release run**
-   **Expected:** it is green, and its publish step names `@robin-w151/pi-mobile@0.5.0`.
+   **Expected:** the jobs `version`, `registry`, `publish` and `tag` are green, and the log of the step **Publish** in `publish` ends with `+ @robin-w151/pi-mobile@0.5.0`.
 6. **Check the package page**
    Open `https://github.com/Robin-w151?tab=packages`, then **pi-mobile**.
    **Expected:** version 0.5.0, linked to the repository `Robin-w151/pi-mobile`.
@@ -58,10 +59,14 @@ To undo the protection, delete the rule under `Settings → Branches`.
 - The published version number.
 - The package's visibility.
 - Confirmation that `main` is protected.
+- Confirmation that the version pull request was opened by itself, with the changes from step 1. This is the last open criterion of story 09.
 
 #### Troubleshooting
 - **No version pull request** → check that story 07's pull request permission is ticked, then re-run the release workflow.
-- **`403` while publishing** → on the package page, `Package settings → Manage Actions access`, give this repository the **Write** role, then re-run.
+- **`403` while publishing** → on the package page, `Package settings → Manage Actions access`, give this repository the **Write** role, then select **Re-run all jobs**, so the registry is asked again.
+- **The job `registry` fails with "can't tell whether … is published"** → nothing was published. The log shows the registry's answer. After a 401 or 403, check the package's Actions access as above; after a 5xx, re-run all jobs later.
+- **The job `tag` fails** → the package is published. Re-run all jobs: that only adds the tag. If GitHub refuses the tag again, send Claude the log.
+- **Don't re-run an old release run after a newer version is out.** If its version was never published, it would be published as the latest.
 - **`check` or `shots` can't be found in step 3** → they must have run in this repository recently. Finish step 2 first.
 - **A later pull request waits for checks forever** → the job names in `ci.yml` have changed. Edit the rule.
 - **CI never starts on the pull request** → look for the approval banner in the merge box.

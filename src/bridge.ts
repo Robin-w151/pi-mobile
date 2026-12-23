@@ -37,8 +37,8 @@ import { type Config, stateDir } from "./store.ts";
 import { inHerdr, spawnPi } from "./herdr.ts";
 import { CLOSE_DESCRIPTION } from "./close.ts";
 import { dropRedo, queueRedo, REDO_DESCRIPTION, redoTiming } from "./redo.ts";
-import type { VoiceHost } from "pi-speech/host";
-import { countWord, describeActivity, firstSentences, speakable } from "pi-speech/speech";
+import type { VoiceHost } from "../packages/pi-speech/src/host.ts";
+import { countWord, describeActivity, firstSentences, speakable } from "../packages/pi-speech/src/speech.ts";
 
 const AGENT_KEY = Symbol.for("pi-mobile.agent");
 const COUNTER_KEY = Symbol.for("pi-mobile.counter");

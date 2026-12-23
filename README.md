@@ -22,11 +22,29 @@ No server to install, no account, no third-party relay, no app store. It all run
 
 ## Install
 
+pi-mobile is published on GitHub Packages, so give npm [access to it](#access-to-github-packages) once, then:
+
 ```bash
-pi install npm:pi-mobile
+pi install npm:@robin-w151/pi-mobile
 ```
 
-From a checkout: `pi install /path/to/pi-mobile` (after `npm install`), or try it once with `pi -e ./src/index.ts --remote`.
+From a checkout: `pi install /path/to/pi-mobile` (after `npm install && npm run build`), or try it once with `pi -e ./src/index.ts --remote`.
+
+### Access to GitHub Packages
+
+GitHub Packages asks for a token even to download. Do this on every computer that installs pi-mobile, including the ones you [add over SSH](#several-computers-a-laptop-and-cloud-boxes):
+
+1. Create a [classic personal access token](https://github.com/settings/tokens/new) with only the `read:packages` scope. Fine-grained tokens don't work with GitHub Packages.
+2. Add these lines to `~/.npmrc`, with your token in place of `<TOKEN>`. Only packages under `@robin-w151` then come from GitHub; everything else still comes from npmjs.com.
+
+   ```ini
+   @robin-w151:registry=https://npm.pkg.github.com
+   //npm.pkg.github.com/:_authToken=<TOKEN>
+   ```
+
+3. Keep the file to yourself: `chmod 600 ~/.npmrc`.
+
+If npm answers 401, the token is missing, wrong or expired. If it answers 403 or 404, the token lacks `read:packages` or can't see the package, or the `registry` line is missing.
 
 ## Use
 
@@ -77,25 +95,6 @@ Phones reach pi-mobile only over HTTPS: the hub listens on this computer's loopb
 
 The app offers to turn notifications on (also under **⋯**). On iPhone, add the page to the Home Screen first (iOS 16.4+). If notifications don't arrive, `~/.pi/agent/pi-mobile/push.log` says why each failed push was refused (the push service's status and reason). To use your own HTTPS address instead (a reverse proxy, or a public one such as Tailscale Funnel), set it in `/remote settings` (`publicUrl` in `config.json`; it must start with `https://`); `"tailscale": false` turns the automatic setup off.
 
-### iPhone app
-
-An optional native iPhone app (`native/ios`) shows the same web UI and adds what a web page can't: scan to pair, voice mode that keeps going with the screen locked, native dictation, a Live Activity, starting voice from the Action button or Siri, and push notifications. It isn't on the App Store: build it with Xcode on a Mac (`native/ios/README.md` has the setup; a free Apple account works, push needs a paid one). It is checked in the simulator only so far; the device checklist is in that README. The app connects over HTTPS only, so set up the secure address above first.
-
-### iPhone push (native app)
-
-**App Store app:** nothing to set up on your computers. When you turn on notifications, the app registers with the open-source [push relay](relay/README.md) and gives each paired computer the relay URL and an opaque capability. The computer seals the session name and text to your phone's device key and sends only that ciphertext. The relay and Apple see a generic "pi / New activity" alert and your device token, never what pi said. If the relay reports the capability dead (`410`), the computer forgets it and the app registers again.
-
-**Self-built app (your own bundle ID and team):** use your own APNs key on each computer instead, or [deploy your own relay](relay/README.md#self-hosting). Direct APNs needs a paid Apple developer account:
-
-1. In [developer.apple.com](https://developer.apple.com/account/resources/authkeys/list) → Keys, create a key with **Apple Push Notifications service (APNs)** enabled and download `AuthKey_<KEYID>.p8` (Apple lets you download it once; keep it private: `chmod 600 AuthKey_<KEYID>.p8`).
-2. On every computer that should notify: `/remote settings` → **iPhone push** → the `.p8` path, the key ID, your team ID (Membership details), the app's bundle ID, and *production* (TestFlight/App Store) or *sandbox* (run from Xcode). This writes `apns: { keyFile, keyId, teamId, topic, sandbox }` to `config.json`.
-
-Either way, Apple sees only a generic "pi" alert; the session name and text travel encrypted to your phone's device key and are opened on the phone.
-
-### Android app
-
-An optional native Android app (`native/android`) does what the iPhone app does: the same web UI, scan to pair, voice mode that keeps going with the screen off (a foreground service whose ongoing notification has Mute and End; on a locked phone the voice screen offers only those until you unlock), native dictation, Take photo and Choose file in attachments, a Quick Settings tile and a launcher shortcut to start voice hands-free, and notifications through the same [push relay](relay/README.md) via Firebase Cloud Messaging, sealed to your phone's device key and opened on the phone, with **Answer by voice** when pi asks. It isn't on Google Play yet: build it with Gradle (`native/android/README.md` has the setup; push needs a Firebase project). It is checked on the emulator only so far (debug and the minified release build); the device checklist is in that README. Like the iPhone app it connects over HTTPS only.
-
 ## Voice
 
 Design notes, research and verification: [docs/voice.md](docs/voice.md).
@@ -108,9 +107,9 @@ What lands in the editor is the message you meant, not a transcript: corrections
 
 - **Edit by voice.** With text in the editor, "make that a list" or "drop the second point" edits it. Names you correct are remembered.
 - **On-device recognition on a Mac.** On macOS 26 it uses Apple's SpeechAnalyzer: free, private, with live text while you talk (a small Swift helper compiles on first use; needs the Xcode command-line tools). Elsewhere, use your own speech server (`sttUrl` and `sttModel`, such as oMLX with Qwen3-ASR), or set `OPENAI_API_KEY` for `gpt-4o-transcribe`. A server set in `sttUrl` is used on a Mac too; `"stt": "apple"` keeps on-device recognition there.
-- **Talk it through, get a draft.** In the terminal, a long dictation (about 30 seconds, or sooner when you describe rather than ask) becomes a draft that forms on a full screen while you talk: points appear and change at each pause, changes glow, corrections keep the later version, asides go under *Also mentioned* and ambiguities under *Open questions*. Pauses don't end it; Enter finishes, then the draft is checked once against everything you said. Refine it by voice (alt+m) or by typing; Enter sends it, Esc puts it in the editor. What you said is kept on disk until the draft is sent (7 days at most). **On the phone** the same happens in the composer: the recording is sent to your computer in chunks while you talk, the composer grows into the draft (rendered, changes glowing), ✓ finishes and checks it; then dictate a change, **Edit as text**, **Send**, or **Keep as text** (✕ while you talk keeps it as text too). The iPhone app checks a long recording for a draft once, at the end.
+- **Talk it through, get a draft.** In the terminal, a long dictation (about 30 seconds, or sooner when you describe rather than ask) becomes a draft that forms on a full screen while you talk: points appear and change at each pause, changes glow, corrections keep the later version, asides go under *Also mentioned* and ambiguities under *Open questions*. Pauses don't end it; Enter finishes, then the draft is checked once against everything you said. Refine it by voice (alt+m) or by typing; Enter sends it, Esc puts it in the editor. What you said is kept on disk until the draft is sent (7 days at most). **On the phone** the same happens in the composer: the recording is sent to your computer in chunks while you talk, the composer grows into the draft (rendered, changes glowing), ✓ finishes and checks it; then dictate a change, **Edit as text**, **Send**, or **Keep as text** (✕ while you talk keeps it as text too).
 - `/dictate raw` (verbatim), `/dictate undo`, `/dictate send` (send right after), `/dictate status`.
-- Terminal dictation without the phone: install just [pi-speech](packages/pi-speech/README.md) (`pi install npm:pi-speech`). pi-mobile includes it.
+- Terminal dictation without the phone: install just [pi-speech](packages/pi-speech/README.md) from a checkout. pi-mobile includes it.
 
 ### Voice mode: a conversation when you can't look
 
@@ -128,7 +127,7 @@ Tap the **voice-mode button** (the blue waveform circle at the right of the comp
 
 It uses a realtime speech model (`gpt-realtime-2`) over WebRTC straight from the phone, opened by pi with your ChatGPT sign-in or `OPENAI_API_KEY`; no token or audio passes through your computer. When realtime isn't available (no ChatGPT sign-in or `OPENAI_API_KEY`), it falls back to basic voice: recognition on your computer, a spoken brief, and the phone's speech (or any OpenAI-compatible speech endpoint via `voice.ttsUrl`, such as a local Kokoro).
 
-Limits in the browser: on the phone, voice needs the HTTPS address. On iPhone the microphone stops when the screen locks, so voice mode keeps the screen awake. The [iPhone app](#iphone-app) lifts both. Web apps can't use CarPlay; audio plays through the car as usual. Settings are in `~/.pi/agent/pi-speech/config.json` (copied once from the older `"voice"` section of pi-mobile's `config.json`): `stt` (`auto`/`apple`/`openai`/`local`; `auto` uses `sttUrl` whenever it is set), `sttUrl`, `sttModel`, `sttKey` (recognition from your own OpenAI-compatible server), `locale` (e.g. `"fi-FI"`), `model` (`provider/id` for dictation and spoken briefs), `realtime` (`auto`/`off`; `off` turns voice mode off: the phone hides its button and keeps the mic button for dictation), `realtimeModel`, `realtimeVoice` (used until a phone picks a voice), `turnDetection` (`semantic`/`server`), `tts` (`auto`/`off`), `ttsUrl`, `ttsModel`, `ttsVoice` (likewise; kept for local servers other than Kokoro), `ttsKey`, `afterDictation` (`review`/`send`), `reducedMotion` (draft changes get a margin mark instead of a fading glow), `voiceSwitch` (terminal voice mode: `normal`/`quiet`/`eyes-free`). `PI_SPEECH_MIC` picks the terminal's microphone; `PI_SPEECH_PLAYER=file:<wav>` records terminal voice mode instead of playing it.
+Limits: on the phone, voice needs the HTTPS address. Voice stops when the iPhone locks, because iOS takes the microphone away from web apps then; voice mode keeps the screen awake so it doesn't lock by itself. Web apps can't use CarPlay; audio plays through the car as usual. Settings are in `~/.pi/agent/pi-speech/config.json` (copied once from the older `"voice"` section of pi-mobile's `config.json`): `stt` (`auto`/`apple`/`openai`/`local`; `auto` uses `sttUrl` whenever it is set), `sttUrl`, `sttModel`, `sttKey` (recognition from your own OpenAI-compatible server), `locale` (e.g. `"fi-FI"`), `model` (`provider/id` for dictation and spoken briefs), `realtime` (`auto`/`off`; `off` turns voice mode off: the phone hides its button and keeps the mic button for dictation), `realtimeModel`, `realtimeVoice` (used until a phone picks a voice), `turnDetection` (`semantic`/`server`), `tts` (`auto`/`off`), `ttsUrl`, `ttsModel`, `ttsVoice` (likewise; kept for local servers other than Kokoro), `ttsKey`, `afterDictation` (`review`/`send`), `reducedMotion` (draft changes get a margin mark instead of a fading glow), `voiceSwitch` (terminal voice mode: `normal`/`quiet`/`eyes-free`). `PI_SPEECH_MIC` picks the terminal's microphone; `PI_SPEECH_PLAYER=file:<wav>` records terminal voice mode instead of playing it.
 
 ## herdr (optional)
 
@@ -142,13 +141,13 @@ If you run pi inside [herdr](https://herdr.dev), pi-mobile adds two things; outs
 Every session on every computer, in one list on the phone, each labelled with its computer. A cloud box keeps working while your laptop sleeps, so it suits sessions you steer from the phone.
 
 1. **Once:** run `/remote` on your laptop and scan the QR code.
-2. **For each new box:** in pi on the laptop, run `/remote add <ssh-host>` (or ask pi to; scripts can run `npx pi-mobile add <ssh-host>`). Your phone asks "Add box?"; tap **Add** and its sessions join the list. No QR code, no keys to copy.
+2. **For each new box:** in pi on the laptop, run `/remote add <ssh-host>` (or ask pi to; scripts can run `npx @robin-w151/pi-mobile add <ssh-host>`). Your phone asks "Add box?"; tap **Add** and its sessions join the list. No QR code, no keys to copy.
 3. **When a box goes:** `/remote remove box`, or remove it on the phone under **⋯ → Computers**.
 4. **Every day:** one list. While the laptop sleeps it shows as "Offline since 14:02"; the boxes keep working and keep sending notifications, and the app still opens. Voice mode can switch between computers ("the api session on the box"), and **New session** asks which computer to start pi on.
 
 No computer you already use can reach the new one? Run `/remote pair` on it, then on the phone **⋯ → Computers → Add a computer** and scan its QR code or paste its link.
 
-`add` sets pi-mobile up on the box over SSH and needs Tailscale there, with HTTPS turned on for your tailnet (it tells you the exact fix if not). Your phone needs Tailscale too. Machine names appear in public certificate logs as `box.<tailnet>.ts.net`, so name machines accordingly. Run pi on the box inside herdr or tmux so it survives your SSH disconnects. pi-mobile only listens on loopback; phones reach it through Tailscale HTTPS. Design: [designs/multi-machine.md](designs/multi-machine.md).
+`add` sets pi-mobile up on the box over SSH: it runs `npx @robin-w151/pi-mobile` there, so the box needs Node.js and its own [access to GitHub Packages](#access-to-github-packages). It also needs Tailscale there, with HTTPS turned on for your tailnet (it tells you the exact fix if not). Your phone needs Tailscale too. Machine names appear in public certificate logs as `box.<tailnet>.ts.net`, so name machines accordingly. Run pi on the box inside herdr or tmux so it survives your SSH disconnects. pi-mobile only listens on loopback; phones reach it through Tailscale HTTPS. Design: [designs/multi-machine.md](designs/multi-machine.md).
 
 ## Security
 
@@ -182,14 +181,17 @@ No computer you already use can reach the new one? Run `/remote pair` on it, the
 | Lock-screen notifications | Web Push (HTTPS) | native app | Web Push (HTTPS) | Web Push | APNs via a gateway |
 | Several computers in one list | yes, phone to each computer, no relay; add one from pi or by QR | yes (agent mesh, via its relay) | not stated | not stated | not stated |
 
-The others have things this doesn't: native apps in the app stores (remote-pi, Pi Relay; pi-mobile's [iPhone](#iphone-app) and [Android](#android-app) apps you build yourself), an agent-to-agent mesh across machines (remote-pi), and transcripts of sessions that have since closed (mipsel64).
+The others have things this doesn't: native apps in the app stores (remote-pi, Pi Relay), an agent-to-agent mesh across machines (remote-pi), and transcripts of sessions that have since closed (mipsel64).
 
 ## Development
 
 ```bash
 npm install
 npm test            # crypto, Web Push, hub, voice and the extension against a fake pi
+npm run test:sw     # the service worker, in Chrome (CHROME=/path/to/chrome when it isn't in the usual place)
 npm run typecheck
+npm run check       # type checks the phone app (web/)
+npm run build       # the phone app, into web/build; a checkout has none until you run this
 npm run ui          # a hub with scripted sessions for working on the phone app
 ```
 

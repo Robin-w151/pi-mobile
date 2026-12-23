@@ -5,12 +5,11 @@
 // Election: whichever process binds the configured port hosts the hub. When it exits, the other
 // processes' links drop, and one of them binds the port and takes over (see bridge.ts).
 
-import { appendFileSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
 import type { Duplex } from "node:stream";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Channel } from "./channel.ts";
 import { b64u, open, randomId, randomKey, ReplayGuard, seal, unb64u } from "./crypto.ts";
@@ -18,25 +17,23 @@ import { type Endpoint, LOOPBACK_LABEL, type ServeResult } from "./expose.ts";
 import { type AgentEvent, type AgentInfo, type HubEvent, PROTOCOL } from "./protocol.ts";
 import { type Config, type Device, DeviceStore, type MachineIdentity, machineIdentity, type Offer, OfferStore, PushStore, type Role } from "./store.ts";
 import { type PushSubscriptionJSON, sendPush, type Vapid } from "./webpush.ts";
-import { ApnsClient, apnsConfigured, isApnsToken } from "./apns.ts";
-import { isRelayTarget, RelayClient, relayUrl } from "./relay.ts";
 import { actionKey } from "./once.ts";
-import { loadVoiceConfig, type VoiceConfig } from "pi-speech/config";
+import { loadVoiceConfig, type VoiceConfig } from "../packages/pi-speech/src/config.ts";
 
 export const LINK_PROTOCOL = "pi-mobile-link";
 const PUSH_LOG_MAX = 256 * 1024;
-const WEB_DIR = fileURLToPath(new URL("../web/", import.meta.url));
-const NACL_JS = createRequire(import.meta.url).resolve("tweetnacl/nacl-fast.min.js");
+const WEB_DIR = fileURLToPath(new URL("../web/build/", import.meta.url));
 
-/** URL path (`/app.js`) → file contents. */
+/** URL path (`/icon.svg`) → file contents. */
 export type WebSnapshot = ReadonlyMap<string, Buffer>;
 
 /**
  * Everything the hub serves, read into memory once. `pi update` overwrites the package's files while
  * an older pi keeps running the old hub code; serving from disk would hand phones an app that doesn't
  * match that hub (issue #2; pi-actors design D12). A restarted hub loads the new code and a new snapshot.
+ * A missing folder (a checkout whose app isn't built) gives a snapshot without `/index.html`.
  */
-export function snapshotWeb(dir = WEB_DIR, extra: Record<string, string> = { "/nacl.js": NACL_JS }): WebSnapshot {
+export function snapshotWeb(dir = WEB_DIR): WebSnapshot {
 	const files = new Map<string, Buffer>();
 	const walk = (d: string, prefix: string) => {
 		for (const name of readdirSync(d)) {
@@ -45,16 +42,42 @@ export function snapshotWeb(dir = WEB_DIR, extra: Record<string, string> = { "/n
 			else files.set(`${prefix}${name}`, readFileSync(full));
 		}
 	};
-	walk(dir, "/");
-	for (const [path, file] of Object.entries(extra)) files.set(path, readFileSync(file));
+	if (existsSync(dir)) walk(dir, "/");
 	return files;
 }
 
 /** Taken when this module loads: the app that matches the hub code in this process. */
-let moduleSnapshot: WebSnapshot | undefined;
+let moduleSnapshot: WebSnapshot = new Map();
 try {
 	moduleSnapshot = snapshotWeb();
 } catch {}
+
+/** Shown on the phone and by `/remote` when there is no app to serve. */
+export const APP_MISSING = "The phone app isn't built. Run `npm run build` in the pi-mobile folder, then restart pi.";
+const APP_MISSING_PAGE = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>pi mobile</title>
+<p>${APP_MISSING}</p>
+</html>
+`;
+
+/**
+ * The policy's `script-src`: the app's own files, plus the hash of each inline script in its page
+ * (SvelteKit starts the app from one). A hash covers the exact text between the tags.
+ */
+function scriptSources(html: string): string {
+	const hashes: string[] = [];
+	// Comments first, so a script in one is not taken for a real one.
+	for (const [, attrs, code] of html.matchAll(/<!--[\s\S]*?-->|<script(?=[\s/>])((?:"[^"]*"|'[^']*'|[^"'>])*)>([\s\S]*?)<\/script\s*>/gi)) {
+		if (code === undefined || /[\s"'/]src(?=[\s=/]|$)/i.test(attrs.replace(/"[^"]*"|'[^']*'/g, '""'))) continue;
+		hashes.push(`'sha256-${createHash("sha256").update(code).digest("base64")}'`);
+	}
+	return ["'self'", ...new Set(hashes)].join(" ");
+}
+
 // Shared by all sessions; at ten busy agents this still covers a few minutes of reconnect gap.
 const RING = 20_000;
 /** No lock-screen pushes while someone typed into a pi terminal on this machine this recently. */
@@ -107,10 +130,6 @@ export interface HubOptions {
 	push?: PushStore;
 	/** Replaceable in tests; defaults to the real Web Push sender. */
 	sendPush?: typeof sendPush;
-	/** Replaceable in tests; defaults to a client built from `config.apns`. */
-	apns?: ApnsClient;
-	/** Replaceable in tests; defaults to a relay client over global fetch. */
-	relay?: RelayClient;
 	/** The files served to phones; defaults to the snapshot taken when this code loaded. */
 	web?: WebSnapshot;
 	offers?: OfferStore;
@@ -161,10 +180,14 @@ export class Hub {
 	private closed = false;
 	private lastPresence = 0;
 	private readonly opts: HubOptions;
+	private readonly web: WebSnapshot;
+	private readonly scriptSrc: string;
 
 	constructor(opts: HubOptions) {
 		this.opts = opts;
 		this.config = opts.config;
+		this.web = opts.web ?? moduleSnapshot;
+		this.scriptSrc = scriptSources(this.web.get("/index.html")?.toString() ?? "");
 		this.secret = Buffer.from(opts.secret);
 		this.devices = opts.devices ?? new DeviceStore();
 		// Seen requests are on disk, so a captured request can't be replayed to the next hub (another pi process).
@@ -262,7 +285,6 @@ export class Hub {
 		clearInterval(this.heartbeat);
 		clearInterval(this.offerTimer);
 		clearTimeout(this.idleTimer);
-		this.apns?.close();
 		for (const c of this.clients) c.res.end();
 		this.clients.clear();
 		for (const a of this.agents.values()) a.ch.close();
@@ -334,13 +356,14 @@ export class Hub {
 	private agentRequest(m: string, p: any): unknown {
 		switch (m) {
 			case "pair":
-				return this.syncServe().then(() => ({ ...this.createPairing(), serveEnable: this.serveEnable }));
+				return this.syncServe().then(() => ({ ...this.createPairing(), serveEnable: this.serveEnable, appMissing: this.appMissing }));
 			case "status":
 				return this.syncServe().then(() => ({
 					hubId: this.id,
 					pid: process.pid,
 					endpoints: this.endpoints(),
 					serveEnable: this.serveEnable,
+					appMissing: this.appMissing,
 					agents: [...this.agents.values()].map((a) => a.info),
 					clients: this.clientSummary(),
 					devices: this.devices.list().map(publicDevice),
@@ -354,7 +377,7 @@ export class Hub {
 			case "revoke": {
 				const ids: string[] = Array.isArray(p?.ids) ? p.ids : [];
 				const removed = this.devices.remove(ids);
-				for (const id of ids) this.push.set(id, undefined), this.push.setApns(id, undefined), this.push.setRelay(id, undefined);
+				for (const id of ids) this.push.set(id, undefined);
 				this.dropStreams(ids);
 				return removed.map(publicDevice);
 			}
@@ -383,30 +406,14 @@ export class Hub {
 	private async attention(agent: string, msg: { title?: string; body?: string; urgent?: boolean }): Promise<void> {
 		if (Date.now() - this.lastPresence < PRESENCE_MS) return; // you are at a terminal here
 		const payload = { title: String(msg.title ?? "pi"), body: String(msg.body ?? ""), agent, machine: this.machine.id };
-		await Promise.all<unknown>([
-			...this.push.entries().map(async ([id, sub]) => {
+		await Promise.all(
+			this.push.entries().map(async ([id, sub]) => {
 				if (!this.devices.get(id)) return this.push.set(id, undefined);
 				const send = this.opts.sendPush ?? sendPush;
 				const result = await send(sub, payload, this.push.vapid, msg.urgent ? "high" : "normal", (why) => this.logPush(id, why));
 				if (result === "gone") this.push.set(id, undefined);
 			}),
-			// iPhone app: Apple sees a generic alert; the text is sealed to the device key (each machine sends its own).
-			...this.push.apnsEntries().map(async ([id, token]) => {
-				const device = this.devices.get(id);
-				if (!device) return this.push.setApns(id, undefined);
-				const apns = this.apnsClient();
-				if (!apns) return;
-				const sealed = seal(unb64u(device.key), payload);
-				if ((await apns.send(token, { sealed, urgent: msg.urgent })) === "gone") this.push.setApns(id, undefined);
-			}),
-			// App Store app: the same sealed payload through the push relay; 410 means the cap is dead.
-			...this.push.relayEntries().map(async ([id, target]) => {
-				const device = this.devices.get(id);
-				if (!device) return this.push.setRelay(id, undefined);
-				const sealed = seal(unb64u(device.key), payload);
-				if ((await this.relayClient.send(target, { sealed, urgent: msg.urgent })) === "gone") this.push.setRelay(id, undefined);
-			}),
-		]);
+		);
 	}
 
 	/**
@@ -420,18 +427,6 @@ export class Hub {
 			if ((statSync(path, { throwIfNoEntry: false })?.size ?? 0) > PUSH_LOG_MAX) renameSync(path, `${path}.1`);
 			appendFileSync(path, `${line}\n`, { mode: 0o600 });
 		} catch {}
-	}
-
-	private relayClientInstance?: RelayClient;
-	private get relayClient(): RelayClient {
-		return this.opts.relay ?? (this.relayClientInstance ??= new RelayClient());
-	}
-
-	private apns?: ApnsClient;
-	private apnsClient(): ApnsClient | undefined {
-		if (this.opts.apns) return this.opts.apns;
-		if (!apnsConfigured(this.config.apns)) return undefined;
-		return (this.apns ??= new ApnsClient(this.config.apns));
 	}
 
 	// ── machines offered to phones ─────────────────────────────────────────────────
@@ -531,16 +526,22 @@ export class Hub {
 		send(res, 404, { error: "not found" });
 	}
 
+	/** No page to serve: a checkout whose app isn't built. */
+	private get appMissing(): boolean {
+		return !this.web.has("/index.html");
+	}
+
 	private serveStatic(path: string, res: ServerResponse): void {
 		const file = path === "/" ? "/index.html" : normalize(path).replace(/\\/g, "/");
-		const body = (this.opts.web ?? moduleSnapshot)?.get(file);
+		const missing = file === "/index.html" && this.appMissing;
+		const body = missing ? APP_MISSING_PAGE : this.web.get(file);
 		if (!body) return send(res, 404, { error: "not found" });
-		res.writeHead(200, {
+		res.writeHead(missing ? 503 : 200, {
 			"content-type": MIME[extname(file)] ?? "application/octet-stream",
 			"cache-control": "no-cache",
 			"content-security-policy":
 				// media-src blob: lets voice mode keep a silent media session (headset button) alive.
-				`default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src ${this.connectSources()}; frame-ancestors 'none'`,
+				`default-src 'self'; script-src ${this.scriptSrc}; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src ${this.connectSources()}; frame-ancestors 'none'`,
 		});
 		res.end(body);
 	}
@@ -607,7 +608,7 @@ export class Hub {
 					host: this.machine.name,
 					machine: this.machine,
 					protocol: PROTOCOL,
-					// What this hub can do, so a native app can refuse an incompatible hub with a clear message.
+					// What this hub can do, so the phone app offers only what works here.
 					features: ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo", "documents"],
 					// `realtime: "off"` in the voice config turns voice mode off here, as `/voice` in the terminal does.
 					voiceMode: (this.opts.voiceConfig ?? loadVoiceConfig)().realtime !== "off",
@@ -616,28 +617,12 @@ export class Hub {
 					device: publicDevice(device),
 					pushKey: this.push.vapid.publicKey,
 					pushOn: this.push.entries().some(([id]) => id === device.id),
-					// iPhone push needs this machine's APNs key (/remote settings); `apnsOn`: this device's token is stored.
-					apns: !!this.apnsClient(),
-					apnsOn: this.push.apnsEntries().some(([id]) => id === device.id),
-					// App Store app: this hub forwards to a push relay; `relayOn`: this device's relay cap is stored.
-					relay: true,
-					relayOn: this.push.relayEntries().some(([id]) => id === device.id),
 				};
 			case "focus": {
 				for (const c of this.clients) if (c.id === p.client && c.device.id === device.id) c.focus = String(p.agent ?? "") || undefined;
 				return { ok: true };
 			}
 			case "push": {
-				// iPhone app: `{ apns: { token, sandbox } }` (own-team builds) and/or `{ relay: { url, cap } }`
-				// (App Store app); null turns either off. Stored beside Web Push.
-				if ("relay" in p && p.relay !== null && !isRelayTarget(p.relay)) throw new Error("invalid push relay");
-				if ("apns" in p) {
-					if (p.apns !== null && !isApnsToken(p.apns)) throw new Error("invalid APNs token");
-					this.push.setApns(device.id, p.apns ? { token: p.apns.token, ...(p.apns.sandbox === undefined ? {} : { sandbox: p.apns.sandbox }) } : undefined);
-				}
-				if ("relay" in p) this.push.setRelay(device.id, p.relay ? { url: relayUrl(p.relay.url)!, cap: p.relay.cap } : undefined);
-				if (("apns" in p || "relay" in p) && !("subscription" in p))
-					return { ok: true, apns: !!this.apnsClient(), relay: true, relayOn: this.push.relayEntries().some(([id]) => id === device.id) };
 				const sub = p.subscription as PushSubscriptionJSON | null;
 				if (sub && !(typeof sub.endpoint === "string" && sub.endpoint.startsWith("https://") && sub.keys?.p256dh && sub.keys?.auth))
 					throw new Error("invalid push subscription");
@@ -664,7 +649,7 @@ export class Hub {
 			case "revoke": {
 				const ids: string[] = Array.isArray(p.ids) ? p.ids.map(String) : [];
 				const removed = this.devices.remove(ids);
-				for (const id of ids) this.push.set(id, undefined), this.push.setApns(id, undefined), this.push.setRelay(id, undefined);
+				for (const id of ids) this.push.set(id, undefined);
 				setImmediate(() => this.dropStreams(ids));
 				return removed.map(publicDevice);
 			}

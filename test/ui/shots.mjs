@@ -96,6 +96,8 @@ async function session(theme, width, flow) {
 			"--autoplay-policy=no-user-gesture-required",
 			// Earcons and speech must never reach the speakers or headphones of whoever runs this.
 			"--mute-audio",
+			// Chrome refuses to start as root (containers, CI) unless its sandbox is off.
+			...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
 		],
 	});
 	const page = await browser.newPage();
@@ -162,7 +164,7 @@ async function session(theme, width, flow) {
 	const ready = async () => {
 		await page.goto(link);
 		await assertNoSound(page);
-		await page.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
+		await page.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 15000 });
 		await sleep(800);
 		await page.evaluate(() => {
 			window.PiVoiceDebug = [];
@@ -844,7 +846,7 @@ async function session(theme, width, flow) {
 				await shot("13e-keyboard");
 				report.checks[`${tag} composer on the keyboard`] = { safeAreaEmulated: insets, closedGapToScreenEdge: closed, open };
 				if (open.gap < 0 || open.gap > 8 || open.header !== 0) throw new Error(`keyboard: ${JSON.stringify(open)}`);
-				// No Done button above the keyboard in the iPhone app: a swipe down on the transcript puts it away.
+				// A swipe down on the transcript puts the keyboard away, without its Done button.
 				const sb = await (await page.$("#scroller")).boundingBox();
 				await page.touchscreen.touchStart(sb.x + sb.width / 2, sb.y + 80);
 				await page.touchscreen.touchMove(sb.x + sb.width / 2, sb.y + 140);
@@ -1477,7 +1479,7 @@ async function session(theme, width, flow) {
 				const phone = await page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-device")).d);
 				await page.goto(`${new URL(link).origin}/?accept=fx2${phone}`);
 				await assertNoSound(page);
-				await page.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
+				await page.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 15000 });
 				await say("box again");
 				await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("added")), { timeout: 10000 });
 				report.checks[`${tag} added from the notification without a sheet`] = await page.evaluate(() => !document.querySelector("#sheetTitle")?.textContent.startsWith("Add "));
@@ -1613,8 +1615,8 @@ async function session(theme, width, flow) {
 			const safariPage = await safari.newPage();
 			await safariPage.evaluateOnNewDocument(NO_SOUND);
 			await safariPage.goto(link);
-			await safariPage.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
-			const paired = () => page.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
+			await safariPage.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 15000 });
+			const paired = () => page.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 15000 });
 			const freshLink = async () => {
 				const before = buf.length;
 				await say("pair");

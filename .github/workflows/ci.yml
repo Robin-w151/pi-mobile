@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer commit cancels the older run of the same pull request. Runs on main always finish.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# The protection of `main` goes by the job names `check` and `shots`: keep them, and don't use them in another workflow.
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22 # the lowest in package.json's engines
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm run check
+      # --ignore-scripts skips `pretest`, which would build a second time.
+      - run: npm test --ignore-scripts
+
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Ubuntu's AppArmor rules let the installed Chrome use its sandbox, but not a downloaded one.
+      CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # test/ui/sw.mjs takes the old app out of git
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Both browser tests are started directly: through npm, each would build again.
+      - name: Screenshots
+        id: shots
+        timeout-minutes: 12 # below the job's limit, so a run that hangs still uploads what it has
+        run: node test/ui/shots.mjs --only app,pairing --theme dark --width 390
+      - name: Upload the screenshots
+        if: ${{ !cancelled() && steps.shots.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shots
+          path: shots/
+          retention-days: 14
+      - name: Service worker
+        if: ${{ !cancelled() && steps.shots.outcome != 'skipped' }}
+        run: node --experimental-strip-types --no-warnings test/ui/sw.mjs

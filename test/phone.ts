@@ -1,10 +1,17 @@
-// A test phone: speaks the same sealed protocol as web/app.js.
+// A test phone: speaks the same sealed protocol as web/src/legacy/app.js.
 
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { open, seal, unb64u } from "../src/crypto.ts";
 
 // Hubs started by tests must never run the real `tailscale serve` on the developer's tailnet.
 process.env.PI_MOBILE_TAILSCALE = "off";
+// Nor read or write the developer's own pi-mobile state. A test may still choose its own folder.
+const agentDir = mkdtempSync(join(tmpdir(), "pi-agent-"));
+process.env.PI_CODING_AGENT_DIR = agentDir;
+process.on("exit", () => rmSync(agentDir, { recursive: true, force: true }));
 
 export async function freePort(): Promise<number> {
 	return new Promise((resolve) => {

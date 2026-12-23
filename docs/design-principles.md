@@ -2,7 +2,7 @@
 
 For anyone, person or agent, changing the phone app in `web/`. Read with [ui.md](ui.md), the design system: **tokens, type, components, patterns, past mistakes and the checks** (`npm run ui`, `npm run shots`). This page explains **why** the app looks and behaves the way it does, how the voice surfaces work, and what "done" means for a UI change. Where the two overlap, `ui.md` wins on tokens and this page on behaviour.
 
-The app is plain HTML, CSS and JavaScript (`index.html`, `app.css`, `app.js`, `voice.js`, `voice-core.js`) served by the hub under a strict CSP. No framework, no build step, no dependencies. Keep it that way.
+The app is a SvelteKit app (`web/`), built to static files that the hub serves under a strict CSP. Its page is one Svelte component; the logic is still plain JavaScript in `web/src/legacy/` (`app.js`, `voice.js`, `voice-core.js` and others) and moves to Svelte step by step. Svelte, SvelteKit and Vite are build tools: the phone gets one script and one stylesheet, and loads nothing from anywhere else. Keep new dependencies out of what the phone downloads.
 
 **The product in one line: pi on your phone, used in glances and by voice, by someone whose attention is mostly elsewhere.** Every rule below follows from that.
 
@@ -38,7 +38,7 @@ If a change only works with full attention and two hands, it is wrong for this a
 - The result lands in the input **for review**; the phone never sends a dictation by itself. Chips: **raw** (toggles to **distilled**) and **undo**, with one status line ("Distilled from your speech — check it, then send").
 - Busy and error states say what is happening and what to do ("Didn't catch anything. Try again a little closer to the mic.").
 - What the user changes before sending teaches the personal dictionary (`docs/voice.md`); keep the send path calling `learn`.
-- **A long dictation becomes a draft** (`designs/voice-modalities.md`, "Long-form"; `web/draft.js`). Nobody picks a mode: after about 30 s, or sooner when it describes rather than asks, the composer grows into the draft sheet above the recorder. The draft forms while you talk, rendered (never Markdown syntax), what dictation just changed takes the "you" tint and fades over ~3 s (a margin mark without motion), the latest words wait on a dim Hearing line, the recorder shows the time against the 10-minute limit and turns amber a minute before it. Pauses never end it. ✓ finishes (the draft is checked once against everything said); then the mic dictates a change, **Edit as text** opens the Markdown, Send sends the draft, **Keep as text** puts it in the message box (after what is there now). ✕ while talking keeps it as text: nothing said is lost. The sheet is the composer, shared by all sessions: it stays when you switch, and Send sends to the session on screen, with the composer's images. When the computer loses the draft (pi restarted), the sheet says so and ✓ turns the whole recording, which the phone keeps, into an ordinary dictation.
+- **A long dictation becomes a draft** (`designs/voice-modalities.md`, "Long-form"; `web/src/legacy/draft.js`). Nobody picks a mode: after about 30 s, or sooner when it describes rather than asks, the composer grows into the draft sheet above the recorder. The draft forms while you talk, rendered (never Markdown syntax), what dictation just changed takes the "you" tint and fades over ~3 s (a margin mark without motion), the latest words wait on a dim Hearing line, the recorder shows the time against the 10-minute limit and turns amber a minute before it. Pauses never end it. ✓ finishes (the draft is checked once against everything said); then the mic dictates a change, **Edit as text** opens the Markdown, Send sends the draft, **Keep as text** puts it in the message box (after what is there now). ✕ while talking keeps it as text: nothing said is lost. The sheet is the composer, shared by all sessions: it stays when you switch, and Send sends to the session on screen, with the composer's images. When the computer loses the draft (pi restarted), the sheet says so and ✓ turns the whole recording, which the phone keeps, into an ordinary dictation.
 
 ## 4. The voice screen
 
@@ -83,9 +83,9 @@ Voice mode exists for eyes-busy use. The screen is glanced at or hit blindly; so
 ## 7. Platform rules
 
 - **iOS**: inputs at 16 px or more (smaller zooms the page); safe-area insets on every fixed edge; `navigator.vibrate` does nothing; a native switch toggled inside a user gesture gives a haptic tick (Safari 18+), so haptics confirm presses but never notify; the mic needs HTTPS and stops when the screen locks; Web Push needs the Home Screen app.
-- **CSP** (`src/hub.ts`): `default-src 'self'`, images `data:`/`blob:`, media `blob:`. No inline scripts, external fonts, scripts or CDNs.
+- **CSP** (`src/hub.ts`): `default-src 'self'`, images `data:`/`blob:`, media `blob:`. Inline scripts run only from `index.html`, by the hash the hub takes of each; never `'unsafe-inline'`. No external fonts, scripts or CDNs.
 - **Performance**: instant on a mid-range phone over a tunnel. Batch DOM writes, render streams on a timer, no layout reads in per-frame loops.
-- **Logic that can be pure belongs in a testable module** (`web/voice-core.js` is loaded by both the browser and `node --test`).
+- **Logic that can be pure belongs in a testable module** (`web/src/legacy/voice-core.js` is loaded by both the browser and `node --test`).
 
 ## 8. Done means
 

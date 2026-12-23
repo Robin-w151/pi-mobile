@@ -1,4 +1,4 @@
-// The phone's machine list (web/fleet.js) against real hubs: one list from two machines, routing by
+// The phone's machine list (web/src/legacy/fleet.js) against real hubs: one list from two machines, routing by
 // machine, a machine going away without touching the other, and coming back.
 
 import assert from "node:assert/strict";
@@ -14,7 +14,7 @@ import { DeviceStore, machineIdentity, OfferStore, PushStore } from "../src/stor
 import { freePort, Phone, until } from "./phone.ts";
 
 // A browser script, not a module: importing runs it and it sets globalThis.PiFleet.
-const script = "../web/fleet.js";
+const script = "../web/src/legacy/fleet.js";
 await import(script);
 const { createFleet } = (globalThis as any).PiFleet;
 

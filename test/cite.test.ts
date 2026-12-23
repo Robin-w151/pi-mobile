@@ -1,10 +1,10 @@
-// Quoting selected text into the message box (web/cite.js), loaded the way the browser loads it.
+// Quoting selected text into the message box (web/src/legacy/cite.js), loaded the way the browser loads it.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
 // A browser script, not a module: importing runs it and it sets globalThis.PiCite.
-const script = "../web/cite.js";
+const script = "../web/src/legacy/cite.js";
 await import(script);
 const C = (globalThis as any).PiCite;
 

@@ -25,7 +25,7 @@ export const MAX_SPEECH_MS = 15_000;
 const MIN_WORDS = 4;
 /**
  * At most this many words of speech per update (about two minutes of talking), cut at a finished
- * sentence: a long stretch heard at once (a whole recording from the iPhone app, a recogniser that
+ * sentence: a long stretch heard at once (a whole recording in one piece, a recogniser that
  * delivers a minute at a time, a model that was down for a while) goes in as several updates, so
  * no single answer has to hold the whole draft and nothing is cut off at the output limit.
  */

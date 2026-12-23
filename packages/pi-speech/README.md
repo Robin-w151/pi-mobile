@@ -1,10 +1,14 @@
 # pi-speech
 
-Voice for [pi](https://pi.dev): dictation in the terminal that turns what you say into the prompt you meant, voice mode in the terminal, and the computer side of hands-free voice mode used by [pi-mobile](https://github.com/jkeskikangas/pi-mobile).
+Voice for [pi](https://pi.dev): dictation in the terminal that turns what you say into the prompt you meant, voice mode in the terminal, and the computer side of hands-free voice mode used by [pi-mobile](https://github.com/Robin-w151/pi-mobile).
+
+pi-mobile includes it. To use it alone, install it from a checkout of pi-mobile (after `npm install` there):
 
 ```bash
-pi install npm:pi-speech
+pi install /path/to/pi-mobile/packages/pi-speech
 ```
+
+It isn't published on its own: `pi-speech` on npmjs.com is the upstream version, without this repository's changes.
 
 ## Dictation
 
@@ -54,6 +58,6 @@ The cleanup uses the model selected for the pi session, or the one `model` names
 
 ## With pi-mobile
 
-pi-mobile depends on pi-speech and includes it, so you don't need both. If both are installed, dictation and voice mode are registered once.
+pi-mobile ships pi-speech's code inside its own package, so you don't need both. If both are installed, dictation and voice mode are registered once.
 
-Design and verification: [docs/voice.md](https://github.com/jkeskikangas/pi-mobile/blob/main/docs/voice.md).
+Design and verification: [docs/voice.md](https://github.com/Robin-w151/pi-mobile/blob/main/docs/voice.md).

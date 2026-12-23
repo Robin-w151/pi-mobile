@@ -1,11 +1,11 @@
-// Markdown to HTML (web/md.js), loaded the way the browser loads it.
+// Markdown to HTML (web/src/legacy/md.js), loaded the way the browser loads it.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 // A browser script, not a module: importing runs it and it sets globalThis.PiMd.
-const script = "../web/md.js";
+const script = "../web/src/legacy/md.js";
 await import(script);
 const { chat, doc } = (globalThis as any).PiMd as Record<string, (s: string) => string>;
 const { depths } = (globalThis as any).PiMd as { depths: (levels: number[]) => number[] };

@@ -1,0 +1,112 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+# Each job adds only what it needs.
+permissions: {}
+
+# One run at a time, never cancelled halfway. Only the newest waiting run is kept, which is enough:
+# every run looks at what is on main, in the registry and tagged, and does what is missing.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+# `check` and `shots` are the names of ci.yml's required jobs: don't use them here.
+jobs:
+  # With changesets on main: opens or updates the "Version Packages" pull request.
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      has-changesets: ${{ steps.changesets.outputs.has-changesets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # changesets/action pushes through GitHub's API
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22 # the lowest in package.json's engines
+          package-manager-cache: false # nothing cached by another run where a token can write
+      - run: npm ci
+      - id: changesets
+        uses: changesets/action@8e7ff653316c02f4d48119ea3c54515d9625d65a # v2.2.0
+        with:
+          version-script: npm run version
+
+  # Asks whether package.json's version is published. Any unclear answer fails here, so nothing is published.
+  registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      published: ${{ steps.published.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - id: published
+        run: node --experimental-strip-types --no-warnings .github/scripts/published.ts
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+
+  publish:
+    needs: [version, registry]
+    if: needs.version.outputs.has-changesets == 'false' && needs.registry.outputs.published == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+          registry-url: https://npm.pkg.github.com
+          scope: '@robin-w151'
+      - run: npm ci
+      # Built once: --ignore-scripts skips the builds in `pretest` and `prepack`, and publishing a
+      # packed file runs neither. So the files that were tested are the files that are published.
+      - run: npm run build
+      - run: npm test --ignore-scripts
+      - name: Pack
+        run: |
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP"
+          tar -tzf "$RUNNER_TEMP"/*.tgz package/web/build/index.html
+      - name: Publish
+        run: npm publish "$RUNNER_TEMP"/*.tgz
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+
+  # Runs whenever the version is published, so a tag that failed once is added by the next run.
+  tag:
+    needs: [registry, publish]
+    if: ${{ !cancelled() && (needs.registry.outputs.published == 'true' || needs.publish.result == 'success') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true # to push the tag
+          fetch-depth: 0 # to find the commit that set the version
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: node --experimental-strip-types --no-warnings .github/scripts/tag.ts
