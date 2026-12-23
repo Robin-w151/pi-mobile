@@ -2,7 +2,7 @@
 
 **Epic:** [0001 SvelteKit shell and npm package](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** 05
 **Size:** M — little code and a tested configuration, but mistakes stay on the phone for a long time
 
@@ -22,16 +22,16 @@ Move `sw.js` to `web/src/sw.js` and let `vite-plugin-pwa` insert the list of bui
 The address `/sw.js`, its scope and `manifest.json` don't change. The app keeps registering the worker itself.
 
 ## Acceptance criteria
-- [ ] Given a build, when the worker installs, then its cache holds every file the app needs to start.
-- [ ] Given a cached app and a stopped hub, when opening it, then it starts and shows its offline state.
-- [ ] Given a hub that answers after more than 2.5 seconds, when opening the app, then the cached copy shows.
-- [ ] Given a new build on a reachable hub, when opening the app, then the new version shows at once.
-- [ ] Given a browser with the old worker and `pi-shell-v6`, when it opens the new app, then the new worker takes over in the same registration and scope, and the old cache is gone.
-- [ ] Given requests to `/api/`, when they are made, then the worker doesn't handle or cache them.
-- [ ] Given a push message and a click on it, when handled, then the results match today's.
+- [x] Given a build, when the worker installs, then its cache holds every file the app needs to start.
+- [x] Given a cached app and a stopped hub, when opening it, then it starts and shows its offline state.
+- [x] Given a hub that answers after more than 2.5 seconds, when opening the app, then the cached copy shows.
+- [x] Given a new build on a reachable hub, when opening the app, then the new version shows at once.
+- [x] Given a browser with the old worker and `pi-shell-v6`, when it opens the new app, then the new worker takes over in the same registration and scope, and the old cache is gone.
+- [x] Given requests to `/api/`, when they are made, then the worker doesn't handle or cache them.
+- [x] Given a push message and a click on it, when handled, then the results match today's.
 
 ## Technical notes
-- `@vite-pwa/sveltekit` 2.0.6 and `vite-plugin-pwa` 2.0.0. The API is new, so older examples with `SvelteKitPWA` and `injectManifest` fail. This configuration built and worked in Chrome under the hub's policy:
+- `@vite-pwa/sveltekit` 2.0.6 is the only new development dependency. It no longer uses `vite-plugin-pwa`: the same project's `@unplugin-pwa/vite` (0.0.10) does the work. `vite-plugin-pwa` 2.0.0 was installed, found to be loaded by nothing, and left out, which saves 328 packages. The API is new, so older examples with `SvelteKitPWA` and `injectManifest` fail. This configuration built and worked in Chrome under the hub's policy:
 
 ```js
 import { withPwa } from '@vite-pwa/sveltekit';
@@ -58,13 +58,15 @@ export default {
 ```
 
 - **The generated list already contains `./`.** Adding it again breaks `cache.addAll`, and the worker never installs.
-- Custom `globPatterns` fail the build unless a `.webmanifest` exists, or `globStrict` is off. The list needs the icons and `manifest.json`, but not `qr.js`, as today.
+- Custom `globPatterns` fail the build unless a `.webmanifest` exists, or `globStrict` is off. One pattern for both, `client/manifest.{json,webmanifest}`, keeps the strict check. The list needs the icons and `manifest.json`, but not `qr.js`, as today.
 - Name the cache `pi-shell-<hash of the file list>`, so each build gets its own and the clean-up removes the old one.
 - Today's install step swallows errors from `addAll`. Keep that for the user, but let the test check that the cache is filled.
-- `npm audit` reports 4 moderate issues in the plugin's build tools. They don't ship to users.
+- `npm audit` reported moderate issues in `vite-plugin-pwa`'s build tools. Without that package, this story adds none.
+- **A page is kept only with its files.** File names change with every build, so a copy of a new page without its script would open blank. When a page answers, the worker refreshes its copy only if it holds the script and stylesheet that page names. For a new build it doesn't, and that build's own worker brings a complete copy.
+- **`version.name` is fixed.** By default Kit puts the build time into the script, so the same source got new names, and phones a new copy, with every build. Now the same source gives the same files. Changed code still changes the names.
 
 ## Testing
-- A browser test, `test/ui/sw.mjs`, that serves two builds from a real hub and covers install, offline, slow network, update, and the change from the old worker. Get the old worker and app from commit `3031b96`.
+- A browser test, `test/ui/sw.mjs` (`npm run test:sw`), that serves two builds from a real hub and covers install, offline, slow network, update, and the change from the old worker. Get the old worker and app from commit `3031b96`.
 - Send push messages through Chrome's developer protocol (`ServiceWorker.deliverPushMessage`), and trigger the notification click inside the worker. A real push subscription isn't possible: headless Chromium refuses it with "Registration failed - permission denied" (tried on 23 December 2026).
 - A unit test that the built `sw.js` lists only files that exist, with no duplicates.
 

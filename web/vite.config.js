@@ -1,16 +1,40 @@
 import adapter from "@sveltejs/adapter-static";
-import { sveltekit } from "@sveltejs/kit/vite";
+import { withPwa } from "@vite-pwa/sveltekit";
 import { defineConfig } from "vite";
 
 export default defineConfig({
 	plugins: [
-		sveltekit({
-			adapter: adapter(),
-			// After an update the hub serves only the new files, so an open page must never need an old one later.
-			output: { bundleStrategy: "single" },
-			// The app has no use for SvelteKit's check for a new version.
-			version: { pollInterval: 0 },
-		}),
+		withPwa(
+			{
+				adapter: adapter(),
+				// After an update the hub serves only the new files, so an open page must never need an old one later.
+				output: { bundleStrategy: "single" },
+				// A fixed name (the default is the build time), so the same source gives the same files and phones keep
+				// their copy. The app has no use for SvelteKit's check for a new version.
+				version: { name: "pi-mobile", pollInterval: 0 },
+				// The app registers the worker itself (src/legacy/app.js).
+				serviceWorker: { register: false },
+			},
+			{
+				// src/sw.js as written, with the list of files it copies filled in.
+				strategies: "buildSW",
+				filename: "sw.js",
+				injectRegister: false,
+				// static/manifest.json is the manifest.
+				manifest: false,
+				buildSW: {
+					swSrc: "src/sw.js",
+					// What the app needs to start. Not qr.js: most visits never scan.
+					globPatterns: [
+						"prerendered/pages/index.html",
+						"client/_app/immutable/**/*.{js,css}",
+						"client/*.{png,svg}",
+						// The plugin insists on a pattern for .webmanifest, and a pattern without a file fails the build.
+						"client/manifest.{json,webmanifest}",
+					],
+				},
+			},
+		),
 	],
 	// Ship app.css as written: a minifier drops prefixes and fallbacks it thinks no browser needs.
 	build: { cssMinify: false },

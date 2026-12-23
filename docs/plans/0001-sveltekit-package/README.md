@@ -37,7 +37,7 @@ Decisions by the user:
 | Topic | Decision |
 |---|---|
 | Framework | SvelteKit with Svelte 5, as a static app |
-| PWA | `vite-plugin-pwa`, through `@vite-pwa/sveltekit` |
+| PWA | `vite-plugin-pwa`, through `@vite-pwa/sveltekit`. Version 2 of the latter does the work with `@unplugin-pwa/vite` from the same project, so `vite-plugin-pwa` itself isn't installed (story 06) |
 | Registry | GitHub Packages (`npm.pkg.github.com`), accepting that installing needs a token |
 | Versions | Changesets, with the workflow running `npm publish` itself |
 | First version | 0.5.0, a minor step from 0.4.0 |
@@ -64,7 +64,7 @@ Technical choices:
 | 03 | [Single scoped package](03-single-package.md) | Claude | M | 01 | Done |
 | 04 | [Hub support for a built app](04-hub-built-app.md) | Claude | S | 01 | Done |
 | 05 | [SvelteKit shell](05-sveltekit-shell.md) | Claude | L | 02, 03, 04 | Done |
-| 06 | [Service worker with vite-plugin-pwa](06-service-worker.md) | Claude | M | 05 | Todo |
+| 06 | [Service worker with vite-plugin-pwa](06-service-worker.md) | Claude | M | 05 | Done |
 | 07 | [Enable GitHub Actions](07-enable-actions.md) | Human | S | – | Done |
 | 08 | [CI for pull requests](08-pull-request-ci.md) | Claude | M | 06, 07 | Todo |
 | 09 | [Release workflow](09-release-workflow.md) | Claude | M | 08 | Todo |

@@ -188,6 +188,7 @@ The others have things this doesn't: native apps in the app stores (remote-pi, P
 ```bash
 npm install
 npm test            # crypto, Web Push, hub, voice and the extension against a fake pi
+npm run test:sw     # the service worker, in Chrome (CHROME=/path/to/chrome when it isn't in the usual place)
 npm run typecheck
 npm run check       # type checks the phone app (web/)
 npm run build       # the phone app, into web/build; a checkout has none until you run this

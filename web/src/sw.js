@@ -2,16 +2,26 @@
 // sleeps (your other computers still answer). Payloads arrive encrypted to this browser (RFC 8291).
 "use strict";
 
-const SHELL = "pi-shell-v7";
-// The app's script and stylesheet have a new name in every build, so they aren't listed: the copy gets them
-// only once this worker has fetched them (story 06 of docs/plans/0001-sveltekit-package lists them).
-const FILES = ["./", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.json"];
+/**
+ * Every file the app needs to start, as the build found them (`buildSW` in vite.config.js): `./` is the page.
+ * @type {{ url: string, revision: string | null }[]}
+ */
+const FILES = self.__WB_MANIFEST;
+// One copy per build, named after its files, so activating a new worker removes the older ones.
+const SHELL = `pi-shell-${hash(JSON.stringify(FILES))}`;
+
+/** FNV-1a: short, and only has to tell one build from another. */
+function hash(text) {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+	return (h >>> 0).toString(16).padStart(8, "0");
+}
 
 self.addEventListener("install", (e) => {
 	e.waitUntil(
 		caches
 			.open(SHELL)
-			.then((c) => c.addAll(FILES))
+			.then((c) => c.addAll(FILES.map((f) => f.url)))
 			.catch(() => {})
 			.then(() => self.skipWaiting()),
 	);
@@ -24,6 +34,19 @@ self.addEventListener("activate", (e) =>
 			.then(() => self.clients.claim()),
 	),
 );
+
+/**
+ * Keeps an answer in the copy. A page only once the script and stylesheet it names are there too: a new
+ * build's page without them would be blank when opened offline, and its own worker brings a full copy anyway.
+ */
+async function keep(cache, key, res) {
+	if (key === "./") {
+		const named = [...(await res.clone().text()).matchAll(/"\.\/(_app\/[^"]+)"/g)].map((m) => m[1]);
+		const here = await Promise.all(named.map((file) => cache.match(file)));
+		if (!named.length || !here.every(Boolean)) return;
+	}
+	await cache.put(key, res);
+}
 
 // The app's own files: the network when it answers quickly, else the copy (refreshed whenever the
 // network does answer). The API always goes to the network; it is sealed and never cached.
@@ -38,7 +61,7 @@ self.addEventListener("fetch", (event) => {
 			const cached = await cache.match(key, { ignoreSearch: req.mode === "navigate" });
 			const network = fetch(req)
 				.then((res) => {
-					if (res.ok) cache.put(key, res.clone()).catch(() => {});
+					if (res.ok) keep(cache, key, res.clone()).catch(() => {});
 					return res;
 				})
 				.catch(() => undefined);
