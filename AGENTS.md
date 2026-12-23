@@ -12,7 +12,8 @@ A pi extension: an end-to-end encrypted hub inside pi plus a no-build phone web 
 
 - One file: `PI_MOBILE_TAILSCALE=off node --experimental-strip-types --no-warnings --test test/<name>.test.ts` (the env var is what `npm test` sets).
 - Bridge behaviour is tested in `test/extension.test.ts` with a fake pi host and a test phone speaking the real protocol. pi's session-changing calls (`navigateTree`, `newSession`, `waitForIdle`) exist only on a command's context: test a command by calling its handler with a stub context (see the `/close` and `/redo` tests).
-- `npm run shots` is slow (a few minutes per theme and width): while working, narrow it, e.g. `npm run shots -- --only app --theme dark --width 320`, then look at the PNGs. It needs Chrome via `CHROME=`; as root (cloud containers) Chrome also needs `--no-sandbox`, so point `CHROME` at a wrapper script outside the repo that adds it (`exec /path/to/chrome --no-sandbox "$@"`). If a run is killed, stop the `test/ui/fixture.ts` it started, or the next one can't get the port.
+- `npm run shots` is slow (a few minutes per theme and width): while working, narrow it, e.g. `npm run shots -- --only app --theme dark --width 320`, then look at the PNGs. It needs Chrome via `CHROME=`. If a run is killed, stop the `test/ui/fixture.ts` it started, or the next one can't get the port.
+- `npm run shots:compare -- <before> <after>` names the shots whose pixels changed; `docs/ui.md` §7 says how to make the "before" shots.
 - Under `--forced`, axe flags toast text contrast (`.toast > span`); that predates current work.
 - A state that only lasts while waiting (a spinner, "Going back…") won't show up in the screenshots unless the fixture's handler takes a moment (`test/ui/fixture.ts`, e.g. `redo` waits 1.5 s).
 

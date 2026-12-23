@@ -96,6 +96,8 @@ async function session(theme, width, flow) {
 			"--autoplay-policy=no-user-gesture-required",
 			// Earcons and speech must never reach the speakers or headphones of whoever runs this.
 			"--mute-audio",
+			// Chrome refuses to start as root (containers, CI) unless its sandbox is off.
+			...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
 		],
 	});
 	const page = await browser.newPage();

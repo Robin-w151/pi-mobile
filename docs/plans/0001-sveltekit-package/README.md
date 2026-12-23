@@ -60,7 +60,7 @@ Technical choices:
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
 | 01 | [Remove native apps and push relay](01-remove-native-apps.md) | Claude | M | – | Done |
-| 02 | [Screenshot baseline and comparison](02-screenshot-baseline.md) | Claude | M | 01 | Todo |
+| 02 | [Screenshot baseline and comparison](02-screenshot-baseline.md) | Claude | M | 01 | Done |
 | 03 | [Single scoped package](03-single-package.md) | Claude | M | 01 | Todo |
 | 04 | [Hub support for a built app](04-hub-built-app.md) | Claude | S | 01 | Todo |
 | 05 | [SvelteKit shell](05-sveltekit-shell.md) | Claude | L | 02, 03, 04 | Todo |

@@ -217,6 +217,7 @@ npm run ui                 # scripted hub on :7979; type work, think, ask, pick,
 npm run shots              # every state, light + dark, 390 and 320 px, axe on each → shots/
 npm run shots -- --forced  # forced colours        npm run shots -- --reduced   # reduced motion
 npm run shots -- --only voice --theme dark --width 390 --out /tmp/s
+npm run shots:compare -- <before> <after>   # which shots changed between two runs
 npm run icons              # web/icon.svg → apple-touch-icon.png, icon-192.png, icon-512.png; run after changing the icon
 ```
 
@@ -230,6 +231,21 @@ npm run icons              # web/icon.svg → apple-touch-icon.png, icon-192.png
 - **pairing:** an unpaired Home Screen app beside a paired "Safari" in its own browser context: Connect to pi (by keyboard), a used link, not a link, another computer's link, pairing by paste and by scan (stubbed `BarcodeDetector`), staying paired after reload without disconnecting Safari, unpairing and pairing again without a reload (no old sessions left), and a used code in the address offering a retry.
 
 It exits 1 on any axe violation (WCAG 2.2 AA), page error or failed step, and writes `report.json` with the checks it measured.
+
+**Comparing with a baseline.** To check that a change leaves the look alone, take the shots before and after it and compare the folders. The PNGs are never committed: fonts differ between machines, so make both sides on the same one. For the "before" side, check the commit out in a git worktree:
+
+```bash
+git worktree add ../pi-mobile-before <commit>
+(cd ../pi-mobile-before && npm ci && npm run shots)          # → ../pi-mobile-before/shots
+npm run shots
+npm run shots:compare -- ../pi-mobile-before/shots shots
+git worktree remove --force ../pi-mobile-before
+```
+
+- If `test/ui/shots.mjs` changed since that commit, copy the current one into the worktree first, so both runs take the same steps. Use the same `--port` for both: some shots show it.
+- `shots:compare` (`test/ui/compare.mjs`) pairs the PNGs by name. It exits 1 and names each shot with more than 0.15 % changed pixels (`--threshold`; one pulsing status dot stays just below that) and each shot that is on one side only. The changed pixels are red in the images in `shots/diff` (`--out`).
+- Some shots change by nature (the voice orb, fading glows, clocks, several pulsing dots). They are listed with a reason in `CHANGING` in `compare.mjs`, and are reported without failing the run. **Read those lines too**: a real change in such a shot shows up only there, as a higher percentage or as red in the wrong place. Add a shot to the list only when two runs of the same commit differ.
+- A full run takes about 23 minutes. To split it, run flows, themes or widths side by side (3 at once on 4 cores was fine), each with its own `--out`, its own `--port` at least 2 apart (the second computer uses port + 1) and its own `TMPDIR` (each run rewrites the fake camera clip there), then collect the PNGs in one folder.
 
 **Look at the images.** axe catches contrast and names, not taste. With `window.PiVoiceDebug = []`, `PiVoice.preview(state, { heard, said })` puts voice mode in any state.
 
