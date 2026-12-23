@@ -5,6 +5,7 @@
 //
 // Control it on stdin: `work` starts a streaming turn with a running tool, `ask` opens a confirm
 // dialog, `think` streams a long thinking block (as a reasoning model does) and then an answer,
+// `write` streams a long answer (Markdown, for test/ui/perf.mjs),
 // `pick` a select, `done` finishes the turn, `quiet` empties the second session.
 // Composer dictation longer than a chunk becomes a draft through the real drafting engine with a
 // scripted recogniser and models (set `window.PiDraftDebug = { minMs: 1500, maxMs: 2500 }` in the
@@ -556,6 +557,23 @@ async function think(): Promise<void> {
 	emit(api, { type: "info", info: api.info });
 }
 
+// A long answer: 150 pieces at pi-mobile's 60 ms batching, with headings, lists, a table and code.
+async function write(): Promise<void> {
+	api.info = { ...api.info, status: "working", since: Date.now(), active: Date.now() };
+	emit(api, { type: "info", info: api.info });
+	const key = `s7${Date.now().toString(36)}`;
+	emit(api, { type: "stream_start", key, ts: Date.now() });
+	const text = Array.from({ length: 6 }, (_, i) => `## Part ${i + 1}\n\n${md}\n\n`).join("");
+	const step = Math.ceil(text.length / 150);
+	for (let i = 0; i < text.length; i += step) {
+		emit(api, { type: "stream", key, i: 0, kind: "text", delta: text.slice(i, i + step) });
+		await wait(60);
+	}
+	emit(api, { type: "item", replaces: key, item: { k: "assistant", id: key, ts: Date.now(), blocks: [{ t: "text", text }] } });
+	api.info = { ...api.info, status: "idle" };
+	emit(api, { type: "info", info: api.info });
+}
+
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const cmd = line.trim();
 	if (cmd === "slow") held ??= [];
@@ -566,6 +584,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	}
 	if (cmd === "work") await work();
 	if (cmd === "think") await think();
+	if (cmd === "write") await write();
 	if (cmd === "ask") {
 		const p = { id: `pa${Date.now()}`, kind: "confirm", title: "Allow file change?", message: "edit wants to modify src/report.py (+12 −4)" };
 		prompts.set("f-api", [p]);
@@ -642,4 +661,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | ask | pick | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");
+console.log("stdin: work | think | write | ask | pick | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");

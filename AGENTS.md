@@ -29,6 +29,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 - A build replaces `web/build/`: don't start one (or `npm test`) while tests or shots are reading it. For shots side by side, build once and call `node test/ui/shots.mjs` directly.
 - `npm run shots:compare -- <before> <after>` names the shots whose pixels changed; `docs/ui.md` §7 says how to make the "before" shots.
 - Under `--forced`, axe flags the contrast of toast text (`.toast > span`) and, in dark, of primary buttons; that predates current work.
+- `node test/ui/perf.mjs <before> <after>` compares the time two builds spend in scripts, for `--scenario write` (a long answer streams), `think` or `open` (loading sessions). A change to loading or streaming may cost at most 10 % more. Run nothing else meanwhile.
 - A state that only lasts while waiting (a spinner, "Going back…") won't show up in the screenshots unless the fixture's handler takes a moment (`test/ui/fixture.ts`, e.g. `redo` waits 1.5 s).
 
 ## Releases
@@ -41,7 +42,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 
 ## Code structure
 
-- **`web/`:** `vite.config.js` holds all configuration (SvelteKit 3 has no `svelte.config.js`), `src/app.html` the `<head>`, `src/routes/+page.svelte` the page's markup, `src/app.css` the styles, `src/sw.js` the service worker (the build fills in its list of files, chosen by `globPatterns` in `vite.config.js`), `static/` the files served as they are. `src/lib/` holds the typed modules, by feature. `src/legacy/` holds the app's scripts from before SvelteKit: `main.js` starts them once the page is mounted, in an order that matters, and they share `window.Pi*` globals; `globals.js` sets the ones that come from `src/lib/`.
+- **`web/`:** `vite.config.js` holds all configuration (SvelteKit 3 has no `svelte.config.js`), `src/app.html` the `<head>`, `src/routes/+page.svelte` the page's markup, `src/app.css` the styles, `src/sw.js` the service worker (the build fills in its list of files, chosen by `globPatterns` in `vite.config.js`), `static/` the files served as they are. `src/lib/` holds the stores and typed modules, by feature. `src/legacy/` holds the app's scripts from before SvelteKit: `main.js` starts them once the page is mounted, in an order that matters, and they share `window.Pi*` globals; `globals.js` sets the ones that come from `src/lib/`. The page creates the stores and hands them over through `state.svelte.ts`, whose `S` reads them under the old names. Old code changes sessions, questions and the session on screen only through store actions.
 - **Ignore build output in the root `.gitignore`, never in `web/.gitignore`:** npm applies a nested ignore file even to folders in `files`, and the package would ship without the app.
 - **Group files by feature, not by kind.** Keep what changes together in one folder: component, store, logic and types of the composer in `composer/`, not spread over `components/`, `stores/` and `utils/`. Only code that several features use goes in `shared/`.
 - **Nest deeper when it helps**, e.g. `transcript/tools/diff/`. Prefer a subfolder for a part with several files of its own over a long flat folder.
@@ -86,10 +87,11 @@ export function setQueueStore(key: symbol = DEFAULT_KEY): QueueStoreInterface {
 
 ## Stale views: check every UI change
 
-The phone's state changes under an open view: info events (status, name), a reset (`loadCurrent()` rebuilds the transcript after `/tree`, `/new`, a redo), a session leaving, a resync with new hub `features`. Review each change for these:
+The phone's state changes under an open view: info events (status, name), a reset (`loadCurrent()` in `web/src/lib/transcript/transcript.svelte.ts` rebuilds the transcript after `/tree`, `/new`, a redo), a session leaving, a resync with new hub `features`. Review each change for these:
 
+- **Only Svelte updates by itself.** Old code draws a change of the stores in the hooks it gives the transcript store (`transcript.setHooks` in `web/src/legacy/app.js`) and in its listeners.
 - **Built once, shown for a while.** A sheet, label or closure computed from `S.agents`, `S.view` or the transcript when it opened goes stale. Keep it true while visible: `liveSheet(refresh)` in `web/src/legacy/app.js` reruns `refresh` on info events, after a transcript reload and when a session leaves (see `messageSheet`, `editMessageSheet`), or rebuild it. Say in the view what stopped being possible ("This message is no longer in the session"), keep what the user typed, and disable what would fail.
-- **After every `await`.** Check that what you touch next is still current: `S.view === view` (see `loadCurrent`), the button still `isConnected` before `closeSheet()` (you may have closed it or opened another sheet meanwhile), `S.current === agent` before drawing into the transcript. Older code doesn't always do this (the session sheet's Rename and Close call `back()`/`closeSheet()` after their request): fix it when you touch it.
+- **After every `await`.** Check that what you touch next is still current: `S.view === view` (as `loadCurrent` does through `answerFor`), the button still `isConnected` before `closeSheet()` (you may have closed it or opened another sheet meanwhile), `S.current === agent` before drawing into the transcript. Older code doesn't always do this (the session sheet's Rename and Close call `back()`/`closeSheet()` after their request): fix it when you touch it.
 - **Transcript identity.** Live items carry temporary ids until a reload; find a message by `ts` too (`findUserMessage`, `messageHere`, `data-ts` on user bubbles). Never keep DOM nodes across events: a reset replaces them all.
 - **What decides rendering** (feature flags, the session on screen) must be re-read when it changes; a resync reloads the transcript, so render-time checks like `canRedo()` follow.
 - **Test it.** Open the view in `npm run ui` or `test/ui/shots.mjs`, then change the session under it with the fixture's stdin commands (`work`, `ask`, `done`, `renew`, `quit`, `box off`), and check the view (as the redo step does with `renew`).

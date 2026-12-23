@@ -74,6 +74,8 @@ export interface FleetDeps {
 	onEvent?(id: string, ev: MachineEvent): void;
 	onState?(id: string): void;
 	onRevoked?(id: string, reason: string): void;
+	/** The list of machines, what is known about one, or which sessions run where changed. */
+	onChange?(): void;
 }
 
 /** The runtime state of one machine's connection. */
@@ -137,6 +139,7 @@ export function createFleet(deps: FleetDeps) {
 				save();
 			}
 		}
+		deps.onChange?.();
 		deps.onState?.(id);
 	}
 
@@ -204,6 +207,7 @@ export function createFleet(deps: FleetDeps) {
 	function adopt(id: string, agents: readonly string[]): void {
 		for (const [a, mid] of agentMachine) if (mid === id && !agents.includes(a)) agentMachine.delete(a);
 		for (const a of agents) agentMachine.set(a, id);
+		deps.onChange?.();
 	}
 	function agentsOf(id: string): string[] {
 		return [...agentMachine].filter(([, mid]) => mid === id).map(([a]) => a);
@@ -283,8 +287,10 @@ export function createFleet(deps: FleetDeps) {
 			}
 			if (ev.seq) c.seq = Math.max(c.seq, ev.seq);
 			if (ev.agent) {
+				const was = agentMachine.get(ev.agent);
 				if (ev.type === "gone") agentMachine.delete(ev.agent);
 				else if (ev.type === "info") agentMachine.set(ev.agent, id);
+				if (agentMachine.get(ev.agent) !== was) deps.onChange?.();
 			}
 			deps.onEvent?.(id, ev);
 		}
@@ -331,6 +337,7 @@ export function createFleet(deps: FleetDeps) {
 		};
 		machines = [...machines, m];
 		save();
+		deps.onChange?.();
 		if (running) startOne(m.id);
 		return m;
 	}
@@ -347,6 +354,7 @@ export function createFleet(deps: FleetDeps) {
 		for (const a of gone) agentMachine.delete(a);
 		machines = machines.filter((m) => m.id !== id);
 		save();
+		deps.onChange?.();
 		return gone;
 	}
 	/** The hub said who it is (name changes; a migrated pairing learns its computer's id). */
@@ -359,6 +367,7 @@ export function createFleet(deps: FleetDeps) {
 		m.name = machine.name;
 		m.machine = machine.id;
 		save();
+		deps.onChange?.();
 	}
 
 	// Watchdog for frozen sockets, and a quick reconnect when the app comes back to the foreground.

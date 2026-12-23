@@ -87,9 +87,14 @@ function phoneFleet(origin: string, seed: Record<string, unknown> = {}, fetchImp
 		onEvent: (id: string, ev: any) => events.push({ id, ev }),
 		onState: (id: string) => states.push(`${id}:${fleet.state(id)}`),
 		onRevoked: (id: string) => revoked.push(id),
+		onChange: () => (told = seen()),
 	});
+	// What the connection store shows: it reads the fleet again only when onChange says so.
+	const seen = () => JSON.stringify([fleet.machines, fleet.machines.map((m) => fleet.agentsOf(m.id))]);
+	let told = "";
+	const upToDate = () => assert.equal(told, seen(), "onChange came after the last change");
 	cleanup.push(() => fleet.stop());
-	return { fleet, mem, events, states, revoked };
+	return { fleet, mem, events, states, revoked, upToDate };
 }
 
 /** Pairs a test phone with a hub and returns the device (as the app stores it). */
@@ -116,11 +121,13 @@ test("a single pairing from before becomes the primary machine, and learns who i
 test("two machines in one list: calls route by session, and one going away leaves the other alone", async () => {
 	const laptop = await machine("laptop", "A");
 	const box = await machine("box", "B");
-	const { fleet, events } = phoneFleet(laptop.url);
+	const { fleet, events, upToDate } = phoneFleet(laptop.url);
 	fleet.add({ ...(await pairWith(laptop.hub)), primary: true });
 	const boxEntry = fleet.add({ ...(await pairWith(box.hub)), machine: "box-id", name: "box", origin: box.url });
+	upToDate();
 	fleet.start();
 	await until(() => !!(fleet.machineOf("A") && fleet.machineOf("B")));
+	upToDate();
 	assert.deepEqual(await fleet.call("B", "status", {}), { from: "box", m: "status" });
 	assert.deepEqual(await fleet.call("A", "status", {}), { from: "laptop", m: "status" });
 	assert.deepEqual(box.calls, ["status"]);
@@ -140,6 +147,7 @@ test("two machines in one list: calls route by session, and one going away leave
 	// The box goes away: only its machine goes offline; the laptop still answers.
 	box.stop();
 	await until(() => fleet.state(boxEntry.id) === "offline");
+	upToDate();
 	assert.equal(fleet.state(fleet.primary()!.id), "online");
 	assert.deepEqual(await fleet.call("A", "status", {}), { from: "laptop", m: "status" });
 	await assert.rejects(fleet.call("B", "status", {}), /box is offline/);
@@ -150,6 +158,7 @@ test("two machines in one list: calls route by session, and one going away leave
 	await until(() => !!fleet.machineOf("B"));
 	assert.deepEqual(await fleet.call("B", "status", {}), { from: "box", m: "status" });
 	assert.deepEqual(again.calls, ["status"]);
+	upToDate();
 });
 
 test("actions carry an idempotency key: reused when retrying after a lost reply, new after an edit or a known outcome", async () => {
@@ -193,7 +202,7 @@ test("actions carry an idempotency key: reused when retrying after a lost reply,
 test("a machine that revokes this phone is reported; removing one forgets its sessions", async () => {
 	const laptop = await machine("laptop", "A");
 	const box = await machine("box", "B");
-	const { fleet, revoked } = phoneFleet(laptop.url);
+	const { fleet, revoked, upToDate } = phoneFleet(laptop.url);
 	fleet.add({ ...(await pairWith(laptop.hub)), primary: true });
 	const dev = await pairWith(box.hub);
 	const entry = fleet.add({ ...dev, machine: "box-id", name: "box", origin: box.url });
@@ -204,7 +213,10 @@ test("a machine that revokes this phone is reported; removing one forgets its se
 	await until(() => revoked.includes(entry.id));
 	assert.equal(fleet.state(entry.id), "revoked");
 
+	upToDate();
+
 	assert.deepEqual(fleet.remove(entry.id), ["B"]);
+	upToDate();
 	assert.equal(fleet.machines.length, 1);
 	assert.equal(fleet.machineOf("B"), undefined);
 });

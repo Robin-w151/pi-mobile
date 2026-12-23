@@ -2,77 +2,22 @@
 // that arrived in the pairing QR's URL fragment (never sent to any server in clear).
 import { b64u, open, seal, unb64u } from "../lib/connection/crypto.ts";
 import { store } from "../lib/shared/storage.ts";
+import { toolLook } from "../lib/transcript/tools/look.ts";
+import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 (() => {
 	const $ = (id) => document.getElementById(id);
 	const DEVICE_KEY = "pi-mobile-device";
-	const AGENT_KEY = "pi-mobile-agent";
-	const MODE_KEY = "pi-mobile-mode";
 	const SORT_KEY = "pi-mobile-session-sort";
 
 	// ── state ──────────────────────────────────────────────────────────────────────
-	const S = {
-		agents: new Map(), // agent -> info, from every machine
-		prompts: new Map(), // agent -> Map(id -> prompt)
-		current: null,
-		view: null, // transcript state of the current agent
-		mode: store.get(MODE_KEY) || "steer",
-		commands: null,
-		attachments: [],
-		sending: false, // while a message from the composer is on its way (sending())
-		models: null,
-		push: { key: null, on: false },
-		offers: [], // machines offered by another of your computers, waiting for "Add"
-		accepted: undefined, // an offer already accepted from its notification
-		leaving: new Map(), // agent -> timer, while its pi may come back (a new session)
-		closing: new Set(), // agents this phone closed (`/close`), so their leaving isn't reported as a surprise
-		pushKeys: new Map(), // machine -> the push key it signs with
-		notifyOn: new Map(), // machine -> it holds this browser's push subscription (hub `pushOn`)
-		notifyWhy: new Map(), // machine -> why sharing the subscription with it failed
-		features: new Map(), // machine -> Set of what its hub can do (hub `features`)
-		voiceOff: new Set(), // machines whose voice config turns voice mode off (hub `voiceMode: false`)
-		compacted: null, // { agent, id, tokensBefore, reason }: a compaction that just finished, shown once the transcript reloads
-	};
-	const Unauthorized = window.PiFleet.Unauthorized;
-	const PROTOCOL = 1; // src/protocol.ts
-
-	// Every machine this phone uses, each with its own key and connection (lib/connection/fleet.ts).
-	const fleet = window.PiFleet.createFleet({
-		seal,
-		open,
-		unb64u,
-		fetch: (...a) => fetch(...a),
-		origin: location.origin,
-		storage: store,
-		onHello: (id) => resync(id),
-		onEvent: (id, ev) => onMachineEvent(id, ev),
-		onState: (id) => machineStateChanged(id),
-		onRevoked: (id, reason) => machineRevoked(id, reason),
-	});
-	/** The computer that serves this app (the first one paired), as the single-machine code knew it. */
-	Object.defineProperty(S, "device", {
-		get() {
-			const m = fleet.primary() || fleet.machines[0];
-			return m ? { d: m.d, k: m.k, role: "control", host: m.name, id: m.id } : null;
-		},
-	});
-	/** Whether the machine of the session on screen is reachable (any machine, without a session). */
-	Object.defineProperty(S, "online", {
-		get() {
-			const id = S.current && fleet.machineOf(S.current);
-			return id ? fleet.state(id) === "online" : fleet.anyOnline();
-		},
-	});
-	const several = () => fleet.machines.length > 1;
-	const machineName = (agent) => fleet.get(fleet.machineOf(agent))?.name || "";
-
-	/** Calls the computer that serves this app (devices, pairing, unpairing). */
-	async function rpc(m, p) {
-		const primary = fleet.primary();
-		if (!primary) throw new Unauthorized("not paired");
-		return fleet.rpc(primary.id, m, p);
-	}
-	const call = (m, p, agent = S.current) => fleet.call(agent, m, p || {});
+	// Shared with Svelte: the stores hold it. `S` reads them under the names used here (state.svelte.ts).
+	const { connection, sessions, transcript } = stores;
+	const { call, rpc, speechCall, machineName, reachable } = connection;
+	const { urgency } = sessions;
+	const { loadCurrent, openAgent } = transcript;
+	const sortedAgents = () => sessions.sorted;
+	const several = () => connection.several;
 
 	// ── pairing ────────────────────────────────────────────────────────────────────
 	function deviceName() {
@@ -97,9 +42,9 @@ import { store } from "../lib/shared/storage.ts";
 			const body = await res.json();
 			if (!res.ok || !body.b) throw new Error(body.error || `HTTP ${res.status}`);
 			const out = open(key, body.b);
-			const old = fleet.primary();
-			if (old) fleet.remove(old.id);
-			fleet.add({ d: out.d, k: out.k, machine: out.machine?.id, name: out.host, primary: true });
+			const old = connection.primary();
+			if (old) connection.remove(old.id);
+			connection.add({ d: out.d, k: out.k, machine: out.machine?.id, name: out.host, primary: true });
 			toast(`Paired with ${out.host}`);
 			return true;
 		} catch (e) {
@@ -114,14 +59,10 @@ import { store } from "../lib/shared/storage.ts";
 	}
 
 	function unpaired(reason) {
-		fleet.stop();
-		for (const m of fleet.machines) fleet.remove(m.id);
+		connection.stop();
+		for (const m of connection.machines) connection.remove(m.id);
 		// The app can pair again without a reload (Connect to pi): nothing of this pairing may linger.
-		for (const a of [...S.leaving.keys()]) returned(a);
-		S.agents.clear();
-		S.prompts.clear();
-		S.view = null;
-		S.current = null;
+		transcript.clear();
 		store.set(DEVICE_KEY, null);
 		$("composer").hidden = true;
 		$("modelBtn").hidden = true;
@@ -142,9 +83,9 @@ import { store } from "../lib/shared/storage.ts";
 	/** Starts the connections to this phone's computers (at launch, and right after the first pairing). */
 	function connect() {
 		showEmpty(`<span class="spinner" aria-hidden="true"></span><p>Connecting to ${esc(several() ? "your computers" : S.device.host || "your computer")}…</p>`);
-		S.current = store.get(AGENT_KEY);
+		sessions.restore();
 		setHeader();
-		fleet.start();
+		connection.start();
 	}
 
 	let emptySeq = 0;
@@ -170,22 +111,39 @@ import { store } from "../lib/shared/storage.ts";
 
 	// ── machines and their events ──────────────────────────────────────────────────
 	// Mobile browsers silently freeze sockets in the background; the hubs ping every 15 s.
-	setInterval(() => fleet.watch(), 5000);
+	setInterval(() => connection.watch(), 5000);
 	document.addEventListener("visibilitychange", () => {
-		if (document.visibilityState === "visible") fleet.watch(Date.now(), true);
+		if (document.visibilityState === "visible") connection.watch(true);
 	});
 
-	function onMachineEvent(id, ev) {
-		if (ev.type === "machine_offer") return offerMachine(id, ev.offer);
-		if (ev.type === "machine_removed") return machineRemovedElsewhere(id, ev.offer);
-		handleEvent(ev);
-	}
+	connection.listen({
+		event: (id, ev) => {
+			if (ev.type === "machine_offer") offerMachine(id, ev.offer);
+			else if (ev.type === "machine_removed") machineRemovedElsewhere(id, ev.offer);
+		},
+		state: machineStateChanged,
+		hub: () => updateSend(),
+		revoked: machineRevoked,
+	});
+	transcript.listen({
+		event: (ev) => window.PiVoice?.onEvent(ev),
+		synced: (id, hub) => {
+			// The subscription's own key wins; without one, the computer serving the app decides.
+			if (!S.push.fromSub && (connection.get(id)?.primary || !S.push.key)) S.push.key = hub.pushKey;
+			S.push.on = S.push.on || !!hub.pushOn;
+			S.notifyOn.set(id, !!hub.pushOn);
+			// Every machine notifies on its own: give one that doesn't know this phone's subscription.
+			S.pushKeys.set(id, hub.pushKey);
+			if (S.push.on && (!hub.pushOn || hub.pushKey !== S.push.key)) shareSubscription(id);
+			maybeOnboard();
+		},
+	});
 
 	const wasOffline = new Set();
 	function machineStateChanged(id) {
 		// Voice mode says it once when the computer it's following goes away, and when it's back.
-		const st = fleet.state(id);
-		const name = fleet.get(id)?.name || "The computer";
+		const st = connection.state(id);
+		const name = connection.get(id)?.name || "The computer";
 		if (st === "offline" && !wasOffline.has(id)) {
 			wasOffline.add(id);
 			window.PiVoice?.onMachine?.(id, name, false);
@@ -193,7 +151,7 @@ import { store } from "../lib/shared/storage.ts";
 		const b = $("banner");
 		if (S.online || !S.device) b.hidden = true;
 		else {
-			const name = fleet.get(fleet.machineOf(S.current) || id)?.name;
+			const name = connection.get(connection.machineOf(S.current) || id)?.name;
 			b.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>${several() && name ? `Reconnecting to ${esc(name)}…` : "Reconnecting…"}</span>`;
 			b.className = "banner";
 			b.hidden = false;
@@ -215,167 +173,91 @@ import { store } from "../lib/shared/storage.ts";
 	}
 
 	function machineRevoked(id, reason) {
-		const m = fleet.get(id);
+		const m = connection.get(id);
 		if (!m) return;
-		const gone = fleet.remove(id);
-		for (const a of gone) {
-			returned(a);
-			S.agents.delete(a);
-			S.prompts.delete(a);
-		}
-		if (!fleet.machines.length) return unpaired(reason);
+		for (const a of connection.remove(id)) sessions.remove(a);
+		if (!connection.machines.length) return unpaired(reason);
 		toast(`${m.name || "A computer"} removed this phone`, "warning");
-		if (!S.agents.has(S.current)) {
-			S.current = pickAgent();
-			loadCurrent();
-		} else setHeader();
+		if (!transcript.leaveMissing()) setHeader();
 		sheetLive?.();
 	}
 
-	/** A machine said hello (first connect, or after a gap it couldn't replay): take its sessions fresh. */
-	async function resync(id) {
-		try {
-			const hub = await fleet.rpc(id, "hub");
-			fleet.identify(id, hub.machine);
-			S.features.set(id, new Set(hub.features || []));
-			// Older hubs don't say; voice mode stays available there.
-			if (hub.voiceMode === false) S.voiceOff.add(id);
-			else S.voiceOff.delete(id);
-			updateSend();
-			if (hub.protocol !== undefined && hub.protocol !== PROTOCOL) {
-				toast(`${hub.host} runs a different pi-mobile version; update it to use it here`, "warning");
+	// ── drawing what the transcript store loads and hears ──────────────────────────
+	transcript.setHooks({
+		cleared(agent) {
+			S.commands = null;
+			S.models = null;
+			hideCite();
+			$("transcript").replaceChildren();
+			$("liveTools").replaceChildren();
+			$("olderBtn").hidden = true;
+			updateNav();
+			setHeader();
+			renderPrompts();
+			renderAttention();
+			if (!agent) {
+				showEmpty(`<img class="logo" src="icon.svg" alt=""><h2>No sessions yet</h2><p>Run <code>/remote</code> in pi on your computer and its sessions appear here.</p>`);
+				updateComposer();
 				return;
 			}
-			const mine = new Set(hub.agents.map((a) => a.agent));
-			for (const a of fleet.agentsOf(id)) {
-				if (mine.has(a)) continue;
-				returned(a);
-				S.agents.delete(a);
-				S.prompts.delete(a);
-			}
-			fleet.adopt(id, [...mine]);
-			// A session the app was waiting for is back without an info event of its own (the gap wasn't replayed).
-			for (const a of hub.agents) S.agents.set(a.agent, a);
-			for (const a of mine) {
-				if (!returned(a)) continue;
-				S.prompts.delete(a);
-				window.PiVoice?.onEvent({ type: "renewed", agent: a, info: S.agents.get(a) });
-			}
-			// The subscription's own key wins; without one, the computer serving the app decides.
-			if (!S.push.fromSub && (fleet.get(id)?.primary || !S.push.key)) S.push.key = hub.pushKey;
-			S.push.on = S.push.on || !!hub.pushOn;
-			S.notifyOn.set(id, !!hub.pushOn);
-			// Every machine notifies on its own: give one that doesn't know this phone's subscription.
-			S.pushKeys.set(id, hub.pushKey);
-			if (S.push.on && (!hub.pushOn || hub.pushKey !== S.push.key)) shareSubscription(id);
-			if (!S.agents.has(S.current)) S.current = pickAgent();
-			maybeOnboard();
-			if (!S.current || fleet.machineOf(S.current) === id || !S.view) await loadCurrent();
-			else {
-				setHeader();
-				updateTitle();
-				renderAttention();
-			}
-			// loadCurrent() refreshes it only once the session on screen loads; the list wants this computer's sessions now.
-			sheetLive?.();
-		} catch (e) {
-			if (e instanceof Unauthorized) return;
-			toast(`Sync failed: ${e.message}`, "error");
-		}
-	}
-
-	function pickAgent() {
-		const saved = store.get(AGENT_KEY);
-		if (saved && S.agents.has(saved)) return saved;
-		return sortedAgents()[0]?.agent || null;
-	}
-
-	// ── transcript model ───────────────────────────────────────────────────────────
-	function newView(agent) {
-		return { agent, loading: true, pending: [], n: 0, start: 0, total: 0, stream: null, tools: new Map() };
-	}
-
-	async function loadCurrent() {
-		const agent = S.current;
-		if (S.compacted && S.compacted.agent !== agent) S.compacted = null; // you moved on: not news here
-		S.commands = null;
-		S.models = null;
-		hideCite();
-		$("transcript").replaceChildren();
-		$("liveTools").replaceChildren();
-		$("olderBtn").hidden = true;
-		updateNav();
-		setHeader();
-		renderPrompts();
-		renderAttention();
-		if (!agent) {
-			showEmpty(`<img class="logo" src="icon.svg" alt=""><h2>No sessions yet</h2><p>Run <code>/remote</code> in pi on your computer and its sessions appear here.</p>`);
-			updateComposer();
-			return;
-		}
-		// Fades in after a moment (.empty.loading), so a quick load doesn't flash it.
-		showEmpty(`<span class="spinner" aria-hidden="true"></span><p>Loading the conversation…</p>`, "loading");
-		store.set(AGENT_KEY, agent);
-		const view = newView(agent);
-		S.view = view;
-		try {
-			// Detailed events (token stream, tool output) flow only for the session on screen.
-			await fleet.focus(agent);
-			const snap = await call("snapshot", { limit: 120 }, agent);
-			if (S.view !== view) return;
+			// Fades in after a moment (.empty.loading), so a quick load doesn't flash it.
+			showEmpty(`<span class="spinner" aria-hidden="true"></span><p>Loading the conversation…</p>`, "loading");
+		},
+		drawn(snap) {
 			showEmpty("");
-			view.n = snap.n || 0;
-			view.start = snap.start;
-			view.total = snap.total;
-			S.agents.set(agent, snap.info);
-			S.prompts.set(agent, new Map(snap.prompts.map((p) => [p.id, p])));
 			const frag = document.createDocumentFragment();
 			for (const item of snap.items) frag.appendChild(renderItem(item));
 			$("transcript").replaceChildren(frag);
 			linkToolResults();
-			if (snap.streaming) {
-				view.stream = { key: snap.streaming.id, blocks: snap.streaming.blocks.map((b) => ({ t: b.t === "tool" ? "tool" : b.t, text: b.t === "tool" ? b.args : b.text, name: b.name })) };
-				renderStream();
-			}
+			renderStream();
 			for (const t of snap.tools) toolStart(t.id, t.name, t.title, t.output);
-			$("olderBtn").hidden = view.start === 0;
-			view.loading = false;
-			for (const ev of view.pending) if (ev.n === undefined || ev.n > view.n) applyAgentEvent(ev);
-			view.pending = [];
-			if (S.view !== view) return; // a reset among them is loading the transcript again
+			$("olderBtn").hidden = snap.start === 0;
+		},
+		loaded(snap, compacted) {
 			setHeader();
 			renderPrompts();
 			updateComposer();
 			scrollToBottom(true);
 			sheetLive?.();
-			if (S.compacted?.agent === agent) {
-				showCompacted(S.compacted);
-				S.compacted = null;
-			}
+			if (compacted) showCompacted(compacted);
 			if (!snap.items.length && !snap.streaming) showEmpty(`<h2>Nothing here yet</h2><p>Tell pi what to do in ${esc(snap.info?.name || "this session")}.</p>`);
-		} catch (e) {
-			if (e instanceof Unauthorized) return; // machineRevoked() handles it
-			if (S.view === view) showEmpty(`<p>Could not load the session: ${esc(e.message)}</p>`);
-		}
-	}
-
-	async function loadOlder() {
-		const view = S.view;
-		if (!view || view.start === 0) return;
-		$("olderBtn").disabled = true;
-		try {
-			const snap = await call("snapshot", { limit: 120, before: view.start });
-			if (S.view !== view) return;
+		},
+		failed: (message) => showEmpty(`<p>Could not load the session: ${esc(message)}</p>`),
+		older(snap) {
 			const sc = $("scroller");
 			const fromBottom = sc.scrollHeight - sc.scrollTop;
 			const frag = document.createDocumentFragment();
 			for (const item of snap.items) frag.appendChild(renderItem(item));
 			$("transcript").prepend(frag);
 			linkToolResults();
-			view.start = snap.start;
-			$("olderBtn").hidden = view.start === 0;
+			$("olderBtn").hidden = snap.start === 0;
 			sc.scrollTop = sc.scrollHeight - fromBottom;
 			updateNav();
+		},
+		event: drawEvent,
+		sessionsChanged(ev) {
+			const here = !ev || ev.agent === S.current;
+			if (ev?.type === "gone") {
+				// Its pi may come back in a moment: only the header says so.
+				if (S.leaving.has(ev.agent)) return setHeader();
+				updateTitle();
+				sheetLive?.();
+				return;
+			}
+			if (ev?.type === "prompt") navigator.vibrate?.(200);
+			if (here && (ev?.type === "prompt" || ev?.type === "prompt_end")) renderPrompts(ev.type === "prompt_end" ? ev : undefined);
+			if (here) setHeader();
+			updateTitle();
+			renderAttention();
+			if (!ev || ev.type === "info") sheetLive?.(ev?.agent);
+		},
+		notice: toast,
+	});
+
+	async function loadOlder() {
+		$("olderBtn").disabled = true;
+		try {
+			await transcript.loadOlder();
 		} catch (e) {
 			toast(e.message, "error");
 		} finally {
@@ -383,122 +265,17 @@ import { store } from "../lib/shared/storage.ts";
 		}
 	}
 
-	/**
-	 * A pi that starts, resumes or reloads a session drops its link and comes back under the same id a
-	 * moment later. The session on screen waits this long for that before the app opens another one.
-	 */
-	const RETURN_MS = 5000;
-
-	/** Stops waiting for an agent to come back; true if the app was. */
-	function returned(agent) {
-		clearTimeout(S.leaving.get(agent));
-		return S.leaving.delete(agent);
-	}
-
-	/** An agent is gone for good: forget it, and open another session if it was on screen. */
-	function left(agent) {
-		S.leaving.delete(agent);
-		window.PiVoice?.onEvent({ type: "gone", agent });
-		S.agents.delete(agent);
-		S.prompts.delete(agent);
-		const closed = S.closing.delete(agent);
-		if (agent === S.current) {
-			if (!closed) toast("That pi session stopped sharing", "warning");
-			S.current = pickAgent();
-			loadCurrent();
-		}
-		updateTitle();
-		sheetLive?.();
-	}
-
-	function handleEvent(ev) {
-		const agent = ev.agent;
-		// A gone that may be a new session reaches voice mode only once it's for good (left); the info that
-		// brings the session back reaches it as `renewed`.
-		if (ev.type === "info" && S.leaving.has(agent)) window.PiVoice?.onEvent({ type: "renewed", agent, info: ev.info });
-		else if (ev.type !== "gone") window.PiVoice?.onEvent(ev);
-		// A session this phone closed that starts afresh instead: pi found it was the last one on its computer.
-		if (ev.type === "reset" && ev.compacted && agent === S.current) S.compacted = { agent, ...ev.compacted };
-		if (ev.type === "reset" && S.closing.delete(agent)) toast(`${S.agents.get(agent)?.name || "pi"} started a new session: it's the last pi there`);
-		if (ev.type === "info") {
-			S.agents.set(agent, ev.info);
-			// A session this phone asked herdr to start has arrived: open it.
-			if (S.spawning && ev.info.spawn === S.spawning) {
-				S.spawning = null;
-				openAgent(agent);
-			}
-			if (!S.current) {
-				S.current = agent;
-				loadCurrent();
-			} else if (returned(agent)) {
-				S.prompts.delete(agent); // questions of the session it left
-				if (agent === S.current) loadCurrent();
-			}
-			if (agent === S.current) setHeader();
-			updateTitle();
-			renderAttention();
-			sheetLive?.(agent);
-			return;
-		}
-		if (ev.type === "gone") {
-			returned(agent);
-			if (agent === S.current) {
-				S.leaving.set(agent, setTimeout(() => left(agent), RETURN_MS));
-				setHeader();
-			} else left(agent);
-			return;
-		}
-		if (ev.type === "prompt" || ev.type === "prompt_end") {
-			const map = S.prompts.get(agent) || new Map();
-			S.prompts.set(agent, map);
-			if (ev.type === "prompt") {
-				map.set(ev.prompt.id, ev.prompt);
-				navigator.vibrate?.(200);
-			} else map.delete(ev.id);
-			if (agent === S.current) {
-				renderPrompts(ev.type === "prompt_end" ? ev : undefined);
-				setHeader();
-			}
-			updateTitle();
-			renderAttention();
-			return;
-		}
-		if (agent !== S.current || !S.view) {
-			if (ev.type === "notice" && ev.level !== "info") toast(`${agentName(agent)}: ${ev.text}`, ev.level);
-			return;
-		}
-		if (S.view.loading) {
-			S.view.pending.push(ev);
-			return;
-		}
-		if (ev.n !== undefined && ev.n <= S.view.n) return;
-		applyAgentEvent(ev);
-	}
-
-	function applyAgentEvent(ev) {
-		const view = S.view;
+	function drawEvent(ev) {
 		switch (ev.type) {
-			case "reset":
-				loadCurrent();
-				return;
-			case "notice":
-				toast(ev.text, ev.level);
-				return;
 			case "stream_start":
 				showEmpty("");
-				view.stream = { key: ev.key, blocks: [] };
 				renderStream();
 				break;
-			case "stream": {
-				if (!view.stream || view.stream.key !== ev.key) view.stream = { key: ev.key, blocks: [] };
-				const b = (view.stream.blocks[ev.i] ||= { t: ev.kind, text: "", name: ev.name });
-				b.text += ev.delta;
-				if (ev.name) b.name = ev.name;
+			case "stream":
 				// Deltas come every 60 ms: the next render tick draws them, scrolls and updates the work bar,
 				// so no layout is read or forced per event.
 				scheduleStreamRender();
 				return;
-			}
 			case "item": {
 				showEmpty("");
 				const el = renderItem(ev.item);
@@ -513,7 +290,6 @@ import { store } from "../lib/shared/storage.ts";
 				} else if (ev.item.k === "tool" && attachToolResult(ev.item)) {
 					/* merged into its call card */
 				} else $("transcript").appendChild(el);
-				if (ev.replaces && view.stream && view.stream.key === ev.replaces) view.stream = null;
 				if (ev.item.k === "assistant") linkToolResults();
 				if (ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
 				break;
@@ -533,13 +309,6 @@ import { store } from "../lib/shared/storage.ts";
 		else updateNav();
 	}
 
-	/** What pi is doing right now, in one word, for the work bar: the running step, else writing or thinking. */
-	function phase() {
-		const run = document.querySelector("#liveTools .tstate.run, #transcript .tstate.run")?.closest(".tool")?.querySelector(".tname");
-		if (run) return run.dataset.doing || "Working";
-		const blocks = S.view?.stream?.blocks.filter(Boolean) ?? [];
-		return blocks.at(-1)?.t === "text" ? "Writing" : "Thinking";
-	}
 	function refreshWork() {
 		const info = S.agents.get(S.current);
 		if (info && !$("workBar").hidden) $("workText").textContent = workLine(info);
@@ -803,23 +572,6 @@ import { store } from "../lib/shared/storage.ts";
 		return d;
 	}
 
-	// How a tool call reads in the transcript: an icon and a verb (present while it runs), then its target.
-	const TOOL_LOOK = [
-		[/^read$/, "file", "Read", "Reading"],
-		[/^(write)$/, "pencil", "Wrote", "Writing"],
-		[/edit|patch/, "pencil", "Edited", "Editing"],
-		[/^(bash|shell|exec|powershell)$/, "terminal", "Ran", "Running"],
-		[/^ls$/, "folder", "Listed", "Listing"],
-		[/grep|find|glob|search/, "search", "Searched", "Searching"],
-		[/web|fetch|url|browse/, "globe", "Fetched", "Fetching"],
-	];
-	function toolLook(name) {
-		const hit = TOOL_LOOK.find(([re]) => re.test(name || ""));
-		if (hit) return { icon: hit[1], verb: hit[2], doing: hit[3], known: true };
-		const pretty = String(name || "tool").replace(/^mcp__/, "").replace(/[_-]+/g, " ");
-		const verb = pretty.charAt(0).toUpperCase() + pretty.slice(1);
-		return { icon: "bolt", verb, doing: verb, known: false };
-	}
 	function setState(card, state) {
 		const st = card.querySelector(".tstate");
 		st.className = `tstate ${state}`;
@@ -1197,27 +949,6 @@ import { store } from "../lib/shared/storage.ts";
 		return several() && machineName(agent) ? `${name} on ${machineName(agent)}` : name;
 	}
 
-	/**
-	 * Speech (realtime calls, speech, recognition, voices) runs where the credentials are: the
-	 * session's own computer first, then any other online computer that can, through one of its sessions.
-	 */
-	async function speechCall(m, p, agent = S.current) {
-		const home = fleet.machineOf(agent);
-		const others = fleet.machines.filter((x) => x.id !== home && x.state === "online").map((x) => fleet.agentsOf(x.id)[0]).filter(Boolean);
-		const tries = [agent, ...others].filter(Boolean);
-		let last;
-		for (const a of tries) {
-			try {
-				return await fleet.call(a, m, p || {});
-			} catch (e) {
-				last = e;
-				// Only "this computer can't do speech" moves on; anything else is a real answer.
-				if (!/unavailable|not set up|no speech|no recogni|api key|sign.?in/i.test(String(e?.message))) throw e;
-			}
-		}
-		throw last || new Error("no computer can do speech");
-	}
-
 	function agentName(agent) {
 		return S.agents.get(agent)?.name || "pi";
 	}
@@ -1242,7 +973,7 @@ import { store } from "../lib/shared/storage.ts";
 
 	function workLine(info) {
 		if (info.compacting) return `Compacting context · ${elapsed(Date.now() - info.compacting.since)}${info.queued ? " · message queued" : ""}`;
-		return `${phase()}${info.since ? ` · ${elapsed(Date.now() - info.since)}` : ""}${info.queued ? " · message queued" : ""}`;
+		return `${transcript.phase}${info.since ? ` · ${elapsed(Date.now() - info.since)}` : ""}${info.queued ? " · message queued" : ""}`;
 	}
 
 	function setHeader() {
@@ -1254,7 +985,7 @@ import { store } from "../lib/shared/storage.ts";
 		if (!info) {
 			$("sessionName").textContent = S.device ? (S.agents.size ? "Choose a session" : "pi mobile") : "pi mobile";
 			const sub = $("sessionSub");
-			sub.textContent = several() ? `${fleet.machines.length} computers` : S.device?.host || "";
+			sub.textContent = several() ? `${connection.machines.length} computers` : S.device?.host || "";
 			sub.className = "session-sub";
 			dot.className = "dot gone";
 			$("modelBtn").hidden = true;
@@ -1442,7 +1173,7 @@ import { store } from "../lib/shared/storage.ts";
 
 	/** Whether voice mode can talk with this session: its computer's voice config may turn it off. */
 	function voiceMode(agent) {
-		return !S.voiceOff.has(fleet.machineOf(agent));
+		return !S.voiceOff.has(connection.machineOf(agent));
 	}
 
 	/** After any change to the composer text, including dictation filling it in. */
@@ -1503,9 +1234,9 @@ import { store } from "../lib/shared/storage.ts";
 	/** Sends a message to pi (the composer's text, or a draft); true once pi has it, else an error toast. */
 	async function sendText(text, images = [], agent = S.current, files = []) {
 		// An older pi-mobile ignores files: say so rather than send the message without them.
-		const machine = fleet.machineOf(agent);
+		const machine = connection.machineOf(agent);
 		if (files.length && machine && !S.features.get(machine)?.has("files")) {
-			toast(`${fleet.get(machine)?.name || "That computer"} runs an older pi-mobile; update it to send files`, "error");
+			toast(`${connection.get(machine)?.name || "That computer"} runs an older pi-mobile; update it to send files`, "error");
 			return false;
 		}
 		sending(true);
@@ -1935,7 +1666,7 @@ import { store } from "../lib/shared/storage.ts";
 							? STATUS_WORDS.map((name, u) => [name, shown.filter((a) => urgency(a) === u)])
 							: [["", sort === "name" ? [...shown].sort(byName) : [...shown].sort((a, b) => (b.active || 0) - (a.active || 0) || byName(a, b))]];
 					// A computer that can't be reached says so, instead of its sessions silently vanishing.
-					const away = query ? [] : fleet.machines.filter((m) => m.state !== "online" && m.state !== "connecting");
+					const away = query ? [] : connection.machines.filter((m) => m.state !== "online" && m.state !== "connecting");
 					// Redraw only what changed: a row replaced under a finger loses its tap.
 					const asks = (a) => [...(S.prompts.get(a.agent)?.values() || [])].map((p) => p.title);
 					const sig = JSON.stringify([
@@ -1985,7 +1716,7 @@ import { store } from "../lib/shared/storage.ts";
 			},
 			{
 				title: "Sessions",
-				subtitle: several() ? `On ${fleet.machines.length} computers` : `On ${S.device?.host || "your computer"}`,
+				subtitle: several() ? `On ${connection.machines.length} computers` : `On ${S.device?.host || "your computer"}`,
 				cls: "col",
 				// The first session, as before: focusing the search would bring up the keyboard over the list.
 				focusSel: ".sessions-list .row",
@@ -1995,7 +1726,7 @@ import { store } from "../lib/shared/storage.ts";
 
 	/** The last session on a computer isn't quit by `/close`: it starts a new session instead. */
 	function lastOnComputer(agent) {
-		return fleet.agentsOf(fleet.machineOf(agent)).length <= 1;
+		return connection.agentsOf(connection.machineOf(agent)).length <= 1;
 	}
 	/** What Close does to this session, in each place it's offered (session sheet, menu, confirm). */
 	function closeText(agent) {
@@ -2034,16 +1765,16 @@ import { store } from "../lib/shared/storage.ts";
 			// `/close` waits for pi to be idle: stop the run first, or it would wait for all of it.
 			if (busy) await call("abort", {}, agent);
 			if (!t.last) {
-				S.closing.add(agent);
+				sessions.startClosing(agent);
 				// If it doesn't leave (pi decided otherwise), a later stop must still be reported.
-				setTimeout(() => S.closing.delete(agent), 30_000);
+				setTimeout(() => sessions.stopClosing(agent), 30_000);
 			}
 			await call("close", {}, agent);
 			closeSheet();
 			toast(t.last ? "Starting a new session…" : `Closing ${a.name}…`);
 			return true;
 		} catch (e) {
-			S.closing.delete(agent);
+			sessions.stopClosing(agent);
 			toast(e.message, "error");
 			return false;
 		} finally {
@@ -2053,7 +1784,7 @@ import { store } from "../lib/shared/storage.ts";
 
 	/** Whether the session on screen can go back to one of your messages (its computer knows `redo`). */
 	function canRedo(agent = S.current) {
-		const machine = agent && fleet.machineOf(agent);
+		const machine = agent && connection.machineOf(agent);
 		return !!machine && !!S.features.get(machine)?.has("redo");
 	}
 
@@ -2116,7 +1847,7 @@ import { store } from "../lib/shared/storage.ts";
 
 	// ── documents ──────────────────────────────────────────────────────────────────
 	// The Markdown files pi wrote or edited in a session (src/documents.ts): a list, and a reader.
-	const canList = (agent = S.current) => !!agent && !!S.features.get(fleet.machineOf(agent))?.has("documents");
+	const canList = (agent = S.current) => !!agent && !!S.features.get(connection.machineOf(agent))?.has("documents");
 	const documentError = (e) => (/unknown request document/.test(e.message) ? "Update pi-mobile in that pi to read its documents on the phone." : `${e.message.charAt(0).toUpperCase()}${e.message.slice(1).replace(/\.?$/, ".")}`);
 	/** Whether asking again could help. */
 	const canRetry = (e) => e.message !== NOT_SHARED && !/unknown request/.test(e.message);
@@ -2721,7 +2452,7 @@ import { store } from "../lib/shared/storage.ts";
 					// pi's info event follows a moment later; the sheet we go back to is drawn now, so it needs the name already.
 					const cur = S.agents.get(agent);
 					if (cur) {
-						S.agents.set(agent, { ...cur, name: (r && typeof r.name === "string" ? r.name : value) || folder });
+						sessions.setAgent({ ...cur, name: (r && typeof r.name === "string" ? r.name : value) || folder });
 						if (agent === S.current) setHeader();
 						updateTitle();
 						renderAttention();
@@ -2758,11 +2489,11 @@ import { store } from "../lib/shared/storage.ts";
 	function newSessionSheet(machineId) {
 		// One session per computer that runs herdr carries the request there.
 		const starters = new Map();
-		for (const a of S.agents.values()) if (a.herdr && !starters.has(fleet.machineOf(a.agent))) starters.set(fleet.machineOf(a.agent), a.agent);
-		const target = machineId && starters.has(machineId) ? machineId : starters.has(fleet.machineOf(S.current)) ? fleet.machineOf(S.current) : [...starters.keys()][0];
+		for (const a of S.agents.values()) if (a.herdr && !starters.has(connection.machineOf(a.agent))) starters.set(connection.machineOf(a.agent), a.agent);
+		const target = machineId && starters.has(machineId) ? machineId : starters.has(connection.machineOf(S.current)) ? connection.machineOf(S.current) : [...starters.keys()][0];
 		const starter = starters.get(target);
-		const folders = [...new Set([...S.agents.values()].filter((a) => fleet.machineOf(a.agent) === target).map((a) => a.cwd))].sort();
-		const where = fleet.get(target)?.name || "your computer";
+		const folders = [...new Set([...S.agents.values()].filter((a) => connection.machineOf(a.agent) === target).map((a) => a.cwd))].sort();
+		const where = connection.get(target)?.name || "your computer";
 		openSheet((body) => {
 			if (starters.size > 1) {
 				section(body, "Computer");
@@ -2771,7 +2502,7 @@ import { store } from "../lib/shared/storage.ts";
 				seg.setAttribute("aria-label", "Computer");
 				if (starters.size > 2) seg.style.gridTemplateColumns = `repeat(${starters.size}, 1fr)`;
 				for (const id of starters.keys()) {
-					const b = el("button", "", fleet.get(id)?.name || "Computer");
+					const b = el("button", "", connection.get(id)?.name || "Computer");
 					b.setAttribute("aria-pressed", String(id === target));
 					b.onclick = () => id !== target && newSessionSheet(id);
 					seg.appendChild(b);
@@ -2779,7 +2510,7 @@ import { store } from "../lib/shared/storage.ts";
 				body.appendChild(seg);
 			}
 			const folder = el("input");
-			folder.value = (fleet.machineOf(S.current) === target && S.agents.get(S.current)?.cwd) || folders[0] || "";
+			folder.value = (connection.machineOf(S.current) === target && S.agents.get(S.current)?.cwd) || folders[0] || "";
 			folder.placeholder = "/path/to/project";
 			folder.setAttribute("list", "folders");
 			const list = el("datalist");
@@ -2937,12 +2668,12 @@ import { store } from "../lib/shared/storage.ts";
 			}
 			section(body, "Computers");
 			g = group(body);
-			for (const m of fleet.machines) {
+			for (const m of connection.machines) {
 				const on = m.state === "online";
 				row(g, {
 					lead: el("span", `lead dot ${on ? "idle" : "gone"}`),
 					title: m.name || "Computer",
-					sub: on ? `${fleet.agentsOf(m.id).length} session${fleet.agentsOf(m.id).length === 1 ? "" : "s"}` : awayLine(m),
+					sub: on ? `${connection.agentsOf(m.id).length} session${connection.agentsOf(m.id).length === 1 ? "" : "s"}` : awayLine(m),
 					trail: icon("chev-right", "trail"),
 					onclick: () => machineSheet(m.id),
 				});
@@ -2967,7 +2698,7 @@ import { store } from "../lib/shared/storage.ts";
 			const note = el("p", "note");
 			note.append(icon("lock"), "End-to-end encrypted");
 			body.appendChild(note);
-		}, { title: "pi mobile", subtitle: several() ? `Connected to ${fleet.machines.length} computers` : `Connected to ${S.device?.host || "your computer"}` });
+		}, { title: "pi mobile", subtitle: several() ? `Connected to ${connection.machines.length} computers` : `Connected to ${S.device?.host || "your computer"}` });
 	}
 
 	async function pairSheet() {
@@ -3038,22 +2769,10 @@ import { store } from "../lib/shared/storage.ts";
 	}
 
 	// ── several sessions ───────────────────────────────────────────────────────────
-	function urgency(a) {
-		return S.prompts.get(a.agent)?.size || a.status === "waiting" ? 0 : a.status === "working" || a.compacting ? 1 : 2;
-	}
 	/** A session's status dot: compacting between runs counts as working. */
 	function dotState(a) {
 		return a.status === "idle" && a.compacting ? "working" : a.status;
 	}
-	function reachable(agent) {
-		const id = fleet.machineOf(agent);
-		return !id || fleet.state(id) === "online" || fleet.state(id) === "connecting";
-	}
-	function sortedAgents() {
-		// A computer that can't be reached is one "Offline" row, not a list of sessions that won't answer.
-		return [...S.agents.values()].filter((a) => reachable(a.agent)).sort((a, b) => urgency(a) - urgency(b));
-	}
-
 	/** A pill for other sessions that are waiting on you; tap to go there. */
 	function renderAttention() {
 		const others = sortedAgents().filter((a) => a.agent !== S.current && urgency(a) === 0);
@@ -3083,8 +2802,8 @@ import { store } from "../lib/shared/storage.ts";
 
 	/** Per computer: will it notify this phone, and if not, why (issue #4). */
 	function notifyLines(body) {
-		if (!fleet.machines.length) return;
-		for (const m of fleet.machines) {
+		if (!connection.machines.length) return;
+		for (const m of connection.machines) {
 			const name = m.name || "Your computer";
 			let line;
 			if (!S.push.on) line = `${name} won't notify this phone: notifications are off.`;
@@ -3139,22 +2858,22 @@ import { store } from "../lib/shared/storage.ts";
 				sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(S.push.key) });
 				S.push.key = b64u(new Uint8Array(sub.options.applicationServerKey));
 				S.push.fromSub = true;
-				const ok = await Promise.all(fleet.machines.map((m) => shareSubscription(m.id, sub)));
+				const ok = await Promise.all(connection.machines.map((m) => shareSubscription(m.id, sub)));
 				// Never "on" with nothing registered: say which computer refused and why.
 				if (!ok.some(Boolean)) {
 					await sub.unsubscribe().catch(() => {});
 					S.push.on = false;
-					const why = fleet.machines.map((m) => `${m.name || "your computer"}: ${m.state !== "online" ? "not reachable" : S.notifyWhy.get(m.id) || "no answer"}`);
+					const why = connection.machines.map((m) => `${m.name || "your computer"}: ${m.state !== "online" ? "not reachable" : S.notifyWhy.get(m.id) || "no answer"}`);
 					throw new Error(`no computer accepted this phone (${why.join("; ")}). Try again when it is online.`);
 				}
 				S.push.on = true;
 				const missed = ok.filter((x) => !x).length;
 				toast(missed ? `Notifications on (${missed} computer${missed === 1 ? "" : "s"} not yet: see the menu)` : "Notifications on");
 			} else {
-				await Promise.all(fleet.machines.map((m) => fleet.rpc(m.id, "push", { subscription: null }).catch(() => {})));
+				await Promise.all(connection.machines.map((m) => connection.rpcOn(m.id, "push", { subscription: null }).catch(() => {})));
 				await sub?.unsubscribe();
 				S.push.on = false;
-				for (const m of fleet.machines) S.notifyOn.set(m.id, false);
+				for (const m of connection.machines) S.notifyOn.set(m.id, false);
 				toast("Notifications off");
 			}
 		} catch (e) {
@@ -3170,16 +2889,16 @@ import { store } from "../lib/shared/storage.ts";
 		try {
 			sub ||= await (await navigator.serviceWorker.ready).pushManager.getSubscription();
 			if (!sub) return false;
-			const hub = await fleet.rpc(id, "push", { subscription: sub.toJSON() });
+			const hub = await connection.rpcOn(id, "push", { subscription: sub.toJSON() });
 			if (hub?.pushKey && S.push.key && hub.pushKey !== S.push.key) {
-				const source = fleet.machines.find((m) => m.id !== id && m.state === "online" && S.pushKeys.get(m.id) === S.push.key);
+				const source = connection.machines.find((m) => m.id !== id && m.state === "online" && S.pushKeys.get(m.id) === S.push.key);
 				if (!source) {
 					S.notifyWhy.set(id, "it signs notifications with another key; turn notifications off and on again");
 					S.notifyOn.set(id, false);
 					return false;
 				}
-				const vapid = await fleet.rpc(source.id, "vapid", {});
-				await fleet.rpc(id, "push", { subscription: sub.toJSON(), vapid });
+				const vapid = await connection.rpcOn(source.id, "vapid", {});
+				await connection.rpcOn(id, "push", { subscription: sub.toJSON(), vapid });
 			}
 			S.pushKeys.set(id, S.push.key);
 			S.notifyOn.set(id, true);
@@ -3206,9 +2925,8 @@ import { store } from "../lib/shared/storage.ts";
 			S.push.key = vapid.publicKey;
 			S.push.fromSub = true;
 			await Promise.all(
-				fleet.machines.map((m) =>
-					fleet
-						.rpc(m.id, "push", { subscription: sub.toJSON(), vapid })
+				connection.machines.map((m) =>
+					connection.rpcOn(m.id, "push", { subscription: sub.toJSON(), vapid })
 						.then(() => S.pushKeys.set(m.id, vapid.publicKey))
 						.catch(() => {}),
 				),
@@ -3226,16 +2944,9 @@ import { store } from "../lib/shared/storage.ts";
 	}
 
 	function forgetMachine(id) {
-		for (const a of fleet.remove(id)) {
-			returned(a);
-			S.agents.delete(a);
-			S.prompts.delete(a);
-		}
-		if (!fleet.machines.length) return unpaired("You removed every computer");
-		if (!S.agents.has(S.current)) {
-			S.current = pickAgent();
-			loadCurrent();
-		} else setHeader();
+		for (const a of connection.remove(id)) sessions.remove(a);
+		if (!connection.machines.length) return unpaired("You removed every computer");
+		if (!transcript.leaveMissing()) setHeader();
 		renderAttention();
 		sheetLive?.();
 		void rotatePushKey();
@@ -3243,9 +2954,9 @@ import { store } from "../lib/shared/storage.ts";
 
 	/** One computer: where it is, how it's doing, and Remove. */
 	function machineSheet(id) {
-		const m = fleet.machines.find((x) => x.id === id);
+		const m = connection.machines.find((x) => x.id === id);
 		if (!m) return;
-		const sessions = fleet.agentsOf(id).map((a) => S.agents.get(a)).filter(Boolean);
+		const sessions = connection.agentsOf(id).map((a) => S.agents.get(a)).filter(Boolean);
 		openSheet(
 			(body) => {
 				if (sessions.length) {
@@ -3272,7 +2983,7 @@ import { store } from "../lib/shared/storage.ts";
 					b.onclick = async () => {
 						if (!confirm(`Remove ${m.name}? Its sessions leave your list and it can't reach this phone any more.`)) return;
 						closeSheet();
-						await fleet.rpc(id, "revoke", { ids: [m.d] }).catch(() => {});
+						await connection.rpcOn(id, "revoke", { ids: [m.d] }).catch(() => {});
 						forgetMachine(id);
 						toast(`${m.name} removed`);
 					};
@@ -3299,13 +3010,13 @@ import { store } from "../lib/shared/storage.ts";
 		if (!next) return;
 		const { fromId, offer } = next;
 		const done = () => {
-			fleet.rpc(fromId, "offerDone", { id: offer.id }).catch(() => {});
+			connection.rpcOn(fromId, "offerDone", { id: offer.id }).catch(() => {});
 			S.offers.shift();
 			closeSheet();
 			if (S.offers.length) setTimeout(showOffer, 300);
 		};
 		const add = () => {
-			fleet.add({ machine: offer.machine.id, name: offer.machine.name, origin: offer.origin, d: offer.d, k: offer.k });
+			connection.add({ machine: offer.machine.id, name: offer.machine.name, origin: offer.origin, d: offer.d, k: offer.k });
 			toast(`${offer.machine.name} added`);
 			done();
 		};
@@ -3326,7 +3037,7 @@ import { store } from "../lib/shared/storage.ts";
 				const no = el("button", "btn", "Not now");
 				no.onclick = async () => {
 					// Leave nothing behind there: this phone's key on that computer is revoked.
-					await fleet.rpcTo({ origin: offer.origin, d: offer.d, k: offer.k }, "revoke", { ids: [offer.d] }).catch(() => {});
+					await connection.rpcTo({ origin: offer.origin, d: offer.d, k: offer.k }, "revoke", { ids: [offer.d] }).catch(() => {});
 					done();
 				};
 				body.append(yes, no);
@@ -3337,13 +3048,13 @@ import { store } from "../lib/shared/storage.ts";
 
 	/** Another of your computers says this one was removed (`/remote remove`). */
 	async function machineRemovedElsewhere(fromId, offer) {
-		const m = fleet.byMachine(offer?.machine?.id);
+		const m = connection.byMachine(offer?.machine?.id);
 		if (m && !m.primary) {
-			await fleet.rpc(m.id, "revoke", { ids: [m.d] }).catch(() => {});
+			await connection.rpcOn(m.id, "revoke", { ids: [m.d] }).catch(() => {});
 			forgetMachine(m.id);
 			toast(`${m.name} removed`);
 		}
-		fleet.rpc(fromId, "offerDone", { id: offer.id }).catch(() => {});
+		connection.rpcOn(fromId, "offerDone", { id: offer.id }).catch(() => {});
 	}
 
 	/**
@@ -3598,16 +3309,9 @@ import { store } from "../lib/shared/storage.ts";
 		const body = await res.json();
 		if (!res.ok || !body.b) throw new Error(body.error || `HTTP ${res.status}`);
 		const out = open(key, body.b);
-		if (primary) fleet.add({ machine: out.machine?.id, name: out.host, d: out.d, k: out.k, primary: true });
-		else fleet.add({ machine: out.machine?.id, name: out.host, origin: url.origin, d: out.d, k: out.k });
+		if (primary) connection.add({ machine: out.machine?.id, name: out.host, d: out.d, k: out.k, primary: true });
+		else connection.add({ machine: out.machine?.id, name: out.host, origin: url.origin, d: out.d, k: out.k });
 		return out.host;
-	}
-
-	function openAgent(agent) {
-		if (!agent || agent === S.current) return;
-		S.current = agent;
-		store.set(AGENT_KEY, agent);
-		if (S.agents.has(agent)) loadCurrent();
 	}
 
 	// ── misc ───────────────────────────────────────────────────────────────────────
@@ -3882,7 +3586,7 @@ import { store } from "../lib/shared/storage.ts";
 		// Opened from a notification: jump to that session.
 		const query = new URLSearchParams(location.search);
 		const fromPush = query.get("agent");
-		if (fromPush) store.set(AGENT_KEY, fromPush);
+		if (fromPush) sessions.remember(fromPush);
 		// "Add" on an offer's notification: accepted as soon as the offer arrives on the stream.
 		if (query.get("accept")) S.accepted = query.get("accept");
 		if (location.search) history.replaceState(null, "", location.pathname + location.hash);
@@ -3924,7 +3628,7 @@ import { store } from "../lib/shared/storage.ts";
 		sessionLabel,
 		speechCall,
 		machineLabel: (agent) => (several() ? machineName(agent) : ""),
-		machineOf: (agent) => fleet.machineOf(agent),
+		machineOf: connection.machineOf,
 		voiceMode,
 		reachable,
 		openAgent,

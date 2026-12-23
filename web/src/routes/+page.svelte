@@ -1,9 +1,19 @@
 <script>
 	import { onMount } from "svelte";
 	import "../app.css";
+	import { share } from "../legacy/state.svelte.ts";
+	import { setConnectionStore } from "../lib/connection/connection.svelte.ts";
+	import { setSessionsStore } from "../lib/sessions/sessions.svelte.ts";
+	import { setTranscriptStore } from "../lib/transcript/transcript.svelte.ts";
+
+	// In this order: a store gets the ones it needs, which were created before it.
+	const connection = setConnectionStore();
+	const sessions = setSessionsStore();
+	const transcript = setTranscriptStore();
 
 	// The scripts look up the elements below by ID as they load, so they start once the page is mounted.
 	onMount(() => {
+		share({ connection, sessions, transcript });
 		import("../legacy/main.js");
 	});
 </script>

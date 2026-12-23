@@ -39,6 +39,7 @@ The transcript becomes a keyed list of items. The live area (`renderStream`, `#l
 - `mdNode` makes `pre` and `table` focusable. Do it in one Svelte action in `shared/markdown/`, because stories 07, 10 and 12 reuse it.
 - `view` stays raw (story 02), so give the item list its own field in the transcript store.
 - `shared/markdown/md.ts` escapes everything first. It stays the only source of `{@html}` in the app. Say so in `docs/ui.md`.
+- Noticed in story 02 (read in the code, not tested, older than this epic): opening a session the phone doesn't know yet, e.g. from a notification, puts it on screen, but nothing loads it when its info arrives. Check it while moving the transcript.
 
 ## Testing
 - Shots `app`, both themes and widths, with `--forced`.
