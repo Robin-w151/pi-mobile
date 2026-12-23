@@ -90,7 +90,7 @@ On the iPhone, in the Home Screen app, unless noted.
 1. **T4, minor:** in flight mode the app opens from its copy, but shows an endless loading indicator instead of saying that it can't reach pi. The user rates it as not important, so it doesn't hold up the epic. Not investigated yet. Epic 0002 rebuilds this screen.
 
 ## Acceptance criteria
-- [ ] Code changes of all stories reviewed; no open concerns (or concerns recorded as findings).
+- [x] Code changes of all stories reviewed; no open concerns (or concerns recorded as findings). (Claude reviewed #28 on 23 December 2026 and fixed its seven issues. The user accepted that as the review.)
 - [x] Automated checks pass. (Run by Claude on 23 December 2026 in a clean checkout of `97e7c1b`: 287 tests, both type checks and the `app` and `pairing` shots.)
 - [ ] Every manual test case passes, covering every epic goal and every story's acceptance criteria.
 - [ ] User signs off; epic Status set to Done.
