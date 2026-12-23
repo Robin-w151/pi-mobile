@@ -9,6 +9,14 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 - Try it: `pi -e ./src/index.ts`, then `/remote`.
 - Browser end-to-end checks (need a running pi and Playwright): `test/e2e/` (see `docs/voice.md` → Verification).
 
+## CI
+
+`.github/workflows/ci.yml` runs on pull requests and on pushes to `main`. To run the same checks locally, build once, then start the rest directly, so nothing rebuilds `web/build/` under them:
+
+- Job `check`: `npm ci`, `npm run build`, `npm run typecheck`, `npm run check`, `npm test --ignore-scripts` (skips the build in `pretest`).
+- Job `shots`: `npm ci`, `npm run build`, `node test/ui/shots.mjs --only app,pairing --theme dark --width 390`, `node --experimental-strip-types --no-warnings test/ui/sw.mjs`. The PNGs and `report.json` are the run's `shots` download, also when it fails.
+- Pin every action to a full commit SHA with its version in a comment: the repository rejects tags.
+
 ## Testing
 
 - One file: `PI_MOBILE_TAILSCALE=off node --experimental-strip-types --no-warnings --test test/<name>.test.ts` (the env var is what `npm test` sets). It doesn't build: tests that need the app (`snapshot`, `hub`, `pack`, `sw`) use what is in `web/build/`.

@@ -2,7 +2,7 @@
 
 **Epic:** [0001 SvelteKit shell and npm package](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** In progress
 **Depends on:** 06, 07
 **Size:** M — two jobs, with some uncertainty about Chrome and timing on the runner
 
@@ -22,13 +22,15 @@ Newer commits cancel older runs of the same pull request. The workflow only need
 - [ ] Given a pull request, when opened, then both jobs run and pass.
 - [ ] Given a failing test, type error or accessibility violation, when pushed, then the matching job fails.
 - [ ] Given a finished shots job, when opening the run, then the screenshots can be downloaded.
-- [ ] Given the workflow file, when read, then its permissions are `contents: read`, and every action, GitHub's own included, is pinned to a full commit SHA with its version in a comment.
+- [x] Given the workflow file, when read, then its permissions are `contents: read`, and every action, GitHub's own included, is pinned to a full commit SHA with its version in a comment.
 
 ## Technical notes
 - Story 10 makes the jobs `check` and `shots` required on `main`. Keep these names, and don't reuse them in another workflow, because GitHub can't tell equal names apart.
 - Node 22, the lowest version in `engines`. `actions/checkout`, `actions/setup-node` and `actions/upload-artifact` are all at v7. Pin each to its full commit SHA: the repository setting from story 07 rejects tags.
-- Set `CHROME` to the runner's Chrome. `TODO: confirm` that it starts with its sandbox; otherwise use a wrapper with `--no-sandbox`, written in the workflow.
-- `npm test` builds through `pretest`. Avoid building twice where it is simple.
+- `CHROME` is the runner's `/usr/bin/google-chrome`, with its sandbox. Ubuntu 24.04 blocks the sandbox of a Chrome that Puppeteer downloads, but has an AppArmor profile that allows it for `/opt/google/chrome/chrome` ([Puppeteer: Troubleshooting](https://pptr.dev/troubleshooting)). Locally, both browser tests pass as a normal user with Chromium's sandbox on. `TODO: confirm` on the first pull request; otherwise use a wrapper with `--no-sandbox`, written in the workflow.
+- Each job builds once: `npm test --ignore-scripts` skips `pretest`, and the browser tests are started with `node` instead of `npm run`.
+- The shots job fetches the whole history, because `test/ui/sw.mjs` takes the old app from commit `3031b96`.
+- The screenshot step has its own time limit below the job's: reaching the job's limit would cancel the upload too.
 - Some tests use real timers and ports. If one is flaky on the runner, fix the cause. Don't skip or retry it.
 
 ## Testing

@@ -66,7 +66,7 @@ Technical choices:
 | 05 | [SvelteKit shell](05-sveltekit-shell.md) | Claude | L | 02, 03, 04 | Done |
 | 06 | [Service worker with vite-plugin-pwa](06-service-worker.md) | Claude | M | 05 | Done |
 | 07 | [Enable GitHub Actions](07-enable-actions.md) | Human | S | – | Done |
-| 08 | [CI for pull requests](08-pull-request-ci.md) | Claude | M | 06, 07 | Todo |
+| 08 | [CI for pull requests](08-pull-request-ci.md) | Claude | M | 06, 07 | In progress |
 | 09 | [Release workflow](09-release-workflow.md) | Claude | M | 08 | Todo |
 | 10 | [First release](10-first-release.md) | Human | S | 09 | Todo |
 | 11 | [Switch the sandbox to the package](11-switch-sandbox.md) | Human | L | 10 | Todo |
