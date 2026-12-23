@@ -37,7 +37,7 @@ Move the bottom of the app to `web/src/lib/composer/`:
 
 ## Technical notes
 - Old code writes to `#input` directly and then calls `autosize` and `updateSend`. Read the element's value, or listen for changes from both sides. `bind:value` alone misses writes from outside.
-- `html.kb`, `--kb` and `--kb-ms` drive the layout with the keyboard open. Move `watchKeyboard` to `composer/keyboard/keyboard.ts` unchanged.
+- `html.kb` and `--kb` drive the layout with the keyboard open. Move `watchKeyboard` to `composer/keyboard/keyboard.ts` unchanged.
 - `renderAttachments` is also used by the sheet that edits a message (story 10). Make it a component that takes a list, in `shared/attachments/` with the rules for sizes and scaling.
 - The shots read `window.PiMobile.autosize` and `PiDraft.open`.
 

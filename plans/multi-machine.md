@@ -94,7 +94,7 @@ The new-session sheet gains a machine picker, listing only machines with a herdr
 Voice mode follows one session at a time and can switch mid-call; that session may live on a machine without voice credentials.
 
 - **Match sessions by machine too.**
-  - Move the `switch_session` scoring from `web/voice.js` into `web/voice-core.js` as `matchSession(list, said)`; the native app shares that file (`plans/native-apps.md` D3).
+  - Move the `switch_session` scoring from `web/voice.js` into `web/voice-core.js` as `matchSession(list, said)`.
   - It matches machine names ("the api session on the box"). A name that fits two machines returns both, and pi asks "On the laptop or the box?".
   - In `src/voice/realtime.ts`, the tool description says "on any of the developer's machines".
 - **Say the machine only when it helps:** only while more than one machine is known ("api on the box needs you").
@@ -123,13 +123,12 @@ On the laptop and two Hetzner boxes over Tailscale:
 Then update:
 - `README.md`: a "Several machines" section with the four owner steps above, and a note on machine names in certificate logs;
 - the comparison table;
-- `docs/ui.md` with the new components;
-- `plans/native-apps.md` if anything changed.
+- `docs/ui.md` with the new components.
 
 ## Status (2026-10-11, on `main`, 0.2.0)
 
-- **Done:** steps 1–7, the code-checkable part of step 8 (README "Several computers", the comparison table, `docs/ui.md`, `plans/native-apps.md`), and **Add** on the offer's notification (Android).
-  - **Scan in Add a computer** (2026-10-11): a camera scan sheet in `web/app.js` reads with `BarcodeDetector`, else the vendored jsQR 1.4.0 (`web/qr.js`, Apache-2.0, licence in `web/qr.LICENSE`, 130 KB minified, loaded on first use). A pi link goes through the paste flow. In the iPhone app, Scan uses the native VisionKit scanner (bridge `scan`, gated on `window.PiNative.scan`).
+- **Done:** steps 1–7, the code-checkable part of step 8 (README "Several computers", the comparison table, `docs/ui.md`), and **Add** on the offer's notification (Android).
+  - **Scan in Add a computer** (2026-10-11): a camera scan sheet in `web/app.js` reads with `BarcodeDetector`, else the vendored jsQR 1.4.0 (`web/qr.js`, Apache-2.0, licence in `web/qr.LICENSE`, 130 KB minified, loaded on first use). A pi link goes through the paste flow.
   - **Step 6** checked end to end: the picker shows only the chosen computer's folders, and the spawn runs there (`npm run shots -- --only machines`, "new session on the box").
   - The command is `bin/pi-mobile.mjs`: plain JavaScript, because Node won't strip TypeScript types inside `node_modules`, so `npx` runs it on a fresh box. The Tailscale Serve logic is `bin/tailscale.mjs`, shared with the hub (`src/expose.ts` re-exports it), so `enrol` finds a box's address exactly as its hub does.
 - **Covered by tests:**
@@ -138,7 +137,6 @@ Then update:
   - `matchSession`;
   - `npm run shots -- --only machines`, in both themes at 390 and 320 px;
   - `test/qr.test.ts`: jsQR reads the QR `/remote` draws, on light and dark terminals; `npm run shots -- --only scan`: every scan-sheet state, and both decoders against a fake camera;
-  - `BridgeTests`: the native `scan` replies (link, cancelled, busy).
 - **Not built:** nothing.
 - **What remains** is the real-world check in step 8, which needs the owner's laptop and two boxes on Tailscale:
   - `add` for each box over real ssh, with `tailscale serve` on a real box, then approve on the phone;
@@ -146,7 +144,7 @@ Then update:
   - `remove` a box;
   - voice-switch from a box session to a laptop session and back;
   - open the app from the Home Screen while the laptop sleeps (and the iOS offline launch);
-  - scan a real `/remote pair` QR in Safari (jsQR) and in the iPhone app (VisionKit);
+  - scan a real `/remote pair` QR in Safari (jsQR);
   - Chrome Local Network Access on Android.
 - **Not verified** (part of that check):
   - `/remote add` over real ssh, and `tailscale serve` on a real box;

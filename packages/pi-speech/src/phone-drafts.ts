@@ -27,8 +27,8 @@ import { recognizerHints, type Vocabulary } from "./vocab.ts";
 /** One chunk (10-15 s of 16 kHz WAV is about 0.5 MB) or one change by voice; generous, but bounded. */
 export const MAX_CHUNK = 4 * 1024 * 1024;
 /**
- * The last piece, a change by voice, or a whole recording from a recorder that can't send chunks (the
- * iPhone app records natively): the same limit as `transcribe`.
+ * The last piece, a change by voice, or a whole recording from a recorder that can't send chunks:
+ * the same limit as `transcribe`.
  */
 export const MAX_RECORDING = 20 * 1024 * 1024;
 /** Removed points stay (struck through on the phone) this long. */

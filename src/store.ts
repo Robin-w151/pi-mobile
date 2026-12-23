@@ -6,8 +6,6 @@ import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 import { httpsUrl } from "../bin/https-url.mjs";
 import { b64u, randomKey } from "./crypto.ts";
-import type { ApnsConfig, ApnsToken } from "./apns.ts";
-import type { RelayTarget } from "./relay.ts";
 import { generateVapid, type PushSubscriptionJSON, type Vapid } from "./webpush.ts";
 
 /** Every paired device has full control. (A view-only role existed until 0.1.3.) */
@@ -36,8 +34,6 @@ export interface Config {
 	tailscale?: boolean;
 	/** HTTPS addresses of your other machines that aren't on Tailscale (`*.ts.net` is always allowed). */
 	machineOrigins?: string[];
-	/** iPhone push through Apple (APNs) with your own `.p8` key; set with /remote settings. */
-	apns?: ApnsConfig;
 }
 
 export interface Device {
@@ -239,12 +235,13 @@ export class OfferStore {
 /** VAPID keys and each device's push subscription. Only the hub writes it. */
 export class PushStore {
 	private readonly path: string;
-	private state: { vapid: Vapid; subs: Record<string, PushSubscriptionJSON>; apns?: Record<string, ApnsToken>; relay?: Record<string, RelayTarget> };
+	private state: { vapid: Vapid; subs: Record<string, PushSubscriptionJSON> };
 
 	constructor(dir = stateDir()) {
 		this.path = join(dir, "push.json");
-		const raw = readJson<{ vapid?: Vapid; subs?: Record<string, PushSubscriptionJSON>; apns?: Record<string, ApnsToken>; relay?: Record<string, RelayTarget> }>(this.path, {});
-		this.state = { vapid: raw.vapid ?? generateVapid(), subs: raw.subs ?? {}, apns: raw.apns ?? {}, relay: raw.relay ?? {} };
+		const raw = readJson<{ vapid?: Vapid; subs?: Record<string, PushSubscriptionJSON> }>(this.path, {});
+		// Only these two: older files may also hold `apns` and `relay` (the removed native apps), dropped at the next save.
+		this.state = { vapid: raw.vapid ?? generateVapid(), subs: raw.subs ?? {} };
 		if (!raw.vapid) this.save();
 	}
 
@@ -265,30 +262,6 @@ export class PushStore {
 	set(deviceId: string, sub: PushSubscriptionJSON | undefined): void {
 		if (sub) this.state.subs[deviceId] = sub;
 		else delete this.state.subs[deviceId];
-		this.save();
-	}
-
-	/** iPhone app device tokens (APNs), beside the Web Push subscriptions. */
-	apnsEntries(): [string, ApnsToken][] {
-		return Object.entries(this.state.apns ?? {});
-	}
-
-	setApns(deviceId: string, token: ApnsToken | undefined): void {
-		const all = (this.state.apns ??= {});
-		if (token) all[deviceId] = token;
-		else delete all[deviceId];
-		this.save();
-	}
-
-	/** App Store app: a push relay URL and its capability for this device (the token stays with the relay). */
-	relayEntries(): [string, RelayTarget][] {
-		return Object.entries(this.state.relay ?? {});
-	}
-
-	setRelay(deviceId: string, target: RelayTarget | undefined): void {
-		const all = (this.state.relay ??= {});
-		if (target) all[deviceId] = target;
-		else delete all[deviceId];
 		this.save();
 	}
 

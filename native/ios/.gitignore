@@ -1,6 +1,0 @@
-*.xcodeproj/
-*.xcworkspace/
-DerivedData/
-build/
-.build/
-*.xcresult

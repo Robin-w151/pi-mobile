@@ -12,11 +12,9 @@
 //   /remote add <host> add a machine you can ssh to; your phone approves it (also `pi-mobile add`)
 //   /remote remove <m> remove a machine from your phone's list
 
-import { readFileSync, unwatchFile, watchFile } from "node:fs";
-import { homedir } from "node:os";
+import { unwatchFile, watchFile } from "node:fs";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
-import { apnsKeyProblem } from "./apns.ts";
 import { agentId, Bridge } from "./bridge.ts";
 import { othersOnHub, registerClose } from "./close.ts";
 import { registerRedo } from "./redo.ts";
@@ -43,7 +41,7 @@ const SUBCOMMANDS = [
 	{ value: "pair", label: "pair", description: "Pair another device" },
 	{ value: "off", label: "off", description: "Stop sharing this session or the whole machine" },
 	{ value: "devices", label: "devices", description: "Paired devices; revoke one" },
-	{ value: "settings", label: "settings", description: "Exposure, HTTPS address, port, iPhone push" },
+	{ value: "settings", label: "settings", description: "Exposure, HTTPS address, port" },
 	{ value: "add", label: "add", description: "Add a machine you can ssh to (your phone approves it)" },
 	{ value: "remove", label: "remove", description: "Remove a machine from your phone's list" },
 ];
@@ -415,8 +413,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 		const cfg = loadConfig();
 		const url = `HTTPS address (voice, lock-screen notifications): ${cfg.publicUrl ?? (cfg.tailscale === false ? "none" : "automatic with Tailscale")}`;
 		const port = `Port: ${cfg.port}`;
-		const apns = `iPhone push (APNs): ${cfg.apns?.keyFile ? `${cfg.apns.topic} · key ${cfg.apns.keyId}${cfg.apns.sandbox ? " · sandbox" : ""}` : "off"}`;
-		const pick = await c.ui.select("pi-mobile settings", [url, port, apns, "Done"]);
+		const pick = await c.ui.select("pi-mobile settings", [url, port, "Done"]);
 		const next: Config = { ...cfg };
 		if (pick === url) {
 			const v = await c.ui.input(`HTTPS address that forwards to port ${cfg.port}; empty for automatic (Tailscale Serve)`, cfg.publicUrl ?? "https://");
@@ -432,30 +429,6 @@ export default function piMobile(pi: ExtensionAPI): void {
 			const n = Number(v);
 			if (!Number.isInteger(n) || n < 1024 || n > 65535) return c.ui.notify("Port must be 1024–65535.", "warning");
 			next.port = n;
-		} else if (pick === apns) {
-			const a = cfg.apns;
-			const keyFile = await c.ui.input("Path to the AuthKey_….p8 file from developer.apple.com (Keys); empty turns iPhone push off", a?.keyFile ?? "");
-			if (keyFile === undefined) return;
-			if (!keyFile.trim()) next.apns = undefined;
-			else {
-				const file = keyFile.trim().replace(/^~(?=\/)/, homedir());
-				let problem: string | undefined;
-				try {
-					problem = apnsKeyProblem(readFileSync(file, "utf8"));
-				} catch {
-					problem = "can't read the file";
-				}
-				if (problem) return c.ui.notify(`${file}: ${problem}.`, "warning");
-				const keyId = await c.ui.input("Key ID (10 characters, also in the file name)", a?.keyId ?? /AuthKey_(\w{10})/.exec(file)?.[1] ?? "");
-				if (!keyId?.trim()) return;
-				const teamId = await c.ui.input("Team ID (Membership details)", a?.teamId ?? "");
-				if (!teamId?.trim()) return;
-				const topic = await c.ui.input("The app's bundle ID", a?.topic ?? "");
-				if (!topic?.trim()) return;
-				const env = await c.ui.select("Default APNs environment", ["production — TestFlight and App Store builds", "sandbox — builds run from Xcode"]);
-				if (!env) return;
-				next.apns = { keyFile: file, keyId: keyId.trim(), teamId: teamId.trim(), topic: topic.trim(), sandbox: env.startsWith("sandbox") };
-			}
 		} else return;
 		saveConfig(next);
 		// Linked pi processes re-read the config when they reconnect, so restarting the hub applies it everywhere.

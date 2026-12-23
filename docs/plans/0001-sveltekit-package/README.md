@@ -59,7 +59,7 @@ Technical choices:
 ## Stories
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
-| 01 | [Remove native apps and push relay](01-remove-native-apps.md) | Claude | M | – | In progress |
+| 01 | [Remove native apps and push relay](01-remove-native-apps.md) | Claude | M | – | Done |
 | 02 | [Screenshot baseline and comparison](02-screenshot-baseline.md) | Claude | M | 01 | Todo |
 | 03 | [Single scoped package](03-single-package.md) | Claude | M | 01 | Todo |
 | 04 | [Hub support for a built app](04-hub-built-app.md) | Claude | S | 01 | Todo |

@@ -159,7 +159,7 @@
 
 /* iOS Home Screen app: the status bar blurs whatever is under it, and the header is translucent with its
    own backdrop blur, so the top looked smeared (iOS 26/27). Keep at least 8 px of room there and paint it
-   solid with .statusbar-cover. Only here: the iPhone app's web view draws its own status bar area. */
+   solid with .statusbar-cover. */
 @supports (-webkit-touch-callout: none) {
 	@media (display-mode: standalone) {
 		:root { --safe-t: max(8px, env(safe-area-inset-top, 0px)); --statusbar-cover-h: var(--safe-t); }
@@ -184,7 +184,7 @@ button:disabled { opacity: .45; cursor: default; }
 .i.sm { width: 16px; height: 16px; }
 .i.md { width: 18px; height: 18px; }
 
-#app { display: flex; flex-direction: column; height: 100dvh; transition: height var(--kb-ms, 0ms) var(--ease); }
+#app { display: flex; flex-direction: column; height: 100dvh; }
 /* The on-screen keyboard is up (app.js `keyboard`): the app fits above it, so the header stays and the composer
    sits on the keyboard; the bottom safe-area inset belongs to the screen's edge, which the keyboard covers. */
 html.kb #app { height: calc(100dvh - var(--kb, 0px)); }
@@ -223,7 +223,7 @@ header#top.bare .chev, header#top.bare .dot { display: none; }
 .icon-btn:active { background: var(--panel-2); }
 .icon-btn.small { width: 36px; height: 36px; }
 @media (max-width: 360px) { .model-btn { max-width: 26vw; padding: 0 10px; } }
-/* Very narrow (the iOS app's largest text sizes narrow the viewport to ~244 px): the session name
+/* Very narrow (page zoom on a phone narrows the viewport): the session name
    keeps the room; the model moves into the menu ("Model" row, shown only at this width). */
 @media (max-width: 300px) {
 	header#top { gap: 0; padding-right: 2px; padding-left: 2px; }
@@ -480,7 +480,7 @@ pre.diff .h { color: var(--muted); }
 @keyframes rise { from { transform: translateY(12px); opacity: 0; } }
 
 /* ── composer ─────────────────────────────────────────────────────────────────── */
-footer#composer { padding: 6px 10px calc(10px + var(--safe-b)); background: linear-gradient(to bottom, transparent, var(--bg) 14px); transition: padding-bottom var(--kb-ms, 0ms) var(--ease); }
+footer#composer { padding: 6px 10px calc(10px + var(--safe-b)); background: linear-gradient(to bottom, transparent, var(--bg) 14px); }
 html.kb footer#composer { padding-bottom: 8px; }
 footer#composer > * { max-width: var(--measure); margin-inline: auto; }
 .work-bar { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 2px 6px 6px; font-size: 14px; color: var(--text-2); }

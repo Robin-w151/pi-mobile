@@ -142,7 +142,7 @@ It works before any pi runs on the box; the box shows as offline until one does.
 
 | State | Lives in | Mutated by | Source of truth |
 |---|---|---|---|
-| Machine list and keys | phone `localStorage` `pi-mobile-machines` (native: Keychain) | Fleet only | phone |
+| Machine list and keys | phone `localStorage` `pi-mobile-machines` | Fleet only | phone |
 | Device records for a phone | each machine's `devices.json` | pairing, Enrol, `revoke` | that machine |
 | Machine id and name | each machine's `machine.json` | MachineIdentity | that machine |
 | Pending offers and removals | sponsor's `offers.json`, per phone | Sponsor (add), hub (delivered) | sponsor until delivered |

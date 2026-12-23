@@ -219,4 +219,4 @@ The practices the voice features are built on, where each lives in the code, why
 - **No audio-native end-of-turn model** on the phone for basic voice ([Smart Turn v3](https://huggingface.co/pipecat-ai/smart-turn-v3)); the energy VAD plus trailing-word rule is simpler.
 - **No speculative distillation** during pauses to cut the 2.5–3.5 s wait after dictation.
 - **Real-device checks pending**: locked iPhone, AirPods stem and `voiceactivity`, Android with the screen off, echo cancellation on speakerphone.
-- **A native iPhone app** would remove the screen-on requirement (background audio session) and allow Siri and Action-button start; see [voice.md → Platform limits](voice.md#platform-limits-verified-against-webkitchromium-sources-see-research-notes).
+- **Voice stops when the iPhone locks**, and nothing in a web app can change that; voice mode can only keep the screen awake. See [voice.md → Platform limits](voice.md#platform-limits-verified-against-webkitchromium-sources-see-research-notes).

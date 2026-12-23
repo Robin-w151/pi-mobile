@@ -169,7 +169,7 @@ test("phone drafts: a short request isn't a draft; kept drafts keep their transc
 	// Size and time limits.
 	const c = await d.start();
 	await assert.rejects(d.chunk({ id: c.id, seq: 0, audio: Buffer.alloc(MAX_CHUNK + 1).toString("base64") }), /too large/);
-	// The last piece, or a whole recording from the iPhone app, may be as long as a `transcribe` recording.
+	// The last piece, or a whole recording in one piece, may be as long as a `transcribe` recording.
 	await assert.rejects(d.finish({ id: c.id, seq: 0, audio: Buffer.alloc(MAX_RECORDING + 1).toString("base64") }), /recording too long/);
 	await assert.rejects(d.chunk({ id: c.id, seq: 0 }), /no audio/);
 	await assert.rejects(d.chunk({ id: c.id, seq: 0, audio: audio("late"), elapsedMs: 11 * 60_000 }), /10-minute limit/);

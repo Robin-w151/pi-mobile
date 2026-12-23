@@ -335,6 +335,17 @@ test("rename and close from the phone's session list", async () => {
 	}
 });
 
+test("/remote settings offers the HTTPS address, the port and Done; Done changes nothing", async () => {
+	const path = join(stateDir(), "config.json");
+	const before = readFileSync(path, "utf8");
+	const offered: string[][] = [];
+	const select = async (_title: string, options: string[]) => (offered.push(options), "Done");
+	await h.commands.get("remote").handler("settings", { ...h.ctx, ui: { ...h.ctx.ui, select } });
+	assert.equal(offered.length, 1);
+	assert.deepEqual(offered[0].map((o) => o.split(/[ :]/)[0]), ["HTTPS", "Port", "Done"]);
+	assert.equal(readFileSync(path, "utf8"), before);
+});
+
 test("the phone lists and reads the documents pi wrote", async () => {
 	const cwd = mkdtempSync(join(tmpdir(), "remote-docs-"));
 	const was = h.ctx.cwd;

@@ -2,7 +2,7 @@
 
 **Epic:** [0001 SvelteKit shell and npm package](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** –
 **Size:** M — mostly deletion, but it touches the hub, the store, two web scripts and about 17 documents
 
@@ -41,17 +41,19 @@ Nothing in the web app depends on the native apps. Delete them, then remove the 
 In `AGENTS.md`, also remove the note about the two cancelled relay tests.
 
 ## Acceptance criteria
-- [ ] Given the repo, when searching with `rg -i "PiNative|toNative|callNative|nativePost|NATIVE_REC|apns|relayUrl|RelayClient"` outside `docs/plans/`, then only tests, code for old saved fields, and the README's comparison table ("APNs via a gateway", about another project) match.
-- [ ] Given a `push.json` with `vapid`, `subs`, `apns` and `relay`, when `PushStore` loads it, then the VAPID key and subscriptions are unchanged.
-- [ ] Given a `config.json` with `apns`, when the hub starts, then it starts normally.
-- [ ] Given a subscribed device, when pi needs attention, then Web Push is sent as before, and a `gone` result still removes the subscription.
-- [ ] Given `/remote settings`, when opened, then it offers the HTTPS address, the port and Done.
-- [ ] `npm test` has no failed or cancelled tests, and `npm run typecheck` is clean.
-- [ ] No document links to a deleted file.
+- [x] Given the repo, when searching with `rg -i "PiNative|toNative|callNative|nativePost|NATIVE_REC|apns|relayUrl|RelayClient"` outside `docs/plans/`, then only tests, code for old saved fields, and the README's comparison table ("APNs via a gateway", about another project) match.
+- [x] Given a `push.json` with `vapid`, `subs`, `apns` and `relay`, when `PushStore` loads it, then the VAPID key and subscriptions are unchanged.
+- [x] Given a `config.json` with `apns`, when the hub starts, then it starts normally.
+- [x] Given a subscribed device, when pi needs attention, then Web Push is sent as before, and a `gone` result still removes the subscription.
+- [x] Given `/remote settings`, when opened, then it offers the HTTPS address, the port and Done.
+- [x] `npm test` has no failed or cancelled tests, and `npm run typecheck` is clean.
+- [x] No document links to a deleted file.
 
 ## Technical notes
 - `package.json`: remove the `test:relay` script and the native apps from `description`.
 - `test/pack.test.ts` checks that `native/` isn't packed. Keep the check for key files (`.p8`, `.pem`) and rename the test. Story 03 extends it.
+- More that only served the native apps is gone too: `PiDraft.whole` in `web/draft.js` (a whole recording checked for a draft), and `--kb-ms` in `web/app.css` and `keyboard()` (the app's keyboard duration; always 0 in a browser).
+- `loadConfig` keeps unknown fields, so an old `apns` entry stays in `config.json`, unused.
 - Leave `src/webpush.ts` alone. The user's iPhone uses it.
 - Upstream's research notes (`docs/voice-research*.md`) use "native" for audio models. Leave those lines.
 

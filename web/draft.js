@@ -15,8 +15,6 @@
 	const GLOW_MS = 3000;
 	const MIN_CHUNK_MS = 10_000;
 	const MAX_CHUNK_MS = 15_000;
-	/** Recordings this long (or longer) from the iPhone app, which can't send chunks, are checked for a draft at the end. */
-	const WHOLE_MS = 30_000;
 	/** Tests and screenshots shorten the chunks: window.PiDraftDebug = { minMs, maxMs }. */
 	const dbg = () => window.PiDraftDebug || {};
 	/** No fades: a reduced-motion setting, or forced colours (a tint wouldn't show). Changes get a margin mark. */
@@ -240,36 +238,6 @@
 		setUi("ready", v.note || "");
 		if (keep) keepAsText();
 		return { draft: true };
-	}
-
-	/** A whole recording from the iPhone app (it can't send chunks): long ones may become a draft at the end. */
-	async function whole({ audio, mime, elapsedMs, agent }) {
-		if (elapsedMs < WHOLE_MS || D.shown) return null;
-		reset();
-		const d = D;
-		d.agent = agent;
-		try {
-			const s = await call("draftStart", {}, d);
-			if (D !== d) return { closed: true };
-			d.id = s.id;
-			const r = await call("draftFinish", { id: d.id, seq: 0, audio, mime, elapsedMs, since: 0 }, d);
-			if (D !== d) return { closed: true };
-			if (!r.isDraft) {
-				reset();
-				return { prompt: r.raw || "" };
-			}
-			d.raw = r.raw || "";
-			show();
-			render(r, true);
-			setUi("ready", r.note || "");
-			return { draft: true };
-		} catch {
-			if (D !== d) return { closed: true };
-			const id = d.id;
-			reset();
-			if (id) call("draftClose", { id, how: "discard" }, d).catch(() => {});
-			return null;
-		}
 	}
 
 	/** A change said out loud while the draft waits ("drop the third point"). */
@@ -598,7 +566,6 @@
 	window.PiDraft = {
 		capture,
 		finish,
-		whole,
 		change,
 		send,
 		canSend,

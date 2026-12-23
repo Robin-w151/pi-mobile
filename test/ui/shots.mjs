@@ -844,7 +844,7 @@ async function session(theme, width, flow) {
 				await shot("13e-keyboard");
 				report.checks[`${tag} composer on the keyboard`] = { safeAreaEmulated: insets, closedGapToScreenEdge: closed, open };
 				if (open.gap < 0 || open.gap > 8 || open.header !== 0) throw new Error(`keyboard: ${JSON.stringify(open)}`);
-				// No Done button above the keyboard in the iPhone app: a swipe down on the transcript puts it away.
+				// A swipe down on the transcript puts the keyboard away, without its Done button.
 				const sb = await (await page.$("#scroller")).boundingBox();
 				await page.touchscreen.touchStart(sb.x + sb.width / 2, sb.y + 80);
 				await page.touchscreen.touchMove(sb.x + sb.width / 2, sb.y + 140);

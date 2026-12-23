@@ -382,7 +382,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			}
 			// Voice: dictation is "transcribed" after a beat; realtime is unavailable so voice mode runs basic.
 			if (m === "transcribe") {
-				// Logged so native end-to-end checks can see the call (native/ios/scripts/e2e.sh).
+				// Logged so whoever runs the fixture can see the call.
 				console.log(`transcribe ${f.info.agent} ${String(p?.audio ?? "").length} chars ${p?.mime ?? ""}`);
 				return new Promise((r) =>
 					setTimeout(

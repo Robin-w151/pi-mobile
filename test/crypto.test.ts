@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { open, randomKey, ReplayGuard, seal, sealWithNonce, unb64u } from "../src/crypto.ts";
 import { render, VECTORS_PATH, vectors } from "./vectors.ts";
 
-test("sealWithNonce round-trips and the committed native vectors match regeneration", () => {
+test("sealWithNonce round-trips and the committed vectors match regeneration", () => {
 	const v = vectors();
 	const key = unb64u(v.key);
 	for (const c of v.valid) {

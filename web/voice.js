@@ -57,21 +57,10 @@
 		});
 	}
 
-	// ── native app (native/ios/BRIDGE.md) ──────────────────────────────────────────────────────────────
-	// Inside the iOS app, window.PiNative exists and the native side records dictation and runs voice
-	// mode. Without it, nothing below changes behaviour.
-	const native = () => !!window.PiNative;
-	async function nativePost(msg) {
-		const h = window.webkit?.messageHandlers?.piNative;
-		if (!h) throw new Error("the app is not reachable");
-		return await h.postMessage(msg);
-	}
-	/** Stores a voice preference; the native app keeps its own copy for native voice mode. */
+	/** Stores a voice preference on this phone. */
 	function setPref(key, value) {
 		localStorage.setItem(key, value);
-		if (native()) nativePost({ type: "prefs", key, value }).catch(() => {});
 	}
-	const NATIVE_REC = { native: true };
 
 	function recorderMime() {
 		for (const m of ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]) if (window.MediaRecorder?.isTypeSupported?.(m)) return m;
@@ -117,80 +106,40 @@
 	const MAX_MS = 10 * 60_000;
 	const EDIT_MAX_MS = 2 * 60_000;
 	const Draft = () => window.PiDraft;
-	// Native takes (native/ios/BRIDGE.md): `phase` is idle | starting | rec | stopping; `gen` numbers each
-	// take so a late reply for a dropped one is ignored; `then` is what the user asked for while starting.
 	// `mode`: "dictate" (a prompt, or a draft once it is long) or "edit" (a change to the draft on screen).
-	const dict = { rec: null, stream: null, chunks: [], started: 0, raf: 0, last: null, busy: false, analyser: null, held: false, levels: [], phase: "idle", gen: 0, then: null, mode: "dictate" };
-
-	/** Drops the current native take on the web side; a pending reply for it is ignored. */
-	function dropNativeTake() {
-		dict.gen++;
-		dict.phase = "idle";
-		dict.then = null;
-		dict.rec = null;
-		stopStream();
-	}
+	const dict = { rec: null, stream: null, chunks: [], started: 0, raf: 0, last: null, busy: false, analyser: null, held: false, levels: [], mode: "dictate" };
 
 	async function startDictation(held) {
 		// While a message is on its way the mic is off (app.js sending()).
-		if (dict.busy || dict.rec || dict.phase !== "idle" || Draft()?.busy() || app().S.sending) return;
+		if (dict.busy || dict.rec || Draft()?.busy() || app().S.sending) return;
 		dict.held = held;
 		dict.mode = Draft()?.refining() ? "edit" : "dictate";
-		let then = null;
-		if (native()) {
-			const gen = ++dict.gen;
-			dict.phase = "starting";
-			dict.then = null;
-			try {
-				await nativePost({ type: "dictation.start" });
-			} catch (e) {
-				if (gen !== dict.gen) return;
-				dict.phase = "idle";
-				return showDictMessage(`Microphone: ${e?.message || e}`, "error");
-			}
-			// Given up while starting (dictationEnded, voice mode): stop the recording that just began.
-			if (gen !== dict.gen) return void nativePost({ type: "dictation.cancel" }).catch(() => {});
-			then = dict.then;
-			dict.then = null;
-			if (then === "cancel") {
-				dict.phase = "idle";
-				return void nativePost({ type: "dictation.cancel" }).catch(() => {});
-			}
-			dict.phase = "rec";
-			dict.rec = NATIVE_REC;
-			dict.level = 0;
-			dict.levels = [];
-			dict.started = Date.now();
-		} else {
-			try {
-				dict.stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
-			} catch (e) {
-				return showDictMessage(micError(e), "error");
-			}
-			const mime = recorderMime();
-			dict.rec = new MediaRecorder(dict.stream, mime ? { mimeType: mime } : undefined);
-			dict.chunks = [];
-			dict.levels = [];
-			dict.rec.ondataavailable = (e) => e.data.size && dict.chunks.push(e.data);
-			dict.rec.start(250);
-			dict.started = Date.now();
-			try {
-				const c = audioCtx();
-				dict.analyser = c.createAnalyser();
-				dict.analyser.fftSize = 512;
-				c.createMediaStreamSource(dict.stream).connect(dict.analyser);
-				// Also cut into chunks for the computer: a long dictation becomes a draft that forms while you talk.
-				if (dict.mode === "dictate") Draft()?.capture({ stream: dict.stream, ctx: c, agent: app().S.current, started: dict.started });
-			} catch {}
+		try {
+			dict.stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
+		} catch (e) {
+			return showDictMessage(micError(e), "error");
 		}
+		const mime = recorderMime();
+		dict.rec = new MediaRecorder(dict.stream, mime ? { mimeType: mime } : undefined);
+		dict.chunks = [];
+		dict.levels = [];
+		dict.rec.ondataavailable = (e) => e.data.size && dict.chunks.push(e.data);
+		dict.rec.start(250);
+		dict.started = Date.now();
+		try {
+			const c = audioCtx();
+			dict.analyser = c.createAnalyser();
+			dict.analyser.fftSize = 512;
+			c.createMediaStreamSource(dict.stream).connect(dict.analyser);
+			// Also cut into chunks for the computer: a long dictation becomes a draft that forms while you talk.
+			if (dict.mode === "dictate") Draft()?.capture({ stream: dict.stream, ctx: c, agent: app().S.current, started: dict.started });
+		} catch {}
 		$("micBtn").classList.add("rec");
 		$("micBtn").setAttribute("aria-pressed", "true");
 		$("micBtn").setAttribute("aria-label", "Finish dictation");
 		showRecorder();
 		navigator.vibrate?.(15);
 		earcon("listen");
-		// Released before the native recording had started: finish now (too short, most likely).
-		if (dict.rec === NATIVE_REC && then === "stop") finishDictation(true);
 	}
 
 	function stopStream() {
@@ -205,88 +154,45 @@
 	}
 
 	async function finishDictation(keep) {
-		if (dict.phase === "starting") {
-			// Applied once the start resolves (BRIDGE.md, dictation ordering).
-			dict.then = keep ? "stop" : "cancel";
-			return;
-		}
-		if (dict.phase === "stopping") {
-			// ✕ while the stop is pending: discard whatever it returns.
-			if (keep) return;
-			dropNativeTake();
-			hideDictBar();
-			return void nativePost({ type: "dictation.cancel" }).catch(() => {});
-		}
 		const rec = dict.rec;
 		dict.rec = null;
 		if (!rec) return;
-		let audio, mime, size;
-		if (rec === NATIVE_REC) {
-			if (!keep) {
-				dropNativeTake();
-				hideDictBar();
-				return void nativePost({ type: "dictation.cancel" }).catch(() => {});
-			}
-			const gen = dict.gen;
-			dict.phase = "stopping";
-			cancelAnimationFrame(dict.raf);
-			let r;
-			try {
-				r = await nativePost({ type: "dictation.stop" });
-			} catch (e) {
-				if (gen !== dict.gen) return;
-				dropNativeTake();
-				return showDictMessage(`Voice input failed: ${e?.message || e}`, "error");
-			}
-			if (gen !== dict.gen) return;
-			dict.phase = "idle";
-			stopStream();
-			audio = r?.audio || "";
-			mime = r?.mime || "audio/mp4";
-			size = Math.floor((audio.length * 3) / 4);
-		} else {
-			const stopped = new Promise((r) => (rec.onstop = r));
-			rec.stop();
-			await stopped;
-			stopStream();
-			const blob = new Blob(dict.chunks, { type: rec.mimeType || "audio/webm" });
-			if (!keep) {
-				hideDictBar();
-				// ✕ while a draft forms: nothing is lost, it goes to the message box as text (the recording, should the computer have lost the draft).
-				if (dict.mode === "dictate" && Draft()?.forming()) return void runDraft(() => Draft().finish({ elapsedMs: Date.now() - dict.started, keep: true }), blob, blob.type);
-				if (dict.mode === "dictate") Draft()?.discard();
-				return;
-			}
-			mime = blob.type;
-			size = blob.size;
-			audio = blob;
+		const stopped = new Promise((r) => (rec.onstop = r));
+		rec.stop();
+		await stopped;
+		stopStream();
+		const blob = new Blob(dict.chunks, { type: rec.mimeType || "audio/webm" });
+		if (!keep) {
+			hideDictBar();
+			// ✕ while a draft forms: nothing is lost, it goes to the message box as text (the recording, should the computer have lost the draft).
+			if (dict.mode === "dictate" && Draft()?.forming()) return void runDraft(() => Draft().finish({ elapsedMs: Date.now() - dict.started, keep: true }), blob);
+			if (dict.mode === "dictate") Draft()?.discard();
+			return;
 		}
 		navigator.vibrate?.(10);
 		const elapsedMs = Date.now() - dict.started;
 		if (dict.mode === "dictate" && Draft()?.forming()) {
 			hideDictBar();
-			return void runDraft(() => Draft().finish({ elapsedMs }), audio, mime);
+			return void runDraft(() => Draft().finish({ elapsedMs }), blob);
 		}
-		if (elapsedMs < 600 || size < 1500) {
+		if (elapsedMs < 600 || blob.size < 1500) {
 			if (dict.mode === "dictate") Draft()?.discard();
 			return showDictMessage(dict.held ? "Hold the mic while you talk, or tap once to start." : "Too short. Tap the mic, talk, then tap again.");
 		}
 		if (dict.mode === "edit") {
 			hideDictBar();
-			return void Draft().change({ audio: typeof audio === "string" ? audio : await blobToBase64(audio), mime });
+			return void Draft().change({ audio: await blobToBase64(blob), mime: blob.type });
 		}
 		showDictMessage("Understanding what you meant…", "busy");
 		// Chunks went to the computer: it says whether this is a draft, or a prompt after all (its words come back).
-		if (rec !== NATIVE_REC) return void runDraft(() => Draft().finish({ elapsedMs }), audio, mime);
-		// The iPhone app can't send chunks: a long recording is checked for a draft once, at the end.
-		return void runDraft(() => Draft().whole({ audio, mime, elapsedMs, agent: app().S.current }), audio, mime);
+		return void runDraft(() => Draft().finish({ elapsedMs }), blob);
 	}
 
 	/**
 	 * A draft (the sheet takes over), a prompt after all (its words are distilled), or no draft: the whole
 	 * recording is. A draft the computer lost is the whole recording too, so nothing said is lost.
 	 */
-	async function runDraft(finish, audio, mime) {
+	async function runDraft(finish, blob) {
 		dict.busy = true;
 		let d = null;
 		try {
@@ -298,9 +204,9 @@
 			return hideDictBar();
 		}
 		if (d && "prompt" in d) return distilled(() => app().speechCall("distill", { raw: d.prompt, draft: app().input().value }));
-		const b64 = typeof audio === "string" ? audio : await blobToBase64(audio);
+		const audio = await blobToBase64(blob);
 		const note = d?.lost ? "The computer lost the draft, so this is the whole recording as a dictation. Check it, then send." : undefined;
-		return distilled(() => app().speechCall("transcribe", { audio: b64, mime, draft: app().input().value }), note);
+		return distilled(() => app().speechCall("transcribe", { audio, mime: blob.type, draft: app().input().value }), note);
 	}
 
 	/** The dictation's prompt lands in the composer for review, with raw and undo. */
@@ -314,9 +220,7 @@
 			if (!r.raw?.trim())
 				return showDictMessage(
 					r.silent
-						? window.PiNative
-							? "The microphone recorded only silence. Check Settings → pi-mobile → Microphone, and that it isn't muted."
-							: "The microphone recorded only silence. Check that this browser may use the microphone and that it isn't muted."
+						? "The microphone recorded only silence. Check that this browser may use the microphone and that it isn't muted."
 						: "Heard sound but no words. Try again a little closer to the mic.",
 				);
 			input.value = r.editor || r.text;
@@ -416,7 +320,7 @@
 				done.setAttribute("aria-label", drafting ? "Finish the draft" : "Finish dictation");
 			}
 			if (ms >= (editing ? EDIT_MAX_MS : MAX_MS)) return void finishDictation(true);
-			dict.levels.push(dict.rec === NATIVE_REC ? dict.level : rmsOf(dict.analyser));
+			dict.levels.push(rmsOf(dict.analyser));
 			drawWave(wave, dict.levels);
 			dict.raf = requestAnimationFrame(draw);
 		};
@@ -493,8 +397,7 @@
 			if (!downAt) return;
 			const held = Date.now() - downAt >= HOLD_MS;
 			downAt = 0;
-			if (held && dict.phase === "starting") finishDictation(true);
-			else if (held && dict.rec) finishDictation(true);
+			if (held && dict.rec) finishDictation(true);
 			else if (dict.rec) {
 				// A quick tap: keep recording until the next tap.
 				dict.held = false;
@@ -2162,42 +2065,18 @@
 	// ── wiring ───────────────────────────────────────────────────────────────────────────────────────
 	let mode = null;
 
-	async function startVoiceMode() {
+	function startVoiceMode() {
 		if (!app()?.S.device) return;
 		if (!app().S.current) return app().toast("No session to talk to yet.", "warning");
 		// The button hides then, but a menu opened before the phone heard of it still offers voice mode.
 		if (!app().voiceMode(app().S.current)) return app().toast("Voice mode is off in this computer's voice config.", "warning");
 		// A dictation in the composer ends first, nothing lost (the voice-mode button hides while you dictate;
 		// this is the menu's Voice mode): its words go to the message box, a forming draft as text.
-		if (dict.rec && dict.rec !== NATIVE_REC) void finishDictation(!Draft()?.forming());
-		// The app's own recording: stopped and transcribed as usual (the stop must answer before voice mode
-		// takes the microphone). One still starting has nothing in it yet and is dropped by voice.start.
-		else if (dict.rec === NATIVE_REC && dict.phase === "rec") await finishDictation(true);
+		if (dict.rec) void finishDictation(!Draft()?.forming());
 		else if (Draft()?.open()) Draft().keepAsText();
-		// The app runs voice mode natively and has the microphone, so no secure-context check.
-		if (native()) return void startNativeVoice();
 		if (!navigator.mediaDevices?.getUserMedia) return app().toast("This browser can't use the microphone.", "warning");
 		mode = new VoiceMode();
 		mode.open();
-	}
-
-	/** One voice.start at a time; any dictation is dropped first (native cancels its recording). */
-	let voiceStarting = false;
-	async function startNativeVoice() {
-		if (voiceStarting) return;
-		voiceStarting = true;
-		if (dict.phase !== "idle") {
-			dropNativeTake();
-			hideDictBar();
-		}
-		const agent = app().S.current;
-		try {
-			await nativePost({ type: "voice.start", agent, machine: app().machineOf(agent) || "" });
-		} catch (e) {
-			app().toast(e?.message || String(e), "error");
-		} finally {
-			voiceStarting = false;
-		}
 	}
 
 	function wire() {
@@ -2246,9 +2125,9 @@
 
 	window.PiVoice = {
 		sheet: voiceSheet,
-		/** Send turns the mic off: a recording (or one starting or stopping) is thrown away, as ✕ does. */
+		/** Send turns the mic off: a recording is thrown away, as ✕ does. */
 		stopDictation() {
-			if (dict.rec || dict.phase === "starting" || dict.phase === "stopping") finishDictation(false);
+			if (dict.rec) finishDictation(false);
 		},
 		persona: () => currentPersona(),
 		/** Tests only (set window.PiVoiceDebug = [] first): show a state with sample captions. */
@@ -2273,26 +2152,6 @@
 			return !!mode && !mode.closed;
 		},
 	};
-
-	// Functions the native app calls (native/ios/BRIDGE.md).
-	if (window.PiNative)
-		Object.assign(window.PiNative, {
-			/** Dictation input level, RMS amplitude 0–1, while recording (about 20–60 times a second). */
-			level(x) {
-				dict.level = Math.max(0, Math.min(1, Number(x) || 0));
-			},
-			/** The native side stopped recording on its own (interruption, error): drop the take. */
-			dictationEnded(message) {
-				if (dict.phase === "idle") return;
-				dropNativeTake();
-				if (message) showDictMessage(String(message), "error");
-				else hideDictBar();
-			},
-			/** The native voice screen closed: catch the transcript up. */
-			voiceClosed() {
-				if (app()?.S.device) app().loadCurrent();
-			},
-		});
 
 	if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", wire);
 	else wire();

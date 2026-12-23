@@ -90,14 +90,7 @@
 		unb64u,
 		fetch: (...a) => fetch(...a),
 		origin: location.origin,
-		// The native app keeps the machines in its Keychain (native/ios/BRIDGE.md, `machines`).
-		storage: {
-			get: (k) => store.get(k),
-			set(k, v) {
-				store.set(k, v);
-				if (k === "pi-mobile-machines") toNative({ type: "machines", machines: v || [] });
-			},
-		},
+		storage: store,
 		onHello: (id) => resync(id),
 		onEvent: (id, ev) => onMachineEvent(id, ev),
 		onState: (id) => machineStateChanged(id),
@@ -162,27 +155,12 @@
 				return true;
 			}
 			// A used or expired code (often one Safari already took): offer to pair here with a fresh one.
-			unpaired(`Pairing failed: ${e.message}`, true);
+			unpaired(`Pairing failed: ${e.message}`);
 			return "failed";
 		}
 	}
 
-	/** Tells the native app (only inside it) about a change; the reply does not matter. */
-	function toNative(msg) {
-		if (!window.PiNative) return;
-		try {
-			Promise.resolve(window.webkit?.messageHandlers?.piNative?.postMessage(msg)).catch(() => {});
-		} catch {}
-	}
-
-	/** A native call whose reply matters (inside the app only); rejects with the app's sentence. */
-	function callNative(msg) {
-		return Promise.resolve(window.webkit?.messageHandlers?.piNative?.postMessage(msg));
-	}
-
-	function unpaired(reason, failedPairing = false) {
-		// In the native app, a real unpair (always with a reason) also clears its Keychain (native/ios/BRIDGE.md).
-		if (reason && !failedPairing) toNative({ type: "unpaired" });
+	function unpaired(reason) {
 		fleet.stop();
 		for (const m of fleet.machines) fleet.remove(m.id);
 		// The app can pair again without a reload (Connect to pi): nothing of this pairing may linger.
@@ -242,7 +220,6 @@
 	setInterval(() => fleet.watch(), 5000);
 	document.addEventListener("visibilitychange", () => {
 		if (document.visibilityState === "visible") fleet.watch(Date.now(), true);
-		if (document.visibilityState === "visible") refreshNativePush();
 	});
 
 	function onMachineEvent(id, ev) {
@@ -335,8 +312,6 @@
 			if (!S.push.fromSub && (fleet.get(id)?.primary || !S.push.key)) S.push.key = hub.pushKey;
 			S.push.on = S.push.on || !!hub.pushOn;
 			S.notifyOn.set(id, !!hub.pushOn);
-			// iPhone app: a computer can send APNs once its key is set (/remote settings).
-			S.push.apns = S.push.apns || !!hub.apns;
 			// Every machine notifies on its own: give one that doesn't know this phone's subscription.
 			S.pushKeys.set(id, hub.pushKey);
 			if (S.push.on && (!hub.pushOn || hub.pushKey !== S.push.key)) shareSubscription(id);
@@ -388,8 +363,6 @@
 		// Fades in after a moment (.empty.loading), so a quick load doesn't flash it.
 		showEmpty(`<span class="spinner" aria-hidden="true"></span><p>Loading the conversation…</p>`, "loading");
 		store.set(AGENT_KEY, agent);
-		// Inside the app: "Start voice" from Siri or Control Center opens this session next.
-		toNative({ type: "focus", agent, machine: fleet.machineOf(agent) || "", name: S.agents.get(agent)?.name || "" });
 		const view = newView(agent);
 		S.view = view;
 		try {
@@ -2983,15 +2956,7 @@
 				add(t.label, () => closeSession(agent), "danger", t.icon, t.short);
 			}
 			section(body, "Notifications");
-			if (window.PiNative) {
-				// The app's own notifications (APNs, native/ios/BRIDGE.md `push.*`): the permission is asked on this tap.
-				g = group(body);
-				const n = S.push.native;
-				if (n?.available === false) body.appendChild(el("p", "note", "Notifications aren't available in this build of the app."));
-				else if (n?.on) add("Turn off notifications", () => setNativePush(false), "", "bell", "You get one when pi finishes or asks");
-				else add("Turn on notifications", () => setNativePush(true), "", "bell", n?.permission === "denied" ? `Allow them for pi in ${window.PiNative.platform === "android" ? "Android" : "iPhone"} Settings first` : "When pi finishes or needs you");
-				if (n?.available !== false) notifyLines(body);
-			} else if (!pushSupported()) {
+			if (!pushSupported()) {
 				body.appendChild(el("p", "note", "On iPhone, add this page to your Home Screen (Share → Add to Home Screen) and open pi from there to get lock-screen notifications."));
 			} else {
 				g = group(body);
@@ -3016,15 +2981,6 @@
 					);
 				const p = window.PiVoice.persona();
 				add(p ? p.name : "Choose a voice", window.PiVoice.sheet, "", "voice", p ? `${p.blurb} · how pi sounds in voice mode` : "How pi sounds in voice mode");
-			}
-			if (window.PiNative?.consent) {
-				// The app's OK to send your voice (native/ios/BRIDGE.md `consent.*`); the app asks for it itself.
-				if (!window.PiVoice?.sheet) {
-					section(body, "Voice");
-					g = group(body);
-				}
-				if (S.consent) add("Stop sharing my voice", revokeConsent, "danger", "voice", "Voice goes to OpenAI and your computer; pi asks again next time");
-				else body.appendChild(el("p", "note", "pi asks before voice mode or dictation sends your voice anywhere."));
 			}
 			section(body, "Computers");
 			g = group(body);
@@ -3169,23 +3125,17 @@
 
 	/** Notifications reach this phone from at least one computer (never "on" with nothing registered). */
 	function pushOn() {
-		if (window.PiNative) return !!S.push.native?.on;
 		return S.push.on && [...S.notifyOn.values()].some(Boolean);
 	}
 
 	/** Per computer: will it notify this phone, and if not, why (issue #4). */
 	function notifyLines(body) {
 		if (!fleet.machines.length) return;
-		const native = window.PiNative ? S.push.native?.computers || [] : null;
-		const on = window.PiNative ? !!S.push.native?.on || native.length > 0 : S.push.on;
 		for (const m of fleet.machines) {
 			const name = m.name || "Your computer";
 			let line;
-			if (!on) line = `${name} won't notify this phone: notifications are off.`;
-			else if (native) {
-				const c = native.find((x) => x.machine === m.id);
-				line = c?.notify ? `${name} notifies this phone.` : `${name} won't notify this phone${c?.why ? `: it ${c.why}` : " yet"}.`;
-			} else if (S.notifyOn.get(m.id)) line = `${name} notifies this phone.`;
+			if (!S.push.on) line = `${name} won't notify this phone: notifications are off.`;
+			else if (S.notifyOn.get(m.id)) line = `${name} notifies this phone.`;
 			else line = `${name} won't notify this phone: ${m.state !== "online" ? "it isn't reachable right now" : S.notifyWhy.get(m.id) || "it doesn't have this phone's subscription yet"}.`;
 			body.appendChild(el("p", "note notify-line", line));
 		}
@@ -3194,10 +3144,6 @@
 	/** What the one-time offer should say, or null: only where notifications can work, or how to get there. */
 	function onboardKind() {
 		if (store.get("pi-mobile-onboarded") || !S.device) return null;
-		if (window.PiNative) {
-			const n = S.push.native;
-			return n && n.available !== false && !n.on && n.permission !== "denied" ? "native" : null;
-		}
 		if (pushSupported()) return !pushOn() && Notification.permission !== "denied" ? "web" : null;
 		// iPhone Safari offers Web Push only to Home Screen apps: lead the user there.
 		return /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone ? "homescreen" : null;
@@ -3215,8 +3161,7 @@
 		$("onboardYes").onclick = () => {
 			store.set("pi-mobile-onboarded", true);
 			box.hidden = true;
-			if (kind === "native") setNativePush(true);
-			else if (kind === "web") setPush(true);
+			if (kind === "web") setPush(true);
 			else toast("In Safari tap Share → Add to Home Screen, open pi from there, then turn notifications on.");
 		};
 		$("onboardNo").onclick = () => {
@@ -3228,46 +3173,6 @@
 	// ── lock-screen notifications ─────────────────────────────────────────────────
 	function pushSupported() {
 		return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-	}
-
-	/** The app's notification state; iOS Settings can change it any time (inside the app only). */
-	function refreshNativePush() {
-		if (!window.PiNative) return Promise.resolve();
-		const consent = window.PiNative.consent
-			? callNative({ type: "consent.status" })
-					.then((s) => (S.consent = s?.granted === true))
-					.catch(() => {})
-			: null;
-		return Promise.all([
-			callNative({ type: "push.status" })
-				.then((s) => {
-					S.push.native = s;
-					maybeOnboard();
-				})
-				.catch(() => {}),
-			consent,
-		]);
-	}
-
-	async function revokeConsent() {
-		closeSheet();
-		try {
-			S.consent = (await callNative({ type: "consent.revoke" }))?.granted === true;
-			toast("Voice sharing off. pi asks again before voice mode or dictation.");
-		} catch (e) {
-			toast(e.message, "error");
-		}
-	}
-
-	async function setNativePush(on) {
-		closeSheet();
-		try {
-			S.push.native = await callNative({ type: "push.enable", on });
-			toast(on ? "Notifications on" : "Notifications off");
-		} catch (e) {
-			toast(`Notifications: ${e.message}`, "error");
-			await refreshNativePush();
-		}
 	}
 
 	async function setPush(on) {
@@ -3509,7 +3414,7 @@
 				if (canScan()) {
 					const scan = el("button", "btn");
 					scan.append(icon("qr"), "Scan QR code");
-					scan.onclick = startScan;
+					scan.onclick = scanSheet;
 					body.appendChild(scan);
 				}
 				const input = el("input");
@@ -3555,19 +3460,9 @@
 	}
 
 	// ── scanning a pairing QR ──────────────────────────────────────────────────────
-	// The iPhone app scans natively (VisionKit, bridge `scan`). A browser uses the camera, with
-	// BarcodeDetector where it exists, else the vendored decoder `qr.js` (jsQR), loaded on first use.
-	const canScan = () => !!window.PiNative?.scan || !!navigator.mediaDevices?.getUserMedia;
-
-	async function startScan() {
-		if (!window.PiNative?.scan) return scanSheet();
-		try {
-			const r = await callNative({ type: "scan" });
-			if (r?.link) addComputerSheet(r.link);
-		} catch (e) {
-			if (e?.message !== "cancelled") toast(e?.message || "Couldn't scan", "error");
-		}
-	}
+	// The camera, read with BarcodeDetector where it exists, else the vendored decoder `qr.js` (jsQR),
+	// loaded on first use.
+	const canScan = () => !!navigator.mediaDevices?.getUserMedia;
 
 	const SCAN_STATES = {
 		starting: { title: "Starting the camera…", spinner: true },
@@ -3859,16 +3754,7 @@
 		wireCite();
 		$("sessionBtn").onclick = () => S.device && sessionsSheet();
 		$("modelBtn").onclick = modelSheet;
-		$("menuBtn").onclick = () => {
-			if (!S.device) return;
-			const before = JSON.stringify([S.push.native, S.consent]);
-			menuSheet();
-			// Redraw once if the permission changed in Settings since the last look (still the same sheet).
-			const title = $("sheetTitle")?.textContent;
-			refreshNativePush().then(() => {
-				if (JSON.stringify([S.push.native, S.consent]) !== before && !$("sheet").hidden && $("sheetTitle")?.textContent === title) menuSheet();
-			});
-		};
+		$("menuBtn").onclick = () => S.device && menuSheet();
 		$("olderBtn").onclick = loadOlder;
 		$("jumpBtn").onclick = () => scrollToBottom(true);
 		$("prevBtn").onclick = scrollToPrevious;
@@ -3993,26 +3879,23 @@
 	// iOS doesn't shrink the layout viewport for the keyboard and keeps env(safe-area-inset-bottom) at 34 px
 	// while it is up, so the composer's bottom padding left a gap above the keyboard (its accessory bar) and
 	// the page scrolled the header away. While the keyboard is open the app takes the visible height and the
-	// composer drops the inset (`html.kb`, `--kb`). Heights come from the iPhone app as the keyboard starts to
-	// move (native/ios/BRIDGE.md `keyboard`), else from visualViewport (Safari, Home Screen app).
-	let nativeKeyboard = false;
-	function keyboard(height, ms = 0) {
+	// composer drops the inset (`html.kb`, `--kb`). The height comes from visualViewport.
+	function keyboard(height) {
 		const open = height > 80;
 		const root = document.documentElement;
 		if (open === root.classList.contains("kb") && (!open || root.style.getPropertyValue("--kb") === `${Math.round(height)}px`)) return;
 		root.style.setProperty("--kb", `${open ? Math.round(height) : 0}px`);
-		root.style.setProperty("--kb-ms", `${Math.max(0, ms)}ms`);
 		root.classList.toggle("kb", open);
 		// iOS scrolled the page to show the field; the app now fits above the keyboard, so put it back.
 		if (open) {
 			requestAnimationFrame(() => window.scrollTo(0, 0));
 			// WebKit may reveal the field again once the keyboard has settled.
-			setTimeout(() => document.documentElement.classList.contains("kb") && window.scrollTo(0, 0), Math.max(0, ms) + 60);
+			setTimeout(() => document.documentElement.classList.contains("kb") && window.scrollTo(0, 0), 60);
 		}
 	}
 	function watchKeyboard() {
-		// Putting the keyboard away without the accessory bar's Done (the iPhone app hides that bar): a swipe down on
-		// the transcript, as in Messages. The page fits above the keyboard and doesn't scroll as a whole, so the
+		// Putting the keyboard away without the accessory bar's Done: a swipe down on the transcript, as in
+		// Messages. The page fits above the keyboard and doesn't scroll as a whole, so the
 		// web view's own swipe-to-dismiss never fires; the transcript's scroller does it instead.
 		let startY = null;
 		const scroller = $("scroller");
@@ -4032,7 +3915,6 @@
 		if (!vv) return;
 		const editing = () => document.activeElement?.matches?.("input, textarea, [contenteditable]") ?? false;
 		const update = () => {
-			if (nativeKeyboard) return;
 			// Pinch zoom also shrinks the visual viewport: only a keyboard over a field counts.
 			const covered = vv.scale > 1.01 || !editing() ? 0 : window.innerHeight - vv.height;
 			keyboard(covered);
@@ -4044,19 +3926,6 @@
 	async function main() {
 		wire();
 		watchKeyboard();
-		if (window.PiNative) {
-			// A tapped notification: show that session (native/ios/BRIDGE.md `focus`).
-			window.PiNative.focus = (machine, agent) => {
-				closeSheet();
-				openAgent(String(agent || ""));
-			};
-			// The keyboard's covered height, as it starts to move (BRIDGE.md `keyboard`).
-			window.PiNative.keyboard = ({ height, duration } = {}) => {
-				nativeKeyboard = true;
-				keyboard(Number(height) || 0, Number(duration) || 0);
-			};
-			refreshNativePush();
-		}
 		// Opened from a notification: jump to that session.
 		const query = new URLSearchParams(location.search);
 		const fromPush = query.get("agent");
