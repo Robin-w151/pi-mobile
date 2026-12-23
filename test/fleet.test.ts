@@ -1,4 +1,4 @@
-// The phone's machine list (web/src/legacy/fleet.js) against real hubs: one list from two machines, routing by
+// The phone's machine list (web/src/lib/connection/fleet.ts) against real hubs: one list from two machines, routing by
 // machine, a machine going away without touching the other, and coming back.
 
 import assert from "node:assert/strict";
@@ -11,12 +11,8 @@ import { Hub } from "../src/hub.ts";
 import { HubLink } from "../src/link.ts";
 import type { AgentInfo } from "../src/protocol.ts";
 import { DeviceStore, machineIdentity, OfferStore, PushStore } from "../src/store.ts";
+import { createFleet } from "../web/src/lib/connection/fleet.ts";
 import { freePort, Phone, until } from "./phone.ts";
-
-// A browser script, not a module: importing runs it and it sets globalThis.PiFleet.
-const script = "../web/src/legacy/fleet.js";
-await import(script);
-const { createFleet } = (globalThis as any).PiFleet;
 
 const dirs: string[] = [];
 const cleanup: (() => void)[] = [];
@@ -108,10 +104,10 @@ test("a single pairing from before becomes the primary machine, and learns who i
 	const dev = await pairWith(laptop.hub);
 	const { fleet, mem } = phoneFleet(laptop.url, { "pi-mobile-device": { ...dev, role: "control", host: "laptop" } });
 	assert.equal(fleet.machines.length, 1);
-	assert.equal(fleet.primary().d, dev.d);
+	assert.equal(fleet.primary()!.d, dev.d);
 	fleet.start();
 	await until(() => fleet.machines[0].machine === "laptop-id");
-	assert.equal(fleet.machineOf("A"), fleet.primary().id);
+	assert.equal(fleet.machineOf("A"), fleet.primary()!.id);
 	assert.deepEqual(await fleet.call("A", "snapshot", {}), { from: "laptop", m: "snapshot" });
 	assert.equal((mem.get("pi-mobile-machines") as any[]).length, 1);
 	assert.equal((mem.get("pi-mobile-device") as any).d, dev.d, "the single-pairing key stays for older code");
@@ -124,7 +120,7 @@ test("two machines in one list: calls route by session, and one going away leave
 	fleet.add({ ...(await pairWith(laptop.hub)), primary: true });
 	const boxEntry = fleet.add({ ...(await pairWith(box.hub)), machine: "box-id", name: "box", origin: box.url });
 	fleet.start();
-	await until(() => fleet.machineOf("A") && fleet.machineOf("B"));
+	await until(() => !!(fleet.machineOf("A") && fleet.machineOf("B")));
 	assert.deepEqual(await fleet.call("B", "status", {}), { from: "box", m: "status" });
 	assert.deepEqual(await fleet.call("A", "status", {}), { from: "laptop", m: "status" });
 	assert.deepEqual(box.calls, ["status"]);
@@ -144,7 +140,7 @@ test("two machines in one list: calls route by session, and one going away leave
 	// The box goes away: only its machine goes offline; the laptop still answers.
 	box.stop();
 	await until(() => fleet.state(boxEntry.id) === "offline");
-	assert.equal(fleet.state(fleet.primary().id), "online");
+	assert.equal(fleet.state(fleet.primary()!.id), "online");
 	assert.deepEqual(await fleet.call("A", "status", {}), { from: "laptop", m: "status" });
 	await assert.rejects(fleet.call("B", "status", {}), /box is offline/);
 

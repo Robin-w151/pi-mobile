@@ -1,6 +1,6 @@
 # Epic 0002: Move the UI to Svelte
 
-**Status:** Planned
+**Status:** In progress
 **Created:** 2026-12-23
 
 ## Summary
@@ -71,7 +71,7 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 ## Stories
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
-| 01 | [Logic as typed modules](01-logic-modules.md) | Claude | M | – | Todo |
+| 01 | [Logic as typed modules](01-logic-modules.md) | Claude | M | – | Done |
 | 02 | [Shared state in rune stores](02-rune-stores.md) | Claude | L | 01 | Todo |
 | 03 | [Header, banners and toasts](03-header-banners.md) | Claude | M | 02 | Todo |
 | 04 | [Sheet system and shared rows](04-sheets.md) | Claude | M | 03 | Todo |

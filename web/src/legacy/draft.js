@@ -36,7 +36,7 @@
 			shown: false,
 			ui: "idle",
 			cap: null,
-			/** The chunks on their way to the computer (voice-core.js DraftUplink). */
+			/** The chunks on their way to the computer (lib/voice/core.ts DraftUplink). */
 			up: null,
 			frames: [],
 			following: false,

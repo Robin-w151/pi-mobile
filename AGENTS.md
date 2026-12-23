@@ -6,6 +6,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 
 - `npm install`, `npm test` (node test runner, `test/*.test.ts`), `npm run typecheck`, `npm run check` (svelte-check for `web/`).
 - `npm run build` builds the phone app into `web/build/` (ignored by git). The hub serves that folder as it was when pi started, so after a change in `web/`: build, then restart pi. `npm test`, `npm run test:sw`, `npm run ui`, `npm run shots` and `npm pack` build first.
+- `npm run dev` serves the phone app with hot reload, on the scripted hub: start `npm run ui` beside it, and open the link `ui` prints with Vite's address (`http://localhost:5173/#p=…`) in place of its own. It has no service worker and no CSP, so check those in a build.
 - Try it: `pi -e ./src/index.ts`, then `/remote`.
 - Browser end-to-end checks (need a running pi and Playwright): `test/e2e/` (see `docs/voice.md` → Verification).
 
@@ -19,6 +20,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 
 ## Testing
 
+- Tests import the phone app's logic from `web/src/lib/`. Node strips the types and can't run runes: logic with unit tests stays in plain `.ts` files, with erasable TypeScript, imports ending in `.ts`, and hub types through `import type`.
 - One file: `PI_MOBILE_TAILSCALE=off node --experimental-strip-types --no-warnings --test test/<name>.test.ts` (the env var is what `npm test` sets). It doesn't build: tests that need the app (`snapshot`, `hub`, `pack`, `sw`) use what is in `web/build/`.
 - Tests must not touch the real `~/.pi`: `test/phone.ts` points `PI_CODING_AGENT_DIR` at a temporary folder. A test that uses a hub or a store without importing it must set its own.
 - Bridge behaviour is tested in `test/extension.test.ts` with a fake pi host and a test phone speaking the real protocol. pi's session-changing calls (`navigateTree`, `newSession`, `waitForIdle`) exist only on a command's context: test a command by calling its handler with a stub context (see the `/close` and `/redo` tests).
@@ -39,7 +41,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 
 ## Code structure
 
-- **`web/`:** `vite.config.js` holds all configuration (SvelteKit 3 has no `svelte.config.js`), `src/app.html` the `<head>`, `src/routes/+page.svelte` the page's markup, `src/app.css` the styles, `src/sw.js` the service worker (the build fills in its list of files, chosen by `globPatterns` in `vite.config.js`), `static/` the files served as they are. `src/legacy/` holds the app's scripts from before SvelteKit: `main.js` starts them once the page is mounted, in an order that matters, and they share `window.Pi*` globals.
+- **`web/`:** `vite.config.js` holds all configuration (SvelteKit 3 has no `svelte.config.js`), `src/app.html` the `<head>`, `src/routes/+page.svelte` the page's markup, `src/app.css` the styles, `src/sw.js` the service worker (the build fills in its list of files, chosen by `globPatterns` in `vite.config.js`), `static/` the files served as they are. `src/lib/` holds the typed modules, by feature. `src/legacy/` holds the app's scripts from before SvelteKit: `main.js` starts them once the page is mounted, in an order that matters, and they share `window.Pi*` globals; `globals.js` sets the ones that come from `src/lib/`.
 - **Ignore build output in the root `.gitignore`, never in `web/.gitignore`:** npm applies a nested ignore file even to folders in `files`, and the package would ship without the app.
 - **Group files by feature, not by kind.** Keep what changes together in one folder: component, store, logic and types of the composer in `composer/`, not spread over `components/`, `stores/` and `utils/`. Only code that several features use goes in `shared/`.
 - **Nest deeper when it helps**, e.g. `transcript/tools/diff/`. Prefer a subfolder for a part with several files of its own over a long flat folder.
@@ -96,7 +98,7 @@ The phone's state changes under an open view: info events (status, name), a rese
 
 A request from the phone that changes a session touches several places; miss one and it fails only at run time:
 
-- `src/bridge.ts`: handle it in `dispatch`, and add it to `ACTIONS` (idempotency) if it changes the session. Mirror `ACTIONS` in `web/src/legacy/fleet.js`.
+- `src/bridge.ts`: handle it in `dispatch`, and add it to `ACTIONS` (idempotency) if it changes the session. Mirror `ACTIONS` in `web/src/lib/connection/fleet.ts`.
 - Gate the UI on a hub feature: add it to `features` in `src/hub.ts` (and the assertion in `test/hub.test.ts`), check it with `S.features` in `web/src/legacy/app.js`. A pi older than its hub still answers `unknown request <m>`, so turn that into "update pi-mobile" wording.
 - If it needs a command's context, register a pi command and have the bridge send `/<name>` to itself, found by its description because pi renames duplicates (`src/close.ts`, `src/redo.ts`).
 - Answer it in `test/ui/fixture.ts` as pi would, and add its states to `test/ui/shots.mjs` (`docs/ui.md` §1.5).
@@ -104,5 +106,5 @@ A request from the phone that changes a session touches several places; miss one
 ## Read before changing
 
 - **Any UI in `web/`**: `docs/ui.md` (the design system: tokens, components, patterns, past mistakes; `npm run ui` and `npm run shots` checks) and `docs/design-principles.md` (why it works this way, dictation and voice surfaces, motion, copy, what "done" means).
-- **Voice** (`packages/pi-speech/`, its own pi extension, which pi-mobile imports by relative path and ships in its package, not published separately; `web/src/legacy/voice*.js`): `docs/voice.md` (design, verification), `docs/voice-best-practices.md` (each practice, why, references) and the research notes `docs/voice-research.md`, `docs/voice-research-2.md`.
-- **Multi-machine work** (`web/src/legacy/fleet.js`, `bin/pi-mobile.mjs`, offers in `src/hub.ts`): `specs/`, `designs/`, `plans/multi-machine.md`. `bin/` stays dependency-free JavaScript: it runs via `npx` on a fresh box.
+- **Voice** (`packages/pi-speech/`, its own pi extension, which pi-mobile imports by relative path and ships in its package, not published separately; `web/src/lib/voice/`, `web/src/legacy/voice.js`, `draft.js`): `docs/voice.md` (design, verification), `docs/voice-best-practices.md` (each practice, why, references) and the research notes `docs/voice-research.md`, `docs/voice-research-2.md`.
+- **Multi-machine work** (`web/src/lib/connection/fleet.ts`, `bin/pi-mobile.mjs`, offers in `src/hub.ts`): `specs/`, `designs/`, `plans/multi-machine.md`. `bin/` stays dependency-free JavaScript: it runs via `npx` on a fresh box.

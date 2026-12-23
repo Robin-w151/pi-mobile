@@ -1,61 +1,14 @@
 // pi mobile — phone client. Every API payload is sealed with NaCl secretbox under a per-device key
 // that arrived in the pairing QR's URL fragment (never sent to any server in clear).
-"use strict";
+import { b64u, open, seal, unb64u } from "../lib/connection/crypto.ts";
+import { store } from "../lib/shared/storage.ts";
 
 (() => {
-	const nacl = window.nacl;
 	const $ = (id) => document.getElementById(id);
 	const DEVICE_KEY = "pi-mobile-device";
 	const AGENT_KEY = "pi-mobile-agent";
 	const MODE_KEY = "pi-mobile-mode";
 	const SORT_KEY = "pi-mobile-session-sort";
-
-	// ── storage ────────────────────────────────────────────────────────────────────
-	const store = {
-		get(k) {
-			try {
-				return JSON.parse(localStorage.getItem(k) || "null");
-			} catch {
-				return null;
-			}
-		},
-		set(k, v) {
-			try {
-				if (v === null || v === undefined) localStorage.removeItem(k);
-				else localStorage.setItem(k, JSON.stringify(v));
-			} catch {}
-		},
-	};
-
-	// ── crypto ─────────────────────────────────────────────────────────────────────
-	function b64u(bytes) {
-		let s = "";
-		for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-		return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-	}
-	function unb64u(text) {
-		const s = atob(text.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((text.length + 3) % 4));
-		const out = new Uint8Array(s.length);
-		for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-		return out;
-	}
-	const enc = new TextEncoder();
-	const dec = new TextDecoder();
-	function seal(key, value) {
-		const nonce = nacl.randomBytes(nacl.secretbox.nonceLength);
-		const box = nacl.secretbox(enc.encode(JSON.stringify(value)), nonce, key);
-		const out = new Uint8Array(nonce.length + box.length);
-		out.set(nonce);
-		out.set(box, nonce.length);
-		return b64u(out);
-	}
-	function open(key, sealed) {
-		const raw = unb64u(sealed);
-		const n = nacl.secretbox.nonceLength;
-		const plain = nacl.secretbox.open(raw.subarray(n), raw.subarray(0, n), key);
-		if (!plain) throw new Error("could not decrypt (wrong key?)");
-		return JSON.parse(dec.decode(plain));
-	}
 
 	// ── state ──────────────────────────────────────────────────────────────────────
 	const S = {
@@ -83,7 +36,7 @@
 	const Unauthorized = window.PiFleet.Unauthorized;
 	const PROTOCOL = 1; // src/protocol.ts
 
-	// Every machine this phone uses, each with its own key and connection (fleet.js).
+	// Every machine this phone uses, each with its own key and connection (lib/connection/fleet.ts).
 	const fleet = window.PiFleet.createFleet({
 		seal,
 		open,
@@ -1228,7 +1181,7 @@
 		}
 	}
 
-	// Markdown is rendered by md.js, which escapes everything first.
+	// Markdown is rendered by lib/shared/markdown/md.ts, which escapes everything first.
 	/** Markdown as an element: a chat message, or with `render: PiMd.doc` a whole document. */
 	function mdNode(text, render = window.PiMd.chat) {
 		const div = el("div", "md");
@@ -2456,7 +2409,7 @@
 
 	// ── cite ───────────────────────────────────────────────────────────────────────
 	// Select text in the transcript and a Cite pill floats next to it: it quotes the selection at the end
-	// of the message box (cite.js). The phone's own menu (Copy, Look Up) stays; a page can't add to it,
+	// of the message box (lib/transcript/cite/cite.ts). The phone's own menu (Copy, Look Up) stays; a page can't add to it,
 	// so the pill sits below the selection, where that menu usually isn't.
 	// `text` and `ends` are read once per selection change (`dirty`); a frame only measures the two ends.
 	const cite = { text: "", ends: null, dirty: true, hold: false, raf: 0 };

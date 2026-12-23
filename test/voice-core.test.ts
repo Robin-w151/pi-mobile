@@ -1,4 +1,4 @@
-// The phone's voice logic (web/src/legacy/voice-core.js), loaded the way the browser loads it.
+// The phone's voice logic (web/src/lib/voice/core.ts).
 
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -8,11 +8,7 @@ import { test } from "node:test";
 import { markdownBlocks as hostBlocks } from "../packages/pi-speech/src/draft.ts";
 import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../packages/pi-speech/src/drafting.ts";
 import { PhoneDrafts } from "../packages/pi-speech/src/phone-drafts.ts";
-
-// A browser script, not a module: importing runs it and it sets globalThis.PiVoiceCore.
-const script = "../web/src/legacy/voice-core.js";
-await import(script);
-const V = (globalThis as any).PiVoiceCore;
+import * as V from "../web/src/lib/voice/core.ts";
 
 test("short utterances are instant local commands; longer ones go to pi", () => {
 	assert.deepEqual(V.parseCommand("Stop pi!"), { kind: "stopPi" });
@@ -27,11 +23,11 @@ test("short utterances are instant local commands; longer ones go to pi", () => 
 });
 
 test("yes/no answers; destructive actions must be named", () => {
-	const plain = { kind: "confirm", title: "Apply the formatting changes?" };
+	const plain = { kind: "confirm" as const, title: "Apply the formatting changes?" };
 	assert.deepEqual(V.answerFor(plain, "yeah go ahead"), { value: true });
 	assert.deepEqual(V.answerFor(plain, "no"), { value: false });
 	assert.deepEqual(V.answerFor(plain, "what was that about"), { unclear: true });
-	const push = { kind: "confirm", title: "Push 3 commits to main?" };
+	const push = { kind: "confirm" as const, title: "Push 3 commits to main?" };
 	assert.deepEqual(V.answerFor(push, "yeah"), { needConfirm: "push" });
 	assert.deepEqual(V.answerFor(push, "yes, push it"), { value: true });
 	assert.deepEqual(V.answerFor(push, "confirm"), { value: true });
@@ -41,10 +37,10 @@ test("yes/no answers; destructive actions must be named", () => {
 });
 
 test("a request that named the action and its target counts for the undo window", () => {
-	const p = { kind: "confirm", title: "Deploy to production?", message: "This ships the current main branch." };
+	const p = { kind: "confirm" as const, title: "Deploy to production?", message: "This ships the current main branch." };
 	assert.equal(V.requestNames(p, "Please deploy the app to production."), true, "targets come from the question, not its elaboration");
 	assert.equal(V.requestNames({ kind: "confirm", title: "Deploy main to production?" }, "deploy to production"), false, "a target named in the question must be named");
-	const q = { kind: "confirm", title: "Deploy to production?" };
+	const q = { kind: "confirm" as const, title: "Deploy to production?" };
 	assert.equal(V.requestNames(q, "Please deploy the app to production."), true);
 	assert.equal(V.requestNames(q, "deploy it to staging"), false, "wrong target");
 	assert.equal(V.requestNames(q, "yeah"), false);
@@ -53,7 +49,7 @@ test("a request that named the action and its target counts for the undo window"
 });
 
 test("choices by ordinal or by name, two at a time", () => {
-	const p = { kind: "select", title: "Which fix?", options: ["Cache the lookup", "Add an index", "Rewrite the query", "Delete the table"] };
+	const p = { kind: "select" as const, title: "Which fix?", options: ["Cache the lookup", "Add an index", "Rewrite the query", "Delete the table"] };
 	assert.deepEqual(V.answerFor(p, "the second one"), { value: "Add an index" });
 	assert.deepEqual(V.answerFor(p, "option 3"), { value: "Rewrite the query" });
 	assert.deepEqual(V.answerFor(p, "let's add the index"), { value: "Add an index" });
@@ -378,13 +374,13 @@ test("switching by voice: names, the computer's name, and asking when two comput
 		{ agent: "2", name: "api", cwd: "/home/you/api", task: "deploy", machine: "hetzner box" },
 		{ agent: "3", name: "web", cwd: "/Users/you/work/web", task: "settings page", machine: "laptop" },
 	];
-	assert.equal(V.matchSession(list, "web").match.agent, "3");
-	assert.equal(V.matchSession(list, "the api session on the box").match.agent, "2");
-	assert.equal(V.matchSession(list, "api on the laptop").match.agent, "1");
-	assert.deepEqual(V.matchSession(list, "api").ambiguous.map((x: any) => x.agent), ["1", "2"]);
-	assert.equal(V.matchSession(list, "hetzner").match.agent, "2", "a computer with one session is enough");
+	assert.equal(V.matchSession(list, "web").match!.agent, "3");
+	assert.equal(V.matchSession(list, "the api session on the box").match!.agent, "2");
+	assert.equal(V.matchSession(list, "api on the laptop").match!.agent, "1");
+	assert.deepEqual(V.matchSession(list, "api").ambiguous!.map((x: any) => x.agent), ["1", "2"]);
+	assert.equal(V.matchSession(list, "hetzner").match!.agent, "2", "a computer with one session is enough");
 	assert.ok(V.matchSession(list, "billing").none);
 	// One computer: no machine names, behaves as before.
 	const one = list.map((x) => ({ ...x, machine: "" })).slice(0, 1).concat([{ agent: "3", name: "web", cwd: "/w/web", task: "", machine: "" }]);
-	assert.equal(V.matchSession(one, "switch to web").match.agent, "3");
+	assert.equal(V.matchSession(one, "switch to web").match!.agent, "3");
 });

@@ -193,6 +193,7 @@ npm run typecheck
 npm run check       # type checks the phone app (web/)
 npm run build       # the phone app, into web/build; a checkout has none until you run this
 npm run ui          # a hub with scripted sessions for working on the phone app
+npm run dev         # the phone app with hot reload, on the hub of `npm run ui` running beside it
 ```
 
 Before changing the phone app, read [docs/ui.md](docs/ui.md) and [docs/design-principles.md](docs/design-principles.md).

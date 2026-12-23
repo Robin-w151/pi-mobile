@@ -1,4 +1,4 @@
-// End-to-end envelope shared with web/src/legacy/app.js: NaCl secretbox (XSalsa20-Poly1305), base64url(nonce || box).
+// End-to-end envelope shared with web/src/lib/connection/crypto.ts: NaCl secretbox (XSalsa20-Poly1305), base64url(nonce || box).
 // The transport (plain LAN HTTP, a tunnel, a relay) never sees plaintext or a reusable credential.
 
 import { readFileSync, renameSync, writeFileSync } from "node:fs";
