@@ -2,7 +2,7 @@
 
 **Epic:** [0001 SvelteKit shell and npm package](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** Done
 **Depends on:** 09
 **Size:** S — a few clicks and one settings page. A published version can't be changed, only followed by a newer one.
 
@@ -43,7 +43,7 @@ Merging the version pull request publishes under your name, so you decide when. 
    Open `https://github.com/Robin-w151?tab=packages`, then **pi-mobile**.
    **Expected:** version 0.5.0, linked to the repository `Robin-w151/pi-mobile`.
 7. **Check the visibility**
-   The package page shows whether it is private or public. `TODO: confirm` which one it starts with: GitHub's docs say both that new packages are private, and that packages published by a workflow take over the repository's visibility, which is public here.
+   The package page shows whether it is private or public. It is public (23 December 2026). GitHub's docs say both that new packages are private, and that packages published by a workflow take over the repository's visibility, which is public here.
    Either works for the sandbox, and the token is needed in both cases. To make a private package public, use `Package settings → Danger Zone → Change visibility`. You can't go back from public to private.
    **Expected:** you know the visibility and are fine with it.
 
@@ -73,11 +73,14 @@ To undo the protection, delete the rule under `Settings → Branches`.
 
 ## Acceptance criteria
 - [ ] Given the package page, when opened, then version 0.5.0 is listed and linked to the repository.
-- [ ] Given the repository tags, when opened, then `v0.5.0` exists.
-- [ ] Given a pull request with a failed or missing check, when you open it, then GitHub doesn't let you merge it.
+- [x] Given the repository tags, when opened, then `v0.5.0` exists.
+- [x] Given a pull request with a failed or missing check, when you open it, then GitHub doesn't let you merge it.
 - [ ] Given the release workflow, when re-run, then it succeeds without publishing again.
 
 ## Technical notes
+- Result on 23 December 2026: 0.5.0 is published (the workflow's log) and tagged `v0.5.0`. The package is public (confirmed by the user).
+- `main` is protected by a repository ruleset instead of the classic rule in step 3. It requires `check` and `shots`, and forbids deleting `main` or force-pushing to it.
+- Two criteria are still to be ticked. The first needs a look at the package page: is it linked to the repository? The last is proven by the first push to `main` after 0.5.0: its release run must skip `publish` and push no new tag.
 - [Working with the npm registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry)
 - [Managing a branch protection rule](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)
 
