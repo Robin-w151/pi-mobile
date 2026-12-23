@@ -40,6 +40,7 @@ Decisions by the user:
 | PWA | `vite-plugin-pwa`, through `@vite-pwa/sveltekit` |
 | Registry | GitHub Packages (`npm.pkg.github.com`), accepting that installing needs a token |
 | Versions | Changesets, with the workflow running `npm publish` itself |
+| First version | 0.5.0, a minor step from 0.4.0 |
 | Built files | Built in CI, never committed |
 | Epics | Two: this one, then the UI |
 
@@ -106,7 +107,6 @@ flowchart TD
 - `TODO: confirm` whether Chrome on the CI runner starts with its sandbox (story 08).
 
 ## Assumptions
-- The first published version is 0.5.0, a minor step from 0.4.0.
 - Stories are merged to `main` through pull requests. The release workflow runs there.
 - `packages/pi-speech` stays a folder with its own tests, but the fork doesn't publish it separately.
 - Upstream's `plans/`, `designs/` and `specs/` stay, apart from the documents about the native apps.

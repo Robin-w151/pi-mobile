@@ -38,6 +38,7 @@ Rules for every story:
 - IDs, class names, ARIA attributes and test hooks stay the same.
 - `app.css` stays one global stylesheet with the design tokens. Components don't get their own styles in this epic, because this would change which rules win.
 - Code that needs unit tests contains no runes, because Node can't run them.
+- Scripts may take at most 10 % more time than before (decided by the user). The stories that touch loading and streaming measure it before and after.
 - **Before merging:** `npm test`, `npm run check`, the story's shot flows, and a comparison with the build before the story.
 
 Alternative considered: rewriting the app in one step beside the old one. Rejected, because 8,000 lines with many iOS details can't be reviewed or tested at once.
@@ -105,7 +106,6 @@ flowchart TD
 ## Assumptions
 - Line numbers and sizes are from `3031b96` and will have moved.
 - Releases can happen after any story. The only one planned is before story 09.
-- 10 % is an acceptable limit for slower scripts. The baseline is measured in the stories.
 
 ## Definition of done
 - All stories are done, and the final checkpoint ([15 Final review and test](15-final-review-and-test.md)) is passed and signed off by the user.
