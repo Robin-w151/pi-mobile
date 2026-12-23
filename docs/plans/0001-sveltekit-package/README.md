@@ -1,6 +1,6 @@
 # Epic 0001: SvelteKit shell and npm package
 
-**Status:** Planned
+**Status:** In progress
 **Created:** 2026-12-23
 
 ## Summary
@@ -42,6 +42,7 @@ Decisions by the user:
 | Versions | Changesets, with the workflow running `npm publish` itself |
 | First version | 0.5.0, a minor step from 0.4.0 |
 | Built files | Built in CI, never committed |
+| Actions | Every action pinned to a full commit SHA, enforced by a repository setting |
 | `main` | Protected: both CI jobs must pass before a merge |
 | `PRIVACY.md` | Kept, and rewritten for the web app only |
 | Epics | Two: this one, then the UI |
@@ -58,13 +59,13 @@ Technical choices:
 ## Stories
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
-| 01 | [Remove native apps and push relay](01-remove-native-apps.md) | Claude | M | – | Todo |
+| 01 | [Remove native apps and push relay](01-remove-native-apps.md) | Claude | M | – | In progress |
 | 02 | [Screenshot baseline and comparison](02-screenshot-baseline.md) | Claude | M | 01 | Todo |
 | 03 | [Single scoped package](03-single-package.md) | Claude | M | 01 | Todo |
 | 04 | [Hub support for a built app](04-hub-built-app.md) | Claude | S | 01 | Todo |
 | 05 | [SvelteKit shell](05-sveltekit-shell.md) | Claude | L | 02, 03, 04 | Todo |
 | 06 | [Service worker with vite-plugin-pwa](06-service-worker.md) | Claude | M | 05 | Todo |
-| 07 | [Enable GitHub Actions](07-enable-actions.md) | Human | S | – | Todo |
+| 07 | [Enable GitHub Actions](07-enable-actions.md) | Human | S | – | Done |
 | 08 | [CI for pull requests](08-pull-request-ci.md) | Claude | M | 06, 07 | Todo |
 | 09 | [Release workflow](09-release-workflow.md) | Claude | M | 08 | Todo |
 | 10 | [First release](10-first-release.md) | Human | S | 09 | Todo |

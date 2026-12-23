@@ -2,7 +2,7 @@
 
 **Epic:** [0001 SvelteKit shell and npm package](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** Done
 **Depends on:** –
 **Size:** S — two settings pages, easy to undo
 
@@ -22,7 +22,7 @@ Repository settings can only be changed by you. Claude can't read them from its 
    Open <https://github.com/Robin-w151/pi-mobile/actions>. If GitHub says that workflows aren't being run on this fork, select the button to enable them.
    **Expected:** the page shows "Get started with GitHub Actions" or an empty list of workflows.
 2. **Check that Actions are allowed**
-   Open `Settings → Actions → General`. Under **Actions permissions**, select **Allow all actions and reusable workflows**, then **Save**.
+   Open `Settings → Actions → General`. Under **Actions permissions**, select **Allow all actions and reusable workflows**, then **Save**. The user also ticked **Require actions to be pinned to a full-length commit SHA**.
    **Expected:** the option stays selected after reloading.
 3. **Let workflows open pull requests**
    On the same page, under **Workflow permissions**:
@@ -46,10 +46,11 @@ Select **Disable actions** and untick the box on the same page.
 - **The pull request box is greyed out** → an organization controls it. This doesn't apply to a personal account, so check that you are in the right repository.
 
 ## Acceptance criteria
-- [ ] Given the Actions tab, when opened, then no message says that workflows are disabled.
-- [ ] Given the workflow permissions, when opened, then Actions may create pull requests.
+- [x] Given the Actions tab, when opened, then no message says that workflows are disabled.
+- [x] Given the workflow permissions, when opened, then Actions may create pull requests.
 
 ## Technical notes
+- Confirmed by the user on 23 December 2026. Because of the full-SHA setting, a workflow that refers to any action by tag or branch fails, GitHub's own actions included (stories 08 and 09).
 - [Managing GitHub Actions settings for a repository](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository). For personal accounts, creating pull requests is off by default.
 
 ## Out of scope

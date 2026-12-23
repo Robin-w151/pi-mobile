@@ -36,7 +36,7 @@ The workflow runs `npm publish` itself. The user has had `changeset publish` fai
 ## Technical notes
 - A later run may be on a newer commit. Tag the commit that set the version in `package.json`, not the newest one.
 - Permissions: `contents: write`, `pull-requests: write`, `packages: write`.
-- `changesets/action` is at v2.2.0, for Changesets 3. Pin it to its commit. In v2 the input is `version-script` and the output `has-changesets`, not the names from v1. The `GITHUB_TOKEN` environment variable doesn't configure it.
+- `changesets/action` is at v2.2.0, for Changesets 3. Pin it, and every other action, to its full commit SHA: the repository setting from story 07 rejects tags. Check that `changesets/action` itself doesn't call another action by tag. In v2 the input is `version-script` and the output `has-changesets`, not the names from v1. The `GITHUB_TOKEN` environment variable doesn't configure it.
 - `actions/setup-node` with `registry-url: https://npm.pkg.github.com` and `scope: '@robin-w151'`, so only the user's scope uses GitHub and other packages still come from npmjs.com. Pass `GITHUB_TOKEN` as `NODE_AUTH_TOKEN` only to the steps that need it.
 - The version check needs the token too. `TODO: confirm` how the registry answers for a package that was never published (404 is expected).
 - **CI on the version pull request waits for approval.** GitHub creates runs for pull requests opened with `GITHUB_TOKEN` in an approval-required state. The user selects **Approve workflows to run** on the pull request ([GitHub docs](https://docs.github.com/en/actions/concepts/security/github_token)).
