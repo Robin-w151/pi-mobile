@@ -10,23 +10,23 @@
 As the maintainer, I want the logic without UI as typed ES modules, so that Svelte components and tests can import it. This unblocks all other stories.
 
 ## Description
-Move the logic that never touches the page from `web/src/legacy/` to `web/src/lib/`, as TypeScript modules with named exports:
+Move the logic that never touches the page from `web/src/legacy/` to `web/src/lib/`, as TypeScript modules with named exports, each in its feature's folder (see the [README](README.md), "Folders"):
 
 | Today | New module | Content |
 |---|---|---|
-| `md.js` | `lib/md.ts` | `chat`, `doc`, `depths` |
-| `cite.js` | `lib/cite.ts` | `clean`, `quote`, `appendQuote` |
-| `fleet.js` | `lib/fleet.ts` | `createFleet`, `pairingLink`, `Unauthorized` and the other exports |
-| `voice-core.js` | `lib/voice-core.ts` | All decisions of voice mode and drafts |
-| `app.js`, storage and crypto parts | `lib/storage.ts`, `lib/crypto.ts` | `store`, `seal`, `open`, `b64u`, `unb64u` |
+| `md.js` | `lib/shared/markdown/md.ts` | `chat`, `doc`, `depths` |
+| `cite.js` | `lib/transcript/cite/cite.ts` | `clean`, `quote`, `appendQuote` |
+| `fleet.js` | `lib/connection/fleet.ts` | `createFleet`, `pairingLink`, `Unauthorized` and the other exports |
+| `voice-core.js` | `lib/voice/core.ts` | All decisions of voice mode and drafts |
+| `app.js`, storage and crypto parts | `lib/shared/storage.ts`, `lib/connection/crypto.ts` | `store`, `seal`, `open`, `b64u`, `unb64u` |
 
-A small file, `legacy/globals.js`, sets `window.PiMd`, `PiCite`, `PiFleet` and `PiVoiceCore` from these modules, so the remaining old scripts run unchanged. `tweetnacl` becomes a normal import in `lib/crypto.ts`.
+A small file, `legacy/globals.js`, sets `window.PiMd`, `PiCite`, `PiFleet` and `PiVoiceCore` from these modules, so the remaining old scripts run unchanged. `tweetnacl` becomes a normal import in `crypto.ts`.
 
 Also add a development mode: `npm run dev` starts Vite with hot reload and passes `/api` to the scripted hub from `npm run ui`.
 
 ## Acceptance criteria
 - [ ] Given the logic tests, when run, then they import the modules directly, and every existing case still passes.
-- [ ] Given messages sealed by the hub, when opened by `lib/crypto.ts`, then they match, and the vectors in `test/fixtures/crypto-vectors.json` pass against it.
+- [ ] Given messages sealed by the hub, when opened by `lib/connection/crypto.ts`, then they match, and the vectors in `test/fixtures/crypto-vectors.json` pass against it.
 - [ ] Given `npm run check`, when run, then `web/src/lib/` is checked in strict mode without errors.
 - [ ] Given `npm run dev` beside `npm run ui`, when a component changes, then the page updates without a rebuild.
 - [ ] The comparison with the previous build shows no unlisted changes.
@@ -42,5 +42,5 @@ Also add a development mode: `npm run dev` starts Vite with hot reload and passe
 - `npm run shots` for `app`, `draft` and `machines`.
 
 ## Out of scope
-- Reactive state (story 02).
+- Rune stores (story 02).
 - Changing any logic, or `qr.js`, which stays as it is.

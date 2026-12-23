@@ -10,13 +10,14 @@
 As the user, I want to talk with pi as before, now with the screen drawn by Svelte.
 
 ## Description
-Split the rest of `voice.js`:
+Split the rest of `voice.js`, in `web/src/lib/voice/`:
 
-- `lib/voice/`: the engine as plain modules. That is the session logic, the realtime engine (WebRTC), the basic engine (voice detection on the phone, recognition on the computer), tools and speech output. **Move the code, don't rewrite it.**
-- `VoiceMode.svelte`: the screen (`#voice`) with the orb, captions, question card, Mute and End.
-- `VoiceSettings.svelte` and `VoicePicker.svelte`: the settings and voices sheets.
+- `mode/engine/`: the engine as plain modules. That is the session logic, the realtime engine (WebRTC), the basic engine (voice detection on the phone, recognition on the computer), tools and speech output. **Move the code, don't rewrite it.**
+- `mode/VoiceMode.svelte`: the screen (`#voice`) with the orb, captions, question card, Mute and End.
+- `mode/voice-mode.svelte.ts`: the store, with the state, the captions and Mute.
+- `settings/`: `VoiceSettings.svelte` and `VoicePicker.svelte`: the settings and voices sheets.
 
-The engine reports its state through callbacks. The screen shows it.
+The engine reports through callbacks to the store, and the screen shows the store. The engine is given the stores and functions it needs when it is created, because `get…Store()` doesn't work inside its callbacks.
 
 ## Acceptance criteria
 - [ ] Given each state (connecting, listening, thinking, working, speaking, asking, paused, offline), when previewed, then it looks as before.

@@ -26,18 +26,20 @@ Final gate of the epic. The app must feel the same as before, on the real phone.
 git fetch && git diff <BASE>...origin/main --stat
 ```
 
+Paths are in `web/src/lib/`, unless they start with another folder of the repo.
+
 | Story | Main files changed | Look closely at |
 |-------|--------------------|-----------------|
-| 01 Logic modules | `web/src/lib/*.ts` | Moved, not changed |
-| 02 App state | `lib/state.svelte.ts`, `lib/session.svelte.ts` | Checks after `await`, order of events |
-| 03 Header | `lib/components/` | – |
-| 04 Sheets | `Sheet.svelte` | Focus and clean-up |
-| 05 Session sheets | `lib/sheets/`, `lib/sessions.ts` | – |
-| 06 Transcript, 07 Streaming | Transcript components | `{@html}` only gets text from `md.ts` |
-| 08 Composer | Composer components, `lib/keyboard.ts` | An error while sending keeps the text |
-| 10 Message actions | `lib/sheets/`, Cite | – |
-| 11 Computers, pairing | Pairing and scan components | Storage keys are unchanged |
-| 12 Dictation, 13 Voice | `lib/audio/`, `lib/voice/` | Microphone is released at the end |
+| 01 Logic modules | `connection/`, `shared/`, `voice/core.ts`, `transcript/cite/` | Moved, not changed |
+| 02 Rune stores | `connection.svelte.ts`, `sessions.svelte.ts`, `transcript.svelte.ts`, each in its folder | Checks after `await`, order of events, state changes only through actions |
+| 03 Header | `sessions/header/`, `shared/toasts/`, `notifications/` | – |
+| 04 Sheets | `shared/sheet/` | Focus and clean-up |
+| 05 Session sheets | `sessions/list/`, `sessions/model/`, `menu/` | – |
+| 06 Transcript, 07 Streaming | `transcript/` | `{@html}` only gets text from `shared/markdown/md.ts` |
+| 08 Composer | `composer/`, `shared/attachments/` | An error while sending keeps the text |
+| 10 Message actions | `transcript/actions/`, `transcript/cite/`, `documents/` | – |
+| 11 Computers, pairing | `computers/`, `notifications/` | Storage keys are unchanged |
+| 12 Dictation, 13 Voice | `voice/` | Microphone is released at the end |
 | 14 Clean-up | `AGENTS.md`, `docs/` | The documents match the code |
 
 #### 2. Set up a test environment
@@ -79,6 +81,7 @@ On the iPhone, in the Home Screen app, unless noted.
 | T14 | Regression | Flight mode, close the app fully, open it | It opens and says it can't reach pi | |
 | T15 | Regression | Restart pi while a session is open | The app reconnects and shows the session | |
 | T16 | G1, G2, 01, 02, 14 | On the Mac: `ls web/src` | No `legacy` folder | |
+| T17 | G6, 02, 14 | On the Mac: `ls web/src/lib`, then open `web/src/lib/sessions/sessions.svelte.ts` | Only the feature folders from the epic's README. The store is a class like your `audio.svelte.ts`. | |
 
 #### 5. Outcome
 - **Pass:** set this story and the epic's Status to Done, and delete `~/tmp-pi-mobile`.

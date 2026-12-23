@@ -10,11 +10,11 @@
 As the user, I want to dictate short messages and long drafts as before, now drawn by Svelte.
 
 ## Description
-Split `draft.js` and the dictation part of `voice.js` into engine and screen:
+Split `draft.js` and the dictation part of `voice.js` into engine and screen, in `web/src/lib/voice/`:
 
-- `lib/audio/`: recorder, WAV encoding, cutting at pauses, levels, earcons. Plain modules without page elements.
-- `lib/dictation.svelte.ts`: the phases of a dictation, and what may follow what.
-- `Mic.svelte`, `DictationBar.svelte`, `DraftSheet.svelte`: the button with hold and tap, the strip with its waveform, and the draft.
+- `audio/`: recorder, WAV encoding, cutting at pauses, levels, earcons. Plain modules without page elements.
+- `dictation/`: `Mic.svelte` (the button with hold and tap), `DictationBar.svelte` (the strip with its waveform), and the store `dictation.svelte.ts`. Which phase may follow which is in `phases.ts`, without runes.
+- `draft/`: `DraftSheet.svelte` and the store `draft.svelte.ts` with the draft's blocks.
 
 ## Acceptance criteria
 - [ ] Given the mic button, when held, then it records until released. When tapped, it toggles.
@@ -33,7 +33,7 @@ Split `draft.js` and the dictation part of `voice.js` into engine and screen:
 - `window.PiDraft` and `PiDraftDebug` stay for the shots and for `test/e2e/draft.mjs`.
 
 ## Testing
-- Unit tests for the phases, including a release before the microphone has started.
+- Unit tests for `phases.ts`, including a release before the microphone has started.
 - `test/voice-core.test.ts` already covers `DraftUplink` against the computer's side.
 - Shots `draft` and `voice`, with `--forced` and `--reduced`.
 

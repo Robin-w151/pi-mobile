@@ -10,15 +10,16 @@
 As the user, I want the session list, the menu and the model picker to work as before, now drawn by Svelte.
 
 ## Description
-Move these sheets to components in `web/src/lib/sheets/`:
+Move these sheets to components in `web/src/lib/`, each in its feature's folder:
 
-- `sessionsSheet`: sorting, searching, the scrolling list, New session
-- `sessionSheet`: rename, close, start a new session on a computer's last pi
-- `newSessionSheet`: a new session through herdr
-- `modelSheet`: models and thinking levels
-- `menuSheet`, `pairSheet`, `devicesSheet`
+- `sessions/list/`: `sessionsSheet`: sorting, searching, the scrolling list, New session
+- `sessions/list/`: `sessionSheet`: rename, close, start a new session on a computer's last pi
+- `sessions/list/`: `newSessionSheet`: a new session through herdr
+- `sessions/model/`: `modelSheet`: models and thinking levels, with a store for `models`
+- `menu/`: `menuSheet`
+- `computers/pairing/`: `pairSheet`, `devicesSheet`
 
-Put the rules for sorting, matching and "x min ago" (`sessionSort`, `ago`, `sessionMatches`, `urgency`, `sortedAgents`) in `lib/sessions.ts`, with unit tests.
+Put the rules for sorting, matching and "x min ago" (`sessionSort`, `ago`, `sessionMatches`, `urgency`, `sortedAgents`) in `sessions/list/sorting.ts`, with unit tests.
 
 ## Acceptance criteria
 - [ ] Given an open session list, when a session starts, stops, asks or leaves, then the list updates while the search text and focus stay.
@@ -35,7 +36,7 @@ Put the rules for sorting, matching and "x min ago" (`sessionSort`, `ago`, `sess
 - The menu also opens documents (story 10), computers (story 11) and voices (story 13). Until then it calls the old functions.
 
 ## Testing
-- Unit tests for `lib/sessions.ts`.
+- Unit tests for `sessions/list/sorting.ts`.
 - Shots `app` and `machines`. With `npm run ui`: `many`, `many off`, `renew`, `quit` while a sheet is open.
 
 ## Out of scope

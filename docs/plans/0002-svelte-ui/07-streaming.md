@@ -10,7 +10,7 @@
 As the user, I want to read, select and scroll while pi is still writing, without anything jumping or closing.
 
 ## Description
-Move the live part of the transcript: `scheduleStreamRender`, `renderStream`, `toolStart`, `toolUpdate`, `toolEnd`, `renderCompacting` and the live area.
+Move the live part of the transcript: `scheduleStreamRender`, `renderStream`, `toolStart`, `toolUpdate`, `toolEnd`, `renderCompacting` and the live area. It goes in `web/src/lib/transcript/live/`.
 
 Keep today's method, which works:
 - Updates are collected for 80 ms.
@@ -29,7 +29,7 @@ Keep today's method, which works:
 - [ ] The comparison shows no unlisted changes.
 
 ## Technical notes
-- Update the growing block through a Svelte action or attachment that changes the element directly. Don't pass each new text through component state.
+- Update the growing block through a Svelte action or attachment that changes the element directly. Don't pass each new text through a `$state` field.
 - Items move from live to finished. If both use the same key and component, the element survives. This is the cleanest way to keep open sections and selections.
 - Measure with Chrome's performance trace through `puppeteer-core`, and note both numbers in the pull request.
 

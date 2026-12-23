@@ -10,11 +10,11 @@
 As the user, I want to redo, edit, quote and read documents as before, now drawn by Svelte.
 
 ## Description
-- **Your message's actions:** `messageSheet`, `editMessageSheet`, `redoMessage`, `whyNotRedo`, `canRedo`
-- **Documents:** `documentsSheet`, `documentSheet` with Contents, `loadedSheet`
-- **Cite:** the floating button (`citeRange`, `placeCite`, `wireCite`) and `citeText`
+- **Your message's actions**, in `transcript/actions/`: `messageSheet`, `editMessageSheet`, `redoMessage`, `whyNotRedo`, `canRedo`
+- **Documents**, in `documents/`: `documentsSheet`, `documentSheet` with Contents, `loadedSheet`
+- **Cite**, in `transcript/cite/`: the floating button (`citeRange`, `placeCite`, `wireCite`) and `citeText`
 
-These sheets read the state directly, so `liveSheet` can go once no old sheet uses it.
+These sheets read the stores directly, so `liveSheet` can go once no old sheet uses it.
 
 ## Acceptance criteria
 - [ ] Given an open edit sheet, when the session renews or leaves, then it says why sending isn't possible, disables it, and keeps the typed text and files.
@@ -28,7 +28,8 @@ These sheets read the state directly, so `liveSheet` can go once no old sheet us
 
 ## Technical notes
 - `AGENTS.md`, "Stale views", describes these cases. `messageHere` and `findUserMessage` hold the rules for finding a message again.
-- Move the position rules of `placeCite` to a plain module that takes rectangles and returns a position, so they can be unit-tested.
+- Move the position rules of `placeCite` to `transcript/cite/position.ts`, a plain module that takes rectangles and returns a position, so they can be unit-tested.
+- `placeCite()` no longer needs the hook from story 04: the Cite button reads the sheet store.
 - Reuse the attachments component from story 08 and the Markdown action from story 06.
 
 ## Testing

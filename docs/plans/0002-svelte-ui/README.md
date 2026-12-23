@@ -14,6 +14,7 @@ Replace the old scripts in the SvelteKit app with Svelte 5 components and typed 
 - G3: Views stay true by themselves when the state changes. Sheets no longer need to be refreshed by hand.
 - G4: Look, behaviour and accessibility are unchanged, apart from bugs fixed on purpose.
 - G5: The iPhone keeps its pairing, settings and notifications through every update.
+- G6: The code follows `AGENTS.md`: folders by feature, and shared state in rune stores (classes with `$state` and `$derived`).
 
 ## Non-goals
 - New features or a new design.
@@ -28,16 +29,38 @@ Replace the old scripts in the SvelteKit app with Svelte 5 components and typed 
 - `test/ui/shots.mjs` drives the app through IDs, class names and test hooks (`window.PiMobile`, `PiVoice`, `PiDraft`). `npm run shots:compare` compares two runs.
 
 ## Proposed approach
-1. **State first.** Logic becomes modules (01), and `S` becomes reactive (02). Old and new code then share one state.
+1. **State first.** Logic becomes modules (01), and the shared state moves from `S` into store classes (02). Until story 14, `S` is a thin wrapper around the stores, so old and new code share one state.
 2. **Area by area.** Each story replaces one part of the page and deletes the old code for it in the same story.
 3. **The riskiest part early.** Transcript, streaming and composer come before the rest, followed by a check on the real iPhone (09).
 4. **Voice last.** The audio engine moves as plain modules. Only the screen is rewritten.
+
+**Folders** in `web/src/lib/`, one per feature. Component, store, logic and types of a feature stay together:
+
+| Folder | Content | Stories |
+|---|---|---|
+| `connection/` | Talking to the computers: fleet, crypto, connection store, connection chip | 01, 02, 03 |
+| `sessions/` | Sessions store, header, session sheets in `list/`, model picker in `model/` | 02, 03, 05 |
+| `transcript/` | Transcript store, items in `messages/`, `tools/`, `images/`, `live/` for streaming, `actions/`, `cite/` | 02, 06, 07, 10 |
+| `composer/` | Composer store, text field, `commands/`, `questions/`, `keyboard/` | 08 |
+| `documents/` | List of documents, and the reader | 10 |
+| `computers/` | Computers, `pairing/`, `offers/`, `scan/` | 05, 11 |
+| `notifications/` | Notifications store, the offer to turn them on, setup | 03, 11 |
+| `voice/` | Shared decisions, `audio/`, `dictation/`, `draft/`, `mode/`, `settings/` | 01, 12, 13 |
+| `menu/` | The menu | 05 |
+| `shared/` | Only what several features use: `sheet/`, `toasts/`, `icon/`, `markdown/`, `attachments/`, `storage.ts` | 01, 03, 04, 06, 08 |
+
+**Stores** follow the pattern in `AGENTS.md`, "Svelte stores":
+- The page creates every store once with `set…Store()`. Components get them with `get…Store()`.
+- A store that needs another one gets it in a field, like `private connection = getConnectionStore()`. The page therefore creates them in this order: connection, sessions, transcript, then the rest. A store never calls one that is created after it.
+- The story whose components first need a store creates it. Fields that no component needs yet stay plain values in `S`.
+- Rules that need unit tests go in a plain `.ts` file beside the store. The store calls them.
 
 Rules for every story:
 - Each part of the page has one owner, old code or Svelte, never both.
 - IDs, class names, ARIA attributes and test hooks stay the same.
 - `app.css` stays one global stylesheet with the design tokens. Components don't get their own styles in this epic, because this would change which rules win.
 - Code that needs unit tests contains no runes, because Node can't run them.
+- New files go in their feature's folder. No `components/`, `stores/`, `sheets/` or `utils/` folders.
 - Scripts may take at most 10 % more time than before (decided by the user). The stories that touch loading and streaming measure it before and after.
 - **Before merging:** `npm test`, `npm run check`, the story's shot flows, and a comparison with the build before the story.
 
@@ -47,7 +70,7 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
 | 01 | [Logic as typed modules](01-logic-modules.md) | Claude | M | – | Todo |
-| 02 | [Reactive app state and services](02-app-state.md) | Claude | L | 01 | Todo |
+| 02 | [Shared state in rune stores](02-rune-stores.md) | Claude | L | 01 | Todo |
 | 03 | [Header, banners and toasts](03-header-banners.md) | Claude | M | 02 | Todo |
 | 04 | [Sheet system and shared rows](04-sheets.md) | Claude | M | 02 | Todo |
 | 05 | [Session, model and menu sheets](05-session-sheets.md) | Claude | M | 04 | Todo |
@@ -67,7 +90,7 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 ## Story order
 ```mermaid
 flowchart TD
-  S01["01 Logic modules - M"] --> S02["02 App state - L"]
+  S01["01 Logic modules - M"] --> S02["02 Rune stores - L"]
   S02 --> S03["03 Header and banners - M"]
   S02 --> S04["04 Sheet system - M"]
   S04 --> S05["05 Session sheets - M"]
@@ -98,6 +121,7 @@ flowchart TD
 ## Risks & open questions
 - **Streaming in place.** Drawing Markdown again loses selections and open sections. Story 07 keeps today's method, and story 09 tests it on the phone.
 - **Identity.** `$state` wraps objects in proxies, which breaks checks like `S.view !== view`. Story 02 sets the rule.
+- **The wrapper around `S`.** It could let old code change a store without its actions. Story 02 routes every write through an action, and story 14 removes the wrapper.
 - **Old and new side by side.** Two owners of one element would cause bugs that are hard to find, hence the ownership rule.
 - **iOS only.** Keyboard, permission prompts and audio need a real tap. They can only be tested on the phone (stories 09 and 15).
 - **Realtime voice** isn't covered by the shots. It needs `test/e2e/` with a real account, or the phone.
@@ -109,5 +133,5 @@ flowchart TD
 
 ## Definition of done
 - All stories are done, and the final checkpoint ([15 Final review and test](15-final-review-and-test.md)) is passed and signed off by the user.
-- `web/src/legacy/` is gone, and the documents describe the new code.
+- `web/src/legacy/` and the wrapper around `S` are gone, the code follows the folders above, and the documents describe the new code.
 - CI is green, and the sandbox runs a release with the whole epic.

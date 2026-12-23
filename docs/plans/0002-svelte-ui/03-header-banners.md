@@ -10,14 +10,18 @@
 As the user, I want the header and the notices to look and react as before, now drawn by Svelte.
 
 ## Description
-Replace these parts with components in `web/src/lib/components/`:
+Replace these parts with components in `web/src/lib/`:
 
-- `Header.svelte`: session button, status dot and line, badge for other sessions, model pill, menu button (`setHeader`, `statusLine`, `workLine`, `shortModel`)
-- `Banner.svelte`: the connection chip
-- `Attention.svelte`: another session's question (`renderAttention`)
-- `Onboard.svelte`: the offer to turn on notifications (`maybeOnboard`)
-- `Toasts.svelte`: `toast()` stays a function that any code can call
-- `Icon.svelte`: replaces `icon()` in components. The sprite stays in the page.
+- `sessions/header/Header.svelte`: session button, status dot and line, badge for other sessions, model pill, menu button (`setHeader`, `statusLine`, `workLine`, `shortModel`)
+- `connection/Banner.svelte`: the connection chip
+- `sessions/attention/Attention.svelte`: another session's question (`renderAttention`)
+- `notifications/Onboard.svelte`: the offer to turn on notifications (`maybeOnboard`)
+- `shared/toasts/Toasts.svelte`: the notices
+- `shared/icon/Icon.svelte`: replaces `icon()` in components. The sprite stays in the page.
+
+Two new stores:
+- `shared/toasts/toasts.svelte.ts` with the action `show`. Components and stores use the store. Old code keeps `window.PiMobile.toast()`, which calls it.
+- `notifications/notifications.svelte.ts` with `push`, `notifyOn` and `notifyWhy` from `S`. Turning notifications on stays old code until story 11.
 
 The document title (`updateTitle`) follows the state too.
 
@@ -31,10 +35,11 @@ The document title (`updateTitle`) follows the state too.
 
 ## Technical notes
 - The chip changes the transcript's padding and scroll position (`#scroller.under-chip`, `--scroller-top`). Keep that in one place, because story 06 takes over the scroller.
-- Voice mode's header reuses `statusLine` through `window.PiMobile`. Keep it exported.
+- Voice mode's header reuses `statusLine` through `window.PiMobile`. Move it to `sessions/status.ts` as a plain function with unit tests, and keep it exported there.
 - Svelte removes an element with `{#if}`, while today's code sets `hidden`. The shots look elements up by ID, so keep them in the page with `hidden`.
 
 ## Testing
+- Unit tests for `sessions/status.ts`.
 - Shots `app` and `machines`, also with `--forced` and `--reduced`.
 - With `npm run ui`: `work`, `ask`, `done`, `compact`, `box off`.
 

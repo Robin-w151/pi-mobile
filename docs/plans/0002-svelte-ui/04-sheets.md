@@ -10,15 +10,16 @@
 As the maintainer, I want one sheet component that shows both old and new content, so that sheets can move one by one.
 
 ## Description
-Replace `#sheet` and its helpers with components:
+Replace `#sheet` and its helpers with components in `web/src/lib/shared/sheet/`:
 
 - `Sheet.svelte` with the behaviour of `openSheet` and `closeSheet`: title and subtitle, `cls`, `focusSel`, `focusTitle`, `unprompted`, closing by backdrop, grip, × and Escape, focus back to the opener, one sheet at a time, and `sheetGone` when it closes or is replaced.
 - `Group.svelte`, `Section.svelte`, `Row.svelte` with the same options as `group`, `section`, `row`.
 - `Segmented.svelte`, `Chips.svelte`, `Field.svelte` for the patterns in `docs/ui.md` §4.
+- `sheet.svelte.ts`: the sheet store. It knows which sheet is open, and has the actions `open` and `close`.
 
-`openSheet(build, options)` keeps working for old code: `build` fills an empty element that Svelte doesn't touch. New code passes a component instead.
+New code opens a component with the store's `open`. `openSheet(build, options)` keeps working for old code and calls the same action: `build` fills an empty element that Svelte doesn't touch.
 
-A Svelte sheet reads the state directly, so it stays true while open. It doesn't need `liveSheet`, which stays for old sheets.
+A Svelte sheet reads the stores directly, so it stays true while open. It doesn't need `liveSheet`, which stays for old sheets.
 
 ## Acceptance criteria
 - [ ] Given an old sheet, when opened through the new system, then it looks and behaves as before.

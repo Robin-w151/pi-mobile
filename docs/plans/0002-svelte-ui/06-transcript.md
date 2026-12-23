@@ -10,7 +10,7 @@
 As the user, I want finished messages, tool steps and images to look and scroll as before, now drawn by Svelte.
 
 ## Description
-Move everything in the transcript that no longer changes:
+Move everything in the transcript that no longer changes to `web/src/lib/transcript/`, with subfolders `messages/`, `tools/` (diffs in `tools/diff/`) and `images/`:
 
 - User and assistant messages, thinking, extension messages (`customNode`), errors
 - Tool steps with results, diffs and the Open button for documents (`toolCard`, `fillToolResult`, `withOpen`)
@@ -34,9 +34,9 @@ The transcript becomes a keyed list of items. The live area (`renderStream`, `#l
 ## Technical notes
 - **`{@html}` replaces its content when the value changes, which loses the selection and open sections.** Render each finished message's Markdown once, and key items so they are never rebuilt.
 - Live items get temporary IDs until a reload. A user message must also be found by `ts` (`findUserMessage`).
-- `mdNode` makes `pre` and `table` focusable. Do it in one Svelte action, which stories 07 and 10 reuse.
-- `S.view` stays raw (story 02), so give the item list its own reactive state.
-- `md.ts` escapes everything first. It stays the only source of `{@html}` in the app. Say so in `docs/ui.md`.
+- `mdNode` makes `pre` and `table` focusable. Do it in one Svelte action in `shared/markdown/`, because stories 07, 10 and 12 reuse it.
+- `view` stays raw (story 02), so give the item list its own field in the transcript store.
+- `shared/markdown/md.ts` escapes everything first. It stays the only source of `{@html}` in the app. Say so in `docs/ui.md`.
 
 ## Testing
 - Shots `app`, both themes and widths, with `--forced`.

@@ -10,10 +10,11 @@
 As the user, I want to pair, add computers and manage notifications as before, now drawn by Svelte.
 
 ## Description
-- **Pairing:** `pairFromHash`, `unpaired`, `pairLink`, the Connect to pi screen
-- **Computers:** `machineSheet`, `addComputerSheet`, `showOffer`, `acceptOffer`, `forgetMachine`, `machineRemovedElsewhere`
-- **Scanning:** `scanSheet`, `qrReader` with `BarcodeDetector` or `qr.js`
-- **Notifications:** `setPush`, `shareSubscription`, `rotatePushKey`, `notifyLines`, and messages from the service worker
+- **Pairing**, in `computers/pairing/`: `pairFromHash`, `unpaired`, `pairLink`, the Connect to pi screen
+- **Computers**, in `computers/`: `machineSheet`, `addComputerSheet`, `showOffer`, `acceptOffer`, `forgetMachine`, `machineRemovedElsewhere`
+- **Scanning**, in `computers/scan/`: `scanSheet`, `qrReader` with `BarcodeDetector` or `qr.js`
+- **Notifications**, as actions of the notifications store from story 03: `setPush`, `shareSubscription`, `rotatePushKey`, `notifyLines`, and messages from the service worker
+- **Offers from other computers**, in `computers/offers/`: a store with `offers` and `accepted` from `S`
 - **Startup:** `main()` moves from `app.js` to the page component
 
 ## Acceptance criteria
