@@ -17,6 +17,49 @@ A pi extension: an end-to-end encrypted hub inside pi plus a no-build phone web 
 - Under `--forced`, axe flags toast text contrast (`.toast > span`); that predates current work.
 - A state that only lasts while waiting (a spinner, "Going back…") won't show up in the screenshots unless the fixture's handler takes a moment (`test/ui/fixture.ts`, e.g. `redo` waits 1.5 s).
 
+## Code structure
+
+- **Group files by feature, not by kind.** Keep what changes together in one folder: component, store, logic and types of the composer in `composer/`, not spread over `components/`, `stores/` and `utils/`. Only code that several features use goes in `shared/`.
+- **Nest deeper when it helps**, e.g. `transcript/tools/diff/`. Prefer a subfolder for a part with several files of its own over a long flat folder.
+- Apply this to new code and to code you move anyway. Don't reorganise unrelated files along the way.
+
+## Svelte stores
+
+Shared state in Svelte code lives in a rune store: a class in `<name>.svelte.ts`, in its feature's folder. Don't use `writable`/`readable` from `svelte/store`. Full example: [audio.svelte.ts](https://github.com/Robin-w151/orfarchiv-ui/blob/develop/src/lib/stores/runes/audio.svelte.ts).
+
+```ts
+import { getContext, setContext } from 'svelte';
+
+interface QueueStoreInterface {
+  readonly items: ReadonlyArray<string>;
+  readonly isEmpty: boolean;
+  add: (item: string) => void;
+}
+
+class QueueStore implements QueueStoreInterface {
+  items = $state<ReadonlyArray<string>>([]);
+  isEmpty = $derived(this.items.length === 0);
+
+  add = (item: string): void => {
+    this.items = [...this.items, item];
+  };
+}
+
+const DEFAULT_KEY = Symbol('root_queue_store');
+
+export function getQueueStore(key: symbol = DEFAULT_KEY): QueueStoreInterface {
+  return getContext(key);
+}
+
+export function setQueueStore(key: symbol = DEFAULT_KEY): QueueStoreInterface {
+  return setContext(key, new QueueStore());
+}
+```
+
+- State is `$state` fields, computed values are `$derived` fields, and internals are `private`. Components use the interface, not the class.
+- Actions are arrow functions, so they keep `this` when passed as a callback. Change state through them, not from components.
+- A parent component calls `set…Store()` once, and its children call `get…Store()`. Both work only while a component initialises, so get the store at the top of the script, not in an event handler or after an `await`.
+
 ## Stale views: check every UI change
 
 The phone's state changes under an open view: info events (status, name), a reset (`loadCurrent()` rebuilds the transcript after `/tree`, `/new`, a redo), a session leaving, a resync with new hub `features`. Review each change for these:
