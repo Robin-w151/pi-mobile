@@ -2,7 +2,7 @@
 
 **Epic:** [0001 SvelteKit shell and npm package](README.md)
 **Owner:** Human
-**Status:** In progress
+**Status:** Done
 **Depends on:** 11
 **Size:** M — little code to read closely, but a broad test on the real iPhone
 
@@ -92,8 +92,8 @@ On the iPhone, in the Home Screen app, unless noted.
 ## Acceptance criteria
 - [x] Code changes of all stories reviewed; no open concerns (or concerns recorded as findings). (Claude reviewed #28 on 23 December 2026 and fixed its seven issues. The user accepted that as the review.)
 - [x] Automated checks pass. (Run by Claude on 23 December 2026 in a clean checkout of `97e7c1b`: 287 tests, both type checks and the `app` and `pairing` shots.)
-- [ ] Every manual test case passes, covering every epic goal and every story's acceptance criteria.
-- [ ] User signs off; epic Status set to Done.
+- [x] Every manual test case passes, covering every epic goal and every story's acceptance criteria. (T4 passes in part, accepted by the user as finding 1. T13 is optional and was skipped.)
+- [x] User signs off; epic Status set to Done. (23 December 2026)
 
 ## Out of scope
 - Fixing problems found here. They become new stories.

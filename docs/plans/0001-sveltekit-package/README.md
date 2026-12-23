@@ -1,6 +1,6 @@
 # Epic 0001: SvelteKit shell and npm package
 
-**Status:** In progress
+**Status:** Done
 **Created:** 2026-12-23
 
 ## Summary
@@ -70,7 +70,7 @@ Technical choices:
 | 09 | [Release workflow](09-release-workflow.md) | Claude | M | 08 | Done |
 | 10 | [First release](10-first-release.md) | Human | S | 09 | Done |
 | 11 | [Switch the sandbox to the package](11-switch-sandbox.md) | Human | L | 10 | Done |
-| 12 | [Final review and test](12-final-review-and-test.md) | Human | M | 11 | In progress |
+| 12 | [Final review and test](12-final-review-and-test.md) | Human | M | 11 | Done |
 
 **Size overview:** 3×S, 7×M, 2×L. Claude: 1×S, 6×M, 1×L. Human: 2×S, 1×M, 1×L. Largest risks: 05, because the real app has not run inside SvelteKit yet, and 11, because installing from GitHub Packages through an `sbx` placeholder is untested.
 
