@@ -25,6 +25,7 @@ Newer commits cancel older runs of the same pull request. The workflow only need
 - [ ] Given the workflow file, when read, then its permissions are `contents: read`, and actions from outside GitHub are pinned to a commit.
 
 ## Technical notes
+- Story 10 makes the jobs `check` and `shots` required on `main`. Keep these names, and don't reuse them in another workflow, because GitHub can't tell equal names apart.
 - Node 22, the lowest version in `engines`. `actions/checkout`, `actions/setup-node` and `actions/upload-artifact` are all at v7.
 - Set `CHROME` to the runner's Chrome. `TODO: confirm` that it starts with its sandbox; otherwise use a wrapper with `--no-sandbox`, written in the workflow.
 - `npm test` builds through `pretest`. Avoid building twice where it is simple.
@@ -36,4 +37,5 @@ Newer commits cancel older runs of the same pull request. The workflow only need
 
 ## Out of scope
 - Publishing (story 09).
+- Making the jobs required on `main` (story 10).
 - Running every flow, theme and width, and comparing images. Do that locally, see story 02.

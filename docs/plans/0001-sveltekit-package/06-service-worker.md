@@ -26,7 +26,7 @@ The address `/sw.js`, its scope and `manifest.json` don't change. The app keeps 
 - [ ] Given a cached app and a stopped hub, when opening it, then it starts and shows its offline state.
 - [ ] Given a hub that answers after more than 2.5 seconds, when opening the app, then the cached copy shows.
 - [ ] Given a new build on a reachable hub, when opening the app, then the new version shows at once.
-- [ ] Given a browser with the old worker and `pi-shell-v6`, when it opens the new app, then the new worker takes over, the old cache is gone, and the push subscription is still there.
+- [ ] Given a browser with the old worker and `pi-shell-v6`, when it opens the new app, then the new worker takes over in the same registration and scope, and the old cache is gone.
 - [ ] Given requests to `/api/`, when they are made, then the worker doesn't handle or cache them.
 - [ ] Given a push message and a click on it, when handled, then the results match today's.
 
@@ -65,8 +65,9 @@ export default {
 
 ## Testing
 - A browser test, `test/ui/sw.mjs`, that serves two builds from a real hub and covers install, offline, slow network, update, and the change from the old worker. Get the old worker and app from commit `3031b96`.
+- Send push messages through Chrome's developer protocol (`ServiceWorker.deliverPushMessage`), and trigger the notification click inside the worker. A real push subscription isn't possible: headless Chromium refuses it with "Registration failed - permission denied" (tried on 23 December 2026).
 - A unit test that the built `sw.js` lists only files that exist, with no duplicates.
 
 ## Out of scope
-- The test on a real iPhone (story 12).
+- The test on a real iPhone, including that the push subscription survives (story 12, T3).
 - New PWA features such as an update prompt.

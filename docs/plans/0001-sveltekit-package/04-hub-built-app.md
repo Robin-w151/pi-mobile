@@ -14,7 +14,7 @@ As the maintainer, I want the hub to serve a built app safely and say clearly wh
 
 **Missing app.** A fresh checkout will have no built app. Today `snapshotWeb()` fails silently and every page is a bare 404. Instead:
 - `GET /` answers 503 with a short plain page: the phone app isn't built, run `npm run build` in the pi-mobile folder, then restart pi.
-- `/remote` in pi shows the same sentence as a warning.
+- `/remote` in pi shows the same sentence as a warning, before anything else. Without an HTTPS address, `/remote` shows only its Tailscale panel, so the warning must not depend on that.
 - The API keeps working.
 
 ## Acceptance criteria
@@ -22,6 +22,7 @@ As the maintainer, I want the hub to serve a built app safely and say clearly wh
 - [ ] Given scripts with a `src`, when computing hashes, then they are skipped.
 - [ ] Given files that change on disk while the hub runs, when requested, then the page and its hashes both stay the old ones.
 - [ ] Given a missing or empty web folder, when opening `/`, then the answer is 503 with the build instruction, and `/api/rpc` still works.
+- [ ] Given a missing web folder and no Tailscale, when running `/remote`, then the build instruction still shows.
 - [ ] All other parts of the policy (`img-src`, `media-src`, `style-src`, `connect-src`, `frame-ancestors`) are unchanged.
 
 ## Technical notes
@@ -30,7 +31,7 @@ As the maintainer, I want the hub to serve a built app safely and say clearly wh
 - Hash the exact bytes between the tags, including whitespace.
 
 ## Testing
-- Extend `test/snapshot.test.ts` with the cases above.
+- Extend `test/snapshot.test.ts` with the cases above, and `test/extension.test.ts` with the warning.
 - Run `npm run shots -- --only app --theme dark --width 390` to confirm that today's app still runs under the explicit `script-src`.
 
 ## Out of scope

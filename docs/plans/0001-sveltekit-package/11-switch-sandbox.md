@@ -26,8 +26,8 @@ Each step says where it runs: **[Mac]** or **[Sandbox]**.
 1. **[Sandbox] Back up pi-mobile's state**
    It holds the paired devices and the push keys.
    ```bash
-   cp -a ~/.pi/agent/pi-mobile ~/pi-mobile-backup
-   ls ~/pi-mobile-backup
+   cp -a ~/.pi/agent/pi-mobile ~/pi-mobile-backup-$(date +%Y%m%d-%H%M%S)
+   ls ~/pi-mobile-backup-*
    ```
    **Expected:** the list includes `devices.json` and `push.json`.
 2. **Create a token on GitHub**
@@ -96,9 +96,9 @@ ls ~/.pi/agent/pi-mobile
 In the sandbox:
 ```bash
 pi remove npm:@robin-w151/pi-mobile@<VERSION>
-pi install git:github.com/Robin-w151/pi-mobile@3031b96
+pi install git:github.com/Robin-w151/pi-mobile@3031b96ac5eb5dcc77bbf4ede59252d12f505b87
 ```
-Use the full commit from your old `setup.sh`. Then restart pi as in step 8 and undo step 10. Restore the backup from step 1 only if the state folder is damaged. Never roll back to a newer git commit: from story 05 on they have no built app.
+Then restart pi as in step 8 and undo step 10. Restore the backup from step 1 only if the state folder is damaged. Never roll back to a newer git commit: from story 05 on they have no built app.
 
 #### Hand back to Claude
 - The host that served the download, if it was a different one.

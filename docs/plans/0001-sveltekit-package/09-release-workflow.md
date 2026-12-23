@@ -15,8 +15,9 @@ As the maintainer, I want to release by merging a pull request, so that versions
 **`.github/workflows/release.yml`**, on every push to `main`, one run at a time and never cancelled halfway:
 1. If there are changesets, `changesets/action` opens or updates the "Version Packages" pull request.
 2. If there are none, compare the version in `package.json` with the registry:
-   - Already published: stop, successfully.
-   - Not published: build, test, `npm publish`, then push the tag `v<version>`.
+   - Already published: don't publish.
+   - Not published: build, test, `npm publish`.
+3. If the published version has no tag `v<version>`, push it. This is a separate check, so a tag that failed once is added by the next run.
 
 The workflow runs `npm publish` itself. The user has had `changeset publish` fail before.
 
@@ -26,12 +27,14 @@ The workflow runs `npm publish` itself. The user has had `changeset publish` fai
 - [ ] Given a changeset on `main`, when the workflow runs, then it opens a pull request that updates `package.json`, `package-lock.json` and `CHANGELOG.md`, and publishes nothing.
 - [ ] Given `main` without changesets and a new version, when the workflow runs, then it publishes once and pushes the tag.
 - [ ] Given a version that is already published, when the workflow runs, then it succeeds without publishing.
+- [ ] Given a published version without its tag, when the workflow runs again, then it only pushes the tag.
 - [ ] Given an error other than "not found" while asking the registry, when the workflow runs, then it fails instead of publishing.
 - [ ] Given failing tests, when a release would run, then nothing is published.
 - [ ] Given the package to publish, when checked in the workflow, then it contains `web/build/index.html`.
 - [ ] `AGENTS.md` says when to add a changeset (`npx changeset`) and how a release works.
 
 ## Technical notes
+- A later run may be on a newer commit. Tag the commit that set the version in `package.json`, not the newest one.
 - Permissions: `contents: write`, `pull-requests: write`, `packages: write`.
 - `changesets/action` is at v2.2.0, for Changesets 3. Pin it to its commit. In v2 the input is `version-script` and the output `has-changesets`, not the names from v1. The `GITHUB_TOKEN` environment variable doesn't configure it.
 - `actions/setup-node` with `registry-url: https://npm.pkg.github.com` and `scope: '@robin-w151'`, so only the user's scope uses GitHub and other packages still come from npmjs.com. Pass `GITHUB_TOKEN` as `NODE_AUTH_TOKEN` only to the steps that need it.

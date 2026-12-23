@@ -44,7 +44,7 @@ Turn `web/` into a SvelteKit project. Move the scripts, don't rewrite them. The 
 - [ ] Given `?agent=…` or `?accept=…`, when opened, then it does what it does today.
 - [ ] Given a link in a message, when tapped, then SvelteKit's router doesn't handle it, and it behaves as today.
 - [ ] Given `npm pack`, when listing files, then `web/build/index.html`, its scripts, `sw.js`, `manifest.json`, the icons and `qr.LICENSE` are there, and `web/src` is not.
-- [ ] Given the page before its script runs, when loading, then no unstyled content flashes, in light or dark.
+- [ ] Given the app's script is held back, when the page loads, then it shows only the theme's background colour, in light and dark. When the script then runs, the first frame with content is styled.
 - [ ] `npm test`, `npm run typecheck` and `npm run check` pass.
 
 ## Technical notes
@@ -52,6 +52,7 @@ Turn `web/` into a SvelteKit project. Move the scripts, don't rewrite them. The 
 - **Trap: ignore the output in the root `.gitignore`, never in `web/.gitignore`.** npm applies a nested ignore file even to folders listed in `files`, so the package would ship without the app. Tested with npm 10.9.9.
 - **Whitespace:** Svelte collapses whitespace between elements, which can move inline content by a few pixels. The comparison shows it.
 - **Page wrapper:** `app.css` styles `html`, `body` and `#app` (lines 187–190). Kit's wrapper element must not add a box; use `display: contents`.
+- **First paint:** today the header and composer are in the HTML. Now the page is empty until the script runs, so the background colour must come from `app.html`.
 - **Links:** set `data-sveltekit-reload` on the body, then check a relative link in a message.
 - **Scanning:** `app.js` loads `qr.js` by URL on first use. Keep that. It is 130 KB that most visits don't need.
 - **Type checks:** `svelte-check` with TypeScript 7 needs `@sveltejs/ts-content-mapper` under `contentMappers` in `web/tsconfig.json`. Its TypeScript 7 support is marked experimental. Exclude the build folder, and leave the old scripts unchecked until epic 0002.
@@ -63,7 +64,8 @@ Turn `web/` into a SvelteKit project. Move the scripts, don't rewrite them. The 
 ## Testing
 - Update the snapshot test: the default hub serves `/`, every script the page names, and no `/nacl.js`.
 - Extend `test/pack.test.ts` for the built app.
-- Run all shot flows, also with `--forced` and `--reduced`, and compare with the baseline.
+- Check the first paint in a browser that delays the script request.
+- Run all shot flows, also with `--forced` and `--reduced`, and compare with the baseline. Put the result in the pull request, because story 12 reads it.
 - Update `AGENTS.md` (commands, paths), `docs/ui.md` and `docs/design-principles.md`, which say there is no build step and no framework.
 
 ## Out of scope

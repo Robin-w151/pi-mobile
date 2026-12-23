@@ -42,6 +42,8 @@ Decisions by the user:
 | Versions | Changesets, with the workflow running `npm publish` itself |
 | First version | 0.5.0, a minor step from 0.4.0 |
 | Built files | Built in CI, never committed |
+| `main` | Protected: both CI jobs must pass before a merge |
+| `PRIVACY.md` | Kept, and rewritten for the web app only |
 | Epics | Two: this one, then the UI |
 
 Technical choices:
@@ -99,11 +101,15 @@ flowchart TD
 - **Git installs stop working after story 05.** pi installs git packages with `npm install --omit=dev`, so a newer commit has no built app. Don't move the sandbox's git pin past story 04, and don't run the `update-pi-mobile-pin` skill until it is changed. The rollback commit stays `3031b96`.
 - **The old service worker on the iPhone.** Updating an installed Home Screen app from the old worker to the new one, and push surviving it, can only be tested on the phone (story 12).
 - **Token expiry.** An expired token blocks new installs and updates. pi keeps running packages that are already installed.
+- **pi 1.10.0.** The sandbox runs it, but the prototype package was only loaded in pi 1.1.0. Story 03 tests 1.10.0 before anything is live.
 - **Enrolling other computers.** `/remote add` runs `npx` on the other computer, which then needs access to GitHub Packages too (story 03).
 
 **Open questions**
 - `TODO: confirm` the host that serves package downloads, probably `pkg-npm.githubusercontent.com` (story 11).
 - `TODO: confirm` that npm accepts the `sbx` placeholder as a token, and that the proxy replaces it (story 11).
+- `TODO: confirm` whether the stored secret is the bare token or `Bearer <token>` (story 11).
+- `TODO: confirm` how the registry answers for a package that was never published (story 09).
+- `TODO: confirm` whether the first published version is private or public. GitHub's docs disagree (story 10).
 - `TODO: confirm` whether Chrome on the CI runner starts with its sandbox (story 08).
 
 ## Assumptions

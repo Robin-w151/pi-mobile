@@ -26,12 +26,12 @@ Today `src/` imports `pi-speech`, which npm resolves to the workspace in `packag
 
 **Adding other computers:** `bin/pi-mobile.mjs:131` runs `npx -y pi-mobile@VERSION enrol` on the other computer, which would fetch upstream's package. Use the new name, read from `package.json`. That computer now needs access to GitHub Packages. When the remote command fails with an authentication or not-found error from npm, say so in plain words and point to the README section. `PI_MOBILE_ENROL` still overrides the command.
 
-**Documents:** the README's install section (registry line, token, `pi install npm:@robin-w151/pi-mobile`), "Several computers", and the `pi install npm:pi-speech` hint, which installs upstream's version.
+**Documents:** the README's install section (registry line, token, `pi install npm:@robin-w151/pi-mobile`), "Several computers", and the `pi install npm:pi-speech` hint, which installs upstream's version. The hint is also in `packages/pi-speech/README.md`.
 
 ## Acceptance criteria
 - [ ] Given the repo, when searching for `from "pi-speech/` or `import("pi-speech/`, then nothing matches.
 - [ ] Given `npm pack`, when the file is installed into an empty folder with pi's flags (`npm install <file> --prefix <dir> --legacy-peer-deps --no-audit --no-fund`), then no package called `pi-speech` is installed.
-- [ ] Given that installed package, when pi loads it, then it registers `--remote` and reports no errors.
+- [ ] Given that installed package, when pi 1.10.0 (the sandbox's version) loads it, then it registers `--remote` and reports no errors.
 - [ ] Given `/remote add <host>`, when the command runs over ssh, then it is `npx -y @robin-w151/pi-mobile@<version> enrol`.
 - [ ] Given a remote npm error (401, 403 or 404), when adding a computer, then the message says that computer needs access to GitHub Packages.
 - [ ] `npm test` and `npm run typecheck` pass, without new implicit-`any` errors.
@@ -40,6 +40,7 @@ Today `src/` imports `pi-speech`, which npm resolves to the workspace in `packag
 - `npm test` keeps running `packages/pi-speech/test/*.test.ts`.
 - Update the check at `test/machines.test.ts:170` and the usage text at the top of `bin/pi-mobile.mjs`. `bin/` stays free of dependencies.
 - The prototype showed implicit-`any` errors in `test/ui/fixture.ts`, probably from imports that weren't rewritten.
+- pi 1.10.0 is on npmjs.com. Install it in a temporary folder and set `PI_CODING_AGENT_DIR` to another one, so the test leaves no state behind.
 - Regenerate `package-lock.json` with `npm install` and check that `node_modules/pi-speech` is gone.
 - Removing `workspaces` is required for story 09. With it, `changeset version` fails with "Found changeset … which is not in the workspace".
 

@@ -33,7 +33,7 @@ git fetch && git diff 3031b96...origin/main --stat -- . ':!native' ':!relay' ':!
 | 04 Hub | `src/hub.ts` | The security policy has no `'unsafe-inline'` for scripts |
 | 05 SvelteKit shell | `web/vite.config.js`, `web/src/routes/` | Old scripts were moved, not changed |
 | 06 Service worker | `web/src/sw.js` | `/api/` is never cached, old caches are removed |
-| 08 CI | `.github/workflows/ci.yml` | Read-only permissions |
+| 08 CI | `.github/workflows/ci.yml` | Read-only permissions, job names `check` and `shots` |
 | 09 Release | `.github/workflows/release.yml`, `.changeset/` | Permissions, and when it publishes |
 
 #### 2. Set up a test environment
@@ -69,13 +69,16 @@ On the iPhone, in the Home Screen app, unless noted.
 | T8 | 01, 05 | Dictate a short message, then use voice mode for a minute | Both work. Voice stops when the phone locks, as before in the web app. | |
 | T9 | 05, 06 | In Safari, pair with a new link from `/remote pair`, by QR code | It pairs. The Home Screen app stays paired. | |
 | T10 | 01 | In pi, run `/remote settings` | No iPhone push entry | |
-| T11 | 04 | In the clean checkout: `rm -rf web/build`, run `pi -e ./src/index.ts`, then `/remote` | A clear message says to run `npm run build` | |
+| T11 | 04 | On the Mac, in the clean checkout: `rm -rf web/build && PI_CODING_AGENT_DIR=$(mktemp -d) npx pi -e ./src/index.ts`, then type `/remote`. Afterwards, quit pi and run `npm run build`. | A clear message says to run `npm run build`. A panel about Tailscale may show too. | |
 | T12 | G4, 08, 09 | Look at the last pull request and the release run | Checks ran, and the version was published once | |
 | T13 | 03 | Only if you use several computers: `/remote add <host>` | It works, or says the computer needs access to GitHub Packages | |
 | T14 | G1 | Look through `README.md` and `PRIVACY.md` | No native apps, no push relay | |
+| T15 | G2, 02 | Read the baseline result in [story 02](02-screenshot-baseline.md) and the comparison in the pull request of story 05 | Only shots on the list of exceptions differ | |
+| T16 | G5, 03 | In the sandbox: `find ~/.pi -type d -path '*node_modules/pi-speech'` | It finds nothing | |
+| T17 | G4, 07, 10 | On GitHub, look at the version pull request and at `Settings → Branches` | GitHub Actions opened it. `main` requires `check` and `shots`. | |
 
 #### 5. Outcome
-- **Pass:** set this story and the epic's Status to Done. Then do the [follow-ups](README.md#follow-ups-outside-this-repo) on claude.ai, delete `~/pi-mobile-backup` in the sandbox and `~/tmp-pi-mobile` on the Mac. Epic 0002 can start.
+- **Pass:** set this story and the epic's Status to Done. Then do the [follow-ups](README.md#follow-ups-outside-this-repo) on claude.ai, delete the `~/pi-mobile-backup-…` folder in the sandbox and `~/tmp-pi-mobile` on the Mac. Epic 0002 can start.
 - **Fail:** write each problem under Findings (test number, what happened, what you expected). If the phone is unusable, roll back as described in [story 11](11-switch-sandbox.md). Claude turns findings into fix stories before this checkpoint. Then repeat it.
 
 #### Troubleshooting

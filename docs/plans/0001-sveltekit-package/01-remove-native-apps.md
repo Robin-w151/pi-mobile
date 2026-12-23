@@ -4,7 +4,7 @@
 **Owner:** Claude
 **Status:** Todo
 **Depends on:** –
-**Size:** M — mostly deletion, but it touches the hub, the store, three web scripts and about 17 documents
+**Size:** M — mostly deletion, but it touches the hub, the store, two web scripts and about 17 documents
 
 ## User story
 As the maintainer, I want the native apps and everything that serves only them removed, so that the rest of the refactor has less code to carry.
@@ -32,13 +32,16 @@ Nothing in the web app depends on the native apps. Delete them, then remove the 
 **Web scripts**
 - `web/app.js`: remove `toNative`, `callNative`, `refreshNativePush`, `revokeConsent`, `setNativePush`, `nativeKeyboard`, and every `window.PiNative` branch. Keep the browser path of each branch, for example `visualViewport` for the keyboard and the camera for scanning.
 - `web/voice.js`: remove `native()`, `nativePost`, `NATIVE_REC`, `dropNativeTake`, `startNativeVoice` and the `PiNative` block at the end. `setPref` keeps its local part. Check what `dict.gen` and `dict.level` still do before removing them.
-- `web/fleet.js`: only comments and parameters that mention the native app.
 - Keep the "native switch" haptic trick in `web/voice.js`. That is an HTML control, not the native app.
 
-**Documents:** `README.md` (iPhone app, iPhone push, Android app, the comparison table, voice limits), `PRIVACY.md`, `AGENTS.md`, `docs/ui.md`, `docs/design-principles.md`, `docs/voice.md`, `docs/voice-best-practices.md`, `designs/multi-machine.md`, `plans/multi-machine.md`, the comment at `test/ui/fixture.ts:385`. State plainly that voice stops when the iPhone locks. In `AGENTS.md`, also remove the note about the two cancelled relay tests.
+**Documents:** `README.md` (iPhone app, iPhone push, Android app, the comparison table, voice limits), `PRIVACY.md`, `AGENTS.md`, `docs/ui.md`, `docs/design-principles.md`, `docs/voice.md`, `docs/voice-best-practices.md`, `designs/multi-machine.md`, `plans/multi-machine.md`, the comment at `test/ui/fixture.ts:385`. State plainly that voice stops when the iPhone locks.
+
+**`PRIVACY.md` stays** (decided by the user), rewritten for the web app only: what goes to OpenAI for voice, what push services see, what stays on the phone, how to delete it. Remove the app stores, the relay (with its use of Firebase), and upstream's web address, which this fork doesn't control.
+
+In `AGENTS.md`, also remove the note about the two cancelled relay tests.
 
 ## Acceptance criteria
-- [ ] Given the repo, when searching with `rg -i "PiNative|toNative|callNative|nativePost|NATIVE_REC|apns|relayUrl|RelayClient"` outside `docs/plans/`, then only tests and code for old saved fields match.
+- [ ] Given the repo, when searching with `rg -i "PiNative|toNative|callNative|nativePost|NATIVE_REC|apns|relayUrl|RelayClient"` outside `docs/plans/`, then only tests, code for old saved fields, and the README's comparison table ("APNs via a gateway", about another project) match.
 - [ ] Given a `push.json` with `vapid`, `subs`, `apns` and `relay`, when `PushStore` loads it, then the VAPID key and subscriptions are unchanged.
 - [ ] Given a `config.json` with `apns`, when the hub starts, then it starts normally.
 - [ ] Given a subscribed device, when pi needs attention, then Web Push is sent as before, and a `gone` result still removes the subscription.
