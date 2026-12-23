@@ -75,12 +75,13 @@ To undo the protection, delete the rule under `Settings → Branches`.
 - [ ] Given the package page, when opened, then version 0.5.0 is listed and linked to the repository.
 - [x] Given the repository tags, when opened, then `v0.5.0` exists.
 - [x] Given a pull request with a failed or missing check, when you open it, then GitHub doesn't let you merge it.
-- [ ] Given the release workflow, when re-run, then it succeeds without publishing again.
+- [x] Given the release workflow, when re-run, then it succeeds without publishing again.
 
 ## Technical notes
 - Result on 23 December 2026: 0.5.0 is published (the workflow's log) and tagged `v0.5.0`. The package is public (confirmed by the user).
 - `main` is protected by a repository ruleset instead of the classic rule in step 3. It requires `check` and `shots`, and forbids deleting `main` or force-pushing to it.
-- Two criteria are still to be ticked. The first needs a look at the package page: is it linked to the repository? The last is proven by the first push to `main` after 0.5.0: its release run must skip `publish` and push no new tag.
+- Merging #30 (`97e7c1b`) ran the release workflow again: "0.5.0 is already published", `publish` skipped, "`v0.5.0` is already tagged".
+- The first criterion still needs a look at the package page: is it linked to the repository?
 - [Working with the npm registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry)
 - [Managing a branch protection rule](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)
 

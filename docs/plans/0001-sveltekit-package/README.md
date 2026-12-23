@@ -69,8 +69,8 @@ Technical choices:
 | 08 | [CI for pull requests](08-pull-request-ci.md) | Claude | M | 06, 07 | Done |
 | 09 | [Release workflow](09-release-workflow.md) | Claude | M | 08 | Done |
 | 10 | [First release](10-first-release.md) | Human | S | 09 | Done |
-| 11 | [Switch the sandbox to the package](11-switch-sandbox.md) | Human | L | 10 | Todo |
-| 12 | [Final review and test](12-final-review-and-test.md) | Human | M | 11 | Todo |
+| 11 | [Switch the sandbox to the package](11-switch-sandbox.md) | Human | L | 10 | Done |
+| 12 | [Final review and test](12-final-review-and-test.md) | Human | M | 11 | In progress |
 
 **Size overview:** 3×S, 7×M, 2×L. Claude: 1×S, 6×M, 1×L. Human: 2×S, 1×M, 1×L. Largest risks: 05, because the real app has not run inside SvelteKit yet, and 11, because installing from GitHub Packages through an `sbx` placeholder is untested.
 
@@ -106,9 +106,7 @@ flowchart TD
 - **Enrolling other computers.** `/remote add` runs `npx` on the other computer, which then needs access to GitHub Packages too (story 03).
 
 **Open questions**
-- `TODO: confirm` the host that serves package downloads, probably `pkg-npm.githubusercontent.com` (story 11).
-- `TODO: confirm` that npm accepts the `sbx` placeholder as a token, and that the proxy replaces it (story 11).
-- `TODO: confirm` whether the stored secret is the bare token or `Bearer <token>` (story 11).
+- None. The answers about the download host, the token and the placeholder are in [story 11](11-switch-sandbox.md#result).
 
 ## Assumptions
 - Stories are merged to `main` through pull requests. The release workflow runs there.

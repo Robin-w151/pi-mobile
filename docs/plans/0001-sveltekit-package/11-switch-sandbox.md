@@ -2,7 +2,7 @@
 
 **Epic:** [0001 SvelteKit shell and npm package](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** Done
 **Depends on:** 10
 **Size:** L — a live system, a token, and an install path that nobody has tested yet
 
@@ -10,7 +10,7 @@
 As the user, I want the `pi-main` sandbox to install pi-mobile from GitHub Packages, so that my phone gets released versions with the built app.
 
 ## Description
-The sandbox, its secrets and `~/pi-config` are on your Mac, where Claude's cloud session can't reach. This replaces the live app on your phone, so take the backup in step 1 seriously.
+The sandbox, its secrets and `~/Documents/pi-config` are on your Mac, where Claude's cloud session can't reach. This replaces the live app on your phone, so take the backup in step 1 seriously.
 
 ### Runbook
 
@@ -43,10 +43,10 @@ Each step says where it runs: **[Mac]** or **[Sandbox]**.
    pbpaste | sbx secret set-custom --sandbox pi-main \
      --host npm.pkg.github.com --header Authorization --value-stdin
    ```
-   `TODO: confirm` how your setup passes the placeholder, and whether the stored value is the bare token or `Bearer <token>`. Follow the line for one of your model keys.
+   Store the bare token. Add `--placeholder` to choose the placeholder that goes into `~/.npmrc`.
    **Expected:** no error, and the secret is listed for `pi-main`. Clear the clipboard afterwards.
 4. **[Mac] Allow the hosts in the network policy**
-   Allow `npm.pkg.github.com`, and `pkg-npm.githubusercontent.com` for the downloads. `TODO: confirm` the second host: step 6 shows it if it's a different one. Use the same command as for the hosts you already allow.
+   Allow `npm.pkg.github.com`, and `pkg-npm.githubusercontent.com` for the downloads. Use the same command as for the hosts you already allow.
    **Expected:** both hosts are in the policy.
 5. **[Sandbox] Point your scope at GitHub Packages**
    Open the file with `nvim ~/.npmrc` and add these two lines. Leave the rest as it is.
@@ -75,15 +75,15 @@ Each step says where it runs: **[Mac]** or **[Sandbox]**.
    **Expected:** the last list shows only `npm:@robin-w151/pi-mobile@<VERSION>`.
 8. **[Mac] Restart pi**
    ```zsh
-   zsh ~/pi-config/bin/restart-pi.sh
+   zsh ~/Documents/pi-config/bin/restart-pi.sh
    ```
    **Expected:** pi starts without a warning about pi-mobile.
 9. **[iPhone] Open the app**
    Close the Home Screen app fully, then open it.
    **Expected:** your sessions appear without pairing again.
 10. **[Mac] Make it permanent**
-    In `~/pi-config/setup.sh`, replace the git install with steps 5 and 7, so a rebuilt sandbox gets the package too. The secret and the network policy belong where the script sets up the others.
-    **Expected:** `grep pi-mobile ~/pi-config/setup.sh` shows only the npm package.
+    In `~/Documents/pi-config/setup.sh`, replace the git install with steps 5 and 7, so a rebuilt sandbox gets the package too. The secret and the network policy belong where the script sets up the others.
+    **Expected:** `grep pi-mobile ~/Documents/pi-config/setup.sh` shows only the npm package.
 
 #### Verify
 ```bash
@@ -113,10 +113,18 @@ Then restart pi as in step 8 and undo step 10. Restore the backup from step 1 on
 - **The phone shows the old app** → close it fully and open it twice. The old service worker may answer the first time.
 
 ## Acceptance criteria
-- [ ] Given `pi list` in the sandbox, when run, then pi-mobile appears once, as the npm package.
-- [ ] Given the iPhone, when opening the Home Screen app, then sessions appear without pairing again.
-- [ ] Given `~/.npmrc` in the sandbox, when read, then it holds a placeholder and not the token.
-- [ ] Given `setup.sh`, when run on a new sandbox, then it would install the npm package. Reading it through is enough.
+- [x] Given `pi list` in the sandbox, when run, then pi-mobile appears once, as the npm package.
+- [x] Given the iPhone, when opening the Home Screen app, then sessions appear without pairing again.
+- [x] Given `~/.npmrc` in the sandbox, when read, then it holds a placeholder and not the token.
+- [x] Given `setup.sh`, when run on a new sandbox, then it would install the npm package. Reading it through is enough.
+
+## Result
+23 December 2026, with pi 1.11.0 and Node 24. Reported by the user:
+- **Download host:** `pkg-npm.githubusercontent.com`, as expected.
+- **Secret:** the bare token, for host `npm.pkg.github.com` and header `Authorization`, with a fixed `--placeholder`. npm accepts the placeholder in `~/.npmrc` and adds `Bearer` itself.
+- **`restart-pi.sh` runs `setup.sh` on every restart**, so the switch (steps 7, 8 and 10) has to happen in `setup.sh`: otherwise a restart installs the git version again. It now adds the two `~/.npmrc` lines, installs the package and then removes the git version.
+- The secret and the network rules are set on the Mac, not by `setup.sh`. A rebuilt sandbox needs them first.
+- The sessions appeared on the iPhone without pairing again.
 
 ## Technical notes
 - [GitHub Packages: npm registry](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry)
