@@ -1,5 +1,6 @@
 // The service worker (web/src/sw.js) in a real browser, against a real hub: install, offline, a slow hub,
-// an update, the change from the worker before SvelteKit, and notifications.
+// a proxy in front of a stopped hub, an update, one that loses a file, the change from the worker before
+// SvelteKit, and notifications.
 //
 //   npm run test:sw                            builds the app first
 //   npm run test:sw -- --only offline,update   some of the scenarios
@@ -98,6 +99,8 @@ class Computer {
 		this.asked = [];
 		this.held = [];
 		this.holds = () => false;
+		/** A status with which a reverse proxy answers for a hub that is gone. */
+		this.down = 0;
 		this.hub = new Hub({
 			config: { port: this.port, enabled: true },
 			secret: "s".repeat(43),
@@ -112,7 +115,8 @@ class Computer {
 		this.hub.server.on("request", (req, res) => {
 			const { pathname } = new URL(req.url, this.origin);
 			this.asked.push(pathname);
-			if (this.holds(pathname)) this.held.push(() => answer(req, res));
+			if (this.down) res.writeHead(this.down, { "content-type": "text/html" }).end(`<h1>${this.down} from the proxy</h1>`);
+			else if (this.holds(pathname)) this.held.push(() => answer(req, res));
 			else answer(req, res);
 		});
 		await this.hub.listen();
@@ -327,6 +331,54 @@ const scenarios = {
 		computer.stop();
 		await phone.open(`${computer.origin}/`);
 		assert.equal(await phone.isNewer(), true, "so does the next one, offline");
+	},
+
+	/** An update that loses one file on the way: the copy that works stays until a later try brings all of them. */
+	async lossy({ build, newer }, computer, phone) {
+		await computer.serve(build);
+		await phone.open(`${computer.origin}/${computer.pairingPath()}`);
+		await phone.paired();
+		await phone.settled();
+		const before = await oneCopy(phone, build);
+
+		const lossy = new Map(newer);
+		lossy.delete("/icon-512.png");
+		await computer.serve(lossy);
+		await phone.open(`${computer.origin}/`);
+		await until("the new worker has asked for the lost file", () => computer.asked.includes("/icon-512.png"));
+		await phone.settled();
+		computer.stop();
+		await phone.open(`${computer.origin}/`);
+		assert.ok((await phone.copies()).includes(before), "the old copy is still there");
+
+		await computer.serve(newer);
+		await phone.open(`${computer.origin}/`);
+		await oneCopy(phone, newer, [before]);
+		await phone.settled();
+		computer.stop();
+		await phone.open(`${computer.origin}/`);
+		assert.equal(await phone.isNewer(), true, "the next try brought the whole new version");
+	},
+
+	/** A reverse proxy that answers while the hub behind it is gone. */
+	async proxy({ build }, computer, phone) {
+		await computer.serve(build);
+		await phone.open(`${computer.origin}/${computer.pairingPath()}`);
+		await phone.paired();
+		await phone.settled();
+		await oneCopy(phone, build);
+		for (const status of [502, 504]) {
+			computer.down = status;
+			await phone.open(`${computer.origin}/`);
+			await phone.page.waitForFunction(() => !document.querySelector("#banner").hidden && /Reconnecting/.test(document.querySelector("#banner").innerText));
+		}
+		computer.down = 0;
+		await phone.page.waitForFunction(() => window.PiMobile.S.online && document.querySelector("#banner").hidden);
+
+		// The hub itself answers 503 when its app isn't built, and says how to build it.
+		await computer.serve(new Map());
+		await phone.page.goto(`${computer.origin}/`, { waitUntil: "domcontentloaded" });
+		assert.match(await phone.text(), /npm run build/);
 	},
 
 	/** A phone that still has the app and the worker from before SvelteKit. */

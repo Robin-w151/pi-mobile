@@ -60,13 +60,14 @@ export default {
 - **The generated list already contains `./`.** Adding it again breaks `cache.addAll`, and the worker never installs.
 - Custom `globPatterns` fail the build unless a `.webmanifest` exists, or `globStrict` is off. One pattern for both, `client/manifest.{json,webmanifest}`, keeps the strict check. The list needs the icons and `manifest.json`, but not `qr.js`, as today.
 - Name the cache `pi-shell-<hash of the file list>`, so each build gets its own and the clean-up removes the old one.
-- Today's install step swallows errors from `addAll`. Keep that for the user, but let the test check that the cache is filled.
+- **An update that loses a file changes nothing.** The old install step swallowed errors from `addAll`, took over and deleted the older cache. Now that every build has its own cache, that left no copy at all. So the install fails when another worker is active, which keeps its copy, and the browser tries again. A first install still swallows the error, because notifications need a worker.
+- **502 and 504 count as no answer** when there is a copy: nginx sends them while the hub behind it is gone. 503 is shown, because the hub uses it to say that the app isn't built.
 - `npm audit` reported moderate issues in `vite-plugin-pwa`'s build tools. Without that package, this story adds none.
 - **A page is kept only with its files.** File names change with every build, so a copy of a new page without its script would open blank. When a page answers, the worker refreshes its copy only if it holds the script and stylesheet that page names. For a new build it doesn't, and that build's own worker brings a complete copy.
 - **`version.name` is fixed.** By default Kit puts the build time into the script, so the same source got new names, and phones a new copy, with every build. Now the same source gives the same files. Changed code still changes the names.
 
 ## Testing
-- A browser test, `test/ui/sw.mjs` (`npm run test:sw`), that serves two builds from a real hub and covers install, offline, slow network, update, and the change from the old worker. Get the old worker and app from commit `3031b96`.
+- A browser test, `test/ui/sw.mjs` (`npm run test:sw`), that serves two builds from a real hub and covers install, offline, slow network, a proxy without its hub, update, an update that loses a file, and the change from the old worker. Get the old worker and app from commit `3031b96`.
 - Send push messages through Chrome's developer protocol (`ServiceWorker.deliverPushMessage`), and trigger the notification click inside the worker. A real push subscription isn't possible: headless Chromium refuses it with "Registration failed - permission denied" (tried on 23 December 2026).
 - A unit test that the built `sw.js` lists only files that exist, with no duplicates.
 

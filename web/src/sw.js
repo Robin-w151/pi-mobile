@@ -22,7 +22,11 @@ self.addEventListener("install", (e) => {
 		caches
 			.open(SHELL)
 			.then((c) => c.addAll(FILES.map((f) => f.url)))
-			.catch(() => {})
+			.catch((err) => {
+				// A file got lost on the way. With a worker already there, give up: it keeps its complete copy,
+				// which taking over would delete, and the browser tries again. A first worker still brings notifications.
+				if (self.registration.active) throw err;
+			})
 			.then(() => self.skipWaiting()),
 	);
 });
@@ -68,7 +72,8 @@ self.addEventListener("fetch", (event) => {
 			if (!cached) return (await network) || Response.error();
 			// A sleeping computer over Tailscale can take long to fail; don't wait for it.
 			const quick = await Promise.race([network, new Promise((r) => setTimeout(r, 2500))]);
-			return quick || cached;
+			// So does a reverse proxy in front of a hub that is gone. Not 503: the hub's own "the app isn't built".
+			return quick && ![502, 504].includes(quick.status) ? quick : cached;
 		})(),
 	);
 });

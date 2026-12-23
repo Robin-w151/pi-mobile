@@ -20,12 +20,13 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 ## Testing
 
 - One file: `PI_MOBILE_TAILSCALE=off node --experimental-strip-types --no-warnings --test test/<name>.test.ts` (the env var is what `npm test` sets). It doesn't build: tests that need the app (`snapshot`, `hub`, `pack`, `sw`) use what is in `web/build/`.
+- Tests must not touch the real `~/.pi`: `test/phone.ts` points `PI_CODING_AGENT_DIR` at a temporary folder. A test that uses a hub or a store without importing it must set its own.
 - Bridge behaviour is tested in `test/extension.test.ts` with a fake pi host and a test phone speaking the real protocol. pi's session-changing calls (`navigateTree`, `newSession`, `waitForIdle`) exist only on a command's context: test a command by calling its handler with a stub context (see the `/close` and `/redo` tests).
-- `npm run test:sw` (`test/ui/sw.mjs`) checks the service worker in Chrome against a real hub in about 15 seconds: offline, a slow hub, an update, the change from the worker before SvelteKit, notifications. Run it after a change to `web/src/sw.js`, `web/vite.config.js` or `serveStatic` in `src/hub.ts`; `-- --only push` runs one scenario. It needs commit `3031b96` in the clone, and Chrome via `CHROME=`. Don't poll `getNotifications()` while a notification is being shown, or open a cache by a name that may be gone: the first loses the notification, the second creates the cache.
+- `npm run test:sw` (`test/ui/sw.mjs`) checks the service worker in Chrome against a real hub in about 15 seconds: offline, a slow hub, a proxy without its hub, an update, an update that loses a file, the change from the worker before SvelteKit, notifications. Run it after a change to `web/src/sw.js`, `web/vite.config.js` or `serveStatic` in `src/hub.ts`; `-- --only push` runs one scenario. It needs commit `3031b96` in the clone, and Chrome via `CHROME=`. Don't poll `getNotifications()` while a notification is being shown, or open a cache by a name that may be gone: the first loses the notification, the second creates the cache.
 - `npm run shots` is slow (a few minutes per theme and width): while working, narrow it, e.g. `npm run shots -- --only app --theme dark --width 320`, then look at the PNGs. It needs Chrome via `CHROME=`. If a run is killed, stop the `test/ui/fixture.ts` it started, or the next one can't get the port.
 - A build replaces `web/build/`: don't start one (or `npm test`) while tests or shots are reading it. For shots side by side, build once and call `node test/ui/shots.mjs` directly.
 - `npm run shots:compare -- <before> <after>` names the shots whose pixels changed; `docs/ui.md` §7 says how to make the "before" shots.
-- Under `--forced`, axe flags toast text contrast (`.toast > span`); that predates current work.
+- Under `--forced`, axe flags the contrast of toast text (`.toast > span`) and, in dark, of primary buttons; that predates current work.
 - A state that only lasts while waiting (a spinner, "Going back…") won't show up in the screenshots unless the fixture's handler takes a moment (`test/ui/fixture.ts`, e.g. `redo` waits 1.5 s).
 
 ## Releases

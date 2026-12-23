@@ -48,4 +48,4 @@ If the app ever sends data to someone new, this page changes first.
 
 ## Contact
 
-Open an issue at https://github.com/Robin-w151/pi-mobile/issues.
+The maintainer of pi-mobile: https://github.com/Robin-w151.

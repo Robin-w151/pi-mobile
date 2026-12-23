@@ -73,7 +73,7 @@ export function vapidAuthorization(endpoint: string, vapid: Vapid, subject: stri
  * VAPID `sub` claim: a contact for the push service. Apple's (web.push.apple.com) rejects an
  * unreachable one such as `mailto:…@localhost` with 403 BadJwtToken, so every iPhone push failed.
  */
-export const VAPID_SUBJECT = "https://github.com/jkeskikangas/pi-mobile";
+export const VAPID_SUBJECT = "https://github.com/Robin-w151/pi-mobile";
 
 export type PushResult = "sent" | "gone" | "failed";
 

@@ -13,3 +13,7 @@ The phone app is now the web app only, and pi-mobile is a package on GitHub Pack
 **What stays**
 
 - The web app looks and works as before. Phones paired in the browser keep their pairing, settings and notifications.
+
+**What is fixed**
+
+- Behind a reverse proxy such as nginx, the app opens while pi isn't running, instead of showing "502 Bad Gateway".
