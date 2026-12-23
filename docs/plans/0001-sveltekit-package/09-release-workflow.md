@@ -2,7 +2,7 @@
 
 **Epic:** [0001 SvelteKit shell and npm package](README.md)
 **Owner:** Claude
-**Status:** In progress
+**Status:** Done
 **Depends on:** 08
 **Size:** M — one workflow and Changesets, but publishing can only be proven for real in story 10
 
@@ -24,7 +24,7 @@ The workflow runs `npm publish` itself. The user has had `changeset publish` fai
 **Include a changeset for this epic** (minor) in this story's pull request. Without one, merging the workflow would publish 0.4.0 at once.
 
 ## Acceptance criteria
-- [ ] Given a changeset on `main`, when the workflow runs, then it opens a pull request that updates `package.json`, `package-lock.json` and `CHANGELOG.md`, and publishes nothing.
+- [x] Given a changeset on `main`, when the workflow runs, then it opens a pull request that updates `package.json`, `package-lock.json` and `CHANGELOG.md`, and publishes nothing.
 - [x] Given `main` without changesets and a new version, when the workflow runs, then it publishes once and pushes the tag.
 - [x] Given a version that is already published, when the workflow runs, then it succeeds without publishing.
 - [x] Given a published version without its tag, when the workflow runs again, then it only pushes the tag.
@@ -49,11 +49,16 @@ The workflow runs `npm publish` itself. The user has had `changeset publish` fai
 - Run `npm publish --dry-run` locally.
 
 ## Simulated result
-23 December 2026. The steps of `release.yml` ran in order in scratch clones, with the real `changesets/action` at its pinned commit, a stand-in registry, a stand-in for GitHub's API and a bare git remote. The ticked criteria rest on this, not on a run on GitHub:
-- With this epic's changeset, the action opened "Version Packages" for 0.5.0 and updated it on the next push. It changes `package.json`, `package-lock.json` (only the version) and `CHANGELOG.md`, and deletes the changeset. Nothing was published. The first criterion stays open until GitHub itself has opened the pull request.
+23 December 2026. The steps of `release.yml` ran in order in scratch clones, with the real `changesets/action` at its pinned commit, a stand-in registry, a stand-in for GitHub's API and a bare git remote. The error cases rest on this, not on a run on GitHub:
+- With this epic's changeset, the action opened "Version Packages" for 0.5.0 and updated it on the next push. It changes `package.json`, `package-lock.json` (only the version) and `CHANGELOG.md`, and deletes the changeset. Nothing was published.
 - After merging it, 0.5.0 was published once and tagged on the merge commit. The published `web/build` was the one tested.
 - The next run published nothing. With the tag deleted, a run on a later commit put it back on the same commit.
 - The registry answering 401, 403, 500 or 503, a failing test, and a package without `web/build/index.html` each failed the run, and nothing was published.
+
+## Result on GitHub
+23 December 2026:
+- Merging #28 (`76336bc`) opened "Version Packages" (#29) for 0.5.0 with the expected files. `publish` and `tag` were skipped.
+- Merging #29 (`9508baf`) published 0.5.0 once (69 files, including `web/build/index.html`) and pushed `v0.5.0` on that commit.
 
 ## Out of scope
 - The first real release (story 10).
