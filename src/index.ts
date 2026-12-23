@@ -24,12 +24,12 @@ import { closeProcessHub, type LinkState } from "./link.ts";
 import type { AgentInfo } from "./protocol.ts";
 import { qrLines } from "./qr.ts";
 import { type Config, configPath, linkSecret, loadConfig, saveConfig, stateDir } from "./store.ts";
-import { loadVoiceConfig, speechDir } from "pi-speech/config";
-import { registerDictation } from "pi-speech/dictation";
-import { registerVoiceMode } from "pi-speech/voice-mode";
-import { VoiceHost } from "pi-speech/host";
-import { registryComplete } from "pi-speech/model";
-import { agentVoiceNote } from "pi-speech/speech";
+import { loadVoiceConfig, speechDir } from "../packages/pi-speech/src/config.ts";
+import { registerDictation } from "../packages/pi-speech/src/dictation.ts";
+import { registerVoiceMode } from "../packages/pi-speech/src/voice-mode.ts";
+import { VoiceHost } from "../packages/pi-speech/src/host.ts";
+import { registryComplete } from "../packages/pi-speech/src/model.ts";
+import { agentVoiceNote } from "../packages/pi-speech/src/speech.ts";
 import { httpsUrl } from "../bin/https-url.mjs";
 
 /** Set by `/remote off` → "Only this session"; lives on globalThis so it survives /new and /reload. */
@@ -245,7 +245,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 		},
 	});
 
-	/** The machine commands live in a dependency-free script that also runs as `npx pi-mobile` on a fresh box. */
+	/** The machine commands live in a dependency-free script that also runs as `npx @robin-w151/pi-mobile` on a fresh box. */
 	const machines = (): Promise<any> => import(new URL("../bin/pi-mobile.mjs", import.meta.url).href);
 
 	async function addMachine(c: ExtensionCommandContext, host: string): Promise<void> {

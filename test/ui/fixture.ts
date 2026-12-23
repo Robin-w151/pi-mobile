@@ -28,10 +28,10 @@ import { HubLink } from "../../src/link.ts";
 import { listDocuments, readDocument } from "../../src/documents.ts";
 import type { AgentInfo, Item } from "../../src/protocol.ts";
 import { DeviceStore, OfferStore, PushStore } from "../../src/store.ts";
-import { personaList } from "pi-speech/personas";
-import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "pi-speech/drafting";
-import { PhoneDrafts } from "pi-speech/phone-drafts";
-import type { VoiceConfig } from "pi-speech/config";
+import { personaList } from "../../packages/pi-speech/src/personas.ts";
+import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../../packages/pi-speech/src/drafting.ts";
+import { PhoneDrafts } from "../../packages/pi-speech/src/phone-drafts.ts";
+import type { VoiceConfig } from "../../packages/pi-speech/src/config.ts";
 
 const port = Number(process.argv[2] ?? 7979);
 const dir = mkdtempSync(join(tmpdir(), "pi-mobile-ui-"));

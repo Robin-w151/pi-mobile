@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// pi-mobile machine commands. Plain JavaScript with no dependencies, so `npx pi-mobile` runs on a
-// fresh box before pi or its TypeScript loader is there (Node won't strip types inside node_modules).
+// pi-mobile machine commands. Plain JavaScript with no dependencies, so `npx @robin-w151/pi-mobile` runs on
+// a fresh box before pi or its TypeScript loader is there (Node won't strip types inside node_modules).
 // It writes the same files the hub reads (src/store.ts); test/machines.test.ts pins that contract.
 //
 //   pi-mobile add <ssh-host> [--allow-origin] [--json]   add a machine you can ssh to; your phone approves it
@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { httpsUrl } from "./https-url.mjs";
 import { ensureServe, tailnetName } from "./tailscale.mjs";
 
-const VERSION = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+const { name: PACKAGE, version: VERSION } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 const DEFAULT_CONFIG = { port: 7878, enabled: false };
 
 export function stateDir() {
@@ -126,9 +126,18 @@ export function knownMachines(dir = stateDir()) {
 	return readJson(machinesPath(dir), []);
 }
 
+/** npm on `host` was refused the package, or didn't find it: which is it, in plain words? Otherwise undefined. */
+function packageAccessError(host, output) {
+	// npm 10 says "npm error code E404", older ones "npm ERR! code E404".
+	const status = /^npm (?:error|ERR!) (?:code E)?(401|403|404)\b/m.exec(output)?.[1];
+	if (!status) return undefined;
+	const what = status === "404" ? "couldn't find" : "wasn't allowed to download";
+	return `${host} ${what} ${PACKAGE} (npm error ${status}). That computer needs access to GitHub Packages, where pi-mobile is published: set it up there as in "Access to GitHub Packages" in pi-mobile's README, then try again.`;
+}
+
 /** Runs `enrol` on `host` over ssh; the JSON input goes on stdin. Replaceable in tests. */
 function runRemote(host, input) {
-	const command = process.env.PI_MOBILE_ENROL || `npx -y pi-mobile@${VERSION} enrol`;
+	const command = process.env.PI_MOBILE_ENROL || `npx -y ${PACKAGE}@${VERSION} enrol`;
 	const ssh = process.env.PI_MOBILE_SSH || "ssh";
 	return new Promise((resolve, reject) => {
 		const child = spawn(ssh, ["-o", "BatchMode=yes", host, "--", command], { stdio: ["pipe", "pipe", "pipe"] });
@@ -144,7 +153,7 @@ function runRemote(host, input) {
 				result = JSON.parse(last);
 			} catch {}
 			if (result?.error) return reject(new Error(result.error));
-			if (code !== 0 || !result) return reject(new Error((err || out).trim().split("\n").slice(-3).join(" ") || `ssh exited with ${code}`));
+			if (code !== 0 || !result) return reject(new Error(packageAccessError(host, err) || (err || out).trim().split("\n").slice(-3).join(" ") || `ssh exited with ${code}`));
 			resolve(result);
 		});
 		child.stdin.end(JSON.stringify(input));

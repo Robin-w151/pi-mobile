@@ -102,7 +102,7 @@ Everything the phone and pi exchange stays end-to-end encrypted through the hub.
 
 ### Modules
 
-The computer side lives in the `pi-speech` package (`packages/pi-speech/`, an npm workspace): its own pi extension for terminal dictation, and the library pi-mobile's bridge uses for the phone. pi-mobile depends on it and bundles it. Settings and the learned dictionary are in `~/.pi/agent/pi-speech/`, copied once from pi-mobile's `"voice"` settings. The phone side (`web/voice*.js`) stays in pi-mobile.
+The computer side is `pi-speech` (`packages/pi-speech/`): its own pi extension for terminal dictation, and the library pi-mobile's bridge uses for the phone. pi-mobile imports it by relative path and ships `packages/pi-speech/src` inside its own package; it isn't published separately. Settings and the learned dictionary are in `~/.pi/agent/pi-speech/`, copied once from pi-mobile's `"voice"` settings. The phone side (`web/voice*.js`) stays in pi-mobile.
 
 | File | Responsibility |
 |---|---|

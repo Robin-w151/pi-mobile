@@ -65,7 +65,7 @@ Each machine after the first needs Tailscale with HTTPS (`tailscale serve`), and
   - it prints `{ machine, origin, devices: [{ phone, d, k }] }`;
   - it works before any pi runs; it never prints keys except in that JSON, and never takes them in argv.
 - **`src/sponsor.ts` + `src/index.ts`:**
-  - `/remote add <ssh-host>` and headless `pi-mobile add <ssh-host>`: run `ssh <host> npx -y pi-mobile@<this version> enrol` with stdin;
+  - `/remote add <ssh-host>` and headless `pi-mobile add <ssh-host>`: run `ssh <host> npx -y @robin-w151/pi-mobile@<this version> enrol` with stdin;
   - check that the origin is on this tailnet's `ts.net` (otherwise ask for `--allow-origin`);
   - store one offer per phone in `offers.json` (7-day TTL) and push "Add <name>?";
   - print where it stands ("Waiting for your phone to approve").
@@ -151,7 +151,7 @@ Then update:
   - the iOS offline launch;
   - Chrome Local Network Access.
 
-`add` runs `npx pi-mobile@<this version> enrol` on the box, so the version must be on npm (0.2.0 is the first with `bin/`). `PI_MOBILE_ENROL` overrides the command, e.g. to run a checkout's `bin/pi-mobile.mjs enrol`.
+`add` runs `npx -y @robin-w151/pi-mobile@<this version> enrol` on the box, so the version must be on GitHub Packages and the box needs access to it (see the README). `PI_MOBILE_ENROL` overrides the command, e.g. to run a checkout's `bin/pi-mobile.mjs enrol`.
 
 ## Open
 

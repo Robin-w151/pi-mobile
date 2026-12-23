@@ -110,7 +110,7 @@ sequenceDiagram
   participant B as Box (new)
   participant P as Phone
   O->>L: /remote add box  (or pi-mobile add box)
-  L->>B: ssh box npx -y pi-mobile@V enrol  (stdin: phones' subscriptions, fleet VAPID key)
+  L->>B: ssh box npx -y @robin-w151/pi-mobile@V enrol  (stdin: phones' subscriptions, fleet VAPID key)
   B-->>L: stdout: { machine, origin, devices: [{ phone, d, k }] }
   L->>P: machine_offer (sealed with that phone's laptop key) + push "Add box?"
   P->>O: sheet: "Add box? Added from laptop · box.tailnet.ts.net"  [Add] [Not now]

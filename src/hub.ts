@@ -19,7 +19,7 @@ import { type AgentEvent, type AgentInfo, type HubEvent, PROTOCOL } from "./prot
 import { type Config, type Device, DeviceStore, type MachineIdentity, machineIdentity, type Offer, OfferStore, PushStore, type Role } from "./store.ts";
 import { type PushSubscriptionJSON, sendPush, type Vapid } from "./webpush.ts";
 import { actionKey } from "./once.ts";
-import { loadVoiceConfig, type VoiceConfig } from "pi-speech/config";
+import { loadVoiceConfig, type VoiceConfig } from "../packages/pi-speech/src/config.ts";
 
 export const LINK_PROTOCOL = "pi-mobile-link";
 const PUSH_LOG_MAX = 256 * 1024;

@@ -136,7 +136,7 @@ before(async () => {
 
 after(async () => {
 	// Shutting down drops the phone's drafts (their model calls and timers end with the session).
-	const { PhoneDrafts } = await import("pi-speech/phone-drafts");
+	const { PhoneDrafts } = await import("../packages/pi-speech/src/phone-drafts.ts");
 	const open = phone ? await call("draftStart").catch(() => undefined) : undefined;
 	const dispose = PhoneDrafts.prototype.dispose;
 	const left: number[] = [];

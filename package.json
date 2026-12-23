@@ -1,5 +1,5 @@
 {
-  "name": "pi-mobile",
+  "name": "@robin-w151/pi-mobile",
   "version": "0.4.0",
   "description": "Continue every pi session from your phone: end-to-end encrypted, no server needed, answer any extension's dialogs, lock-screen notifications.",
   "keywords": [
@@ -16,11 +16,11 @@
   "author": "Jarno Keskikangas",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jkeskikangas/pi-mobile.git"
+    "url": "git+https://github.com/Robin-w151/pi-mobile.git"
   },
-  "homepage": "https://github.com/jkeskikangas/pi-mobile#readme",
-  "bugs": {
-    "url": "https://github.com/jkeskikangas/pi-mobile/issues"
+  "homepage": "https://github.com/Robin-w151/pi-mobile#readme",
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
   },
   "type": "module",
   "engines": {
@@ -28,6 +28,7 @@
   },
   "files": [
     "bin",
+    "packages/pi-speech/src",
     "src",
     "web",
     "README.md",
@@ -38,9 +39,6 @@
       "./src/index.ts"
     ]
   },
-  "workspaces": [
-    "packages/pi-speech"
-  ],
   "scripts": {
     "test": "PI_MOBILE_TAILSCALE=off node --experimental-strip-types --test test/*.test.ts packages/pi-speech/test/*.test.ts",
     "typecheck": "tsc --noEmit -p .",
@@ -51,9 +49,10 @@
     "vectors": "node --experimental-strip-types --no-warnings test/vectors.ts"
   },
   "dependencies": {
-    "pi-speech": "^0.1.0",
+    "opusscript": "^0.1.1",
     "qrcode": "^1.5.4",
-    "tweetnacl": "^1.0.3"
+    "tweetnacl": "^1.0.3",
+    "werift": "^0.25.0"
   },
   "peerDependencies": {
     "@earendil-works/pi-coding-agent": "*",

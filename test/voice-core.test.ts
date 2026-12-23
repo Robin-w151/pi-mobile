@@ -5,9 +5,9 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { markdownBlocks as hostBlocks } from "pi-speech/draft";
-import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "pi-speech/drafting";
-import { PhoneDrafts } from "pi-speech/phone-drafts";
+import { markdownBlocks as hostBlocks } from "../packages/pi-speech/src/draft.ts";
+import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../packages/pi-speech/src/drafting.ts";
+import { PhoneDrafts } from "../packages/pi-speech/src/phone-drafts.ts";
 
 // A browser script, not a module: importing runs it and it sets globalThis.PiVoiceCore.
 const script = "../web/voice-core.js";

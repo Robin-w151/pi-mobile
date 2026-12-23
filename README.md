@@ -22,11 +22,29 @@ No server to install, no account, no third-party relay, no app store. It all run
 
 ## Install
 
+pi-mobile is published on GitHub Packages, so give npm [access to it](#access-to-github-packages) once, then:
+
 ```bash
-pi install npm:pi-mobile
+pi install npm:@robin-w151/pi-mobile
 ```
 
 From a checkout: `pi install /path/to/pi-mobile` (after `npm install`), or try it once with `pi -e ./src/index.ts --remote`.
+
+### Access to GitHub Packages
+
+GitHub Packages asks for a token even to download. Do this on every computer that installs pi-mobile, including the ones you [add over SSH](#several-computers-a-laptop-and-cloud-boxes):
+
+1. Create a [classic personal access token](https://github.com/settings/tokens/new) with only the `read:packages` scope. Fine-grained tokens don't work with GitHub Packages.
+2. Add these lines to `~/.npmrc`, with your token in place of `<TOKEN>`. Only packages under `@robin-w151` then come from GitHub; everything else still comes from npmjs.com.
+
+   ```ini
+   @robin-w151:registry=https://npm.pkg.github.com
+   //npm.pkg.github.com/:_authToken=<TOKEN>
+   ```
+
+3. Keep the file to yourself: `chmod 600 ~/.npmrc`.
+
+If npm answers 401, the token is missing, wrong or expired. If it answers 403 or 404, the token lacks `read:packages` or can't see the package, or the `registry` line is missing.
 
 ## Use
 
@@ -91,7 +109,7 @@ What lands in the editor is the message you meant, not a transcript: corrections
 - **On-device recognition on a Mac.** On macOS 26 it uses Apple's SpeechAnalyzer: free, private, with live text while you talk (a small Swift helper compiles on first use; needs the Xcode command-line tools). Elsewhere, use your own speech server (`sttUrl` and `sttModel`, such as oMLX with Qwen3-ASR), or set `OPENAI_API_KEY` for `gpt-4o-transcribe`. A server set in `sttUrl` is used on a Mac too; `"stt": "apple"` keeps on-device recognition there.
 - **Talk it through, get a draft.** In the terminal, a long dictation (about 30 seconds, or sooner when you describe rather than ask) becomes a draft that forms on a full screen while you talk: points appear and change at each pause, changes glow, corrections keep the later version, asides go under *Also mentioned* and ambiguities under *Open questions*. Pauses don't end it; Enter finishes, then the draft is checked once against everything you said. Refine it by voice (alt+m) or by typing; Enter sends it, Esc puts it in the editor. What you said is kept on disk until the draft is sent (7 days at most). **On the phone** the same happens in the composer: the recording is sent to your computer in chunks while you talk, the composer grows into the draft (rendered, changes glowing), ✓ finishes and checks it; then dictate a change, **Edit as text**, **Send**, or **Keep as text** (✕ while you talk keeps it as text too).
 - `/dictate raw` (verbatim), `/dictate undo`, `/dictate send` (send right after), `/dictate status`.
-- Terminal dictation without the phone: install just [pi-speech](packages/pi-speech/README.md) (`pi install npm:pi-speech`). pi-mobile includes it.
+- Terminal dictation without the phone: install just [pi-speech](packages/pi-speech/README.md) from a checkout. pi-mobile includes it.
 
 ### Voice mode: a conversation when you can't look
 
@@ -123,13 +141,13 @@ If you run pi inside [herdr](https://herdr.dev), pi-mobile adds two things; outs
 Every session on every computer, in one list on the phone, each labelled with its computer. A cloud box keeps working while your laptop sleeps, so it suits sessions you steer from the phone.
 
 1. **Once:** run `/remote` on your laptop and scan the QR code.
-2. **For each new box:** in pi on the laptop, run `/remote add <ssh-host>` (or ask pi to; scripts can run `npx pi-mobile add <ssh-host>`). Your phone asks "Add box?"; tap **Add** and its sessions join the list. No QR code, no keys to copy.
+2. **For each new box:** in pi on the laptop, run `/remote add <ssh-host>` (or ask pi to; scripts can run `npx @robin-w151/pi-mobile add <ssh-host>`). Your phone asks "Add box?"; tap **Add** and its sessions join the list. No QR code, no keys to copy.
 3. **When a box goes:** `/remote remove box`, or remove it on the phone under **⋯ → Computers**.
 4. **Every day:** one list. While the laptop sleeps it shows as "Offline since 14:02"; the boxes keep working and keep sending notifications, and the app still opens. Voice mode can switch between computers ("the api session on the box"), and **New session** asks which computer to start pi on.
 
 No computer you already use can reach the new one? Run `/remote pair` on it, then on the phone **⋯ → Computers → Add a computer** and scan its QR code or paste its link.
 
-`add` sets pi-mobile up on the box over SSH and needs Tailscale there, with HTTPS turned on for your tailnet (it tells you the exact fix if not). Your phone needs Tailscale too. Machine names appear in public certificate logs as `box.<tailnet>.ts.net`, so name machines accordingly. Run pi on the box inside herdr or tmux so it survives your SSH disconnects. pi-mobile only listens on loopback; phones reach it through Tailscale HTTPS. Design: [designs/multi-machine.md](designs/multi-machine.md).
+`add` sets pi-mobile up on the box over SSH: it runs `npx @robin-w151/pi-mobile` there, so the box needs Node.js and its own [access to GitHub Packages](#access-to-github-packages). It also needs Tailscale there, with HTTPS turned on for your tailnet (it tells you the exact fix if not). Your phone needs Tailscale too. Machine names appear in public certificate logs as `box.<tailnet>.ts.net`, so name machines accordingly. Run pi on the box inside herdr or tmux so it survives your SSH disconnects. pi-mobile only listens on loopback; phones reach it through Tailscale HTTPS. Design: [designs/multi-machine.md](designs/multi-machine.md).
 
 ## Security
 

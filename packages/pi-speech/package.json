@@ -1,6 +1,7 @@
 {
   "name": "pi-speech",
   "version": "0.1.0",
+  "private": true,
   "description": "Voice for pi: dictation that turns speech into the prompt you meant, and the speech side of hands-free voice mode.",
   "keywords": [
     "pi-package",
