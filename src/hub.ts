@@ -738,3 +738,4 @@ function hostOf(url: string): string {
 		return url;
 	}
 }
+export const ciProof: number = "not a number";

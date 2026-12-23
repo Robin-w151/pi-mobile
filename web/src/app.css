@@ -831,3 +831,4 @@ body.voice-on .toasts { z-index: 70; }
 @media (min-height: 760px) { .v-btn-face { width: 72px; height: 72px; } }
 @media (prefers-reduced-motion: reduce) { .mic.rec::after, .dict-bar[data-kind="busy"] .grow::before, .draft-live::after { animation: none !important; } .voice { transition: none; animation: none; } }
 @media (prefers-contrast: more) { .voice { --muted: #d4d6db; --border-strong: rgba(255, 255, 255, .45); } }
+#sessionBtn * { color: #333 !important; }
