@@ -1,4 +1,4 @@
-// A test phone: speaks the same sealed protocol as web/app.js.
+// A test phone: speaks the same sealed protocol as web/src/legacy/app.js.
 
 import { createServer } from "node:net";
 import { open, seal, unb64u } from "../src/crypto.ts";

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="pi mobile">
+<meta name="referrer" content="no-referrer">
+<title>pi mobile</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<!-- The page is empty until the app starts, so its background can't wait for app.css. The colours are --bg and --d-bg there. -->
+<style>
+html { color-scheme: light dark; background: #f7f7f5; }
+@media (prefers-color-scheme: dark) { html { background: #0e0f11; } }
+</style>
+%sveltekit.head%
+</head>
+<body data-sveltekit-reload>
+<div style="display: contents">%sveltekit.body%</div>
+</body>
+</html>

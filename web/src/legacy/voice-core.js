@@ -341,7 +341,7 @@
 	}
 
 	/**
-	 * The phone's half of a draft's chunks (web/draft.js; the computer's half is pi-speech phone-drafts.ts).
+	 * The phone's half of a draft's chunks (draft.js; the computer's half is pi-speech phone-drafts.ts).
 	 * Each piece of audio gets its sequence number when it is cut and is sent on its own, in order, one at a
 	 * time; a failed piece is retried by itself (never merged with newer audio), so a lost reply can't make
 	 * the computer skip anything new: it hears each number once. The last piece goes with `finish` under the

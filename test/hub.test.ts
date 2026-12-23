@@ -52,7 +52,6 @@ test("pairing, encrypted rpc, routing to the linked pi, and streaming with repla
 		const index = await fetch(`http://127.0.0.1:${hub.port}/`);
 		assert.equal(index.status, 200);
 		assert.match(await index.text(), /pi mobile/);
-		assert.equal((await fetch(`http://127.0.0.1:${hub.port}/nacl.js`)).status, 200);
 		assert.equal((await fetch(`http://127.0.0.1:${hub.port}/../package.json`)).status, 404);
 
 		const pairing = hub.createPairing();
@@ -111,7 +110,7 @@ test("the most a phone attaches to one message fits the request limit once seale
 	try {
 		const phone = new Phone();
 		assert.equal((await phone.pair(hub.createPairing().links[0].url)).status, 200);
-		// As web/app.js sends it: files at their limit, up to the total, as base64 in a sealed `send`.
+		// As web/src/legacy/app.js sends it: files at their limit, up to the total, as base64 in a sealed `send`.
 		const n = Math.floor(ATTACHED_TOTAL_MAX / ATTACHED_FILE_MAX);
 		const files = Array.from({ length: n }, (_, i) => ({ name: `f${i}.bin`, mimeType: "application/octet-stream", data: Buffer.alloc(ATTACHED_FILE_MAX, i).toString("base64") }));
 		const body = phone.body("agent", { agent: "A", m: "send", p: { text: "x".repeat(4000), images: [], files, mode: "steer" }, k: "k".repeat(22) });

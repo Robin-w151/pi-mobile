@@ -1,2 +1,4 @@
 node_modules
 /shots/
+/web/build/
+/web/.svelte-kit/

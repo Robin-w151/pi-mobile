@@ -7,7 +7,6 @@
 
 import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
 import type { Duplex } from "node:stream";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -23,10 +22,9 @@ import { loadVoiceConfig, type VoiceConfig } from "../packages/pi-speech/src/con
 
 export const LINK_PROTOCOL = "pi-mobile-link";
 const PUSH_LOG_MAX = 256 * 1024;
-const WEB_DIR = fileURLToPath(new URL("../web/", import.meta.url));
-const NACL_JS = createRequire(import.meta.url).resolve("tweetnacl/nacl-fast.min.js");
+const WEB_DIR = fileURLToPath(new URL("../web/build/", import.meta.url));
 
-/** URL path (`/app.js`) → file contents. */
+/** URL path (`/icon.svg`) → file contents. */
 export type WebSnapshot = ReadonlyMap<string, Buffer>;
 
 /**
@@ -35,7 +33,7 @@ export type WebSnapshot = ReadonlyMap<string, Buffer>;
  * match that hub (issue #2; pi-actors design D12). A restarted hub loads the new code and a new snapshot.
  * A missing folder (a checkout whose app isn't built) gives a snapshot without `/index.html`.
  */
-export function snapshotWeb(dir = WEB_DIR, extra: Record<string, string> = { "/nacl.js": NACL_JS }): WebSnapshot {
+export function snapshotWeb(dir = WEB_DIR): WebSnapshot {
 	const files = new Map<string, Buffer>();
 	const walk = (d: string, prefix: string) => {
 		for (const name of readdirSync(d)) {
@@ -45,7 +43,6 @@ export function snapshotWeb(dir = WEB_DIR, extra: Record<string, string> = { "/n
 		}
 	};
 	if (existsSync(dir)) walk(dir, "/");
-	for (const [path, file] of Object.entries(extra)) files.set(path, readFileSync(file));
 	return files;
 }
 

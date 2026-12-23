@@ -1,24 +1,28 @@
 # pi-mobile
 
-A pi extension: an end-to-end encrypted hub inside pi plus a no-build phone web app (`web/`), with voice input and voice mode. Overview and usage: `README.md`.
+A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web/`, a SvelteKit app built to static files), with voice input and voice mode. Overview and usage: `README.md`.
 
 ## Commands
 
-- `npm install`, `npm test` (node test runner, `test/*.test.ts`), `npm run typecheck`.
+- `npm install`, `npm test` (node test runner, `test/*.test.ts`), `npm run typecheck`, `npm run check` (svelte-check for `web/`).
+- `npm run build` builds the phone app into `web/build/` (ignored by git). The hub serves that folder as it was when pi started, so after a change in `web/`: build, then restart pi. `npm test`, `npm run ui`, `npm run shots` and `npm pack` build first.
 - Try it: `pi -e ./src/index.ts`, then `/remote`.
 - Browser end-to-end checks (need a running pi and Playwright): `test/e2e/` (see `docs/voice.md` → Verification).
 
 ## Testing
 
-- One file: `PI_MOBILE_TAILSCALE=off node --experimental-strip-types --no-warnings --test test/<name>.test.ts` (the env var is what `npm test` sets).
+- One file: `PI_MOBILE_TAILSCALE=off node --experimental-strip-types --no-warnings --test test/<name>.test.ts` (the env var is what `npm test` sets). It doesn't build: tests that need the app (`snapshot`, `hub`, `pack`) use what is in `web/build/`.
 - Bridge behaviour is tested in `test/extension.test.ts` with a fake pi host and a test phone speaking the real protocol. pi's session-changing calls (`navigateTree`, `newSession`, `waitForIdle`) exist only on a command's context: test a command by calling its handler with a stub context (see the `/close` and `/redo` tests).
 - `npm run shots` is slow (a few minutes per theme and width): while working, narrow it, e.g. `npm run shots -- --only app --theme dark --width 320`, then look at the PNGs. It needs Chrome via `CHROME=`. If a run is killed, stop the `test/ui/fixture.ts` it started, or the next one can't get the port.
+- A build replaces `web/build/`: don't start one (or `npm test`) while tests or shots are reading it. For shots side by side, build once and call `node test/ui/shots.mjs` directly.
 - `npm run shots:compare -- <before> <after>` names the shots whose pixels changed; `docs/ui.md` §7 says how to make the "before" shots.
 - Under `--forced`, axe flags toast text contrast (`.toast > span`); that predates current work.
 - A state that only lasts while waiting (a spinner, "Going back…") won't show up in the screenshots unless the fixture's handler takes a moment (`test/ui/fixture.ts`, e.g. `redo` waits 1.5 s).
 
 ## Code structure
 
+- **`web/`:** `vite.config.js` holds all configuration (SvelteKit 3 has no `svelte.config.js`), `src/app.html` the `<head>`, `src/routes/+page.svelte` the page's markup, `src/app.css` the styles, `static/` the files served as they are. `src/legacy/` holds the app's scripts from before SvelteKit: `main.js` starts them once the page is mounted, in an order that matters, and they share `window.Pi*` globals.
+- **Ignore build output in the root `.gitignore`, never in `web/.gitignore`:** npm applies a nested ignore file even to folders in `files`, and the package would ship without the app.
 - **Group files by feature, not by kind.** Keep what changes together in one folder: component, store, logic and types of the composer in `composer/`, not spread over `components/`, `stores/` and `utils/`. Only code that several features use goes in `shared/`.
 - **Nest deeper when it helps**, e.g. `transcript/tools/diff/`. Prefer a subfolder for a part with several files of its own over a long flat folder.
 - Apply this to new code and to code you move anyway. Don't reorganise unrelated files along the way.
@@ -64,7 +68,7 @@ export function setQueueStore(key: symbol = DEFAULT_KEY): QueueStoreInterface {
 
 The phone's state changes under an open view: info events (status, name), a reset (`loadCurrent()` rebuilds the transcript after `/tree`, `/new`, a redo), a session leaving, a resync with new hub `features`. Review each change for these:
 
-- **Built once, shown for a while.** A sheet, label or closure computed from `S.agents`, `S.view` or the transcript when it opened goes stale. Keep it true while visible: `liveSheet(refresh)` in `web/app.js` reruns `refresh` on info events, after a transcript reload and when a session leaves (see `messageSheet`, `editMessageSheet`), or rebuild it. Say in the view what stopped being possible ("This message is no longer in the session"), keep what the user typed, and disable what would fail.
+- **Built once, shown for a while.** A sheet, label or closure computed from `S.agents`, `S.view` or the transcript when it opened goes stale. Keep it true while visible: `liveSheet(refresh)` in `web/src/legacy/app.js` reruns `refresh` on info events, after a transcript reload and when a session leaves (see `messageSheet`, `editMessageSheet`), or rebuild it. Say in the view what stopped being possible ("This message is no longer in the session"), keep what the user typed, and disable what would fail.
 - **After every `await`.** Check that what you touch next is still current: `S.view === view` (see `loadCurrent`), the button still `isConnected` before `closeSheet()` (you may have closed it or opened another sheet meanwhile), `S.current === agent` before drawing into the transcript. Older code doesn't always do this (the session sheet's Rename and Close call `back()`/`closeSheet()` after their request): fix it when you touch it.
 - **Transcript identity.** Live items carry temporary ids until a reload; find a message by `ts` too (`findUserMessage`, `messageHere`, `data-ts` on user bubbles). Never keep DOM nodes across events: a reset replaces them all.
 - **What decides rendering** (feature flags, the session on screen) must be re-read when it changes; a resync reloads the transcript, so render-time checks like `canRedo()` follow.
@@ -74,13 +78,13 @@ The phone's state changes under an open view: info events (status, name), a rese
 
 A request from the phone that changes a session touches several places; miss one and it fails only at run time:
 
-- `src/bridge.ts`: handle it in `dispatch`, and add it to `ACTIONS` (idempotency) if it changes the session. Mirror `ACTIONS` in `web/fleet.js`.
-- Gate the UI on a hub feature: add it to `features` in `src/hub.ts` (and the assertion in `test/hub.test.ts`), check it with `S.features` in `web/app.js`. A pi older than its hub still answers `unknown request <m>`, so turn that into "update pi-mobile" wording.
+- `src/bridge.ts`: handle it in `dispatch`, and add it to `ACTIONS` (idempotency) if it changes the session. Mirror `ACTIONS` in `web/src/legacy/fleet.js`.
+- Gate the UI on a hub feature: add it to `features` in `src/hub.ts` (and the assertion in `test/hub.test.ts`), check it with `S.features` in `web/src/legacy/app.js`. A pi older than its hub still answers `unknown request <m>`, so turn that into "update pi-mobile" wording.
 - If it needs a command's context, register a pi command and have the bridge send `/<name>` to itself, found by its description because pi renames duplicates (`src/close.ts`, `src/redo.ts`).
 - Answer it in `test/ui/fixture.ts` as pi would, and add its states to `test/ui/shots.mjs` (`docs/ui.md` §1.5).
 
 ## Read before changing
 
 - **Any UI in `web/`**: `docs/ui.md` (the design system: tokens, components, patterns, past mistakes; `npm run ui` and `npm run shots` checks) and `docs/design-principles.md` (why it works this way, dictation and voice surfaces, motion, copy, what "done" means).
-- **Voice** (`packages/pi-speech/`, its own pi extension, which pi-mobile imports by relative path and ships in its package, not published separately; `web/voice*.js`): `docs/voice.md` (design, verification), `docs/voice-best-practices.md` (each practice, why, references) and the research notes `docs/voice-research.md`, `docs/voice-research-2.md`.
-- **Multi-machine work** (`web/fleet.js`, `bin/pi-mobile.mjs`, offers in `src/hub.ts`): `specs/`, `designs/`, `plans/multi-machine.md`. `bin/` stays dependency-free JavaScript: it runs via `npx` on a fresh box.
+- **Voice** (`packages/pi-speech/`, its own pi extension, which pi-mobile imports by relative path and ships in its package, not published separately; `web/src/legacy/voice*.js`): `docs/voice.md` (design, verification), `docs/voice-best-practices.md` (each practice, why, references) and the research notes `docs/voice-research.md`, `docs/voice-research-2.md`.
+- **Multi-machine work** (`web/src/legacy/fleet.js`, `bin/pi-mobile.mjs`, offers in `src/hub.ts`): `specs/`, `designs/`, `plans/multi-machine.md`. `bin/` stays dependency-free JavaScript: it runs via `npx` on a fresh box.

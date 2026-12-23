@@ -1,4 +1,4 @@
-// The app's PNG icons, rendered from web/icon.svg. iOS ignores an SVG apple-touch-icon and draws a
+// The app's PNG icons, rendered from web/static/icon.svg. iOS ignores an SVG apple-touch-icon and draws a
 // letter tile instead, and Android wants PNGs in the manifest. Run after changing icon.svg:
 //
 //   npm run icons
@@ -13,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import puppeteer from "puppeteer-core";
 
-const WEB = join(dirname(fileURLToPath(import.meta.url)), "../../web");
+const WEB = join(dirname(fileURLToPath(import.meta.url)), "../../web/static");
 const SIZES = { "apple-touch-icon.png": 180, "icon-192.png": 192, "icon-512.png": 512 };
 
 const CHROME =
@@ -31,7 +31,7 @@ try {
 		await page.setViewport({ width: size, height: size, deviceScaleFactor: 1 });
 		await page.setContent(`<style>*{margin:0}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`);
 		await page.screenshot({ path: join(WEB, name), omitBackground: false });
-		console.log(`web/${name} ${size}×${size}`);
+		console.log(`web/static/${name} ${size}×${size}`);
 	}
 } finally {
 	await browser.close();

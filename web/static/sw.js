@@ -2,8 +2,10 @@
 // sleeps (your other computers still answer). Payloads arrive encrypted to this browser (RFC 8291).
 "use strict";
 
-const SHELL = "pi-shell-v6";
-const FILES = ["./", "app.css", "app.js", "fleet.js", "cite.js", "md.js", "voice-core.js", "draft.js", "voice.js", "nacl.js", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.json"];
+const SHELL = "pi-shell-v7";
+// The app's script and stylesheet have a new name in every build, so they aren't listed: the copy gets them
+// only once this worker has fetched them (story 06 of docs/plans/0001-sveltekit-package lists them).
+const FILES = ["./", "icon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "manifest.json"];
 
 self.addEventListener("install", (e) => {
 	e.waitUntil(

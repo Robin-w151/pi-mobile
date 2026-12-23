@@ -1,10 +1,10 @@
 // Earcons for terminal voice mode: short, distinct, learnable sounds for state, generated as PCM and
-// played through the same player as the voice. The specs are the phone's (web/voice-core.js EARCONS),
+// played through the same player as the voice. The specs are the phone's (web/src/legacy/voice-core.js EARCONS),
 // so a sound means the same thing on both.
 
 export type Earcon = "listen" | "heard" | "working" | "attention" | "done" | "failed" | "off" | "draft";
 
-/** [frequency Hz (0 = rest), duration ms, gain] steps. Mirrors web/voice-core.js. */
+/** [frequency Hz (0 = rest), duration ms, gain] steps. Mirrors web/src/legacy/voice-core.js. */
 export const EARCONS: Record<Earcon, [number, number, number][]> = {
 	listen: [[880, 70, 0.18]],
 	heard: [

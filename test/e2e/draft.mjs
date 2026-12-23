@@ -74,7 +74,7 @@ const sheet = (page) =>
 const { browser, page } = await phone();
 await page.goto(url);
 await assertNoSound(page);
-await page.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 20000 });
+await page.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 20000 });
 await sleep(1000);
 await micFrom(page, wav);
 await page.tap("#micBtn");

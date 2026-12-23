@@ -164,7 +164,7 @@ async function session(theme, width, flow) {
 	const ready = async () => {
 		await page.goto(link);
 		await assertNoSound(page);
-		await page.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
+		await page.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 15000 });
 		await sleep(800);
 		await page.evaluate(() => {
 			window.PiVoiceDebug = [];
@@ -1479,7 +1479,7 @@ async function session(theme, width, flow) {
 				const phone = await page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-device")).d);
 				await page.goto(`${new URL(link).origin}/?accept=fx2${phone}`);
 				await assertNoSound(page);
-				await page.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
+				await page.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 15000 });
 				await say("box again");
 				await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("added")), { timeout: 10000 });
 				report.checks[`${tag} added from the notification without a sheet`] = await page.evaluate(() => !document.querySelector("#sheetTitle")?.textContent.startsWith("Add "));
@@ -1615,8 +1615,8 @@ async function session(theme, width, flow) {
 			const safariPage = await safari.newPage();
 			await safariPage.evaluateOnNewDocument(NO_SOUND);
 			await safariPage.goto(link);
-			await safariPage.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
-			const paired = () => page.waitForFunction(() => !document.querySelector("#composer").hidden, { timeout: 15000 });
+			await safariPage.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 15000 });
+			const paired = () => page.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 15000 });
 			const freshLink = async () => {
 				const before = buf.length;
 				await say("pair");

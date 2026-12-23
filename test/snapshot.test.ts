@@ -27,34 +27,29 @@ async function hubServing(web: ReturnType<typeof snapshotWeb>) {
 test("files changed on disk while a hub runs don't change what it serves; a restarted hub serves the new ones", async () => {
 	const web = join(dir, "web");
 	mkdirSync(join(web, "sub"), { recursive: true });
-	const nacl = join(dir, "nacl.js");
 	writeFileSync(join(web, "index.html"), "v1 index");
 	writeFileSync(join(web, "app.js"), "v1 app");
 	writeFileSync(join(web, "sub", "x.css"), "v1 css");
-	writeFileSync(nacl, "v1 nacl");
-	const first = await hubServing(snapshotWeb(web, { "/nacl.js": nacl }));
+	const first = await hubServing(snapshotWeb(web));
 	try {
 		// `pi update` replaces the package's files under the running hub.
 		writeFileSync(join(web, "index.html"), "v2 index");
 		writeFileSync(join(web, "app.js"), "v2 app");
 		writeFileSync(join(web, "sub", "x.css"), "v2 css");
 		writeFileSync(join(web, "new.js"), "v2 only");
-		writeFileSync(nacl, "v2 nacl");
 		assert.equal((await first.get("/")).text, "v1 index");
 		assert.equal((await first.get("/index.html")).text, "v1 index");
 		assert.equal((await first.get("/app.js")).text, "v1 app");
 		assert.equal((await first.get("/sub/x.css")).text, "v1 css");
-		assert.equal((await first.get("/nacl.js")).text, "v1 nacl");
 		assert.equal((await first.get("/new.js")).status, 404);
 		assert.equal((await first.get("/../package.json")).status, 404);
 	} finally {
 		first.hub.close();
 	}
-	const restarted = await hubServing(snapshotWeb(web, { "/nacl.js": nacl }));
+	const restarted = await hubServing(snapshotWeb(web));
 	try {
 		assert.equal((await restarted.get("/app.js")).text, "v2 app");
 		assert.equal((await restarted.get("/new.js")).text, "v2 only");
-		assert.equal((await restarted.get("/nacl.js")).text, "v2 nacl");
 	} finally {
 		restarted.hub.close();
 	}
@@ -66,8 +61,15 @@ test("by default a hub serves the package's own web app, snapshotted when the hu
 		const index = await get("/");
 		assert.equal(index.status, 200);
 		assert.match(index.text, /<html/i);
-		assert.equal((await get("/nacl.js")).status, 200);
-		assert.equal((await get("/app.js")).status, 200);
+		const scripts = [...index.text.matchAll(/\bimport\("([^"]+)"\)|<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1] ?? m[2]);
+		const styles = [...index.text.matchAll(/<link href="([^"]+)" rel="stylesheet">/g)].map((m) => m[1]);
+		assert.ok(scripts.length && styles.length, "the page names its script and its stylesheet");
+		for (const file of [...scripts, ...styles]) assert.equal((await get(new URL(file, "http://hub/").pathname)).status, 200, `${file} is served`);
+		// SvelteKit starts the app from an inline script, which only its hash allows.
+		const inline = index.text.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+		assert.ok(inline, "the page starts the app");
+		assert.equal(directive(index.csp, "script-src"), `script-src 'self' ${sha(inline)}`);
+		assert.equal((await get("/nacl.js")).status, 404, "the crypto library is part of the app's script");
 	} finally {
 		hub.close();
 	}
@@ -111,7 +113,7 @@ test("the policy allows the page's inline scripts by hash, never 'unsafe-inline'
 	const page = `<!doctype html><!-- <script>old()</script> --><script src="a.js"></script><SCRIPT defer src=b.js></SCRIPT>
 <script>${one}</script><script type="module" data-src="x" title="a > src=b">${two}</script ><script async src='c.js'> </script>`;
 	writeFileSync(join(web, "index.html"), page);
-	const { hub, get } = await hubServing(snapshotWeb(web, {}));
+	const { hub, get } = await hubServing(snapshotWeb(web));
 	try {
 		const first = await get("/");
 		assert.equal(directive(first.csp, "script-src"), `script-src 'self' ${sha(one)} ${sha(two)}`);
@@ -127,7 +129,7 @@ test("a page without inline scripts gets script-src 'self'", async () => {
 	const web = join(dir, "external");
 	mkdirSync(web);
 	writeFileSync(join(web, "index.html"), '<script src="app.js"></script>');
-	const { hub, get } = await hubServing(snapshotWeb(web, {}));
+	const { hub, get } = await hubServing(snapshotWeb(web));
 	try {
 		const { csp } = await get("/");
 		assert.equal(directive(csp, "script-src"), "script-src 'self'");

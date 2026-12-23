@@ -28,7 +28,7 @@ pi-mobile is published on GitHub Packages, so give npm [access to it](#access-to
 pi install npm:@robin-w151/pi-mobile
 ```
 
-From a checkout: `pi install /path/to/pi-mobile` (after `npm install`), or try it once with `pi -e ./src/index.ts --remote`.
+From a checkout: `pi install /path/to/pi-mobile` (after `npm install && npm run build`), or try it once with `pi -e ./src/index.ts --remote`.
 
 ### Access to GitHub Packages
 
@@ -189,6 +189,8 @@ The others have things this doesn't: native apps in the app stores (remote-pi, P
 npm install
 npm test            # crypto, Web Push, hub, voice and the extension against a fake pi
 npm run typecheck
+npm run check       # type checks the phone app (web/)
+npm run build       # the phone app, into web/build; a checkout has none until you run this
 npm run ui          # a hub with scripted sessions for working on the phone app
 ```
 

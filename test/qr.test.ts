@@ -1,6 +1,6 @@
-// Scanning a pairing QR without BarcodeDetector: the vendored decoder (web/qr.js, jsQR) reads the
+// Scanning a pairing QR without BarcodeDetector: the vendored decoder (web/static/qr.js, jsQR) reads the
 // exact QR that `/remote` draws in the terminal, in a light and a dark terminal, and the link it
-// yields is recognised as a pairing link (web/fleet.js `pairingLink`).
+// yields is recognised as a pairing link (web/src/legacy/fleet.js `pairingLink`).
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,9 +10,9 @@ import { qrMatrix } from "../src/qr.ts";
 
 // A classic browser script (UMD); this package is ESM, so run it as a script with a CommonJS shim.
 const mod = { exports: {} as any };
-runInNewContext(readFileSync(new URL("../web/qr.js", import.meta.url), "utf8"), { module: mod, exports: mod.exports });
+runInNewContext(readFileSync(new URL("../web/static/qr.js", import.meta.url), "utf8"), { module: mod, exports: mod.exports });
 const jsQR = mod.exports;
-const fleetScript = "../web/fleet.js"; // a browser script: importing runs it and sets globalThis.PiFleet
+const fleetScript = "../web/src/legacy/fleet.js"; // a browser script: importing runs it and sets globalThis.PiFleet
 await import(fleetScript);
 const { pairingLink } = (globalThis as any).PiFleet;
 

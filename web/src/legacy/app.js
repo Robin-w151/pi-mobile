@@ -83,7 +83,7 @@
 	const Unauthorized = window.PiFleet.Unauthorized;
 	const PROTOCOL = 1; // src/protocol.ts
 
-	// Every machine this phone uses, each with its own key and connection (web/fleet.js).
+	// Every machine this phone uses, each with its own key and connection (fleet.js).
 	const fleet = window.PiFleet.createFleet({
 		seal,
 		open,
@@ -1228,7 +1228,7 @@
 		}
 	}
 
-	// Markdown is rendered by web/md.js, which escapes everything first.
+	// Markdown is rendered by md.js, which escapes everything first.
 	/** Markdown as an element: a chat message, or with `render: PiMd.doc` a whole document. */
 	function mdNode(text, render = window.PiMd.chat) {
 		const div = el("div", "md");
@@ -1477,7 +1477,7 @@
 		const voice = $("voiceBtn");
 		const draft = !!window.PiDraft?.open();
 		const something = draft || !!($("input").value.trim() || S.attachments.length);
-		// While a draft is open in the composer, Send sends the draft (web/draft.js).
+		// While a draft is open in the composer, Send sends the draft (draft.js).
 		send.classList.toggle("ready", draft ? window.PiDraft.canSend() : something);
 		const had = document.activeElement;
 		send.hidden = !something;
@@ -2456,7 +2456,7 @@
 
 	// ── cite ───────────────────────────────────────────────────────────────────────
 	// Select text in the transcript and a Cite pill floats next to it: it quotes the selection at the end
-	// of the message box (web/cite.js). The phone's own menu (Copy, Look Up) stays; a page can't add to it,
+	// of the message box (cite.js). The phone's own menu (Copy, Look Up) stays; a page can't add to it,
 	// so the pill sits below the selection, where that menu usually isn't.
 	// `text` and `ends` are read once per selection change (`dirty`); a frame only measures the two ends.
 	const cite = { text: "", ends: null, dirty: true, hold: false, raf: 0 };

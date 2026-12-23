@@ -1,4 +1,4 @@
-// The phone's voice logic (web/voice-core.js), loaded the way the browser loads it.
+// The phone's voice logic (web/src/legacy/voice-core.js), loaded the way the browser loads it.
 
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -10,7 +10,7 @@ import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../packages/pi-speech/src/drafti
 import { PhoneDrafts } from "../packages/pi-speech/src/phone-drafts.ts";
 
 // A browser script, not a module: importing runs it and it sets globalThis.PiVoiceCore.
-const script = "../web/voice-core.js";
+const script = "../web/src/legacy/voice-core.js";
 await import(script);
 const V = (globalThis as any).PiVoiceCore;
 
@@ -134,7 +134,7 @@ function host() {
 	});
 }
 const METHODS: Record<string, string> = { draftStart: "start", draftChunk: "chunk", draftState: "state", draftFinish: "finish", draftEdit: "edit", draftClose: "close" };
-/** web/draft.js's test for "the computer has no such draft". */
+/** web/src/legacy/draft.js's test for "the computer has no such draft". */
 const gone = (e: any) => /unknown request|not available|no longer open|no longer connected|can't listen|unavailable/i.test(String(e?.message || e));
 
 /**

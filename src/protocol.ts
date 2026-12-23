@@ -1,4 +1,4 @@
-// Wire shapes shared by the bridge (inside each pi), the hub, and web/app.js, plus the
+// Wire shapes shared by the bridge (inside each pi), the hub, and web/src/legacy/app.js, plus the
 // normalization of pi session messages into compact transcript items for a phone.
 
 import { documentPaths } from "./documents.ts";

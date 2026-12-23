@@ -63,7 +63,7 @@ Technical choices:
 | 02 | [Screenshot baseline and comparison](02-screenshot-baseline.md) | Claude | M | 01 | Done |
 | 03 | [Single scoped package](03-single-package.md) | Claude | M | 01 | Done |
 | 04 | [Hub support for a built app](04-hub-built-app.md) | Claude | S | 01 | Done |
-| 05 | [SvelteKit shell](05-sveltekit-shell.md) | Claude | L | 02, 03, 04 | Todo |
+| 05 | [SvelteKit shell](05-sveltekit-shell.md) | Claude | L | 02, 03, 04 | Done |
 | 06 | [Service worker with vite-plugin-pwa](06-service-worker.md) | Claude | M | 05 | Todo |
 | 07 | [Enable GitHub Actions](07-enable-actions.md) | Human | S | – | Done |
 | 08 | [CI for pull requests](08-pull-request-ci.md) | Claude | M | 06, 07 | Todo |

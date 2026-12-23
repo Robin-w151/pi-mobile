@@ -1,21 +1,13 @@
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#0e0f11" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#f7f7f5" media="(prefers-color-scheme: light)">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="pi mobile">
-<meta name="referrer" content="no-referrer">
-<title>pi mobile</title>
-<link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="app.css">
-</head>
-<body>
+<script>
+	import { onMount } from "svelte";
+	import "../app.css";
+
+	// The scripts look up the elements below by ID as they load, so they start once the page is mounted.
+	onMount(() => {
+		import("../legacy/main.js");
+	});
+</script>
+
 <div class="statusbar-cover" aria-hidden="true"></div>
 <svg class="sprite" aria-hidden="true" focusable="false">
 	<symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
@@ -67,10 +59,12 @@
 			</span>
 			<span id="othersBadge" class="others" hidden></span>
 		</button>
+		<!-- svelte-ignore a11y_consider_explicit_label (hidden until app.js fills it) -->
 		<button id="modelBtn" class="model-btn" hidden></button>
 		<button id="menuBtn" class="icon-btn" aria-label="Menu" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
 	</header>
 	<div id="banner" class="banner" hidden role="status"></div>
+	<!-- svelte-ignore a11y_consider_explicit_label (hidden until app.js fills it) -->
 	<button id="attention" class="attention" hidden></button>
 	<div id="onboard" class="onboard" hidden>
 		<button id="onboardYes" class="onboard-main">
@@ -154,16 +148,7 @@
 			<span class="v-btn-label">End</span>
 		</button>
 	</footer>
+	<!-- svelte-ignore a11y_autoplay (pi's voice, started by a tap on voice mode) -->
 	<audio id="vRemote" autoplay playsinline></audio>
 </div>
 <div id="toasts" class="toasts" aria-live="polite"></div>
-<script src="nacl.js"></script>
-<script src="fleet.js"></script>
-<script src="cite.js"></script>
-<script src="md.js"></script>
-<script src="app.js"></script>
-<script src="voice-core.js"></script>
-<script src="draft.js"></script>
-<script src="voice.js"></script>
-</body>
-</html>

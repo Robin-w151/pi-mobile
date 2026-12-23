@@ -37,7 +37,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: OpenAI GPT-Live prompting guide recommends targeted clarification of just the unclear part ([guide](https://developers.openai.com/api/docs/guides/live-prompting)). *Measured*: a dictation cut off mid-sentence produced "Unclear: What change should be made to `validateToken`?" instead of an invented requirement.
 
 ### 2.4 You stay the editor
-**What:** the result goes to the editor, never straight to the model (opt-in `/dictate send`); raw transcript and undo are one step away (`/dictate raw|undo`, phone chips). `packages/pi-speech/src/dictation.ts`, `web/voice.js`.
+**What:** the result goes to the editor, never straight to the model (opt-in `/dictate send`); raw transcript and undo are one step away (`/dictate raw|undo`, phone chips). `packages/pi-speech/src/dictation.ts`, `web/src/legacy/voice.js`.
 **Why:** distillation can be wrong; review costs a glance at a desk.
 **Evidence:** *Source*: Codex CLI `/voice` shows a live transcript you review before running ([report](https://www.chatgptaihub.com/codex-cli-0-155-experimental-voice-live-transcripts-microphone-workspace-files-review/)); Claude Code auto-submits only with 3+ words and optionally ([docs](https://code.claude.com/docs/en/voice-dictation)).
 
@@ -80,7 +80,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: Codex call creation `POST /backend-api/codex/realtime/calls` with `{sdp, session}` (`codex-api/src/endpoint/realtime_call.rs`); public API `/v1/realtime/calls` ([docs](https://developers.openai.com/api/docs/guides/realtime-conversations)). *Measured*: calls created for `gpt-realtime-2`, `gpt-realtime-1.5` and transcription sessions with a ChatGPT sign-in. *Unverified*: the ChatGPT endpoint is undocumented and may change.
 
 ### 3.3 Always have a fallback
-**What:** without realtime, "basic voice": phone VAD → recognition on the computer → distil → pi → spoken brief → speech from the computer (any OpenAI-compatible `/v1/audio/speech`, e.g. Voicebox or Kokoro) or the phone's own synthesis. `web/voice.js` cascade, `packages/pi-speech/src/tts.ts`.
+**What:** without realtime, "basic voice": phone VAD → recognition on the computer → distil → pi → spoken brief → speech from the computer (any OpenAI-compatible `/v1/audio/speech`, e.g. Voicebox or Kokoro) or the phone's own synthesis. `web/src/legacy/voice.js` cascade, `packages/pi-speech/src/tts.ts`.
 **Evidence:** *Measured*: same question answered in ~5 s through the cascade, with and without server speech.
 
 ### 3.4 Tell the agent its user is listening
@@ -101,7 +101,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: product decision from the user ("no-one speaks about variable names over voice mode"); consistent with Grice's maxim of quantity and Google's conversation design ([learn about conversation](https://developers.google.com/assistant/conversation-design/learn-about-conversation)). *Measured*: briefs like "When the user is missing, the authentication module throws an error saying no user was found for that ID."
 
 ### 4.3 Lead with the outcome; keep it short; at most two options
-**What:** first sentence is the outcome; eyes-busy ≤ 2 sentences (~30 words), glance ≤ 3; questions answerable with yes, no or a short phrase; dialog options read two at a time ("or say *more options*"). `BRIEF_SYSTEM`, `speakPrompt` in `web/voice-core.js`.
+**What:** first sentence is the outcome; eyes-busy ≤ 2 sentences (~30 words), glance ≤ 3; questions answerable with yes, no or a short phrase; dialog options read two at a time ("or say *more options*"). `BRIEF_SYSTEM`, `speakPrompt` in `web/src/legacy/voice-core.js`.
 **Evidence:** *Source*: rule of three and limited spoken lists ([Google](https://design.google/library/rule-of-three), [Alexa list patterns](https://developer.amazon.com/en-US/alexa/alexa-haus/patterns-and-components/patterns-lists)); listeners have ~8 s to act after a list.
 **Exception:** a caveat that changes what you do next (something irreversible, a risk to production, data or security, an assumption the work rests on) is always said, even past the length limit, and never deferred to "more". The length limits are cognitive-load targets; a missed caveat cannot be recovered. *Source*: the minimum-sufficient-output policy (pi-minimum-sufficient-output), which keeps such caveats visible "whatever the length pressure".
 
@@ -125,7 +125,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: Codex's voice prompt keeps stated preferences for the task; automatic hints help first use while regular users prefer help on request ([CUI 2020 study](https://www.porcheron.uk/assets/pubs/2020/kirschthaler2020what.pdf)).
 
 ### 4.9 The voice is a persona; the conversation is not
-**What:** four personas (Marin, Coral, Cedar, Ash) set the voice, its delivery and its pace, matched across the realtime model, the computer's speech (OpenAI or Kokoro voice names) and, by name and pitch, the phone's own voice. What is said, and how much, is the same for every persona: the rules in this section apply unchanged. Picked per phone, with a sample; in a realtime call the voice is fixed once it has spoken, so a change redials. `packages/pi-speech/src/personas.ts`, `voiceSheet` in `web/voice.js`.
+**What:** four personas (Marin, Coral, Cedar, Ash) set the voice, its delivery and its pace, matched across the realtime model, the computer's speech (OpenAI or Kokoro voice names) and, by name and pitch, the phone's own voice. What is said, and how much, is the same for every persona: the rules in this section apply unchanged. Picked per phone, with a sample; in a realtime call the voice is fixed once it has spoken, so a change redials. `packages/pi-speech/src/personas.ts`, `voiceSheet` in `web/src/legacy/voice.js`.
 **Evidence:** *Pattern*: ChatGPT and Gemini offer a handful of named voices rather than separate gender or style settings. *Product decision*: conversation style follows this document and the minimum-sufficient-output policy; only how it sounds is tunable.
 
 ---
@@ -141,7 +141,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: OpenAI VAD guide ([docs](https://developers.openai.com/api/docs/guides/realtime-vad)); end-of-turn is judged on latency versus false cut-offs ([LiveKit](https://livekit.com/blog/solving-end-of-turn-detection)). *Observed*: eagerness `low` never closed a turn on our test audio.
 
 ### 5.3 Soft barge-in: duck, then decide
-**What:** when you make a sound over pi, its voice drops to 20% at once; it stops after ~800 ms of voiced speech, or when your words turn out to mean something. "Mm-hmm", coughs and pi's own echo leave it talking. `clientTurns`, `clientVadFrame`, `duck`, `hardInterrupt` in `web/voice.js`; `isBackchannel` in `voice-core.js`.
+**What:** when you make a sound over pi, its voice drops to 20% at once; it stops after ~800 ms of voiced speech, or when your words turn out to mean something. "Mm-hmm", coughs and pi's own echo leave it talking. `clientTurns`, `clientVadFrame`, `duck`, `hardInterrupt` in `web/src/legacy/voice.js`; `isBackchannel` in `voice-core.js`.
 **Why:** about half the sounds that trip a voice detector while an assistant talks are backchannels, coughs or noise; listeners backchannel ~7× more often than they interrupt.
 **Evidence:** *Source*: [Deepgram on backchannels vs interruptions](https://deepgram.com/learn/backchannels-vs-interruptions-voice-agents) (45% false triggers); [LiveKit adaptive interruption](https://livekit.com/blog/adaptive-interruption-handling) (rejects 51% of VAD barge-ins); Hume `min_interruption_ms` default 800 ([docs](https://dev.hume.ai/docs/speech-to-speech-evi/configuration/interruption.mdx)). *Measured*: "mm-hmm" ignored (0 cancels); ducking 177 ms after you start; interruption committed and answered.
 **Note:** the realtime server clears the assistant's audio on any detected speech regardless of `interrupt_response` ([community bug report](https://community.openai.com/t/issues-with-realtime-turn-taking/1369161)). So while pi speaks, server VAD is switched off and the phone does turn-taking; it hands back when pi is silent.
