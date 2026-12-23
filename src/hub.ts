@@ -5,12 +5,12 @@
 // Election: whichever process binds the configured port hosts the hub. When it exits, the other
 // processes' links drop, and one of them binds the port and takes over (see bridge.ts).
 
-import { appendFileSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, readdirSync, readFileSync, renameSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
 import type { Duplex } from "node:stream";
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { Channel } from "./channel.ts";
 import { b64u, open, randomId, randomKey, ReplayGuard, seal, unb64u } from "./crypto.ts";
@@ -33,6 +33,7 @@ export type WebSnapshot = ReadonlyMap<string, Buffer>;
  * Everything the hub serves, read into memory once. `pi update` overwrites the package's files while
  * an older pi keeps running the old hub code; serving from disk would hand phones an app that doesn't
  * match that hub (issue #2; pi-actors design D12). A restarted hub loads the new code and a new snapshot.
+ * A missing folder (a checkout whose app isn't built) gives a snapshot without `/index.html`.
  */
 export function snapshotWeb(dir = WEB_DIR, extra: Record<string, string> = { "/nacl.js": NACL_JS }): WebSnapshot {
 	const files = new Map<string, Buffer>();
@@ -43,16 +44,43 @@ export function snapshotWeb(dir = WEB_DIR, extra: Record<string, string> = { "/n
 			else files.set(`${prefix}${name}`, readFileSync(full));
 		}
 	};
-	walk(dir, "/");
+	if (existsSync(dir)) walk(dir, "/");
 	for (const [path, file] of Object.entries(extra)) files.set(path, readFileSync(file));
 	return files;
 }
 
 /** Taken when this module loads: the app that matches the hub code in this process. */
-let moduleSnapshot: WebSnapshot | undefined;
+let moduleSnapshot: WebSnapshot = new Map();
 try {
 	moduleSnapshot = snapshotWeb();
 } catch {}
+
+/** Shown on the phone and by `/remote` when there is no app to serve. */
+export const APP_MISSING = "The phone app isn't built. Run `npm run build` in the pi-mobile folder, then restart pi.";
+const APP_MISSING_PAGE = `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>pi mobile</title>
+<p>${APP_MISSING}</p>
+</html>
+`;
+
+/**
+ * The policy's `script-src`: the app's own files, plus the hash of each inline script in its page
+ * (SvelteKit starts the app from one). A hash covers the exact text between the tags.
+ */
+function scriptSources(html: string): string {
+	const hashes: string[] = [];
+	// Comments first, so a script in one is not taken for a real one.
+	for (const [, attrs, code] of html.matchAll(/<!--[\s\S]*?-->|<script(?=[\s/>])((?:"[^"]*"|'[^']*'|[^"'>])*)>([\s\S]*?)<\/script\s*>/gi)) {
+		if (code === undefined || /[\s"'/]src(?=[\s=/]|$)/i.test(attrs.replace(/"[^"]*"|'[^']*'/g, '""'))) continue;
+		hashes.push(`'sha256-${createHash("sha256").update(code).digest("base64")}'`);
+	}
+	return ["'self'", ...new Set(hashes)].join(" ");
+}
+
 // Shared by all sessions; at ten busy agents this still covers a few minutes of reconnect gap.
 const RING = 20_000;
 /** No lock-screen pushes while someone typed into a pi terminal on this machine this recently. */
@@ -155,10 +183,14 @@ export class Hub {
 	private closed = false;
 	private lastPresence = 0;
 	private readonly opts: HubOptions;
+	private readonly web: WebSnapshot;
+	private readonly scriptSrc: string;
 
 	constructor(opts: HubOptions) {
 		this.opts = opts;
 		this.config = opts.config;
+		this.web = opts.web ?? moduleSnapshot;
+		this.scriptSrc = scriptSources(this.web.get("/index.html")?.toString() ?? "");
 		this.secret = Buffer.from(opts.secret);
 		this.devices = opts.devices ?? new DeviceStore();
 		// Seen requests are on disk, so a captured request can't be replayed to the next hub (another pi process).
@@ -327,13 +359,14 @@ export class Hub {
 	private agentRequest(m: string, p: any): unknown {
 		switch (m) {
 			case "pair":
-				return this.syncServe().then(() => ({ ...this.createPairing(), serveEnable: this.serveEnable }));
+				return this.syncServe().then(() => ({ ...this.createPairing(), serveEnable: this.serveEnable, appMissing: this.appMissing }));
 			case "status":
 				return this.syncServe().then(() => ({
 					hubId: this.id,
 					pid: process.pid,
 					endpoints: this.endpoints(),
 					serveEnable: this.serveEnable,
+					appMissing: this.appMissing,
 					agents: [...this.agents.values()].map((a) => a.info),
 					clients: this.clientSummary(),
 					devices: this.devices.list().map(publicDevice),
@@ -496,16 +529,22 @@ export class Hub {
 		send(res, 404, { error: "not found" });
 	}
 
+	/** No page to serve: a checkout whose app isn't built. */
+	private get appMissing(): boolean {
+		return !this.web.has("/index.html");
+	}
+
 	private serveStatic(path: string, res: ServerResponse): void {
 		const file = path === "/" ? "/index.html" : normalize(path).replace(/\\/g, "/");
-		const body = (this.opts.web ?? moduleSnapshot)?.get(file);
+		const missing = file === "/index.html" && this.appMissing;
+		const body = missing ? APP_MISSING_PAGE : this.web.get(file);
 		if (!body) return send(res, 404, { error: "not found" });
-		res.writeHead(200, {
+		res.writeHead(missing ? 503 : 200, {
 			"content-type": MIME[extname(file)] ?? "application/octet-stream",
 			"cache-control": "no-cache",
 			"content-security-policy":
 				// media-src blob: lets voice mode keep a silent media session (headset button) alive.
-				`default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src ${this.connectSources()}; frame-ancestors 'none'`,
+				`default-src 'self'; script-src ${this.scriptSrc}; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; connect-src ${this.connectSources()}; frame-ancestors 'none'`,
 		});
 		res.end(body);
 	}

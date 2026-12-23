@@ -20,6 +20,7 @@ import { othersOnHub, registerClose } from "./close.ts";
 import { registerRedo } from "./redo.ts";
 import { registerHerdrBlocked } from "./herdr.ts";
 import { LOOPBACK_LABEL } from "./expose.ts";
+import { APP_MISSING } from "./hub.ts";
 import { closeProcessHub, type LinkState } from "./link.ts";
 import type { AgentInfo } from "./protocol.ts";
 import { qrLines } from "./qr.ts";
@@ -69,6 +70,7 @@ interface HubStatus {
 	pid: number;
 	endpoints: { label: string; url: string }[];
 	serveEnable?: string;
+	appMissing?: boolean;
 	agents: AgentInfo[];
 	clients: { count: number; names: string[] };
 	devices: { id: string; name: string; role: string; createdAt: number; lastSeenAt?: number }[];
@@ -297,7 +299,13 @@ export default function piMobile(pi: ExtensionAPI): void {
 		if (!b) return;
 		const s = await b.hubRequest<HubStatus>("status");
 		if (!s.devices.length) return pair(c);
+		warnAppMissing(c, s);
 		await overview(c, s);
+	}
+
+	/** Asks the hub, not this pi: another pi process may be the one serving the phone app. */
+	function warnAppMissing(c: ExtensionCommandContext, hub: { appMissing?: boolean }): void {
+		if (hub.appMissing) c.ui.notify(APP_MISSING, "warning");
 	}
 
 	async function overview(c: ExtensionCommandContext, s: HubStatus): Promise<void> {
@@ -329,7 +337,8 @@ export default function piMobile(pi: ExtensionAPI): void {
 		enable();
 		const b = await linked(c);
 		if (!b) return;
-		const pairing = await b.hubRequest<{ links: { label: string; url: string }[]; serveEnable?: string }>("pair", {});
+		const pairing = await b.hubRequest<{ links: { label: string; url: string }[]; serveEnable?: string; appMissing?: boolean }>("pair", {});
+		warnAppMissing(c, pairing);
 		// Phones pair only over HTTPS: no secure address yet means the fix, never a plain-HTTP code.
 		const [primary, ...others] = pairing.links.filter((l) => l.label !== LOOPBACK_LABEL);
 		const header = "Scan with your phone to use every pi session on this machine";

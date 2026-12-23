@@ -2,7 +2,7 @@
 
 **Epic:** [0001 SvelteKit shell and npm package](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** 01
 **Size:** S — two small additions in one file, with an approach that already worked in a prototype
 
@@ -18,17 +18,19 @@ As the maintainer, I want the hub to serve a built app safely and say clearly wh
 - The API keeps working.
 
 ## Acceptance criteria
-- [ ] Given an `index.html` with two inline scripts, when requested, then `script-src` contains `'self'` and both correct hashes, and no `'unsafe-inline'`.
-- [ ] Given scripts with a `src`, when computing hashes, then they are skipped.
-- [ ] Given files that change on disk while the hub runs, when requested, then the page and its hashes both stay the old ones.
-- [ ] Given a missing or empty web folder, when opening `/`, then the answer is 503 with the build instruction, and `/api/rpc` still works.
-- [ ] Given a missing web folder and no Tailscale, when running `/remote`, then the build instruction still shows.
-- [ ] All other parts of the policy (`img-src`, `media-src`, `style-src`, `connect-src`, `frame-ancestors`) are unchanged.
+- [x] Given an `index.html` with two inline scripts, when requested, then `script-src` contains `'self'` and both correct hashes, and no `'unsafe-inline'`.
+- [x] Given scripts with a `src`, when computing hashes, then they are skipped.
+- [x] Given files that change on disk while the hub runs, when requested, then the page and its hashes both stay the old ones.
+- [x] Given a missing or empty web folder, when opening `/`, then the answer is 503 with the build instruction, and `/api/rpc` still works.
+- [x] Given a missing web folder and no Tailscale, when running `/remote`, then the build instruction still shows.
+- [x] All other parts of the policy (`img-src`, `media-src`, `style-src`, `connect-src`, `frame-ancestors`) are unchanged.
 
 ## Technical notes
 - Code: `WEB_DIR`, `snapshotWeb` and `serveStatic` in `src/hub.ts`; the warning in `src/index.ts`.
 - Compute the hashes once per snapshot, not per request. Tests pass their own snapshot through the `web` option, so the hashes must follow that snapshot.
 - Hash the exact bytes between the tags, including whitespace.
+- The missing app is reported by the hub (`appMissing` in the replies to `status` and `pair`), because another pi process may be the one serving the phone. `/remote pair` warns too.
+- `snapshotWeb` returns a snapshot without `/index.html` for a missing folder, instead of throwing.
 
 ## Testing
 - Extend `test/snapshot.test.ts` with the cases above, and `test/extension.test.ts` with the warning.

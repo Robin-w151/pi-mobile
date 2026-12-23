@@ -11,6 +11,7 @@ const dir = mkdtempSync(join(tmpdir(), "remote-ext-"));
 process.env.PI_CODING_AGENT_DIR = dir;
 const { default: remoteControl } = await import("../src/index.ts");
 const { processHub } = await import("../src/link.ts");
+const { APP_MISSING } = await import("../src/hub.ts");
 const { linkSecret, stateDir } = await import("../src/store.ts");
 const { withAttachedFiles } = await import("../src/protocol.ts");
 const { HubLink } = await import("../src/link.ts");
@@ -344,6 +345,28 @@ test("/remote settings offers the HTTPS address, the port and Done; Done changes
 	assert.equal(offered.length, 1);
 	assert.deepEqual(offered[0].map((o) => o.split(/[ :]/)[0]), ["HTTPS", "Port", "Done"]);
 	assert.equal(readFileSync(path, "utf8"), before);
+});
+
+test("/remote says first when the phone app isn't built, also without an HTTPS address", async () => {
+	const hub = processHub() as any;
+	const { web, devices } = hub;
+	const run = async (args = "") => {
+		const shown: string[] = [];
+		const ui = { ...h.ctx.ui, notify: (m: string, kind: string) => shown.push(`${kind}: ${m}`), custom: async () => void shown.push("panel") };
+		await h.commands.get("remote").handler(args, { ...h.ctx, ui });
+		return shown;
+	};
+	try {
+		assert.deepEqual(await run(), ["panel"]);
+		hub.web = new Map();
+		assert.deepEqual(await run(), [`warning: ${APP_MISSING}`, "panel"]);
+		assert.deepEqual(await run("pair"), [`warning: ${APP_MISSING}`, "panel"]);
+		// No phone paired yet: `/remote` goes on to pairing, and says it once.
+		hub.devices = { list: () => [] };
+		assert.deepEqual(await run(), [`warning: ${APP_MISSING}`, "panel"]);
+	} finally {
+		Object.assign(hub, { web, devices });
+	}
 });
 
 test("the phone lists and reads the documents pi wrote", async () => {

@@ -83,7 +83,7 @@ Voice mode exists for eyes-busy use. The screen is glanced at or hit blindly; so
 ## 7. Platform rules
 
 - **iOS**: inputs at 16 px or more (smaller zooms the page); safe-area insets on every fixed edge; `navigator.vibrate` does nothing; a native switch toggled inside a user gesture gives a haptic tick (Safari 18+), so haptics confirm presses but never notify; the mic needs HTTPS and stops when the screen locks; Web Push needs the Home Screen app.
-- **CSP** (`src/hub.ts`): `default-src 'self'`, images `data:`/`blob:`, media `blob:`. No inline scripts, external fonts, scripts or CDNs.
+- **CSP** (`src/hub.ts`): `default-src 'self'`, images `data:`/`blob:`, media `blob:`. Inline scripts run only from `index.html`, by the hash the hub takes of each; never `'unsafe-inline'`. No external fonts, scripts or CDNs.
 - **Performance**: instant on a mid-range phone over a tunnel. Batch DOM writes, render streams on a timer, no layout reads in per-frame loops.
 - **Logic that can be pure belongs in a testable module** (`web/voice-core.js` is loaded by both the browser and `node --test`).
 
