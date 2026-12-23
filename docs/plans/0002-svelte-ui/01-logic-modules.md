@@ -1,0 +1,46 @@
+# 01: Logic as typed modules
+
+**Epic:** [0002 Move the UI to Svelte](README.md)
+**Owner:** Claude
+**Status:** Todo
+**Depends on:** –
+**Size:** M — known code with tests, but every test that loads a script changes
+
+## User story
+As the maintainer, I want the logic without UI as typed ES modules, so that Svelte components and tests can import it. This unblocks all other stories.
+
+## Description
+Move the logic that never touches the page from `web/src/legacy/` to `web/src/lib/`, as TypeScript modules with named exports:
+
+| Today | New module | Content |
+|---|---|---|
+| `md.js` | `lib/md.ts` | `chat`, `doc`, `depths` |
+| `cite.js` | `lib/cite.ts` | `clean`, `quote`, `appendQuote` |
+| `fleet.js` | `lib/fleet.ts` | `createFleet`, `pairingLink`, `Unauthorized` and the other exports |
+| `voice-core.js` | `lib/voice-core.ts` | All decisions of voice mode and drafts |
+| `app.js`, storage and crypto parts | `lib/storage.ts`, `lib/crypto.ts` | `store`, `seal`, `open`, `b64u`, `unb64u` |
+
+A small file, `legacy/globals.js`, sets `window.PiMd`, `PiCite`, `PiFleet` and `PiVoiceCore` from these modules, so the remaining old scripts run unchanged. `tweetnacl` becomes a normal import in `lib/crypto.ts`.
+
+Also add a development mode: `npm run dev` starts Vite with hot reload and passes `/api` to the scripted hub from `npm run ui`.
+
+## Acceptance criteria
+- [ ] Given the logic tests, when run, then they import the modules directly, and every existing case still passes.
+- [ ] Given messages sealed by the hub, when opened by `lib/crypto.ts`, then they match, and the vectors in `test/fixtures/crypto-vectors.json` pass against it.
+- [ ] Given `npm run check`, when run, then `web/src/lib/` is checked in strict mode without errors.
+- [ ] Given `npm run dev` beside `npm run ui`, when a component changes, then the page updates without a rebuild.
+- [ ] The comparison with the previous build shows no unlisted changes.
+
+## Technical notes
+- Tests run with Node's type stripping. Use only erasable TypeScript, and write imports with the `.ts` ending.
+- **Keep runes out of these files.** Node can't run `$state`, so anything that needs a unit test stays plain TypeScript. This rule holds for the whole epic.
+- Take shared types from `src/protocol.ts` with `import type`. Check that nothing from the hub ends up in the bundle.
+- Affected tests: `test/cite.test.ts`, `md.test.ts`, `fleet.test.ts`, `voice-core.test.ts`, `qr.test.ts`.
+
+## Testing
+- All unit tests, plus new ones for storage (broken JSON, storage that throws) and crypto.
+- `npm run shots` for `app`, `draft` and `machines`.
+
+## Out of scope
+- Reactive state (story 02).
+- Changing any logic, or `qr.js`, which stays as it is.

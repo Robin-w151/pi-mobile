@@ -1,0 +1,96 @@
+# 12: Final review and test
+
+**Epic:** [0001 SvelteKit shell and npm package](README.md)
+**Owner:** Human
+**Status:** Todo
+**Depends on:** 11
+**Size:** M — little code to read closely, but a broad test on the real iPhone
+
+## User story
+As the owner of this project, I want to review and test all changes of epic 0001 before it is marked done, so that nothing stays live that I haven't seen working.
+
+## Description
+Final gate of the epic. The iPhone part matters most: it is the first real test of the new service worker, and epic 0002 builds on it.
+
+### Runbook
+
+#### Prerequisites
+- [ ] All other stories of this epic are Done
+- [ ] `<VERSION>` from story 10 runs in the sandbox
+- [ ] A Mac with Node 22 or newer, and Chrome
+- [ ] The iPhone with the existing Home Screen app. Don't delete or reinstall it.
+
+#### 1. Review the changes
+```zsh
+git fetch && git diff 3031b96...origin/main --stat -- . ':!native' ':!relay' ':!site'
+```
+
+| Story | Main files changed | Look closely at |
+|-------|--------------------|-----------------|
+| 01 Remove native apps | `src/hub.ts`, `src/store.ts`, `web/src/legacy/` | Old `push.json` files keep their keys and subscriptions |
+| 02 Screenshot baseline | `test/ui/compare.mjs` | The list of shots that may change |
+| 03 Single package | `package.json`, `bin/pi-mobile.mjs` | Name, registry, dependencies |
+| 04 Hub | `src/hub.ts` | The security policy has no `'unsafe-inline'` for scripts |
+| 05 SvelteKit shell | `web/vite.config.js`, `web/src/routes/` | Old scripts were moved, not changed |
+| 06 Service worker | `web/src/sw.js` | `/api/` is never cached, old caches are removed |
+| 08 CI | `.github/workflows/ci.yml` | Read-only permissions |
+| 09 Release | `.github/workflows/release.yml`, `.changeset/` | Permissions, and when it publishes |
+
+#### 2. Set up a test environment
+1. **Get a clean checkout**
+   ```zsh
+   git clone https://github.com/Robin-w151/pi-mobile.git ~/tmp-pi-mobile && cd ~/tmp-pi-mobile
+   npm ci
+   ```
+   **Expected:** no errors.
+
+#### 3. Run automated checks
+```zsh
+npm run build
+npm test
+npm run typecheck
+npm run check
+npm run shots -- --only app,pairing --theme dark --width 390
+```
+**Expected:** all succeed, with no failed or cancelled tests.
+
+#### 4. Manual test cases
+On the iPhone, in the Home Screen app, unless noted.
+
+| # | Covers | Steps | Expected | Result |
+|---|--------|-------|----------|--------|
+| T1 | G2, G5, 05 | Open the app, open a session, send a message, watch the reply, answer a question from pi | Works and looks as before | |
+| T2 | G6, 05, 11 | Check the computer list, session sort and voice settings | Same as before the switch | |
+| T3 | G6, 06 | Without touching notification settings, lock the phone and let pi finish | A notification arrives. Tapping it opens that session. | |
+| T4 | G3, 06 | Turn on flight mode, close the app fully, open it | The app opens and says it can't reach pi | |
+| T5 | G3, 06 | Turn flight mode off | The app reconnects by itself | |
+| T6 | 05 | Attach an image and a file, send both | Both arrive | |
+| T7 | 05 | Type a long message, dismiss the keyboard, scroll the transcript | No gap or jump around the keyboard | |
+| T8 | 01, 05 | Dictate a short message, then use voice mode for a minute | Both work. Voice stops when the phone locks, as before in the web app. | |
+| T9 | 05, 06 | In Safari, pair with a new link from `/remote pair`, by QR code | It pairs. The Home Screen app stays paired. | |
+| T10 | 01 | In pi, run `/remote settings` | No iPhone push entry | |
+| T11 | 04 | In the clean checkout: `rm -rf web/build`, run `pi -e ./src/index.ts`, then `/remote` | A clear message says to run `npm run build` | |
+| T12 | G4, 08, 09 | Look at the last pull request and the release run | Checks ran, and the version was published once | |
+| T13 | 03 | Only if you use several computers: `/remote add <host>` | It works, or says the computer needs access to GitHub Packages | |
+| T14 | G1 | Look through `README.md` and `PRIVACY.md` | No native apps, no push relay | |
+
+#### 5. Outcome
+- **Pass:** set this story and the epic's Status to Done. Then do the [follow-ups](README.md#follow-ups-outside-this-repo) on claude.ai, delete `~/pi-mobile-backup` in the sandbox and `~/tmp-pi-mobile` on the Mac. Epic 0002 can start.
+- **Fail:** write each problem under Findings (test number, what happened, what you expected). If the phone is unusable, roll back as described in [story 11](11-switch-sandbox.md). Claude turns findings into fix stories before this checkpoint. Then repeat it.
+
+#### Troubleshooting
+- **T3: no notification** → look at `~/.pi/agent/pi-mobile/push.log` in the sandbox, and note it as a finding before turning notifications off and on.
+- **T4: blank page** → open the app once with a connection, wait ten seconds, then try again. If it stays blank, it's a finding.
+- **pi doesn't notify while you type in a terminal** → this is intended for about two minutes after typing.
+
+## Findings
+- (filled in by the user during review and testing)
+
+## Acceptance criteria
+- [ ] Code changes of all stories reviewed; no open concerns (or concerns recorded as findings).
+- [ ] Automated checks pass.
+- [ ] Every manual test case passes, covering every epic goal and every story's acceptance criteria.
+- [ ] User signs off; epic Status set to Done.
+
+## Out of scope
+- Fixing problems found here. They become new stories.
