@@ -19,4 +19,3 @@ test("npm pack holds the extension, its speech code and the built app, and no ap
 	assert.deepEqual(files.filter((f) => /(^|\/)test\/|\.test\.[a-z]+$/i.test(f)), []);
 	assert.deepEqual(files.filter((f) => /\.(p8|pem)$/i.test(f)), []);
 });
-test("ci proof: this fails", () => assert.equal(1, 2));
