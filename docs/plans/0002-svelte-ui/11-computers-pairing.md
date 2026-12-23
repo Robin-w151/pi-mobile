@@ -11,10 +11,10 @@ As the user, I want to pair, add computers and manage notifications as before, n
 
 ## Description
 - **Pairing**, in `computers/pairing/`: `pairFromHash`, `unpaired`, `pairLink`, the Connect to pi screen
-- **Computers**, in `computers/`: `machineSheet`, `addComputerSheet`, `showOffer`, `acceptOffer`, `forgetMachine`, `machineRemovedElsewhere`
+- **Computers**, in `computers/`: `machineSheet`, `addComputerSheet`, `forgetMachine`, `machineRemovedElsewhere`
 - **Scanning**, in `computers/scan/`: `scanSheet`, `qrReader` with `BarcodeDetector` or `qr.js`
 - **Notifications**, as actions of the notifications store from story 03: `setPush`, `shareSubscription`, `rotatePushKey`, `notifyLines`, and messages from the service worker
-- **Offers from other computers**, in `computers/offers/`: a store with `offers` and `accepted` from `S`
+- **Offers from other computers**, in `computers/offers/`: `showOffer`, `acceptOffer`, and a store with `offers` and `accepted` from `S`, which listens to the connection store
 - **Startup:** `main()` moves from `app.js` to the page component
 
 ## Acceptance criteria

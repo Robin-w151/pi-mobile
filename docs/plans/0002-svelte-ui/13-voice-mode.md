@@ -17,12 +17,12 @@ Split the rest of `voice.js`, in `web/src/lib/voice/`:
 - `mode/voice-mode.svelte.ts`: the store, with the state, the captions and Mute.
 - `settings/`: `VoiceSettings.svelte` and `VoicePicker.svelte`: the settings and voices sheets.
 
-The engine reports through callbacks to the store, and the screen shows the store. The engine is given the stores and functions it needs when it is created, because `get…Store()` doesn't work inside its callbacks.
+The store listens to the connection and transcript stores for pi's events and passes them to the engine. The engine reports through callbacks to the store, and the screen shows the store. The engine is given the stores and functions it needs when it is created, because `get…Store()` doesn't work inside its callbacks.
 
 ## Acceptance criteria
 - [ ] Given each state (connecting, listening, thinking, working, speaking, asking, paused, offline), when previewed, then it looks as before.
 - [ ] Given a question from pi, when in voice mode, then the same card shows and can be answered by touch and by voice.
-- [ ] Given pi speaking, when you talk over it, then it goes quiet at once and stops after today's delay.
+- [ ] Given pi speaking, when you talk over it, then it goes quiet at once and stops after 800 ms (`BARGE_MS`).
 - [ ] Given Mute, End, Escape and the circle, when used by touch or keyboard, then they behave as today.
 - [ ] Given the computer goes offline and comes back, when in voice mode, then it says so once.
 - [ ] Given voice mode ends in any way, when it ends, then the microphone, the wake lock and the connection are released.

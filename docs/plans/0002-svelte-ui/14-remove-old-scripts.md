@@ -18,7 +18,7 @@ As the maintainer, I want no old script left and documents that match the code, 
   - `docs/ui.md`: §2.5 icons, §4 components (component names instead of helper functions), §5, §7.
   - `docs/design-principles.md`: the introduction and §7.
   - `AGENTS.md`: "Stale views" rewritten for Svelte state (what reactivity solves, what guards after `await` are still for, the identity trap), and "Adding a phone action". Point "Svelte stores" to a store of this app as the example.
-  - `docs/voice.md`: file names.
+  - `docs/voice.md`, `docs/voice-best-practices.md`, `designs/multi-machine.md`: file names.
 
 ## Acceptance criteria
 - [ ] Given the repo, when searching for `legacy`, `PiMd`, `PiCite`, `PiFleet` or `PiVoiceCore` outside `docs/plans/`, then nothing matches.
@@ -28,7 +28,8 @@ As the maintainer, I want no old script left and documents that match the code, 
 - [ ] Given every file path in the documents above, when checked, then it exists.
 - [ ] Given a full run of all flows, themes and widths, plus `--forced` and `--reduced`, when compared with the epic's starting point, then nothing changed beyond the listed exceptions.
 - [ ] Given the packed file, when compared with the epic's starting point, then its size is noted in the pull request, and any growth over 20 % is explained.
-- [ ] A changeset for this epic exists.
+- [ ] The result of this comparison is in the pull request, because story 15 reads it.
+- [ ] A changeset for the stories since 09 exists.
 
 ## Technical notes
 - `qr.js` stays: it is a vendored library, not an old script.

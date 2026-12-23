@@ -35,7 +35,7 @@ Also add a development mode: `npm run dev` starts Vite with hot reload and passe
 - Tests run with Node's type stripping. Use only erasable TypeScript, and write imports with the `.ts` ending.
 - **Keep runes out of these files.** Node can't run `$state`, so anything that needs a unit test stays plain TypeScript. This rule holds for the whole epic.
 - Take shared types from `src/protocol.ts` with `import type`. Check that nothing from the hub ends up in the bundle.
-- Affected tests: `test/cite.test.ts`, `md.test.ts`, `fleet.test.ts`, `voice-core.test.ts`, `qr.test.ts`.
+- Affected tests: `test/cite.test.ts`, `md.test.ts`, `fleet.test.ts`, `voice-core.test.ts`.
 
 ## Testing
 - All unit tests, plus new ones for storage (broken JSON, storage that throws) and crypto.

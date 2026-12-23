@@ -20,8 +20,8 @@ Replace these parts with components in `web/src/lib/`:
 - `shared/icon/Icon.svelte`: replaces `icon()` in components. The sprite stays in the page.
 
 Two new stores:
-- `shared/toasts/toasts.svelte.ts` with the action `show`. Components and stores use the store. Old code keeps `window.PiMobile.toast()`, which calls it.
-- `notifications/notifications.svelte.ts` with `push`, `notifyOn` and `notifyWhy` from `S`. Turning notifications on stays old code until story 11.
+- `shared/toasts/toasts.svelte.ts` with the action `show`. The page creates it first, so every other store can use it. It replaces the hook for notices from story 02. Old code keeps `window.PiMobile.toast()`, which calls it.
+- `notifications/notifications.svelte.ts` with `push`, `pushKeys`, `notifyOn` and `notifyWhy` from `S`. It listens to the connection store to learn what each computer says after a reconnect. Turning notifications on stays old code until story 11.
 
 The document title (`updateTitle`) follows the state too.
 

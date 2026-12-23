@@ -27,6 +27,7 @@ Split `draft.js` and the dictation part of `voice.js` into engine and screen, in
 - [ ] The comparison shows no unlisted changes in `draft` and `voice`.
 
 ## Technical notes
+- Voice mode is still old code until story 13, and uses the same earcons and WAV encoding. Hand them to it through `legacy/globals.js`, don't keep a copy.
 - The waveform draws on a canvas in every frame. Keep it out of component state.
 - Start the microphone and the audio context inside the tap, or iOS refuses.
 - Key draft blocks by their ID. Glow and strike-through depend on the element staying the same.

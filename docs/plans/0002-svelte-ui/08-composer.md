@@ -33,6 +33,7 @@ Move the bottom of the app to `web/src/lib/composer/`:
 - [ ] Given `/` in the field, when typing, then commands show and can be chosen by touch and by keyboard.
 - [ ] Given Send or Voice mode, when the text changes, then exactly one of them shows, and focus moves with the swap.
 - [ ] The comparison shows no unlisted changes, also in `draft` and `voice`.
+- [ ] A changeset for stories 01 to 08 exists, so story 09 has something to release.
 
 ## Technical notes
 - Old code writes to `#input` directly and then calls `autosize` and `updateSend`. Read the element's value, or listen for changes from both sides. `bind:value` alone misses writes from outside.

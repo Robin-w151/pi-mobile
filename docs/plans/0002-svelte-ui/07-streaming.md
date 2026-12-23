@@ -25,16 +25,16 @@ Keep today's method, which works:
 - [ ] Given a running tool that you opened, when its output grows or it ends, then it stays open.
 - [ ] Given a reset or session switch during streaming, when it happens, then the live area is empty and later events of the old message are ignored.
 - [ ] Given you open a session that is already streaming, when it loads, then the text so far shows and continues.
-- [ ] Given the `think` scenario of the fixture, when measured before and after, then the time spent in scripts isn't more than 10 % higher.
+- [ ] Given the `think` scenario of the fixture, when measured with `perf.mjs` before and after, then the time spent in scripts isn't more than 10 % higher.
 - [ ] The comparison shows no unlisted changes.
 
 ## Technical notes
 - Update the growing block through a Svelte action or attachment that changes the element directly. Don't pass each new text through a `$state` field.
 - Items move from live to finished. If both use the same key and component, the element survives. This is the cleanest way to keep open sections and selections.
-- Measure with Chrome's performance trace through `puppeteer-core`, and note both numbers in the pull request.
+- Note both numbers from `perf.mjs` in the pull request.
 
 ## Testing
-- Browser tests for the first four criteria, with the fixture's `work`, `think` and `done`.
+- Browser tests for the first four criteria in `test/ui/live.mjs`, with the fixture's `work`, `think` and `done`.
 - Shots `app`, with `--reduced`.
 
 ## Out of scope

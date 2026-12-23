@@ -51,7 +51,8 @@ Replace the old scripts in the SvelteKit app with Svelte 5 components and typed 
 
 **Stores** follow the pattern in `AGENTS.md`, "Svelte stores":
 - The page creates every store once with `set…Store()`. Components get them with `get…Store()`.
-- A store that needs another one gets it in a field, like `private connection = getConnectionStore()`. The page therefore creates them in this order: connection, sessions, transcript, then the rest. A store never calls one that is created after it.
+- A store that needs another one gets it in a field, like `private connection = getConnectionStore()`. The page therefore creates them in this order: first the stores that need no other (toasts, sheet), then connection, sessions, transcript, then the other features.
+- A store only calls stores created before it. Later stores, such as notifications, offers and voice mode, listen to the events of the connection and transcript stores instead.
 - The story whose components first need a store creates it. Fields that no component needs yet stay plain values in `S`.
 - Rules that need unit tests go in a plain `.ts` file beside the store. The store calls them.
 
@@ -60,8 +61,9 @@ Rules for every story:
 - IDs, class names, ARIA attributes and test hooks stay the same.
 - `app.css` stays one global stylesheet with the design tokens. Components don't get their own styles in this epic, because this would change which rules win.
 - Code that needs unit tests contains no runes, because Node can't run them.
+- A story that moves something named in `AGENTS.md` updates that line. Story 14 only does the larger rewrites.
 - New files go in their feature's folder. No `components/`, `stores/`, `sheets/` or `utils/` folders.
-- Scripts may take at most 10 % more time than before (decided by the user). The stories that touch loading and streaming measure it before and after.
+- Scripts may take at most 10 % more time than before (decided by the user). The stories that touch loading and streaming (02, 06, 07) measure it with `test/ui/perf.mjs` from story 02.
 - **Before merging:** `npm test`, `npm run check`, the story's shot flows, and a comparison with the build before the story.
 
 Alternative considered: rewriting the app in one step beside the old one. Rejected, because 8,000 lines with many iOS details can't be reviewed or tested at once.
@@ -72,7 +74,7 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 | 01 | [Logic as typed modules](01-logic-modules.md) | Claude | M | – | Todo |
 | 02 | [Shared state in rune stores](02-rune-stores.md) | Claude | L | 01 | Todo |
 | 03 | [Header, banners and toasts](03-header-banners.md) | Claude | M | 02 | Todo |
-| 04 | [Sheet system and shared rows](04-sheets.md) | Claude | M | 02 | Todo |
+| 04 | [Sheet system and shared rows](04-sheets.md) | Claude | M | 03 | Todo |
 | 05 | [Session, model and menu sheets](05-session-sheets.md) | Claude | M | 04 | Todo |
 | 06 | [Transcript](06-transcript.md) | Claude | L | 03 | Todo |
 | 07 | [Streaming and running tools](07-streaming.md) | Claude | L | 06 | Todo |
@@ -92,7 +94,7 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 flowchart TD
   S01["01 Logic modules - M"] --> S02["02 Rune stores - L"]
   S02 --> S03["03 Header and banners - M"]
-  S02 --> S04["04 Sheet system - M"]
+  S03 --> S04["04 Sheet system - M"]
   S04 --> S05["05 Session sheets - M"]
   S03 --> S06["06 Transcript - L"]
   S06 --> S07["07 Streaming - L"]
@@ -121,13 +123,15 @@ flowchart TD
 ## Risks & open questions
 - **Streaming in place.** Drawing Markdown again loses selections and open sections. Story 07 keeps today's method, and story 09 tests it on the phone.
 - **Identity.** `$state` wraps objects in proxies, which breaks checks like `S.view !== view`. Story 02 sets the rule.
-- **The wrapper around `S`.** It could let old code change a store without its actions. Story 02 routes every write through an action, and story 14 removes the wrapper.
+- **The wrapper around `S`.** It could let old code change a store without its actions. Story 02 changes the places that do, and story 14 removes the wrapper.
 - **Old and new side by side.** Two owners of one element would cause bugs that are hard to find, hence the ownership rule.
 - **iOS only.** Keyboard, permission prompts and audio need a real tap. They can only be tested on the phone (stories 09 and 15).
+- **Offers from other computers.** `/remote add` needs Tailscale, which the sandbox doesn't use. The final test pairs the second computer with a link instead, so offers are only covered by the `machines` shots.
 - **Realtime voice** isn't covered by the shots. It needs `test/e2e/` with a real account, or the phone.
 - Open question: components could get their own styles later. Decide after this epic.
 
 ## Assumptions
+- The user has a second computer to test with (confirmed). `TODO: confirm` that the iPhone can reach it over HTTPS (story 15).
 - Line numbers and sizes are from `3031b96` and will have moved.
 - Releases can happen after any story. The only one planned is before story 09.
 

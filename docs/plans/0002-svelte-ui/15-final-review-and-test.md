@@ -20,6 +20,7 @@ Final gate of the epic. The app must feel the same as before, on the real phone.
 - [ ] A release with story 14 runs in the sandbox, installed as in [story 09](09-iphone-check.md), steps 1 to 3
 - [ ] The iPhone with the existing Home Screen app
 - [ ] A Mac with Node 22 or newer, and Chrome
+- [ ] A second computer with pi and the same pi-mobile version, installed as in [epic 0001, story 11](../0001-sveltekit-package/11-switch-sandbox.md). `TODO: confirm` that the iPhone can reach it over HTTPS, through Tailscale or its own address.
 
 #### 1. Review the changes
 ```zsh
@@ -82,13 +83,25 @@ On the iPhone, in the Home Screen app, unless noted.
 | T15 | Regression | Restart pi while a session is open | The app reconnects and shows the session | |
 | T16 | G1, G2, 01, 02, 14 | On the Mac: `ls web/src` | No `legacy` folder | |
 | T17 | G6, 02, 14 | On the Mac: `ls web/src/lib`, then open `web/src/lib/sessions/sessions.svelte.ts` | Only the feature folders from the epic's README. The store is a class like your `audio.svelte.ts`. | |
+| T18 | 05 | Rename a session, then close it, both with **⋯** in the session list | The list follows, and nothing else closes | |
+| T19 | 06 | In a long session: tap Load earlier messages, scroll up with the arrow, open an image and close it | What's on screen stays in place | |
+| T20 | 08 | Type a text and attach a file over 10 MB. Then turn on flight mode and try to send. | A message names the file. Send is disabled or shows an error, and the text stays. | |
+| T21 | 11 | Under **⋯**, turn notifications off, then on again. Repeat T10. | The notification arrives | |
+| T22 | 13 | Use voice mode, turn on flight mode for a few seconds, then turn it off | It says once that the computer is offline | |
+| T23 | 13 | In the sandbox, set `"realtime": "off"` in `~/.pi/agent/pi-speech/config.json` and restart pi. Repeat T9. Then undo the change and restart pi. | Voice mode works with the basic engine too | |
+| T24 | G5, 11 | On the second computer: `/remote pair`. On the phone: **⋯ → Computers → Add a computer**, then scan the code. | Its sessions join the list, labelled with its name. The first computer stays. | |
+| T25 | 03, 11 | Stop pi on the second computer | The app says it can't be reached. The first computer's sessions still work. | |
+| T26 | 11 | Start it again, then **⋯ → Computers →** the second computer **→ Remove from this phone**. Repeat T10. | Its sessions are gone, and the first computer still notifies | |
+| T27 | G4, 14 | On GitHub, read the comparison with the epic's starting point in the pull request of story 14 | Only shots on the list of exceptions differ | |
 
 #### 5. Outcome
 - **Pass:** set this story and the epic's Status to Done, and delete `~/tmp-pi-mobile`.
-- **Fail:** write each problem under Findings (test number, what happened, what you expected). If the app is unusable, install the previous version. Claude turns findings into fix stories before this checkpoint. Then repeat it.
+- **Fail:** write each problem under Findings (test number, what happened, what you expected). If the app is unusable, install the previous version as in [story 09](09-iphone-check.md), "Rollback". Claude turns findings into fix stories before this checkpoint. Then repeat it.
 
 #### Troubleshooting
 - **The phone shows the old app** → close it fully and open it again.
+- **The second computer can't be paired** → open its address in Safari on the iPhone. If the page doesn't load, the phone can't reach it.
+- **Notifications don't come back in T21** → look at `~/.pi/agent/pi-mobile/push.log` in the sandbox.
 - **`npm run shots` finds no Chrome** → set `CHROME=/path/to/chrome`.
 
 ## Findings

@@ -20,7 +20,7 @@ Headless Chrome can't show how iOS handles the keyboard, text selection and scro
 
 #### Steps
 1. **Release a version**
-   Merge the **Version Packages** pull request, as in [epic 0001, story 10](../0001-sveltekit-package/10-first-release.md). If there isn't one, ask Claude to add a changeset.
+   Merge the **Version Packages** pull request, as in [epic 0001, story 10](../0001-sveltekit-package/10-first-release.md). Story 08 added the changeset for it.
    **Expected:** the package page shows `<NEW_VERSION>`.
 2. **Install it in the sandbox**
    ```bash

@@ -15,9 +15,11 @@ Move everything in the transcript that no longer changes to `web/src/lib/transcr
 - User and assistant messages, thinking, extension messages (`customNode`), errors
 - Tool steps with results, diffs and the Open button for documents (`toolCard`, `fillToolResult`, `withOpen`)
 - Images and the image viewer (`thumbs`, `openViewer`)
-- The compaction line and its summary (`compactMark`, `showCompacted`)
+- The compaction line with its summary (`compactMark`), and the notice and highlight after a compaction (`showCompacted`)
 - Empty and loading states (`showEmpty`), and Load earlier messages
 - Scrolling: follow the end, keep the position when older messages load, both arrows (`updateNav`)
+
+For the tests, add a command `long` to `test/ui/fixture.ts`: a session with 500 items that load in parts. Today the fixture always sends everything at once, so Load earlier messages never shows.
 
 The transcript becomes a keyed list of items. The live area (`renderStream`, `#liveTools`) stays old code in its own element until story 07.
 
@@ -28,7 +30,7 @@ The transcript becomes a keyed list of items. The live area (`renderStream`, `#l
 - [ ] Given Load earlier messages, when tapped, then what's on screen stays in place.
 - [ ] Given a session switch or a reset, when it happens, then no item of the old session stays.
 - [ ] Given a failed tool step, when shown, then it is open.
-- [ ] Given a transcript with 500 items, when opening it, then it isn't more than 10 % slower than before.
+- [ ] Given the fixture's `long` session, when opening it and loading all earlier messages, then `perf.mjs` shows at most 10 % more script time than before.
 - [ ] `data-ts`, item IDs, class names and ARIA attributes are unchanged. The comparison shows no unlisted changes.
 
 ## Technical notes
@@ -40,8 +42,8 @@ The transcript becomes a keyed list of items. The live area (`renderStream`, `#l
 
 ## Testing
 - Shots `app`, both themes and widths, with `--forced`.
-- With `npm run ui`: `renew`, `compact`, `compact fail`, `slow`, `doc`.
-- A browser test for the selection and an open tool step while new items arrive.
+- With `npm run ui`: `long`, `renew`, `compact`, `compact fail`, `slow`, `doc`.
+- Browser tests in a new file, `test/ui/live.mjs`: the selection and an open tool step while new items arrive, and the scroll position after Load earlier messages. Run it in the CI job `shots`.
 
 ## Out of scope
 - Streaming text and running tools (story 07).
