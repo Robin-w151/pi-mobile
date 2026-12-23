@@ -66,7 +66,7 @@ Technical choices:
 | 05 | [SvelteKit shell](05-sveltekit-shell.md) | Claude | L | 02, 03, 04 | Done |
 | 06 | [Service worker with vite-plugin-pwa](06-service-worker.md) | Claude | M | 05 | Done |
 | 07 | [Enable GitHub Actions](07-enable-actions.md) | Human | S | – | Done |
-| 08 | [CI for pull requests](08-pull-request-ci.md) | Claude | M | 06, 07 | In progress |
+| 08 | [CI for pull requests](08-pull-request-ci.md) | Claude | M | 06, 07 | Done |
 | 09 | [Release workflow](09-release-workflow.md) | Claude | M | 08 | Todo |
 | 10 | [First release](10-first-release.md) | Human | S | 09 | Todo |
 | 11 | [Switch the sandbox to the package](11-switch-sandbox.md) | Human | L | 10 | Todo |
@@ -111,7 +111,6 @@ flowchart TD
 - `TODO: confirm` whether the stored secret is the bare token or `Bearer <token>` (story 11).
 - `TODO: confirm` how the registry answers for a package that was never published (story 09).
 - `TODO: confirm` whether the first published version is private or public. GitHub's docs disagree (story 10).
-- `TODO: confirm` whether Chrome on the CI runner starts with its sandbox (story 08).
 
 ## Assumptions
 - Stories are merged to `main` through pull requests. The release workflow runs there.
