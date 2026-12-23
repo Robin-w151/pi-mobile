@@ -54,7 +54,8 @@
     "shots": "node test/ui/shots.mjs",
     "shots:compare": "node test/ui/compare.mjs",
     "icons": "node test/ui/icons.mjs",
-    "vectors": "node --experimental-strip-types --no-warnings test/vectors.ts"
+    "vectors": "node --experimental-strip-types --no-warnings test/vectors.ts",
+    "version": "changeset version && npm install --package-lock-only"
   },
   "dependencies": {
     "opusscript": "^0.1.1",
@@ -67,6 +68,7 @@
     "@earendil-works/pi-tui": "*"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.2.0",
     "@earendil-works/pi-coding-agent": "^1.1.0",
     "@earendil-works/pi-tui": "^1.1.0",
     "@sveltejs/adapter-static": "^4.0.2",

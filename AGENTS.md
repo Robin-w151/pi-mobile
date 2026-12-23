@@ -28,6 +28,14 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 - Under `--forced`, axe flags toast text contrast (`.toast > span`); that predates current work.
 - A state that only lasts while waiting (a spinner, "Going back…") won't show up in the screenshots unless the fixture's handler takes a moment (`test/ui/fixture.ts`, e.g. `redo` waits 1.5 s).
 
+## Releases
+
+- **Add a changeset** when a pull request changes something users of the package notice: `npx changeset`, then commit the file it writes to `.changeset/`. Its text becomes the entry in `CHANGELOG.md`, so write it for users and name what breaks. While the version is 0.x, choose minor for a feature or a breaking change and patch for a fix. Skip it for tests, docs, plans and CI, and don't add an empty one (`--empty`): it blocks publishing.
+- **A release** is merging the "Version Packages" pull request, which `.github/workflows/release.yml` keeps up to date while there are changesets on `main`. Its CI waits for **Approve workflows to run** in the merge box. After the merge, the workflow builds, tests, publishes to GitHub Packages and pushes the tag `v<version>`.
+- Never change the version, `CHANGELOG.md` or a tag by hand, and never run `npm publish`. With no changesets on `main`, any version the registry doesn't have is published.
+- If a release run fails, fix the cause and select **Re-run all jobs**, or merge the fix without a changeset. Each run checks what is published and tagged, and does only what is missing.
+- The two checks behind it are in `.github/scripts/`, tested by `test/release.test.ts`.
+
 ## Code structure
 
 - **`web/`:** `vite.config.js` holds all configuration (SvelteKit 3 has no `svelte.config.js`), `src/app.html` the `<head>`, `src/routes/+page.svelte` the page's markup, `src/app.css` the styles, `src/sw.js` the service worker (the build fills in its list of files, chosen by `globPatterns` in `vite.config.js`), `static/` the files served as they are. `src/legacy/` holds the app's scripts from before SvelteKit: `main.js` starts them once the page is mounted, in an order that matters, and they share `window.Pi*` globals.
