@@ -39,6 +39,9 @@ As the maintainer, I want no old script left and documents that match the code, 
 - `#othersBadge` in `Header.svelte` (with `.others` in `app.css`) has never been shown, not even before this epic. Remove it, or ask whether it should count the other sessions that need you.
 - Left over from story 04: delete `legacy/OldSheet.svelte`, `.sheet-old` in `app.css`, `setSubtitle` in the sheet store, and `PiMobile.sheetNow`.
 - What Svelte still calls in the old scripts goes through `legacy/old.ts`, which names the story that removes each function. It must be empty by now.
+- From story 06: a session opened from a notification that never arrives stays on "Loading the conversation…" until you pick another one or the phone resyncs. Consider a time limit with a message.
+- From story 06: Load earlier messages has no screenshot; only `test/ui/live.mjs` covers it.
+- From story 07 (read in the code, not reproduced, older than this epic): a snapshot leaves out empty blocks, but later text uses pi's own block numbers, so opening a session mid-answer can split one text in two until the message is finished. The fix is in `src/bridge.ts`: send the block number in `streaming`.
 
 ## Testing
 - Everything: `npm test`, `npm run typecheck`, `npm run check`, all shots, the service worker test.

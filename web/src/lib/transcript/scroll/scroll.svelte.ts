@@ -163,8 +163,8 @@ export class Scroll implements ScrollInterface {
 			if (e.deltaY < 0) this.on = false;
 		});
 		// The end of a touch goes to the node it started on, also once that node has left the page, and then it no
-		// longer reaches the scroller: streamed text is redrawn every 80 ms and a finished message replaces the streamed
-		// one. So the touched node is told too, or the hold would never let go.
+		// longer reaches the scroller: streamed text is redrawn every 80 ms and a step replaces the call pi was
+		// writing. So the touched node is told too, or the hold would never let go.
 		const release = (e: TouchEvent) => {
 			if (!e.touches.length) this.touching = false;
 		};

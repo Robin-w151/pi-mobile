@@ -1118,15 +1118,20 @@ async function session(theme, width, flow) {
 						up.push(await dist());
 					}
 					await toEnd();
-					// A finger on the live thinking while that node is replaced, as a redraw or the finished message does.
+					// A finger on the live thinking while that node leaves the page, as a redraw or the finished message does.
+					// Afterwards it is put back, because the app goes on writing in it.
 					const r = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 					await page.touchscreen.touchStart(r.x, r.y);
 					const touchedLive = await page.evaluate(({ x, y }) => {
 						const l = document.elementFromPoint(x, y)?.closest(".thinking-live");
-						l?.replaceWith(l.cloneNode(true));
-						return !!l;
+						if (!l) return false;
+						const copy = l.cloneNode(true);
+						l.replaceWith(copy);
+						window.putBack = () => copy.replaceWith(l);
+						return true;
 					}, r);
 					await page.touchscreen.touchEnd();
+					await page.evaluate(() => window.putBack?.());
 					await toEnd();
 					await sleep(1000);
 					const afterTouch = await dist();

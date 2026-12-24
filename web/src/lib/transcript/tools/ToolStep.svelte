@@ -23,7 +23,7 @@
 	const look = toolLook(name);
 </script>
 
-<details {id} class={old ? `${CARD[step.state]} old` : CARD[step.state]} open={step.open} ontoggle={(e) => (step.open = e.currentTarget.open)}>
+<details {id} class={old ? `${CARD[step.state]} old` : CARD[step.state]} open={step.open} ontoggle={(e) => step.toggled(e.currentTarget.open)}>
 	<summary>
 		<span class="ticon"><svg class="i" aria-hidden="true"><use href="#i-{look.icon}" /></svg></span>
 		<span class="tname">{step.state === "run" ? look.doing : look.verb}</span>
@@ -39,7 +39,7 @@
 	<div class="tbody">
 		<!-- Known tools say everything in their title; the raw arguments are only for the others. -->
 		{#if args && !(look.known && title)}
-			<details class="args">
+			<details class="args" open={step.argsOpen}>
 				<summary>Arguments</summary>
 				<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so it must be reachable by keyboard) -->
 				<pre class="out" tabindex="0">{args}</pre>

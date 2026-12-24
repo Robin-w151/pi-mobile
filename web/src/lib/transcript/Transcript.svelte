@@ -1,7 +1,6 @@
 <!--
-	The session on screen, scrolling: finished messages and tool steps, one component for each kind. What pi is writing
-	and tools that run without a message are drawn by the old scripts, in their own elements, until story 07
-	(docs/plans/0002-svelte-ui).
+	The session on screen, scrolling: messages and tool steps, one component for each kind, with the message pi is writing
+	(live/). Below them, tools that run without a step among them, and that pi compacts.
 -->
 <script lang="ts">
 	import type { Snippet } from "svelte";
@@ -9,6 +8,8 @@
 	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
 	import { canRedo } from "./actions/redo.ts";
 	import Empty from "./Empty.svelte";
+	import Compacting from "./live/Compacting.svelte";
+	import LiveMessage from "./live/LiveMessage.svelte";
 	import AssistantMessage from "./messages/AssistantMessage.svelte";
 	import BranchSummary from "./messages/BranchSummary.svelte";
 	import Compaction from "./messages/Compaction.svelte";
@@ -52,8 +53,8 @@
 					<AssistantMessage {entry} {agent} />
 				{:else if entry.kind === "step"}
 					<ToolStep step={entry.step} id={entry.id} old={entry.old} {agent} />
-				{:else if entry.kind === "stream"}
-					<div id="i-{entry.key}" class="msg assistant"></div>
+				{:else if entry.kind === "live"}
+					<LiveMessage message={entry} {agent} />
 				{:else if entry.item.k === "user"}
 					<UserMessage item={entry.item} {agent} {redo} />
 				{:else if entry.item.k === "bash"}
@@ -68,6 +69,11 @@
 			{/each}
 		{/each}
 	</div>
-	<div id="liveTools"></div>
+	<div id="liveTools">
+		{#each transcript.stepless as step (step)}
+			<ToolStep {step} id="t-{step.id}" {agent} />
+		{/each}
+		<Compacting />
+	</div>
 </main>
 <Arrows {children} />

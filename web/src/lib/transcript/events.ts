@@ -73,17 +73,20 @@ export function streamOf(s: NonNullable<Snapshot["streaming"]>): Stream {
 	return { key: s.id, blocks: s.blocks.map((b) => (b.t === "tool" ? { t: b.t, text: b.args, name: b.name } : { t: b.t, text: b.text })) };
 }
 
-/** Adds a piece of text to the message it belongs to: `stream`, or a new one when that is another message. */
-export function streamed(stream: Stream | null, ev: Extract<HubEvent, { type: "stream" }>): Stream {
-	const s = stream?.key === ev.key ? stream : { key: ev.key, blocks: [] };
-	const b = (s.blocks[ev.i] ||= { t: ev.kind, text: "", name: ev.name });
+/**
+ * Adds a piece of text to the message pi is writing. False when it belongs to another one: every message starts with an
+ * event or in a snapshot, so that one is over, or went with a reset.
+ */
+export function grow(stream: Stream | null | undefined, ev: Extract<HubEvent, { type: "stream" }>): boolean {
+	if (stream?.key !== ev.key) return false;
+	const b = (stream.blocks[ev.i] ||= { t: ev.kind, text: "", name: ev.name });
 	b.text += ev.delta;
 	if (ev.name) b.name = ev.name;
-	return s;
+	return true;
 }
 
 /** What pi is writing, in one word: its answer, a tool call, or thoughts (also before the first word). */
-export function writing(stream: Stream | null): string {
+export function writing(stream: Stream | null | undefined): string {
 	const last = stream?.blocks.filter(Boolean).at(-1);
 	if (last?.t === "tool") return toolLook(last.name).doing;
 	return last?.t === "text" ? "Writing" : "Thinking";

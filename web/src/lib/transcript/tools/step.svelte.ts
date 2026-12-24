@@ -19,8 +19,12 @@ export class Step {
 	/** What it says while it runs; null before the first word and once it ended. */
 	output = $state.raw<string | null>(null);
 	result: ToolResult | null;
-	/** Whether it shows more than its row. The reader changes it too. */
+	/** Whether it shows more than its row. */
 	open: boolean;
+	/** The reader opened it, so it stays open when it ends. */
+	private kept = false;
+	/** Whether its arguments start open: the reader had them open while pi wrote the call. */
+	argsOpen = false;
 	readonly id: string;
 	readonly name: string;
 	readonly title: string;
@@ -37,6 +41,25 @@ export class Step {
 		this.args = args;
 	}
 
+	/** The reader may have opened or closed it: then it isn't as this set it. */
+	toggled(open: boolean): void {
+		if (open === this.open) return;
+		this.open = open;
+		this.kept = open;
+	}
+	/** Takes over what the reader opened in the step that stood for it until now. */
+	keepOpen(open: boolean, argsOpen = false): void {
+		if (open) this.toggled(true);
+		this.argsOpen = argsOpen;
+	}
+	/** Goes on from `step`, which showed the same call while it had no place in a message. */
+	takeOver(step: Step): void {
+		this.start();
+		this.output = step.output;
+		this.open = step.open;
+		this.kept = step.kept;
+	}
+
 	start(): void {
 		this.state = "run";
 	}
@@ -45,11 +68,11 @@ export class Step {
 		if (this.output === null) this.open = true;
 		this.output = output;
 	}
-	/** It ended; what came out follows with `finish`. */
+	/** It ended; what came out follows with `finish`. What it said while it ran closes, unless the reader opened it. */
 	end(failed: boolean): void {
 		this.state = failed ? "err" : "ok";
 		this.output = null;
-		this.open = failed;
+		this.open = failed || (this.open && this.kept);
 	}
 	/** What came out. A failure opens it. */
 	finish(result: ToolResult): void {

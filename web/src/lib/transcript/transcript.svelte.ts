@@ -7,18 +7,22 @@ import { getConnectionStore, type HubReply } from "../connection/connection.svel
 import { Unauthorized } from "../connection/fleet.ts";
 import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
-import { afterSnapshot, answerFor, isSessionEvent, route, streamed, streamOf, toolEnded, toolStarted, writing, type RunningTool, type Snapshot, type Stream } from "./events.ts";
+import { afterSnapshot, answerFor, grow, isSessionEvent, route, streamOf, toolEnded, toolStarted, writing, type RunningTool, type Snapshot } from "./events.ts";
 import { ItemList, type Page } from "./items.svelte.ts";
+import type { LiveMessage } from "./live/live.svelte.ts";
 import { tokenCount } from "./messages/words.ts";
 import { Scroll, type ScrollInterface } from "./scroll/scroll.svelte.ts";
 import { toolLook } from "./tools/look.ts";
+import type { Step } from "./tools/step.svelte.ts";
 
 const PROTOCOL = 1; // src/protocol.ts
 /** How many items load at once. */
 const PAGE = 120;
+/** What pi writes comes about every 60 ms. It is collected for this long, then drawn. */
+const COLLECT_MS = 80;
 
-/** The events that change a session on screen, as they are drawn. */
-export type DrawnEvent = Extract<HubEvent, { type: "stream_start" | "stream" | "item" | "tool_start" | "tool_update" | "tool_end" }>;
+/** The events that change a session on screen. */
+export type DrawnEvent = Extract<HubEvent, { type: "stream_start" | "item" | "tool_start" | "tool_update" | "tool_end" }>;
 /** A compaction that just finished. */
 export interface Compacted {
 	agent: string;
@@ -51,18 +55,14 @@ export type Empty =
 	/** The session has no messages yet. */
 	| { kind: "new" };
 
-/** What the old scripts draw for the store. Each hook goes when its part of the page moves to Svelte. */
+/** What the old scripts do for the store. Each hook goes when its part of the page moves to Svelte. */
 export interface TranscriptHooks {
 	/** The transcript was emptied, to load `agent` or because there is no session to show. */
 	cleared(agent: string | null): void;
-	/** The items that loaded are drawn. `tools`: those that run without a step among them. Events that arrived meanwhile follow as `event`. */
-	drawn(tools: Snapshot["tools"]): void;
 	/** All is drawn. */
 	loaded(): void;
-	/** One event; the items and the store's state have it already. `stepless`: a tool without a step among the items. */
-	event(ev: DrawnEvent, stepless: boolean): void;
-	/** Which thinking blocks of the message pi is writing the reader has open: it is about to be replaced. */
-	opened(key: string): boolean[];
+	/** An event was drawn. Without `ev`: more of the message pi is writing. */
+	event(ev?: DrawnEvent): void;
 	/** What is on screen may have moved: the Cite pill follows. */
 	moved(): void;
 	/** A session's info or questions changed, or it left (`gone`). Without `ev`, any of them may have. */
@@ -75,8 +75,6 @@ export interface TranscriptView {
 	/** How many older items aren't loaded. */
 	readonly start: number;
 	readonly total: number;
-	/** The message pi is writing. Which one is reactive, its text isn't: it grows in place. */
-	readonly stream: Stream | null;
 }
 
 export interface TranscriptStoreInterface {
@@ -84,6 +82,8 @@ export interface TranscriptStoreInterface {
 	readonly view: TranscriptView | null;
 	/** What is in it, oldest first. */
 	readonly pages: ReadonlyArray<Page>;
+	/** Tools that run without a step in it, e.g. because their message isn't loaded. */
+	readonly stepless: ReadonlyArray<Step>;
 	/** What stands in its place, if anything. */
 	readonly empty: Empty | null;
 	/** The id of the compaction whose line was just drawn, for a moment. */
@@ -116,7 +116,8 @@ class View implements TranscriptView {
 	loading = $state(true);
 	start = $state(0);
 	total = $state(0);
-	stream = $state.raw<Stream | null>(null);
+	/** The message pi is writing. */
+	live: LiveMessage | null = null;
 	writing = $state(writing(null));
 	running = $state.raw<readonly RunningTool[]>([]);
 	/** The last event in the snapshot. */
@@ -138,6 +139,10 @@ class TranscriptStore implements TranscriptStoreInterface {
 	private hooks: Partial<TranscriptHooks> = {};
 
 	private readonly list = new ItemList();
+	/** The timer that draws what pi wrote. */
+	private collecting: ReturnType<typeof setTimeout> | undefined;
+	/** The key of the last message that left the screen while pi was writing it. */
+	private dropped?: string;
 
 	view = $state.raw<View | null>(null);
 	empty = $state.raw<Empty | null>(null);
@@ -160,6 +165,9 @@ class TranscriptStore implements TranscriptStoreInterface {
 
 	get pages(): readonly Page[] {
 		return this.list.pages;
+	}
+	get stepless(): readonly Step[] {
+		return this.list.stepless;
 	}
 
 	setHooks = (hooks: Partial<TranscriptHooks>): void => {
@@ -186,25 +194,21 @@ class TranscriptStore implements TranscriptStoreInterface {
 			view.n = snap.n || 0;
 			view.start = snap.start;
 			view.total = snap.total;
-			view.stream = snap.streaming ? streamOf(snap.streaming) : null;
-			view.writing = writing(view.stream);
 			view.running = snap.tools;
 			const { session, apply, again } = afterSnapshot(view.pending, view.n);
 			this.sessions.setAgent(snap.info);
 			this.sessions.setPrompts(agent, snap.prompts);
 			for (const ev of session) this.applySessionEvent(ev);
 			this.list.reset(snap.items);
-			if (view.stream) this.list.stream(view.stream.key);
-			const stepless = snap.tools.filter((t) => {
-				const placed = this.list.start({ ...t, args: "" });
-				if (placed && t.output) this.list.say(t.id, t.output);
-				return !placed;
-			});
+			this.setLive(view, snap.streaming ? this.list.stream(streamOf(snap.streaming)) : null);
+			for (const t of snap.tools) {
+				this.list.start({ ...t, args: "" });
+				if (t.output) this.list.say(t.id, t.output);
+			}
 			this.empty = null;
 			view.loading = false;
 			view.pending = [];
 			flushSync(); // what follows measures the page
-			this.hooks.drawn?.(stepless);
 			for (const ev of apply) this.applyAgentEvent(ev);
 			// A reset among them is loading the transcript again.
 			if (this.view !== view) return void this.view?.pending.push(...again);
@@ -222,10 +226,18 @@ class TranscriptStore implements TranscriptStoreInterface {
 
 	/** Leaves nothing of the transcript on screen, for `view` to load. */
 	private clean(view: View | null, empty: Empty): void {
-		this.view = view;
-		this.list.clear();
+		this.drop(view);
 		this.empty = empty;
 		this.hooks.cleared?.(this.sessions.current);
+	}
+
+	/** Takes the transcript off the screen, with what waits to be drawn. */
+	private drop(next: View | null): void {
+		clearTimeout(this.collecting);
+		this.collecting = undefined;
+		this.dropped = this.view?.live?.key ?? this.dropped;
+		this.view = next;
+		this.list.clear();
 	}
 
 	/**
@@ -273,8 +285,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 
 	clear = (): void => {
 		this.sessions.clear();
-		this.view = null;
-		this.list.clear();
+		this.drop(null);
 	};
 
 	/** A computer said hello (first connect, or after a gap it couldn't replay): take its sessions fresh. */
@@ -383,7 +394,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 	private applyAgentEvent(ev: HubEvent): void {
 		const view = this.view;
 		if (!view) return;
-		let placed = true;
 		switch (ev.type) {
 			case "reset":
 				void this.loadCurrent();
@@ -392,44 +402,54 @@ class TranscriptStore implements TranscriptStoreInterface {
 				this.toasts.show(ev.text, ev.level);
 				return;
 			case "stream_start":
-				this.setStream(view, { key: ev.key, blocks: [] });
+				this.setLive(view, this.list.stream({ key: ev.key, blocks: [] }));
 				this.empty = null;
 				break;
 			case "stream":
-				this.setStream(view, streamed(view.stream, ev));
-				// Text comes every 60 ms. It is drawn at the next render tick, so no layout is read or forced per event.
-				this.hooks.event?.(ev, false);
+				if (!grow(view.live?.stream, ev)) return;
+				view.writing = writing(view.live?.stream);
+				this.collecting ??= setTimeout(this.drawLive, COLLECT_MS);
 				return;
 			case "item":
-				if (ev.replaces && view.stream?.key === ev.replaces) this.setStream(view, null);
+				if (ev.replaces !== undefined && view.live?.key === ev.replaces) this.setLive(view, null);
+				else if (ev.replaces !== undefined && ev.replaces === this.dropped) return; // it went with a reset
 				if (ev.item.k === "tool") view.running = toolEnded(view.running, ev.item.id);
-				this.list.add(ev.item, ev.replaces, ev.replaces === undefined ? undefined : this.hooks.opened?.(ev.replaces));
+				this.list.add(ev.item, ev.replaces);
 				this.empty = null;
 				break;
 			case "tool_start":
 				view.running = toolStarted(view.running, ev.id, ev.name);
-				placed = this.list.start({ id: ev.id, name: ev.name, title: ev.title, args: "" });
+				this.list.start({ id: ev.id, name: ev.name, title: ev.title, args: "" });
 				break;
 			case "tool_update":
-				placed = this.list.say(ev.id, ev.output);
+				this.list.say(ev.id, ev.output);
 				break;
 			case "tool_end":
 				view.running = toolEnded(view.running, ev.id);
-				placed = this.list.end(ev.id, ev.isError);
+				this.list.end(ev.id, ev.isError);
 				break;
 			default:
 				return;
 		}
 		flushSync(); // what follows measures the page
-		this.hooks.event?.(ev, !placed);
+		this.hooks.event?.(ev);
 		this.scroll.follow();
 	}
 
-	private setStream(view: View, stream: Stream | null): void {
-		if (stream && stream !== view.stream) this.list.stream(stream.key);
-		view.stream = stream;
-		view.writing = writing(stream);
+	private setLive(view: View, live: LiveMessage | null): void {
+		view.live = live;
+		view.writing = writing(live?.stream);
 	}
+	/** Draws what pi wrote since the last time. Nothing waits for a message that is finished: that drew all of it. */
+	private drawLive = (): void => {
+		this.collecting = undefined;
+		const live = this.view?.live;
+		if (!live) return;
+		live.draw();
+		flushSync(); // what follows measures the page
+		this.hooks.event?.();
+		this.scroll.follow();
+	};
 }
 
 const DEFAULT_KEY = Symbol("root_transcript_store");

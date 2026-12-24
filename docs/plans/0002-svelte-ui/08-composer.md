@@ -40,6 +40,7 @@ Move the bottom of the app to `web/src/lib/composer/`:
 - `html.kb` and `--kb` drive the layout with the keyboard open. Move `watchKeyboard` to `composer/keyboard/keyboard.ts` unchanged.
 - `renderAttachments` is also used by the sheet that edits a message (story 10). Make it a component that takes a list, in `shared/attachments/` with the rules for sizes and scaling.
 - The shots read `window.PiMobile.autosize` and `PiDraft.open`.
+- From story 07: the transcript hook `event` without an argument only refreshes the work bar text. `transcript.phase` is reactive, so it can go.
 
 ## Testing
 - Unit tests for the attachment limits.

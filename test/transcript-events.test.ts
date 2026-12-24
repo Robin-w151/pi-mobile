@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { HubEvent } from "../src/protocol.ts";
-import { afterSnapshot, answerFor, route, streamed, streamOf, toolEnded, toolStarted, writing, type Stream } from "../web/src/lib/transcript/events.ts";
+import { afterSnapshot, answerFor, grow, route, streamOf, toolEnded, toolStarted, writing, type Stream } from "../web/src/lib/transcript/events.ts";
 
 type Event = HubEvent extends infer E ? (E extends HubEvent ? Omit<E, "agent" | "seq"> : never) : never;
 const ev = (e: Event, agent = "a"): HubEvent => ({ agent, seq: 1, ...e }) as HubEvent;
@@ -123,21 +123,20 @@ test("a question newer than the snapshot is repeated after it, older ones and th
 test("a streaming message grows in place, and what pi writes follows its last block", () => {
 	const piece = (i: number, kind: "text" | "thinking" | "tool", delta: string, name?: string, key = "s1") => ev({ type: "stream", key, i, kind, delta, name }) as Extract<HubEvent, { type: "stream" }>;
 	assert.equal(writing(null), "Thinking");
-	let s: Stream | null = { key: "s1", blocks: [] };
+	const s: Stream = { key: "s1", blocks: [] };
 	assert.equal(writing(s), "Thinking");
-	const first = s;
-	s = streamed(s, piece(0, "thinking", "hm"));
-	s = streamed(s, piece(0, "thinking", "m"));
-	assert.equal(s, first, "the same message stays the same object");
+	assert.equal(grow(s, piece(0, "thinking", "hm")), true);
+	grow(s, piece(0, "thinking", "m"));
 	assert.equal(s.blocks[0].text, "hmm");
 	assert.equal(writing(s), "Thinking");
-	s = streamed(s, piece(1, "tool", "{", "bash"));
+	grow(s, piece(1, "tool", "{", "bash"));
 	assert.equal(writing(s), "Running");
-	s = streamed(s, piece(2, "text", "Done."));
-	assert.equal(writing(s), "Writing");
-	s = streamed(s, piece(1, "text", "New", undefined, "s2"));
-	assert.notEqual(s, first);
-	assert.deepEqual([s.key, s.blocks.length, writing(s)], ["s2", 2, "Writing"], "a block may start before an earlier one");
+	grow(s, piece(3, "text", "Done."));
+	assert.deepEqual([s.blocks.length, writing(s)], [4, "Writing"], "a block may start before an earlier one");
+	const before = structuredClone(s);
+	assert.equal(grow(s, piece(1, "text", "New", undefined, "s2")), false, "a piece of another message, e.g. from before a reset");
+	assert.equal(grow(null, piece(0, "text", "New")), false);
+	assert.deepEqual(s, before);
 	assert.deepEqual(streamOf({ id: "s3", blocks: [{ t: "text", text: "a" }, { t: "tool", id: "t", name: "read", title: "", args: "{}" }] }), {
 		key: "s3",
 		blocks: [

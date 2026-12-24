@@ -1,10 +1,10 @@
-<!-- pi's message once it is finished: text, thinking and tool steps. -->
+<!-- pi's message, finished when it loaded: text, thinking and tool steps. One you saw it write is a live/LiveMessage. -->
 <script lang="ts">
-	import Icon from "../../shared/icon/Icon.svelte";
 	import Markdown from "../../shared/markdown/Markdown.svelte";
 	import type { MessageEntry } from "../items.svelte.ts";
 	import DocumentStep from "../tools/DocumentStep.svelte";
 	import ToolStep from "../tools/ToolStep.svelte";
+	import Outcome from "./Outcome.svelte";
 	import Thinking from "./Thinking.svelte";
 
 	const { entry, agent }: { entry: MessageEntry; agent: string } = $props();
@@ -18,16 +18,12 @@
 		{#if part.t === "text"}
 			<Markdown text={part.text} />
 		{:else if part.t === "thinking"}
-			<Thinking text={part.text} open={part.open} />
+			<Thinking text={part.text} />
 		{:else if part.docs}
 			<DocumentStep step={part.step} docs={part.docs} {agent} />
 		{:else}
 			<ToolStep step={part.step} id="t-{part.step.id}" {agent} />
 		{/if}
 	{/each}
-	{#if item.stop === "aborted"}
-		<div class="err-line stopped"><Icon name="stop" class="md" /><span>Stopped</span></div>
-	{:else if item.error}
-		<div class="err-line"><Icon name="alert" class="md" /><span>{item.error}</span></div>
-	{/if}
+	{#if item.stop === "aborted" || item.error}<Outcome {item} />{/if}
 </div>

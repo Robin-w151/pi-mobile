@@ -10,7 +10,6 @@ import { dotState, statusLine as statusOf, workLine } from "../lib/sessions/stat
 import { scrollable } from "../lib/shared/markdown/scrollable.ts";
 import { store } from "../lib/shared/storage.ts";
 import { canRedo as redoable } from "../lib/transcript/actions/redo.ts";
-import { toolLook } from "../lib/transcript/tools/look.ts";
 import OldSheet from "./OldSheet.svelte";
 import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
@@ -72,7 +71,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		transcript.clear();
 		store.set(DEVICE_KEY, null);
 		$("composer").hidden = true;
-		$("liveTools").replaceChildren();
 		$("prompts").replaceChildren();
 		transcript.setEmpty({ kind: "unpaired", reason });
 	}
@@ -133,19 +131,14 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		sheetLive?.();
 	}
 
-	// ── drawing what the transcript store loads and hears ──────────────────────────
+	// ── what follows the transcript store ──────────────────────────────────────────
 	transcript.setHooks({
 		cleared(agent) {
 			S.commands = null;
 			hideCite();
-			$("liveTools").replaceChildren();
 			refreshSession();
 			renderPrompts();
 			if (!S.agents.has(agent)) updateComposer();
-		},
-		drawn(tools) {
-			renderStream();
-			for (const t of tools) toolStart(t.id, t.name, t.title, t.output);
 		},
 		loaded() {
 			refreshSession();
@@ -153,8 +146,10 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			updateComposer();
 			sheetLive?.();
 		},
-		event: drawEvent,
-		opened: (key) => [...document.querySelectorAll(`#i-${CSS.escape(key)} details.thinking`)].map((d) => d.open),
+		event(ev) {
+			if (ev?.type === "item" && ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
+			refreshWork();
+		},
 		moved: placeCite,
 		sessionsChanged(ev) {
 			const here = !ev || ev.agent === S.current;
@@ -170,26 +165,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			if (!ev || ev.type === "info") sheetLive?.(ev?.agent);
 		},
 	});
-
-	/** Items are Svelte's; this draws the message pi is writing, and tools that run without a step (`stepless`). */
-	function drawEvent(ev, stepless) {
-		if (ev.type === "stream") {
-			scheduleStreamRender();
-			return;
-		}
-		if (ev.type === "stream_start") renderStream();
-		else if (ev.type === "item") {
-			// A tool that ran without a step has one now.
-			const ids = ev.item.k === "tool" ? [ev.item.id] : (ev.item.blocks ?? []).filter((b) => b.t === "tool").map((b) => b.id);
-			for (const id of ids) liveTool(id)?.remove();
-			if (ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
-		} else if (stepless) {
-			if (ev.type === "tool_start") toolStart(ev.id, ev.name, ev.title, "");
-			else if (ev.type === "tool_update") toolUpdate(ev.id, ev.output);
-			else liveTool(ev.id)?.remove(); // it ended: from now on it is an item
-		}
-		refreshWork();
-	}
 
 	function refreshWork() {
 		const info = S.agents.get(S.current);
@@ -219,139 +194,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		node.tabIndex = 0;
 		return node;
 	}
-	/**
-	 * While pi compacts the session on screen, the transcript ends in a still line that says so: the work
-	 * bar carries the motion. The reload when it's done replaces it with the real line.
-	 */
-	function renderCompacting() {
-		const info = S.agents.get(S.current);
-		const on = !!info?.compacting && !S.leaving.has(S.current) && !!S.view && !S.view.loading;
-		const row = $("compactingRow");
-		if (!on) return row?.remove();
-		if (row) return;
-		const node = el("div", "compact-mark pending");
-		node.id = "compactingRow";
-		const rule = el("div", "compact-rule");
-		const label = el("span");
-		label.append(icon("compact", "sm"), "Compacting context");
-		rule.appendChild(label);
-		node.append(rule, el("p", "compact-note", "pi is summarising older messages to free up context"));
-		$("liveTools").appendChild(node);
-		transcript.scroll.follow();
-	}
-
-	/** Thinking while it streams; the finished one is Svelte's (transcript/messages/Thinking.svelte). */
-	function thinkingNode() {
-		const d = el("details", "thinking");
-		const s = el("summary");
-		s.append(icon("sparkle", "sm"), el("span", "", "Thinking"), icon("chev-right", "chev"));
-		d.appendChild(s);
-		return d;
-	}
-
-	/** The card of a tool that runs, as in transcript/tools/ToolStep.svelte. */
-	function toolCard(id, name, title, args) {
-		const d = el("details", "tool running");
-		d.id = `t-${id}`;
-		const look = toolLook(name);
-		const s = el("summary");
-		const ti = el("span", "ticon");
-		ti.appendChild(icon(look.icon));
-		const state = el("span", "tstate run");
-		state.setAttribute("aria-label", "running");
-		s.append(ti, el("span", "tname", look.doing), el("span", "ttitle", title || ""), state);
-		const body = el("div", "tbody");
-		// Known tools say everything in their title; show raw arguments only for the others.
-		if (args && !(look.known && title)) {
-			const more = el("details", "args");
-			more.append(el("summary", "", "Arguments"), scrollBox(el("pre", "out", args)));
-			body.appendChild(more);
-		}
-		d.append(s, body);
-		return d;
-	}
-
-	// Tools that run without a step among the items.
-	const liveTool = (id) => $("liveTools").querySelector(`#t-${CSS.escape(id)}`);
-	function toolStart(id, name, title, output) {
-		if (!liveTool(id)) $("liveTools").appendChild(toolCard(id, name, title, ""));
-		if (output) toolUpdate(id, output);
-	}
-	function toolUpdate(id, output) {
-		const card = liveTool(id);
-		if (!card) return;
-		let live = card.querySelector(".live");
-		if (!live) {
-			live = scrollBox(el("pre", "out live"));
-			card.querySelector(".tbody").appendChild(live);
-			card.open = true;
-		}
-		live.textContent = output;
-		live.scrollTop = live.scrollHeight;
-	}
-
-	let streamRaf = 0;
-	function scheduleStreamRender() {
-		if (streamRaf) return;
-		streamRaf = setTimeout(() => {
-			streamRaf = 0;
-			if (!S.view?.stream) return;
-			renderStream();
-			refreshWork();
-			transcript.scroll.follow();
-		}, 80);
-	}
-	/**
-	 * Draws the streaming message in place: each block is a child marked with its index and the text
-	 * length it shows, and only blocks whose text grew are redrawn. Thinking is drawn only while it is
-	 * open, so a collapsed "Thinking" row costs nothing and stays the same node under the reader's tap.
-	 * The node is found by id each time: after a reset (`loadCurrent()`) it is built afresh.
-	 */
-	function renderStream() {
-		const s = S.view?.stream;
-		if (!s) return;
-		const node = document.getElementById(`i-${s.key}`); // Transcript.svelte's, empty
-		if (!node) return;
-		for (const [i, b] of s.blocks.entries()) {
-			if (!b) continue;
-			let part = node.querySelector(`:scope > [data-i="${i}"]`);
-			if (part && part.dataset.t !== b.t) {
-				part.remove();
-				part = null;
-			}
-			const len = String(b.text.length);
-			if (part?.dataset.len === len) continue;
-			if (b.t === "thinking") {
-				if (!part) {
-					part = thinkingNode();
-					// Opening it draws what pi has thought so far; later deltas follow while it stays open.
-					part.addEventListener("toggle", () => part.open && S.view?.stream === s && renderStream());
-				}
-				// Live thinking is plain text, and only what's new is appended: re-parsing tens of KB of
-				// Markdown every tick would bring the lag back. The finished message shows it formatted.
-				if (part.open) {
-					let live = part.querySelector(":scope > .thinking-live");
-					let shown = Number(part.dataset.len || 0);
-					if (!live || shown > b.text.length) {
-						live?.remove();
-						part.appendChild((live = el("div", "md thinking-live")));
-						shown = 0;
-					}
-					live.append(b.text.slice(shown));
-					part.dataset.len = len;
-				}
-			} else {
-				const next = b.t === "text" ? mdNode(b.text) : toolCard(`stream-${s.key}-${i}`, b.name || "tool", "", b.text.slice(-1500));
-				next.dataset.len = len;
-				if (part) part.replaceWith(next);
-				part = next;
-			}
-			part.dataset.i = String(i);
-			part.dataset.t = b.t;
-			if (!part.isConnected) node.insertBefore(part, [...node.children].find((c) => Number(c.dataset.i) > i) ?? null);
-		}
-	}
-
 	// Markdown is rendered by lib/shared/markdown/md.ts, which escapes everything first.
 	/** Markdown as an element, for old code (Markdown.svelte is the same): a chat message, or with `render: PiMd.doc` a whole document. */
 	function mdNode(text, render = window.PiMd.chat) {
@@ -378,7 +220,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	function refreshSession() {
 		if (!S.agents.has(S.current)) return;
 		updateComposer();
-		renderCompacting();
 	}
 
 	// Elapsed times tick while something runs; the header counts its own.

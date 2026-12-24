@@ -1,12 +1,15 @@
 // The transcript as the list of what is on the page. A finished item is never changed or drawn again: its entry stays
 // the same object, which is its key in Transcript.svelte, so what the reader opened or selected in it stays too.
-// Only tool steps change, in place (tools/step.svelte.ts).
+// Only tool steps change, in place (tools/step.svelte.ts), and the message pi is writing, which stays the same entry when
+// it is finished (live/live.svelte.ts).
 
 import type { Block, Item } from "../../../../src/protocol.ts";
+import type { Stream } from "./events.ts";
+import { LiveMessage } from "./live/live.svelte.ts";
 import { type Call, Step, type ToolResult } from "./tools/step.svelte.ts";
 
 /** A part of pi's message. */
-export type Part = { t: "text"; text: string } | { t: "thinking"; text: string; open: boolean } | { t: "tool"; step: Step; docs: number };
+export type Part = { t: "text"; text: string } | { t: "thinking"; text: string } | { t: "tool"; step: Step; docs: number };
 type Plain = Exclude<Item, { k: "assistant" } | { k: "tool" }>;
 
 /** Your message, a command you ran, an extension's message or a summary. */
@@ -14,7 +17,7 @@ export interface PlainEntry {
 	readonly kind: "plain";
 	readonly item: Plain;
 }
-/** pi's message, with its tool steps. */
+/** pi's message, with its tool steps, finished when it loaded. */
 export interface MessageEntry {
 	readonly kind: "message";
 	readonly item: Extract<Item, { k: "assistant" }>;
@@ -28,12 +31,7 @@ export interface StepEntry {
 	readonly step: Step;
 	readonly old: boolean;
 }
-/** The message pi is writing. The old scripts draw what is in it, until story 07 (docs/plans/0002-svelte-ui). */
-export interface StreamEntry {
-	readonly kind: "stream";
-	readonly key: string;
-}
-export type Entry = PlainEntry | MessageEntry | StepEntry | StreamEntry;
+export type Entry = PlainEntry | MessageEntry | StepEntry | LiveMessage;
 
 /** The items that loaded together, and in the last one what came since. The list grows at both ends without touching the rest. */
 export interface Page {
@@ -43,19 +41,19 @@ class LoadedPage implements Page {
 	entries = $state.raw<readonly Entry[]>([]);
 }
 
-const isStreamOf = (e: Entry, key: string): boolean => e.kind === "stream" && e.key === key;
-const isItem = (e: Entry, id: string): boolean => (e.kind === "message" || e.kind === "plain") && e.item.id === id;
+const isLive = (e: Entry, key: string): e is LiveMessage => e.kind === "live" && !e.item && e.key === key;
+const isItem = (e: Entry, id: string): boolean => e.kind !== "step" && e.item?.id === id;
 
 export class ItemList {
 	/** Oldest first. */
 	pages = $state.raw<readonly LoadedPage[]>([]);
+	/** Tools that run without a step in the list, e.g. because their message isn't loaded. */
+	stepless = $state.raw<readonly Step[]>([]);
 	private readonly steps = new Map<string, Step>();
 	/** Results that came without their call. */
 	private readonly loose = new Map<string, StepEntry>();
 	/** The results among the items being loaded, for the steps before them. */
 	private results = new Map<string, ToolResult>();
-	/** Tools that run without a step in the list. */
-	private readonly running = new Map<string, Call>();
 
 	get isEmpty(): boolean {
 		return this.pages.every((p) => !p.entries.length);
@@ -65,7 +63,7 @@ export class ItemList {
 		this.pages = [];
 		this.steps.clear();
 		this.loose.clear();
-		this.running.clear();
+		this.stepless = [];
 	}
 	reset(items: readonly Item[]): void {
 		this.clear();
@@ -80,46 +78,51 @@ export class ItemList {
 		this.pages = [page, ...this.pages];
 		this.dropPlaced();
 	}
-	/**
-	 * Adds an item at the end, or in place of the message it finishes: `replaces` is its key, `open` says which of its
-	 * thinking blocks the reader had opened.
-	 */
-	add(item: Item, replaces?: string, open?: readonly boolean[]): void {
-		const entry = this.entryOf(item, open);
-		if (!entry) return; // a result, now in its step
-		if (replaces === undefined || !this.replace(replaces, entry)) this.append(entry);
+	/** Adds an item at the end, or finishes the message pi was writing: `replaces` is its key. */
+	add(item: Item, replaces?: string): void {
+		const live = replaces === undefined ? undefined : this.pages.at(-1)?.entries.find((e): e is LiveMessage => isLive(e, replaces));
+		if (item.k === "assistant" && live) live.finish(item, (call) => this.stepOf(call));
+		else {
+			const entry = this.entryOf(item);
+			if (!entry) return; // a result, now in its step
+			if (replaces === undefined || !this.replace((e) => isItem(e, replaces), entry)) this.append(entry);
+		}
 		this.dropPlaced();
 	}
-	/** Makes room for a message pi starts to write. */
-	stream(key: string): void {
-		if (!this.pages.some((p) => p.entries.some((e) => isStreamOf(e, key)))) this.append({ kind: "stream", key });
+	/** Adds a message pi writes. */
+	stream(stream: Stream): LiveMessage {
+		const message = new LiveMessage(stream);
+		if (!this.replace((e) => isLive(e, stream.key), message)) this.append(message);
+		return message;
 	}
 
-	/** Tools that run. Each says whether the tool has a step in the list; the old scripts draw one that hasn't. */
-	start(call: Call): boolean {
-		const step = this.steps.get(call.id);
-		if (step) step.start();
-		else this.running.set(call.id, call);
-		return !!step;
+	/** A tool runs, says something (all of its output so far), and ends. */
+	start(call: Call): void {
+		const step = this.running(call.id);
+		if (step) return step.start();
+		const alone = new Step(call);
+		alone.start();
+		this.stepless = [...this.stepless, alone];
 	}
-	say(id: string, output: string): boolean {
-		const step = this.steps.get(id);
-		step?.say(output);
-		return !!step;
+	say(id: string, output: string): void {
+		this.running(id)?.say(output);
 	}
-	end(id: string, failed: boolean): boolean {
-		const step = this.steps.get(id);
-		if (step) {
-			step.end(failed);
-			return true;
-		}
+	end(id: string, failed: boolean): void {
+		const step = this.running(id);
+		if (!step) return;
+		step.end(failed);
 		// It ended without a message that shows it: from now on it is part of the list.
-		const call = this.running.get(id);
-		if (!call) return false;
-		const late = this.stepOf(call);
-		late.end(failed);
-		this.append({ kind: "step", id: `t-${id}`, step: late, old: false });
-		return false;
+		if (!this.takeStepless(id)) return;
+		this.steps.set(id, step);
+		this.append({ kind: "step", id: `t-${id}`, step, old: false });
+	}
+	private running(id: string): Step | undefined {
+		return this.steps.get(id) ?? this.stepless.find((s) => s.id === id);
+	}
+	private takeStepless(id: string): Step | undefined {
+		const step = this.stepless.find((s) => s.id === id);
+		if (step) this.stepless = this.stepless.filter((s) => s !== step);
+		return step;
 	}
 
 	private append(entry: Entry): void {
@@ -127,10 +130,10 @@ export class ItemList {
 		const page = this.pages.at(-1)!;
 		page.entries = [...page.entries, entry];
 	}
-	/** Puts `entry` in place of the message with this key or id, if there is one. */
-	private replace(key: string, entry: Entry): boolean {
+	/** Puts `entry` in place of the last one that `is` it, if there is one. */
+	private replace(is: (e: Entry) => boolean, entry: Entry): boolean {
 		for (const page of this.pages.toReversed()) {
-			const at = page.entries.findLastIndex((e) => isStreamOf(e, key) || isItem(e, key));
+			const at = page.entries.findLastIndex(is);
 			if (at < 0) continue;
 			page.entries = page.entries.with(at, entry);
 			return true;
@@ -147,24 +150,21 @@ export class ItemList {
 	private stepOf(call: Call): Step {
 		const step = new Step(call, this.results.get(call.id) ?? this.loose.get(call.id)?.step.result);
 		this.steps.set(call.id, step);
-		if (this.running.delete(call.id)) step.start();
+		const alone = this.takeStepless(call.id);
+		if (alone) step.takeOver(alone);
 		return step;
 	}
-	private entryOf(item: Item, open?: readonly boolean[]): Entry | undefined {
+	private entryOf(item: Item): Entry | undefined {
 		if (item.k === "assistant") {
-			let thoughts = 0;
-			const part = (b: Block): Part => {
-				if (b.t === "text") return b;
-				if (b.t === "thinking") return { ...b, open: !!open?.[thoughts++] };
-				return { t: "tool", step: this.stepOf(b), docs: b.docs ?? 0 };
-			};
+			const part = (b: Block): Part => (b.t === "tool" ? { t: "tool", step: this.stepOf(b), docs: b.docs ?? 0 } : b);
 			return { kind: "message", item, parts: item.blocks.map(part) };
 		}
 		if (item.k !== "tool") return { kind: "plain", item };
 		const known = this.steps.get(item.id);
 		if (known) return void (known.result !== item && known.finish(item));
-		this.running.delete(item.id);
-		const step = new Step({ id: item.id, name: item.name, title: "", args: "" }, item);
+		const alone = this.takeStepless(item.id);
+		const step = alone ?? new Step({ id: item.id, name: item.name, title: "", args: "" }, item);
+		alone?.finish(item);
 		const entry: StepEntry = { kind: "step", id: `i-${item.id}`, step, old: !!item.old };
 		this.loose.set(item.id, entry);
 		return entry;
