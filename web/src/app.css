@@ -574,7 +574,7 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-panel.col { display: flex; flex-direction: column; }
 .sheet-panel.col > #sheetBody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .sheet-panel.col :is(#sheetBody, .sheet-old) > * { flex: none; }
-.sheet-panel.col :is(#sheetBody, .sheet-old) > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
+.sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
 .sheet-panel.doc { height: 92dvh; max-height: 92dvh; }
 .sheet-panel.col :is(#sheetBody, .sheet-old) > .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 -16px; }

@@ -7,12 +7,13 @@
 		value: T | undefined;
 		/** Also for the one already chosen. */
 		onselect: (value: T) => void;
+		disabled?: boolean;
 	}
-	const { label, options, value, onselect }: Props = $props();
+	const { label, options, value, onselect, disabled = false }: Props = $props();
 </script>
 
 <div class="chips" role="group" aria-label={label}>
 	{#each options as option (option)}
-		<button aria-pressed={option === value} onclick={() => onselect(option)}>{option}</button>
+		<button {disabled} aria-pressed={option === value} onclick={() => onselect(option)}>{option}</button>
 	{/each}
 </div>

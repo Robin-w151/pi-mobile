@@ -283,6 +283,31 @@ async function session(theme, width, flow) {
 					await page.evaluate(() => localStorage.removeItem("pi-mobile-session-sort"));
 				}
 			});
+			await step("a session that leaves under its sheet", async () => {
+				// The sheet says so and disables what would fail, and keeps the name you typed.
+				try {
+					await say("many");
+					await sleep(800);
+					await tap("#sessionBtn");
+					await tap(".sheet-panel .row-more[aria-label='Rename or close docs']");
+					await tap(".sheet-panel .field input");
+					await page.keyboard.type("export API");
+					await say("many off");
+					await page.waitForFunction(() => document.querySelector(".sheet-panel .sheet-gone:not([hidden])"), { timeout: 10000 });
+					const left = await page.evaluate(() => ({
+						title: document.querySelector("#sheetTitle")?.textContent,
+						note: document.querySelector(".sheet-panel .sheet-gone").textContent,
+						typed: document.querySelector(".sheet-panel .field input").value,
+						off: [...document.querySelectorAll(".sheet-panel .btn")].map((b) => b.disabled),
+					}));
+					report.checks[`${tag} a session that left under its sheet`] = left;
+					if (left.title !== "docs" || left.note !== "This session is no longer shared." || left.typed !== "export API" || left.off.join() !== "true,true") throw new Error(`stale session sheet: ${JSON.stringify(left)}`);
+					await shot("03h-session-left");
+				} finally {
+					await closeSheet();
+					await say("many off");
+				}
+			});
 			await step("rename", async () => {
 				// The sheet a rename goes back to shows the new name as soon as it's drawn, before pi's info event
 				// (which redraws the list with the same name).

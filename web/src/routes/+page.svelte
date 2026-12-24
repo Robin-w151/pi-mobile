@@ -1,6 +1,7 @@
 <script>
 	import { onMount } from "svelte";
 	import "../app.css";
+	import { old } from "../legacy/old.ts";
 	import { share } from "../legacy/state.svelte.ts";
 	import Banner from "../lib/connection/Banner.svelte";
 	import { setConnectionStore } from "../lib/connection/connection.svelte.ts";
@@ -8,6 +9,7 @@
 	import Onboard from "../lib/notifications/Onboard.svelte";
 	import Attention from "../lib/sessions/attention/Attention.svelte";
 	import Header from "../lib/sessions/header/Header.svelte";
+	import { setModelsStore } from "../lib/sessions/model/models.svelte.ts";
 	import { setSessionsStore } from "../lib/sessions/sessions.svelte.ts";
 	import Sheet from "../lib/shared/sheet/Sheet.svelte";
 	import { setSheetStore } from "../lib/shared/sheet/sheet.svelte.ts";
@@ -20,11 +22,9 @@
 	const sheets = setSheetStore();
 	const connection = setConnectionStore();
 	const sessions = setSessionsStore();
+	setModelsStore();
 	const transcript = setTranscriptStore();
 	const notifications = setNotificationsStore();
-
-	/** What the components below still need from the old scripts, which start with the page. */
-	const old = (name, ...args) => window.PiMobile?.[name](...args);
 
 	// The scripts look up the elements below by ID as they load, so they start once the page is mounted.
 	onMount(() => {
@@ -75,10 +75,10 @@
 	<symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v6h-4M14 18v2"/></symbol>
 </svg>
 <div id="app">
-	<Header onsessions={() => old("sessionsSheet")} onmodel={() => old("modelSheet")} onmenu={() => old("menuSheet")} />
+	<Header />
 	<Banner onshow={(shown) => old("underChip", shown)} />
-	<Attention onsessions={() => old("sessionsSheet")} />
-	<Onboard onturnon={() => old("setPush", true)} />
+	<Attention />
+	<Onboard />
 	<main id="scroller">
 		<div id="empty" class="empty" hidden></div>
 		<button id="olderBtn" class="older" hidden>Load earlier messages</button>

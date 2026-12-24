@@ -1,0 +1,137 @@
+<!-- The menu: the session on screen, notifications, voice, computers and devices. -->
+<script lang="ts">
+	import { MediaQuery } from "svelte/reactivity";
+	import { old, oldPersona } from "../../legacy/old.ts";
+	import { openDevices, openPairing } from "../computers/pairing/open.ts";
+	import { awayLine } from "../connection/away.ts";
+	import { getConnectionStore } from "../connection/connection.svelte.ts";
+	import { getNotificationsStore, pushSupported } from "../notifications/notifications.svelte.ts";
+	import NotifyLines from "../notifications/NotifyLines.svelte";
+	import { closeSession, closeText } from "../sessions/list/close.ts";
+	import { openSession } from "../sessions/list/open.ts";
+	import { getModelsStore } from "../sessions/model/models.svelte.ts";
+	import { openModels } from "../sessions/model/open.ts";
+	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
+	import { shortModel } from "../sessions/status.ts";
+	import Icon from "../shared/icon/Icon.svelte";
+	import Group from "../shared/sheet/Group.svelte";
+	import Row from "../shared/sheet/Row.svelte";
+	import Section from "../shared/sheet/Section.svelte";
+	import { getSheetStore, type OpenSheet } from "../shared/sheet/sheet.svelte.ts";
+	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
+	import { getTranscriptStore } from "../transcript/transcript.svelte.ts";
+	import { openMenu } from "./open.ts";
+
+	const { sheet }: { sheet: OpenSheet } = $props();
+
+	const toasts = getToastsStore();
+	const sheets = getSheetStore();
+	const connection = getConnectionStore();
+	const sessions = getSessionsStore();
+	const models = getModelsStore();
+	const transcript = getTranscriptStore();
+	const notifications = getNotificationsStore();
+	const stores = { toasts, sheets, connection, sessions, models };
+
+	const info = $derived(sessions.session);
+	const machine = $derived(connection.machineOf(sessions.current));
+	/** Its computer can list the files pi wrote. */
+	const documents = $derived(!!machine && !!connection.features.get(machine)?.has("documents"));
+	/** Its computer's voice config allows voice mode. */
+	const voiceMode = $derived(!!info && !!machine && !connection.voiceOff.has(machine));
+	const closing = $derived(info && closeText(info, { connection }));
+	const persona = oldPersona();
+	/** Narrow screens hide the header's model chip (`.model-btn` in app.css), so the menu offers it. */
+	const narrow = new MediaQuery("(max-width: 300px)");
+
+	async function compact() {
+		sheet.close();
+		try {
+			const r = await connection.call("compact");
+			// A pi that reports compaction shows it in the header and transcript; an older one only here.
+			if (!r?.reports) toasts.show("Compacting…");
+		} catch (e: any) {
+			toasts.show(e.message, "error");
+		}
+	}
+	function reload() {
+		sheet.close();
+		void transcript.loadCurrent();
+	}
+	function startVoiceMode() {
+		sheet.close();
+		old("startVoiceMode");
+	}
+	async function unpair() {
+		sheet.close();
+		try {
+			await connection.rpc("revoke", { ids: [connection.device?.d] });
+		} catch {}
+		old("unpaired", "You unpaired this device");
+	}
+</script>
+
+<Section text={info ? `Session · ${info.name}` : "Session"} />
+<Group>
+	{#if info?.model && narrow.current}
+		<Row lead="chip" title="Model" sub="{shortModel(info.model.name || info.model.id)}{info.thinking ? ` · thinking ${info.thinking}` : ''}" onclick={() => openModels(stores)} />
+	{/if}
+	{#if sessions.current}<Row lead="compact" title="Compact context" sub="Summarise older messages to free context" onclick={compact} />{/if}
+	{#if documents}<Row lead="file" title="Documents" sub="Markdown files pi wrote in this session" onclick={() => old("documentsSheet")} />{/if}
+	<Row lead="refresh" title="Reload transcript" onclick={reload} />
+	{#if info && closing}
+		<Row lead="pencil" title="Rename session" sub={info.name} onclick={() => openSession(stores, info.agent, () => openMenu(stores))} />
+		<Row lead={closing.icon} title={closing.label} sub={closing.short} cls="danger" onclick={() => closeSession(info.agent, stores, sheet)} />
+	{/if}
+</Group>
+
+<Section text="Notifications" />
+{#if pushSupported()}
+	<Group>
+		{#if notifications.on}
+			<Row lead="bell" title="Turn off notifications" sub="You get one when pi finishes or asks" onclick={() => old("setPush", false)} />
+		{:else}
+			<Row
+				lead="bell"
+				title="Turn on notifications"
+				sub={Notification.permission === "denied" ? "Allow notifications for this site in the browser settings first" : "When pi finishes or needs you"}
+				onclick={() => old("setPush", true)}
+			/>
+		{/if}
+	</Group>
+	<NotifyLines />
+{:else}
+	<p class="note">On iPhone, add this page to your Home Screen (Share → Add to Home Screen) and open pi from there to get lock-screen notifications.</p>
+{/if}
+
+<Section text="Voice" />
+<Group>
+	<!-- The same as the composer's voice button, for when there's text in the composer. -->
+	{#if voiceMode}<Row lead="wave" title="Voice mode" sub="Talk with {info?.name} hands-free" onclick={startVoiceMode} />{/if}
+	<Row
+		lead="voice"
+		title={persona ? persona.name : "Choose a voice"}
+		sub={persona ? `${persona.blurb} · how pi sounds in voice mode` : "How pi sounds in voice mode"}
+		onclick={() => old("voiceSheet")}
+	/>
+</Group>
+
+<Section text="Computers" />
+<Group>
+	{#each connection.machines as m (m.id)}
+		{const count = $derived(connection.agentsOf(m.id).length)}
+		<Row title={m.name || "Computer"} sub={m.state === "online" ? `${count} session${count === 1 ? "" : "s"}` : awayLine(m)} onclick={() => old("machineSheet", m.id)}>
+			{#snippet lead()}<span class="lead dot {m.state === 'online' ? 'idle' : 'gone'}"></span>{/snippet}
+			{#snippet trail()}<Icon name="chev-right" class="trail" />{/snippet}
+		</Row>
+	{/each}
+	<Row lead="plus" title="Add a computer" sub="Or run /remote add <host> in pi" onclick={() => old("addComputerSheet")} />
+</Group>
+
+<Section text={connection.several ? `Devices on ${connection.device?.host || "this computer"}` : "Devices"} />
+<Group>
+	<Row lead="qr" title="Pair another device" onclick={() => openPairing(stores)} />
+	<Row lead="phone" title="Manage devices" onclick={() => openDevices(stores)} />
+	<Row lead="logout" title="Unpair this device" cls="danger" onclick={unpair} />
+</Group>
+<p class="note"><Icon name="lock" />End-to-end encrypted</p>

@@ -68,6 +68,7 @@ Install `<OLD_VERSION>` again with step 2, versions swapped, and restart pi.
 ## Technical notes
 - Voice and drafts are still old code at this point. A quick try shows whether they still work with the new composer.
 - Also try from story 04: "Edit and redo" in your message's sheet, and "Paste link instead" when adding a computer, must raise the keyboard. Only a real iPhone shows it.
+- Also try from story 05: starting voice mode from its row in the menu. Closing the menu and opening the microphone must happen in the same tap.
 
 ## Out of scope
 - The full test of the epic (story 15).

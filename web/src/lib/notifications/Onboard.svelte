@@ -1,12 +1,10 @@
 <!-- The one-time offer to turn on notifications, or the step that makes them possible. -->
 <script lang="ts">
+	import { old } from "../../legacy/old.ts";
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 	import Icon from "../shared/icon/Icon.svelte";
 	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
 	import { getNotificationsStore } from "./notifications.svelte.ts";
-
-	/** `onturnon`: turn notifications on; called in the tap, which the browser's permission prompt needs. */
-	const { onturnon }: { onturnon: () => void } = $props();
 
 	const toasts = getToastsStore();
 	const sessions = getSessionsStore();
@@ -17,7 +15,7 @@
 	function yes(): void {
 		const web = !homescreen;
 		notifications.answerOffer();
-		if (web) onturnon();
+		if (web) old("setPush", true);
 		else toasts.show("In Safari tap Share → Add to Home Screen, open pi from there, then turn notifications on.");
 	}
 </script>

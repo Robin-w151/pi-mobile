@@ -1,0 +1,47 @@
+<!-- The devices paired with the computer that serves this app; a tap revokes one. -->
+<script lang="ts" module>
+	/** As the hub lists them (`devices` in src/hub.ts). */
+	export interface PairedDevice {
+		id: string;
+		name: string;
+		lastSeenAt?: number;
+	}
+</script>
+
+<script lang="ts">
+	import { old } from "../../../legacy/old.ts";
+	import { getConnectionStore } from "../../connection/connection.svelte.ts";
+	import Group from "../../shared/sheet/Group.svelte";
+	import Row from "../../shared/sheet/Row.svelte";
+	import { getSheetStore, type OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
+	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
+	import { openDevices } from "./open.ts";
+
+	const { devices, sheet }: { devices: PairedDevice[]; sheet: OpenSheet } = $props();
+
+	const toasts = getToastsStore();
+	const sheets = getSheetStore();
+	const connection = getConnectionStore();
+
+	const here = $derived(connection.device?.d);
+	const seen = (at: number | undefined) => (at ? new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never");
+
+	async function revoke(device: PairedDevice) {
+		if (!confirm(`Revoke ${device.name}? It loses access immediately.`)) return;
+		const mine = device.id === here;
+		await connection.rpc("revoke", { ids: [device.id] }).catch((e) => toasts.show(e.message, "error"));
+		if (mine) {
+			sheet.close();
+			return old("unpaired", "You revoked this device");
+		}
+		if (sheet.isOpen) void openDevices({ toasts, sheets, connection });
+	}
+</script>
+
+<Group>
+	{#each devices as d (d.id)}
+		<Row lead="phone" title="{d.name}{d.id === here ? ' · this device' : ''}" sub="Last seen {seen(d.lastSeenAt)}" label="Revoke {d.name}" onclick={() => revoke(d)}>
+			{#snippet trail()}<span class="ask" style:color="var(--err)">Revoke</span>{/snippet}
+		</Row>
+	{/each}
+</Group>

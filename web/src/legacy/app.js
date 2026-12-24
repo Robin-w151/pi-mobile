@@ -1,9 +1,12 @@
 // pi mobile — phone client. Every API payload is sealed with NaCl secretbox under a per-device key
 // that arrived in the pairing QR's URL fragment (never sent to any server in clear).
+import { awayLine } from "../lib/connection/away.ts";
 import { b64u, open, seal, unb64u } from "../lib/connection/crypto.ts";
 import { pushSupported } from "../lib/notifications/notifications.svelte.ts";
 import { everySecond } from "../lib/sessions/clock.ts";
-import { shortModel, shortPath, statusLine as statusOf, workLine } from "../lib/sessions/status.ts";
+import { openSessions } from "../lib/sessions/list/open.ts";
+import { ago } from "../lib/sessions/list/sorting.ts";
+import { dotState, statusLine as statusOf, workLine } from "../lib/sessions/status.ts";
 import { store } from "../lib/shared/storage.ts";
 import { toolLook } from "../lib/transcript/tools/look.ts";
 import OldSheet from "./OldSheet.svelte";
@@ -12,16 +15,13 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 (() => {
 	const $ = (id) => document.getElementById(id);
 	const DEVICE_KEY = "pi-mobile-device";
-	const SORT_KEY = "pi-mobile-session-sort";
 
 	// ── state ──────────────────────────────────────────────────────────────────────
 	// Shared with Svelte: the stores hold it. `S` reads them under the names used here (state.svelte.ts).
 	const { sheets, connection, sessions, transcript, notifications } = stores;
 	const toast = stores.toasts.show;
 	const { call, rpc, speechCall, machineName, reachable } = connection;
-	const { urgency } = sessions;
 	const { loadCurrent, openAgent } = transcript;
-	const sortedAgents = () => sessions.sorted;
 	const several = () => connection.several;
 
 	// ── pairing ────────────────────────────────────────────────────────────────────
@@ -146,7 +146,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			window.PiVoice?.onMachine?.(id, name, false);
 		} else if (st === "online" && wasOffline.delete(id)) window.PiVoice?.onMachine?.(id, name, true);
 		updateComposer();
-		// An open sheet that shows sessions (the session list) follows a computer going away and coming back.
+		// An open sheet about a session follows its computer going away and coming back.
 		sheetLive?.();
 	}
 
@@ -179,7 +179,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	transcript.setHooks({
 		cleared(agent) {
 			S.commands = null;
-			S.models = null;
 			hideCite();
 			$("transcript").replaceChildren();
 			$("liveTools").replaceChildren();
@@ -1380,275 +1379,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		return r;
 	}
 
-	/** How the session list is ordered: "status" (Needs you → Working → Idle), "recent" or "name". */
-	const SORTS = [
-		["status", "Status"],
-		["recent", "Recent"],
-		["name", "Name"],
-	];
-	function sessionSort() {
-		const v = store.get(SORT_KEY);
-		return SORTS.some(([k]) => k === v) ? v : "status";
-	}
-	/** A short "how long ago" for the session list: "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago". */
-	function ago(ts) {
-		const min = Math.floor((Date.now() - ts) / 60000);
-		if (min < 1) return "just now";
-		if (min < 60) return `${min} min ago`;
-		const h = Math.floor(min / 60);
-		if (h < 24) return `${h} h ago`;
-		const d = Math.floor(h / 24);
-		return d === 1 ? "yesterday" : `${d} days ago`;
-	}
-	const STATUS_WORDS = ["Needs you", "Working", "Idle"];
-	const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
-	/**
-	 * Whether a session matches the session list's search: its name, task, folder, last reply or computer.
-	 * The folder is its last two parts, as the row shows it: the whole path ("/Users/you/work/…") would
-	 * match "you" or "work" in every session.
-	 */
-	function sessionMatches(a, q) {
-		if (!q) return true;
-		const folder = String(a.cwd || "").split(/[\\/]/).filter(Boolean).slice(-2).join("/");
-		const hay = [a.name, a.task, folder, a.last, several() ? machineName(a.agent) : ""].filter(Boolean).join("\n").toLocaleLowerCase();
-		return q
-			.toLocaleLowerCase()
-			.split(/\s+/)
-			.filter(Boolean)
-			.every((w) => hay.includes(w));
-	}
-
-	/** One session in the list: the row opens it, ⋯ beside it (a sibling, not nested) renames or closes it. */
-	function sessionRow(g, a, { recent }) {
-		const asks = [...(S.prompts.get(a.agent)?.values() || [])];
-		let extra;
-		if (asks.length) extra = el("span", "ask", asks[0].title);
-		else if (a.status === "waiting") extra = el("span", "ask", "Waiting for input in the terminal");
-		else if (a.last) extra = el("span", "last", a.last);
-		const trail = el("span", "");
-		trail.style.display = "contents";
-		if (asks.length) trail.appendChild(el("span", "badge", String(asks.length)));
-		trail.appendChild(a.agent === S.current ? icon("check", "check") : icon("chev-right", "trail"));
-		const where = several() ? machineName(a.agent) : "";
-		const when = recent && a.active ? ago(a.active) : "";
-		const status = STATUS_WORDS[urgency(a)].toLowerCase();
-		const wrap = el("div", `row-wrap${a.agent === S.current ? " current" : ""}`);
-		wrap.dataset.agent = a.agent;
-		g.appendChild(wrap);
-		row(wrap, {
-			lead: el("span", `lead dot ${dotState(a)}`),
-			title: a.name,
-			sub: [where, when, a.task || shortPath(a.cwd)].filter(Boolean).join(" · "),
-			extra,
-			trail,
-			cls: a.agent === S.current ? "current" : "",
-			label: `${a.name}${where ? ` on ${where}` : ""}, ${status}${when ? `, active ${when}` : ""}${a.task ? `: ${a.task}` : ""}`,
-			onclick: () => {
-				closeSheet();
-				openAgent(a.agent);
-			},
-		});
-		const more = el("button", "row-more");
-		more.appendChild(icon("more"));
-		more.setAttribute("aria-label", `Rename or close ${a.name}`);
-		more.setAttribute("aria-haspopup", "dialog");
-		more.onclick = () => sessionSheet(a.agent);
-		wrap.appendChild(more);
-	}
-
-	/**
-	 * The session list: sorted by status (Needs you → Working → Idle), recent activity or name, and
-	 * searchable once it's long. The list scrolls by itself, so New session stays in reach under it, and
-	 * it stays true while open (info events, a session leaving), keeping what you typed.
-	 */
-	function sessionsSheet() {
-		let sort = sessionSort();
-		let query = "";
-		let drawn = "";
-		openSheet(
-			(body) => {
-				const controls = el("div", "sessions-controls");
-				const list = el("div", "sessions-list");
-				list.id = "sessionsList";
-				body.append(controls, list);
-				const seg = el("div", "seg wide");
-				seg.setAttribute("role", "group");
-				seg.setAttribute("aria-label", "Sort sessions");
-				seg.style.gridTemplateColumns = `repeat(${SORTS.length}, 1fr)`;
-				for (const [key, label] of SORTS) {
-					const b = el("button", "", label);
-					b.dataset.sort = key;
-					b.setAttribute("aria-pressed", String(key === sort));
-					b.onclick = () => {
-						sort = key;
-						store.set(SORT_KEY, key);
-						for (const x of seg.children) x.setAttribute("aria-pressed", String(x.dataset.sort === key));
-						list.scrollTop = 0;
-						draw();
-					};
-					seg.appendChild(b);
-				}
-				const search = el("label", "sheet-search");
-				search.appendChild(icon("search"));
-				const input = el("input");
-				input.type = "search";
-				input.placeholder = "Search sessions";
-				input.setAttribute("aria-label", "Search sessions");
-				input.setAttribute("aria-controls", "sessionsList");
-				input.autocomplete = "off";
-				input.spellcheck = false;
-				input.enterKeyHint = "search";
-				input.oninput = () => {
-					// The sheet keeps its height while you search, so its top doesn't jump under your typing.
-					if (!list.style.minHeight) list.style.minHeight = `${list.clientHeight}px`;
-					query = input.value.trim();
-					list.scrollTop = 0;
-					draw();
-				};
-				// Escape with words in the field clears them; only an empty field lets Escape close the sheet.
-				input.addEventListener("keydown", (e) => {
-					if (e.key !== "Escape" || !input.value) return;
-					e.preventDefault();
-					e.stopPropagation();
-					input.value = "";
-					input.oninput();
-				});
-				search.appendChild(input);
-				// What a search found, for screen readers: the list changes without moving focus.
-				const found = el("p", "sr-only");
-				found.setAttribute("role", "status");
-				controls.append(seg, search, found);
-				const add = el("button", "btn");
-				add.append(icon("plus"), "New session");
-				add.onclick = () => newSessionSheet();
-				body.appendChild(add);
-
-				function draw() {
-					const all = sortedAgents();
-					// Sorting a single session is no choice; searching a short list is no help.
-					seg.hidden = all.length < 2;
-					search.hidden = all.length < 5 && !query;
-					controls.hidden = seg.hidden && search.hidden;
-					add.hidden = !all.some((a) => a.herdr);
-					const shown = all.filter((a) => sessionMatches(a, query));
-					const groups =
-						sort === "status"
-							? STATUS_WORDS.map((name, u) => [name, shown.filter((a) => urgency(a) === u)])
-							: [["", sort === "name" ? [...shown].sort(byName) : [...shown].sort((a, b) => (b.active || 0) - (a.active || 0) || byName(a, b))]];
-					// A computer that can't be reached says so, instead of its sessions silently vanishing.
-					const away = query ? [] : connection.machines.filter((m) => m.state !== "online" && m.state !== "connecting");
-					// Redraw only what changed: a row replaced under a finger loses its tap.
-					const asks = (a) => [...(S.prompts.get(a.agent)?.values() || [])].map((p) => p.title);
-					const sig = JSON.stringify([
-						sort,
-						query,
-						S.current,
-						several(),
-						groups.map(([n, l]) => [n, l.map((a) => [a.agent, a.name, dotState(a), a.task, a.cwd, a.last, sort === "recent" && a.active ? ago(a.active) : "", asks(a), machineName(a.agent)])]),
-						away.map((m) => [m.id, m.name, awayLine(m)]),
-					]);
-					if (sig === drawn) return;
-					drawn = sig;
-					const said = !query ? "" : !shown.length ? "No session matches" : shown.length === 1 ? "1 session" : `${shown.length} sessions`;
-					if (found.textContent !== said) found.textContent = said;
-					// Focus inside the list follows its session across the redraw.
-					const focused = list.contains(document.activeElement) ? document.activeElement : null;
-					const keep = focused && { agent: focused.closest(".row-wrap")?.dataset.agent, more: focused.classList.contains("row-more") };
-					const top = list.scrollTop;
-					list.replaceChildren();
-					if (!all.length) list.appendChild(el("p", "note", "No pi session is shared right now. Run /remote in pi on your computer."));
-					else if (!shown.length) list.appendChild(el("p", "note", `No session matches “${query}”.`));
-					for (const [name, rows] of groups) {
-						if (!rows.length) continue;
-						if (name) section(list, name, rows.length);
-						const g = group(list);
-						for (const a of rows) sessionRow(g, a, { recent: sort === "recent" });
-					}
-					if (away.length) {
-						section(list, "Offline", away.length);
-						const g = group(list);
-						for (const m of away) row(g, { lead: el("span", "lead dot gone"), title: m.name || "Computer", sub: awayLine(m), cls: "plain", onclick: () => machineSheet(m.id) });
-					}
-					list.scrollTop = top;
-					if (keep?.agent) {
-						const wrap = [...list.querySelectorAll(".row-wrap")].find((w) => w.dataset.agent === keep.agent);
-						(wrap?.querySelector(keep.more ? ".row-more" : ".row") || list.querySelector(".row") || input).focus({ preventScroll: true });
-					}
-				}
-				liveSheet(draw);
-				// "9 min ago" keeps up while the list is open; the redraw is skipped when no label changed.
-				const tick = setInterval(() => sort === "recent" && draw(), 60_000);
-				sheets.current.onGone(() => clearInterval(tick));
-			},
-			{
-				title: "Sessions",
-				subtitle: several() ? `On ${connection.machines.length} computers` : `On ${S.device?.host || "your computer"}`,
-				cls: "col",
-				// The first session, as before: focusing the search would bring up the keyboard over the list.
-				focusSel: ".sessions-list .row",
-			},
-		);
-	}
-
-	/** The last session on a computer isn't quit by `/close`: it starts a new session instead. */
-	function lastOnComputer(agent) {
-		return connection.agentsOf(connection.machineOf(agent)).length <= 1;
-	}
-	/** What Close does to this session, in each place it's offered (session sheet, menu, confirm). */
-	function closeText(agent) {
-		const a = S.agents.get(agent);
-		const computer = machineName(agent) || S.device?.host || "your computer";
-		if (lastOnComputer(agent))
-			return {
-				last: true,
-				label: "Start a new session",
-				icon: "refresh",
-				short: `Last pi on ${computer}: it stays open`,
-				confirm: `Start a new session in ${a?.name}? The last pi on ${computer} stays open so this phone can reach it.`,
-				note: `This is the only pi on ${computer}, so it starts a new session instead of quitting. The old one stays on disk: /resume opens it.`,
-			};
-		const quits = `Quits pi on ${computer}${a?.herdr ? " and closes its herdr tab" : ""}`;
-		return {
-			last: false,
-			label: "Close session",
-			icon: "x",
-			short: a?.herdr ? "Quits pi and closes its herdr tab" : quits,
-			confirm: `Close ${a?.name}? This ${quits.charAt(0).toLowerCase()}${quits.slice(1)}.`,
-			note: `${quits}. The session stays on disk: /resume opens it.`,
-		};
-	}
-	/** Closes being sent, so a second tap (menu row, sheet button) doesn't send another. */
-	const closingNow = new Set();
-	/** Confirms, then runs `/close` in that session (stopping it first if busy). True once it was sent. */
-	async function closeSession(agent) {
-		const a = S.agents.get(agent);
-		if (!a || closingNow.has(agent)) return false;
-		const t = closeText(agent);
-		const busy = a.status !== "idle" || S.prompts.get(agent)?.size;
-		if (!confirm(`${t.confirm}${busy ? " It's working: this stops it first." : ""}`)) return false;
-		closingNow.add(agent);
-		const sheet = sheets.current; // the one that asked
-		try {
-			// `/close` waits for pi to be idle: stop the run first, or it would wait for all of it.
-			if (busy) await call("abort", {}, agent);
-			if (!t.last) {
-				sessions.startClosing(agent);
-				// If it doesn't leave (pi decided otherwise), a later stop must still be reported.
-				setTimeout(() => sessions.stopClosing(agent), 30_000);
-			}
-			await call("close", {}, agent);
-			sheet?.close();
-			toast(t.last ? "Starting a new session…" : `Closing ${a.name}…`);
-			return true;
-		} catch (e) {
-			sessions.stopClosing(agent);
-			toast(e.message, "error");
-			return false;
-		} finally {
-			closingNow.delete(agent);
-		}
-	}
-
 	/** Whether the session on screen can go back to one of your messages (its computer knows `redo`). */
 	function canRedo(agent = S.current) {
 		const machine = agent && connection.machineOf(agent);
@@ -1714,7 +1444,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	// ── documents ──────────────────────────────────────────────────────────────────
 	// The Markdown files pi wrote or edited in a session (src/documents.ts): a list, and a reader.
-	const canList = (agent = S.current) => !!agent && !!S.features.get(connection.machineOf(agent))?.has("documents");
 	const documentError = (e) => (/unknown request document/.test(e.message) ? "Update pi-mobile in that pi to read its documents on the phone." : `${e.message.charAt(0).toUpperCase()}${e.message.slice(1).replace(/\.?$/, ".")}`);
 	/** Whether asking again could help. */
 	const canRetry = (e) => e.message !== NOT_SHARED && !/unknown request/.test(e.message);
@@ -2290,368 +2019,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		}
 	}
 
-	/** One session from the list: rename it, or close it (`/close`: quits that pi, or starts a new session in the last one). */
-	function sessionSheet(agent, back = sessionsSheet) {
-		const a = S.agents.get(agent);
-		if (!a) return back();
-		const computer = machineName(agent) || S.device?.host || "your computer";
-		const folder = a.cwd.split(/[\\/]/).filter(Boolean).pop() || a.cwd;
-		const t = closeText(agent);
-		const sheet = openSheet((body) => {
-			const name = el("input");
-			// An unnamed session goes by its folder: show that as the hint, not as a name to edit.
-			name.value = a.name === folder ? "" : a.name;
-			name.placeholder = folder;
-			name.maxLength = 80;
-			name.enterKeyHint = "done";
-			name.setAttribute("autocapitalize", "off");
-			const save = el("button", "btn primary", "Save");
-			const rename = async () => {
-				const value = name.value.trim();
-				if ((value || folder) === a.name) return back();
-				save.disabled = true;
-				try {
-					const r = await call("rename", { name: value }, agent);
-					// pi's info event follows a moment later; the sheet we go back to is drawn now, so it needs the name already.
-					const cur = S.agents.get(agent);
-					if (cur) {
-						sessions.setAgent({ ...cur, name: (r && typeof r.name === "string" ? r.name : value) || folder });
-						if (agent === S.current) refreshSession();
-					}
-					toast(value ? "Renamed" : `Named after its folder again`);
-					if (sheet.isOpen) back();
-				} catch (e) {
-					save.disabled = false;
-					toast(e.message, "error");
-				}
-			};
-			save.onclick = rename;
-			name.onkeydown = (e) => {
-				if (e.key === "Enter" && !e.isComposing) {
-					e.preventDefault();
-					rename();
-				}
-			};
-			const f = el("label", "field");
-			f.append(el("span", "", "Name"), name);
-			body.append(f, el("p", "note", `Leave it empty to use the folder name, ${folder}.`), save);
-
-			const close = el("button", "btn danger");
-			close.append(icon(t.icon), t.label);
-			close.onclick = async () => {
-				close.disabled = true;
-				if (!(await closeSession(agent))) close.disabled = false;
-			};
-			body.append(close, el("p", "note", t.note));
-		}, { title: a.name, subtitle: [several() ? computer : "", a.task || shortPath(a.cwd)].filter(Boolean).join(" · "), focusTitle: true });
-	}
-
-	/** Starts pi in a herdr tab on a computer: pick it (if several run herdr), a folder, and maybe a first prompt. */
-	function newSessionSheet(machineId) {
-		// One session per computer that runs herdr carries the request there.
-		const starters = new Map();
-		for (const a of S.agents.values()) if (a.herdr && !starters.has(connection.machineOf(a.agent))) starters.set(connection.machineOf(a.agent), a.agent);
-		const target = machineId && starters.has(machineId) ? machineId : starters.has(connection.machineOf(S.current)) ? connection.machineOf(S.current) : [...starters.keys()][0];
-		const starter = starters.get(target);
-		const folders = [...new Set([...S.agents.values()].filter((a) => connection.machineOf(a.agent) === target).map((a) => a.cwd))].sort();
-		const where = connection.get(target)?.name || "your computer";
-		const sheet = openSheet((body) => {
-			if (starters.size > 1) {
-				section(body, "Computer");
-				const seg = el("div", "seg wide");
-				seg.setAttribute("role", "group");
-				seg.setAttribute("aria-label", "Computer");
-				if (starters.size > 2) seg.style.gridTemplateColumns = `repeat(${starters.size}, 1fr)`;
-				for (const id of starters.keys()) {
-					const b = el("button", "", connection.get(id)?.name || "Computer");
-					b.setAttribute("aria-pressed", String(id === target));
-					b.onclick = () => id !== target && newSessionSheet(id);
-					seg.appendChild(b);
-				}
-				body.appendChild(seg);
-			}
-			const folder = el("input");
-			folder.value = (connection.machineOf(S.current) === target && S.agents.get(S.current)?.cwd) || folders[0] || "";
-			folder.placeholder = "/path/to/project";
-			folder.setAttribute("list", "folders");
-			const list = el("datalist");
-			list.id = "folders";
-			for (const f of folders) {
-				const o = el("option");
-				o.value = f;
-				list.appendChild(o);
-			}
-			const prompt = el("textarea");
-			prompt.rows = 3;
-			prompt.placeholder = "What should pi do? (optional)";
-			const go = el("button", "btn primary", "Start pi");
-			go.onclick = async () => {
-				go.disabled = true;
-				const spawnId = Math.random().toString(36).slice(2, 10);
-				try {
-					S.spawning = spawnId;
-					await call("spawn", { cwd: folder.value.trim(), prompt: prompt.value, spawnId }, starter);
-					sheet.close();
-					toast("Starting pi…");
-				} catch (e) {
-					S.spawning = null;
-					go.disabled = false;
-					toast(e.message, "error");
-				}
-			};
-			const f1 = el("label", "field");
-			f1.append(el("span", "", "Folder"), folder, list);
-			const f2 = el("label", "field");
-			f2.append(el("span", "", "First prompt"), prompt);
-			body.append(f1, f2, go);
-		}, { title: "New session", subtitle: `Starts pi in a new herdr tab on ${where}` });
-	}
-
-	async function modelSheet() {
-		const loading = openSheet((body) => body.appendChild(el("p", "note", "Loading models…")), { title: "Model" });
-		try {
-			S.models = await call("models");
-		} catch (e) {
-			loading.close();
-			return toast(e.message, "error");
-		}
-		if (!loading.isOpen) return;
-		const m = S.models;
-		const info = S.agents.get(S.current);
-		const sheet = openSheet((body) => {
-			if (info?.model?.reasoning) {
-				section(body, "Thinking");
-				const lv = el("div", "chips");
-				lv.setAttribute("role", "group");
-				lv.setAttribute("aria-label", "Thinking level");
-				for (const l of m.levels) {
-					const b = el("button", "", l);
-					b.setAttribute("aria-pressed", String(l === m.thinking));
-					b.onclick = async () => {
-						try {
-							await call("setThinking", { level: l });
-							sheet.close();
-						} catch (e) {
-							toast(e.message, "error");
-						}
-					};
-					lv.appendChild(b);
-				}
-				body.appendChild(lv);
-			}
-			section(body, "Model");
-			const g = group(body);
-			for (const x of m.models) {
-				const active = m.current && x.provider === m.current.provider && x.id === m.current.id;
-				row(g, {
-					title: x.name,
-					sub: `${x.provider} · ${x.id}`,
-					cls: `plain${active ? " current" : ""}`,
-					trail: active ? icon("check", "check") : undefined,
-					label: `${x.name}${active ? ", current" : ""}`,
-					onclick: async () => {
-						try {
-							await call("setModel", { provider: x.provider, id: x.id });
-							sheet.close();
-							toast(`Switched to ${x.name}`);
-						} catch (e) {
-							toast(e.message, "error");
-						}
-					},
-				});
-			}
-		}, { title: "Model", subtitle: info?.name });
-	}
-
-	function menuSheet() {
-		openSheet((body) => {
-			let g;
-			const add = (label, fn, cls = "", lead = "chev-right", sub) => row(g, { lead, title: label, sub, cls, onclick: fn });
-			const info = S.agents.get(S.current);
-			section(body, info ? `Session · ${info.name}` : "Session");
-			g = group(body);
-			// Narrow screens hide the header's model chip (app.css), so the menu offers it.
-			if (info?.model && getComputedStyle($("modelBtn")).display === "none")
-				add("Model", modelSheet, "", "chip", `${shortModel(info.model.name || info.model.id)}${info.thinking ? ` · thinking ${info.thinking}` : ""}`);
-			if (S.current) {
-				add("Compact context", async () => {
-					closeSheet();
-					try {
-						const r = await call("compact", {});
-						// A pi that reports compaction shows it in the header and transcript; an older one only here.
-						if (!r?.reports) toast("Compacting…");
-					} catch (e) {
-						toast(e.message, "error");
-					}
-				}, "", "compact", "Summarise older messages to free context");
-			}
-			if (canList()) add("Documents", () => documentsSheet(), "", "file", "Markdown files pi wrote in this session");
-			add(
-				"Reload transcript",
-				() => {
-					closeSheet();
-					loadCurrent();
-				},
-				"",
-				"refresh",
-			);
-			if (info) {
-				add("Rename session", () => sessionSheet(S.current, menuSheet), "", "pencil", info.name);
-				const agent = S.current;
-				const t = closeText(agent);
-				add(t.label, () => closeSession(agent), "danger", t.icon, t.short);
-			}
-			section(body, "Notifications");
-			if (!pushSupported()) {
-				body.appendChild(el("p", "note", "On iPhone, add this page to your Home Screen (Share → Add to Home Screen) and open pi from there to get lock-screen notifications."));
-			} else {
-				g = group(body);
-				if (notifications.on) add("Turn off notifications", () => setPush(false), "", "bell", "You get one when pi finishes or asks");
-				else add("Turn on notifications", () => setPush(true), "", "bell", Notification.permission === "denied" ? "Allow notifications for this site in the browser settings first" : "When pi finishes or needs you");
-				notifyLines(body);
-			}
-			if (window.PiVoice?.sheet) {
-				section(body, "Voice");
-				g = group(body);
-				// The same as the composer's voice button, for when there's text in the composer.
-				if (S.agents.get(S.current) && voiceMode(S.current))
-					add(
-						"Voice mode",
-						() => {
-							closeSheet();
-							$("voiceBtn").click();
-						},
-						"",
-						"wave",
-						`Talk with ${agentName(S.current)} hands-free`,
-					);
-				const p = window.PiVoice.persona();
-				add(p ? p.name : "Choose a voice", window.PiVoice.sheet, "", "voice", p ? `${p.blurb} · how pi sounds in voice mode` : "How pi sounds in voice mode");
-			}
-			section(body, "Computers");
-			g = group(body);
-			for (const m of connection.machines) {
-				const on = m.state === "online";
-				row(g, {
-					lead: el("span", `lead dot ${on ? "idle" : "gone"}`),
-					title: m.name || "Computer",
-					sub: on ? `${connection.agentsOf(m.id).length} session${connection.agentsOf(m.id).length === 1 ? "" : "s"}` : awayLine(m),
-					trail: icon("chev-right", "trail"),
-					onclick: () => machineSheet(m.id),
-				});
-			}
-			add("Add a computer", addComputerSheet, "", "plus", "Or run /remote add <host> in pi");
-			section(body, several() ? `Devices on ${S.device?.host || "this computer"}` : "Devices");
-			g = group(body);
-			add("Pair another device", pairSheet, "", "qr");
-			add("Manage devices", devicesSheet, "", "phone");
-			add(
-				"Unpair this device",
-				async () => {
-					closeSheet();
-					try {
-						await rpc("revoke", { ids: [S.device.d] });
-					} catch {}
-					unpaired("You unpaired this device");
-				},
-				"danger",
-				"logout",
-			);
-			const note = el("p", "note");
-			note.append(icon("lock"), "End-to-end encrypted");
-			body.appendChild(note);
-		}, { title: "pi mobile", subtitle: several() ? `Connected to ${connection.machines.length} computers` : `Connected to ${S.device?.host || "your computer"}` });
-	}
-
-	async function pairSheet() {
-		const from = sheets.current;
-		try {
-			const r = await rpc("pair", {});
-			if (sheets.current !== from) return; // you went on meanwhile
-			// Only a secure link: the page's own origin first, else any https one, never a plain-http loopback fallback.
-			const secure = r.links.filter((l) => l.url.startsWith("https://"));
-			const here = secure.find((l) => l.url.startsWith(`${location.origin}/`)) || secure[0];
-			if (!here) return toast("This computer has no secure address yet. Run /remote on it to set one up.", "error");
-			openSheet(
-				(body) => {
-					body.appendChild(el("p", "note", "Single use, valid for 10 minutes. Whoever opens it gets full control of your pi sessions, so send it only to your own devices."));
-					body.appendChild(el("div", "linkbox", here.url));
-					if (navigator.share) {
-						const b = el("button", "btn primary");
-						b.append(icon("share"), "Share link");
-						b.onclick = () => navigator.share({ url: here.url }).catch(() => {});
-						body.appendChild(b);
-					}
-					if (navigator.clipboard) {
-						const b = el("button", "btn");
-						b.append(icon("copy"), "Copy link");
-						b.onclick = () =>
-							navigator.clipboard.writeText(here.url).then(
-								() => toast("Link copied"),
-								() => toast("Couldn't copy: this browser didn't allow it", "error"),
-							);
-						body.appendChild(b);
-					}
-				},
-				{ title: "Pair another device" },
-			);
-		} catch (e) {
-			toast(e.message, "error");
-		}
-	}
-
-	async function devicesSheet() {
-		const from = sheets.current;
-		try {
-			const list = await rpc("devices");
-			if (sheets.current !== from) return; // you went on meanwhile
-			const sheet = openSheet(
-				(body) => {
-					const g = group(body);
-					for (const d of list) {
-						const seen = d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never";
-						const trail = el("span", "ask", "Revoke");
-						trail.style.color = "var(--err)";
-						row(g, {
-							lead: "phone",
-							title: `${d.name}${d.id === S.device.d ? " · this device" : ""}`,
-							sub: `Last seen ${seen}`,
-							trail,
-							label: `Revoke ${d.name}`,
-							onclick: async () => {
-								if (!confirm(`Revoke ${d.name}? It loses access immediately.`)) return;
-								await rpc("revoke", { ids: [d.id] }).catch((e) => toast(e.message, "error"));
-								if (d.id === S.device.d) return unpaired("You revoked this device");
-								if (sheet.isOpen) devicesSheet();
-							},
-						});
-					}
-				},
-				{ title: "Devices", subtitle: `Paired with ${S.device?.host || "your computer"}` },
-			);
-		} catch (e) {
-			toast(e.message, "error");
-		}
-	}
-
-	// ── several sessions ───────────────────────────────────────────────────────────
-	/** A session's status dot: compacting between runs counts as working. */
-	function dotState(a) {
-		return a.status === "idle" && a.compacting ? "working" : a.status;
-	}
-	/** Per computer: will it notify this phone, and if not, why (issue #4). */
-	function notifyLines(body) {
-		if (!connection.machines.length) return;
-		for (const m of connection.machines) {
-			const name = m.name || "Your computer";
-			let line;
-			if (!notifications.push.on) line = `${name} won't notify this phone: notifications are off.`;
-			else if (notifications.notifyOn.get(m.id)) line = `${name} notifies this phone.`;
-			else line = `${name} won't notify this phone: ${m.state !== "online" ? "it isn't reachable right now" : notifications.notifyWhy.get(m.id) || "it doesn't have this phone's subscription yet"}.`;
-			body.appendChild(el("p", "note notify-line", line));
-		}
-	}
-
 	// ── lock-screen notifications ─────────────────────────────────────────────────
 	async function setPush(on) {
 		closeSheet();
@@ -2736,14 +2103,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	}
 
 	// ── computers ──────────────────────────────────────────────────────────────────
-	function awayLine(m) {
-		if (m.state === "revoked") return "Removed this phone";
-		if (!m.lastSeen) return "Not reached yet";
-		const t = new Date(m.lastSeen);
-		const today = t.toDateString() === new Date().toDateString();
-		return `Offline since ${today ? t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : t.toLocaleDateString([], { month: "short", day: "numeric" })}`;
-	}
-
 	function forgetMachine(id) {
 		for (const a of connection.remove(id)) sessions.remove(a);
 		if (!connection.machines.length) return unpaired("You removed every computer");
@@ -3422,9 +2781,13 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		mdNode,
 		openSheet,
 		sheetNow: () => sheets.current,
-		sessionsSheet,
-		modelSheet,
-		menuSheet,
+		sessionsSheet: () => openSessions(stores),
+		documentsSheet: () => documentsSheet(),
+		machineSheet,
+		addComputerSheet: () => addComputerSheet(),
+		unpaired,
+		startVoiceMode: () => $("voiceBtn").click(),
+		voiceSheet: () => window.PiVoice.sheet(),
 		setPush,
 		underChip,
 		loadCurrent,

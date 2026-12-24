@@ -1,21 +1,23 @@
 <!-- The session on screen: its name, what it is doing, its model; and the menu. Also the document's title. -->
 <script lang="ts">
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
+	import { openMenu } from "../../menu/open.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
+	import { getSheetStore } from "../../shared/sheet/sheet.svelte.ts";
+	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
 	import { everySecond } from "../clock.ts";
+	import { openSessions } from "../list/open.ts";
+	import { getModelsStore } from "../model/models.svelte.ts";
+	import { openModels } from "../model/open.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { shortModel, statusLine, type StatusLine } from "../status.ts";
 
-	interface Props {
-		/** Open the list of sessions, the models, the menu. */
-		onsessions: () => void;
-		onmodel: () => void;
-		onmenu: () => void;
-	}
-	const { onsessions, onmodel, onmenu }: Props = $props();
-
+	const toasts = getToastsStore();
+	const sheets = getSheetStore();
 	const connection = getConnectionStore();
 	const sessions = getSessionsStore();
+	const models = getModelsStore();
+	const stores = { toasts, sheets, connection, sessions, models };
 
 	const info = $derived(sessions.session);
 	/** Its pi may be starting a new session: the last status is no longer true. */
@@ -54,7 +56,7 @@
 <svelte:head><title>{title}</title></svelte:head>
 
 <header id="top" class={{ bare: !connection.device }}>
-	<button id="sessionBtn" class="session-btn" aria-haspopup="dialog" aria-label={label} onclick={() => connection.device && onsessions()}>
+	<button id="sessionBtn" class="session-btn" aria-haspopup="dialog" aria-label={label} onclick={() => connection.device && openSessions(stores)}>
 		<span id="statusDot" class="dot {!info || leaving ? 'gone' : line.cls || info.status}" aria-hidden="true"></span>
 		<span class="session-text">
 			<span class="session-line"><span id="sessionName" class="session-name">{name}</span><Icon name="chev-down" class="chev" /></span>
@@ -62,8 +64,8 @@
 		</span>
 		<span id="othersBadge" class="others" hidden></span>
 	</button>
-	<button id="modelBtn" class="model-btn" hidden={!model} aria-label={model && `Model ${model}${info?.thinking ? `, thinking ${info.thinking}` : ""}. Change`} onclick={onmodel}>
+	<button id="modelBtn" class="model-btn" hidden={!model} aria-label={model && `Model ${model}${info?.thinking ? `, thinking ${info.thinking}` : ""}. Change`} onclick={() => openModels(stores)}>
 		{#if model}<span class="label">{shortModel(model)}</span>{/if}
 	</button>
-	<button id="menuBtn" class="icon-btn" aria-label="Menu" aria-haspopup="dialog" hidden={!connection.device} onclick={() => connection.device && onmenu()}><Icon name="more" /></button>
+	<button id="menuBtn" class="icon-btn" aria-label="Menu" aria-haspopup="dialog" hidden={!connection.device} onclick={() => connection.device && openMenu(stores)}><Icon name="more" /></button>
 </header>

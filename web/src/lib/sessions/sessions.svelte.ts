@@ -39,6 +39,8 @@ export interface SessionsStoreInterface {
 
 	/** 0: it needs you, 1: it works, 2: it is idle. */
 	urgency: (info: AgentInfo) => 0 | 1 | 2;
+	/** Why nothing can be asked of a session now, in words; empty while it can. */
+	unavailable: (agent: string) => string;
 	/** Adds a session, or replaces what is known about it. */
 	setAgent: (info: AgentInfo) => void;
 	/** Forgets a session. */
@@ -84,6 +86,11 @@ class SessionsStore implements SessionsStoreInterface {
 	elsewhere = $derived(this.sorted.filter((a) => a.agent !== this.current && this.urgency(a) === 0));
 
 	urgency = (info: AgentInfo) => urgency(info, this.prompts.get(info.agent));
+	unavailable = (agent: string): string => {
+		if (!this.agents.has(agent)) return "This session is no longer shared.";
+		if (this.leaving.has(agent)) return "Reconnecting…";
+		return this.connection.reachable(agent) ? "" : `${this.connection.machineName(agent) || "Its computer"} can't be reached right now.`;
+	};
 
 	setAgent = (info: AgentInfo): void => {
 		this.agents.set(info.agent, info);

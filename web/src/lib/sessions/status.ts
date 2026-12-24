@@ -9,6 +9,11 @@ export interface StatusLine {
 	cls: "waiting" | "working" | "";
 }
 
+/** Its status dot (`.dot`): compacting between runs counts as working. */
+export function dotState(info: AgentInfo): AgentInfo["status"] {
+	return info.status === "idle" && info.compacting ? "working" : info.status;
+}
+
 /** 0:07, 12:34 or 1:02:03. */
 export function elapsed(ms: number): string {
 	const s = Math.max(0, Math.floor(ms / 1000));

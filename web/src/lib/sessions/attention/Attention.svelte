@@ -2,12 +2,12 @@
 <script lang="ts">
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
+	import { getSheetStore } from "../../shared/sheet/sheet.svelte.ts";
 	import { getTranscriptStore } from "../../transcript/transcript.svelte.ts";
+	import { openSessions } from "../list/open.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 
-	/** `onsessions`: open the list of sessions. */
-	const { onsessions }: { onsessions: () => void } = $props();
-
+	const sheets = getSheetStore();
 	const connection = getConnectionStore();
 	const sessions = getSessionsStore();
 	const transcript = getTranscriptStore();
@@ -25,7 +25,7 @@
 	const label = $derived(others.length > 1 ? `${others.length} sessions need you. Show them` : `${first?.name} ${what}. Open`);
 </script>
 
-<button id="attention" class="attention" hidden={!first} aria-label={first && label} onclick={() => (others.length === 1 ? transcript.openAgent(first.agent) : onsessions())}>
+<button id="attention" class="attention" hidden={!first} aria-label={first && label} onclick={() => (others.length === 1 ? transcript.openAgent(first.agent) : openSessions({ sheets, connection }))}>
 	{#if first}
 		<Icon name="alert" />
 		<span class="grow">{before}<b>{first.name}</b> {what}</span>

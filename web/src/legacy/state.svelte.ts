@@ -63,7 +63,6 @@ function wrap({ connection, sessions, transcript }: Stores) {
 		attachments: [] as unknown[],
 		/** A message from the composer is on its way (`sending()`). */
 		sending: false,
-		models: null as unknown,
 		/** Computers offered by another of yours, waiting for "Add". */
 		offers: [] as unknown[],
 		/** An offer already accepted from its notification. */
