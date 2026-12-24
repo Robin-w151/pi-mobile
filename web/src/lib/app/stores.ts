@@ -1,0 +1,37 @@
+// The app's stores. The layout creates them once, and every component below it gets them with get…Store().
+
+import { setComposerStore, type ComposerStoreInterface } from "../composer/composer.svelte.ts";
+import { setConnectionStore, type ConnectionStoreInterface } from "../connection/connection.svelte.ts";
+import { setNotificationsStore, type NotificationsStoreInterface } from "../notifications/notifications.svelte.ts";
+import { setModelsStore } from "../sessions/model/models.svelte.ts";
+import { setSessionsStore, type SessionsStoreInterface } from "../sessions/sessions.svelte.ts";
+import { setSheetStore, type SheetStoreInterface } from "../shared/sheet/sheet.svelte.ts";
+import { setToastsStore, type ToastsStoreInterface } from "../shared/toasts/toasts.svelte.ts";
+import { setImagesStore, type ImagesStoreInterface } from "../transcript/images/images.svelte.ts";
+import { setTranscriptStore, type TranscriptStoreInterface } from "../transcript/transcript.svelte.ts";
+
+export interface Stores {
+	toasts: ToastsStoreInterface;
+	sheets: SheetStoreInterface;
+	connection: ConnectionStoreInterface;
+	sessions: SessionsStoreInterface;
+	transcript: TranscriptStoreInterface;
+	images: ImagesStoreInterface;
+	notifications: NotificationsStoreInterface;
+	composer: ComposerStoreInterface;
+}
+
+/** Call it while the layout initialises. The old scripts need what it returns. */
+export function setStores(): Stores {
+	// In this order: a store gets the ones it needs, which were created before it.
+	const toasts = setToastsStore();
+	const sheets = setSheetStore();
+	const connection = setConnectionStore();
+	const sessions = setSessionsStore();
+	setModelsStore();
+	const transcript = setTranscriptStore();
+	const images = setImagesStore();
+	const notifications = setNotificationsStore();
+	const composer = setComposerStore();
+	return { toasts, sheets, connection, sessions, transcript, images, notifications, composer };
+}

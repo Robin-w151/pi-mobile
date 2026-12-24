@@ -36,7 +36,7 @@
 			shown: false,
 			ui: "idle",
 			cap: null,
-			/** The chunks on their way to the computer (voice-core.js DraftUplink). */
+			/** The chunks on their way to the computer (lib/voice/core.ts DraftUplink). */
 			up: null,
 			frames: [],
 			following: false,
@@ -292,19 +292,20 @@
 	const saved = () => D.typed ?? D.view?.markdown ?? "";
 
 	/**
-	 * Send sends the draft to the session on screen, as the composer always does (the draft sheet is the
-	 * composer, which stays as it is when you switch sessions), with any images and files attached in it.
+	 * Send sends the draft to the session on screen when you tap it, as the composer always does (the draft sheet
+	 * is the composer, which stays as it is when you switch sessions), with any images and files attached in it.
 	 */
 	async function send() {
 		if (!canSend()) return;
 		const d = D;
+		const agent = app().S.current;
 		// A file picked a moment ago may still be reading: it goes with the draft.
 		await app().attachmentsRead();
 		if (D !== d || !canSend()) return;
 		const md = markdown();
 		if (!md.trim()) return setUi(d.ui, "The draft is empty. Keep as text closes it.");
 		const sent = app().S.attachments.slice();
-		if (!(await app().sendText(md, app().images(), app().S.current, app().files()))) return;
+		if (!(await app().sendText(md, app().images(), agent, app().files()))) return;
 		app().clearAttachments(sent);
 		if (D === d) close("sent");
 	}

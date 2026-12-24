@@ -36,6 +36,8 @@ export default defineConfig({
 			},
 		),
 	],
+	// `npm run dev` serves the app with hot reload; its hub is the scripted one from `npm run ui`.
+	server: { proxy: { "/api": "http://127.0.0.1:7979" } },
 	// Ship app.css as written: a minifier drops prefixes and fallbacks it thinks no browser needs.
 	build: { cssMinify: false },
 });

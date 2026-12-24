@@ -110,7 +110,7 @@
 	const dict = { rec: null, stream: null, chunks: [], started: 0, raf: 0, last: null, busy: false, analyser: null, held: false, levels: [], mode: "dictate" };
 
 	async function startDictation(held) {
-		// While a message is on its way the mic is off (app.js sending()).
+		// While a message is on its way the mic is off (the composer store's `sending`).
 		if (dict.busy || dict.rec || Draft()?.busy() || app().S.sending) return;
 		dict.held = held;
 		dict.mode = Draft()?.refining() ? "edit" : "dictate";
@@ -2029,6 +2029,7 @@
 
 	async function voiceSheet() {
 		const a = app();
+		const from = a.sheetNow();
 		let info = cachedPersonas();
 		try {
 			info = await a.speechCall("voices", {});
@@ -2036,6 +2037,7 @@
 		} catch (e) {
 			if (!info) return a.toast(/unknown request/.test(e.message) ? "Update pi-mobile on the computer to choose a voice." : e.message, "error");
 		}
+		if (a.sheetNow() !== from) return; // you went on meanwhile
 		a.openSheet(
 			(body) => {
 				const g = a.group(body);

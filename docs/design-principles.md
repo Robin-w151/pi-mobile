@@ -2,7 +2,7 @@
 
 For anyone, person or agent, changing the phone app in `web/`. Read with [ui.md](ui.md), the design system: **tokens, type, components, patterns, past mistakes and the checks** (`npm run ui`, `npm run shots`). This page explains **why** the app looks and behaves the way it does, how the voice surfaces work, and what "done" means for a UI change. Where the two overlap, `ui.md` wins on tokens and this page on behaviour.
 
-The app is a SvelteKit app (`web/`), built to static files that the hub serves under a strict CSP. Its page is one Svelte component; the logic is still plain JavaScript in `web/src/legacy/` (`app.js`, `voice.js`, `voice-core.js` and others) and moves to Svelte step by step. Svelte, SvelteKit and Vite are build tools: the phone gets one script and one stylesheet, and loads nothing from anywhere else. Keep new dependencies out of what the phone downloads.
+The app is a SvelteKit app (`web/`), built to static files that the hub serves under a strict CSP. Its page is one Svelte component; shared state is in rune stores and logic without UI in typed modules, both in `web/src/lib/`, and the rest is still plain JavaScript in `web/src/legacy/` (`app.js`, `voice.js`, `draft.js`) and moves to Svelte step by step. Svelte, SvelteKit and Vite are build tools: the phone gets one script and one stylesheet, and loads nothing from anywhere else. Keep new dependencies out of what the phone downloads.
 
 **The product in one line: pi on your phone, used in glances and by voice, by someone whose attention is mostly elsewhere.** Every rule below follows from that.
 
@@ -27,7 +27,7 @@ If a change only works with full attention and two hands, it is wrong for this a
 4. **One colour language, everywhere.** A colour means the same thing in the app, in dictation and in voice mode: **blue** is you and what you can tap (your messages, the recorder, listening, primary buttons), **violet** is pi working (the "Working" status, running steps, distilling, the working orb), **teal** is pi speaking, **amber** is pi needing you, **green** is done, **red** is stop, failure and irreversible answers, **grey** is off. The tokens are `--you`, `--busy`, `--speak`, `--needs`, `--ok`, `--danger`/`--err` and `--off` (`ui.md`).
 5. **Nothing is lost.** Text survives reconnects; dictation offers raw and undo; irreversible voice confirmations have an undo window; errors say what to do next.
 6. **Calm by default.** A toast or an inline line before a modal; a state label before a spinner; animation explains state, never decorates.
-7. **One truth.** The terminal, the phone and the voice say the same thing about a session: voice mode's header shows the app's own status line (`statusLine` in `app.js`). The phone never invents state the hub did not send.
+7. **One truth.** The terminal, the phone and the voice say the same thing about a session: voice mode's header shows the app's own status line (`statusLine` in `web/src/lib/sessions/status.ts`). The phone never invents state the hub did not send.
 8. **Tokens only.** Every colour, radius, shadow and easing comes from the tokens in `ui.md`. Voice mode follows the system theme like every other view, so its header, question card, buttons and settings sheet are the app's components; only the orb draws with the vivid `--d-*` state colours in both themes.
 9. **One component per job.** A question from pi is the `.prompt` card wherever it appears (transcript or voice mode); a two-way choice is `.seg`; a session header is `.session-btn`. Do not restyle a copy; extend the component.
 
@@ -63,7 +63,7 @@ Voice mode exists for eyes-busy use. The screen is glanced at or hit blindly; so
 - **The question card** (`#vAsk`) is the app's `.prompt` card: "pi asks", the title, the message, tap answers when you can glance; destructive answers are `.danger` ("Yes, do it") in both places. During the undo window it shows "Going ahead", the action, a shrinking amber bar, Cancel (primary) and Do it now.
 - **Two controls at the bottom, labelled**: Mute and a red End, 68–72 px, centred in the thumb zone; the circle above is the third control (push to talk). Settings that rarely change (Eyes-free | Can glance, Open mic | Push to talk, the voice) live in a Voice settings sheet behind the header button, and can be said aloud ("push to talk", "I can glance"). Icons come from the app's sprite.
 - **Say it once**: while pi's question card is on screen, pi's caption gives way after the question is spoken; the card is the question.
-- **Sound is part of the UI.** Earcons live in `voice-core.js` `EARCONS` (listen, heard, working tick, attention, done, failed, off). A new state the user must notice gets a sound, not only a colour; keep the set small so each stays learnable.
+- **Sound is part of the UI.** Earcons live in `web/src/lib/voice/core.ts` `EARCONS` (listen, heard, working tick, attention, done, failed, off). A new state the user must notice gets a sound, not only a colour; keep the set small so each stays learnable.
 
 ## 5. Motion
 
@@ -85,7 +85,7 @@ Voice mode exists for eyes-busy use. The screen is glanced at or hit blindly; so
 - **iOS**: inputs at 16 px or more (smaller zooms the page); safe-area insets on every fixed edge; `navigator.vibrate` does nothing; a native switch toggled inside a user gesture gives a haptic tick (Safari 18+), so haptics confirm presses but never notify; the mic needs HTTPS and stops when the screen locks; Web Push needs the Home Screen app.
 - **CSP** (`src/hub.ts`): `default-src 'self'`, images `data:`/`blob:`, media `blob:`. Inline scripts run only from `index.html`, by the hash the hub takes of each; never `'unsafe-inline'`. No external fonts, scripts or CDNs.
 - **Performance**: instant on a mid-range phone over a tunnel. Batch DOM writes, render streams on a timer, no layout reads in per-frame loops.
-- **Logic that can be pure belongs in a testable module** (`web/src/legacy/voice-core.js` is loaded by both the browser and `node --test`).
+- **Logic that can be pure belongs in a testable module** (`web/src/lib/voice/core.ts` is imported by both the app and the tests).
 
 ## 8. Done means
 

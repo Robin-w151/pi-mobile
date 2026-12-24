@@ -31,6 +31,8 @@ These sheets read the stores directly, so `liveSheet` can go once no old sheet u
 - Move the position rules of `placeCite` to `transcript/cite/position.ts`, a plain module that takes rectangles and returns a position, so they can be unit-tested.
 - `placeCite()` no longer needs the hook from story 04: the Cite button reads the sheet store.
 - Reuse the attachments component from story 08 and the Markdown action from story 06.
+- Noticed in story 05, older than this epic: the `documents` shot step fails at width 280. Look at it while moving the documents.
+- From story 08: removing the last attachment in the composer leaves the focus nowhere (older than this epic). `Attachments.svelte` is shared with the edit sheet, so fix it for both.
 
 ## Testing
 - Unit tests for the Cite position: below, above, at the edge, beside the arrows, under the connection chip.

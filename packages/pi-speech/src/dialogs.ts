@@ -1,6 +1,6 @@
 // pi's questions by voice in the terminal: an extension dialog (select, confirm, input) raised while
 // voice mode is on is read out and can be answered aloud. The rules are the phone's
-// (web/src/legacy/voice-core.js answerFor/speakPrompt): at most two options at a time, and an irreversible
+// (web/src/lib/voice/core.ts answerFor/speakPrompt): at most two options at a time, and an irreversible
 // action needs its name in the answer ("yes, deploy"), never a bare "yeah".
 
 export interface VoicePrompt {

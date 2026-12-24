@@ -1,0 +1,198 @@
+// Scrolling the transcript: it follows new content at the end, stays put while you read, and its two arrows go to your
+// previous message and to the end.
+//
+// It follows the reader, not the distance to the end: deciding by "near the end" on every 80 ms stream tick yanked a
+// slow scroll up back down before it got 120 px away. Any move up lets go, and so does opening thinking or a tool card
+// that then reaches past the screen (it is read from its start); coming back to the very end, or the arrow down, picks
+// it up again. A finger on the transcript holds it still: setting scrollTop under a drag fights the drag.
+
+/** Room between the transcript's edges and the arrows, and between the top edge and the message the up arrow goes to. */
+const NAV_GAP = 12;
+
+export interface ScrollInterface {
+	/** Away from the end: the arrow down shows. */
+	readonly awayFromEnd: boolean;
+	/** One of your messages is above the view: the arrow up shows. */
+	readonly hasPrevious: boolean;
+	/** Whether new content should pull the transcript down now. */
+	readonly following: boolean;
+
+	/** On the scroller. The lists in it must be there already. */
+	attach: (scroller: HTMLElement) => () => void;
+	toEnd: () => void;
+	/** Goes back to your previous message, put at the top of the view. Repeated taps step further back. */
+	toPrevious: () => void;
+	/** After something new was drawn: shows the end if it follows, else looks at the arrows again. */
+	follow: () => void;
+	/** Puts an element in the middle and stays there: content that loads late would otherwise pull the view down. */
+	holdOn: (id: string) => void;
+	/** Does what `draw` does above the view; what is on screen stays in place. */
+	keepPlace: (draw: () => void) => void;
+	/** The connection chip came or went over the top edge. The page passes it on from Banner.svelte. */
+	underChip: (shown: boolean) => void;
+}
+
+export class Scroll implements ScrollInterface {
+	awayFromEnd = $state(false);
+	hasPrevious = $state(false);
+	private scroller?: HTMLElement;
+	private on = true;
+	private top = 0;
+	private touching = false;
+	private frame = 0;
+
+	constructor(
+		/** Whether a session is on screen; without one no arrow shows. */
+		private readonly inUse: () => boolean,
+		/** What is on screen may have moved. */
+		private readonly moved: () => void,
+	) {}
+
+	get following(): boolean {
+		return this.on && !this.touching;
+	}
+
+	toEnd = (): void => {
+		const s = this.scroller;
+		if (!s) return;
+		s.scrollTop = s.scrollHeight;
+		this.on = true;
+		this.top = s.scrollTop;
+		this.look();
+	};
+	toPrevious = (): void => {
+		const s = this.scroller;
+		const message = this.previous();
+		if (!s || !message) return this.look();
+		this.on = false;
+		s.scrollTop += message.getBoundingClientRect().top - s.getBoundingClientRect().top - NAV_GAP;
+		this.top = s.scrollTop;
+		this.look();
+	};
+	follow = (): void => {
+		if (this.following) this.toEnd();
+		else this.look();
+	};
+	holdOn = (id: string): void => {
+		const s = this.scroller;
+		const node = document.getElementById(id);
+		if (!s || !node) return;
+		node.scrollIntoView({ block: "center" });
+		this.on = false;
+		this.top = s.scrollTop;
+		this.look();
+	};
+	keepPlace = (draw: () => void): void => {
+		const s = this.scroller;
+		if (!s) return draw();
+		const fromEnd = s.scrollHeight - s.scrollTop;
+		draw();
+		s.scrollTop = s.scrollHeight - fromEnd;
+		this.look();
+	};
+	/** At the very top nothing is kept in place: there, the room for the chip is the point. */
+	underChip = (shown: boolean): void => {
+		const s = this.scroller;
+		if (!s) return;
+		const pad = () => parseFloat(getComputedStyle(s).paddingTop);
+		const before = pad();
+		const top = s.scrollTop;
+		s.classList.toggle("under-chip", shown);
+		if (top > 0) s.scrollTop = top + pad() - before;
+		this.moved();
+	};
+
+	/**
+	 * Your message above the top of the view: the last whose top is above it (a long one you are in the middle of
+	 * counts, it goes to its start). Walks back from the end, so there it stops after a node or two.
+	 */
+	private previous(): Element | null {
+		const top = this.scroller!.getBoundingClientRect().top + NAV_GAP / 2;
+		let node = this.scroller!.querySelector("#transcript")!.lastElementChild;
+		while (node && !(node.matches(".msg.user") && node.getBoundingClientRect().top < top)) node = node.previousElementSibling;
+		return node;
+	}
+	/**
+	 * Which arrows show, once a frame: after scrolling, pi's events, and whenever the transcript or its content changes
+	 * size (cards opening, images loading, the keyboard, rotating). On a transcript too short for both (landscape with
+	 * the keyboard up) the up arrow gives way.
+	 */
+	private look(): void {
+		this.moved();
+		this.frame ||= requestAnimationFrame(() => {
+			this.frame = 0;
+			const s = this.scroller;
+			if (!s) return;
+			const inUse = this.inUse();
+			this.awayFromEnd = inUse && s.scrollHeight - s.scrollTop - s.clientHeight >= 120;
+			this.hasPrevious = inUse && s.clientHeight >= 140 && !!this.previous();
+		});
+	}
+	private atEnd(): boolean {
+		const s = this.scroller!;
+		return s.scrollHeight - s.scrollTop - s.clientHeight < 4;
+	}
+
+	attach = (s: HTMLElement): (() => void) => {
+		this.scroller = s;
+		const gone = new AbortController();
+		const on = <K extends keyof HTMLElementEventMap>(node: Element, type: K, listener: (e: HTMLElementEventMap[K]) => void, options: AddEventListenerOptions = {}) =>
+			node.addEventListener(type, listener as EventListener, { signal: gone.signal, passive: true, ...options });
+
+		// The top arrow and the connection chip sit just under the scroller's top edge, which moves with the attention
+		// bar and the keyboard. offsetTop is the layout position: iOS scrolling the page as the keyboard opens doesn't
+		// change it (#app isn't positioned, so it counts from the page's top).
+		const root = document.documentElement.style;
+		root.setProperty("--nav-gap", `${NAV_GAP}px`);
+		const sizes = new ResizeObserver(() => {
+			root.setProperty("--scroller-top", `${s.offsetTop}px`);
+			this.look();
+		});
+		// Content growing or shrinking without a scroll (a card opening, an image loading) moves the end too.
+		for (const n of [s, ...s.querySelectorAll("#transcript, #liveTools")]) sizes.observe(n);
+
+		on(s, "scroll", () => {
+			// At the very end (also when shrinking content clamps scrollTop there) it follows again; any move up, by
+			// finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone.
+			if (this.atEnd()) this.on = true;
+			else if (s.scrollTop < this.top) this.on = false;
+			this.top = s.scrollTop;
+			this.look();
+		});
+		on(s, "wheel", (e) => {
+			if (e.deltaY < 0) this.on = false;
+		});
+		// The end of a touch goes to the node it started on, also once that node has left the page, and then it no
+		// longer reaches the scroller: streamed text is redrawn every 80 ms and a step replaces the call pi was
+		// writing. So the touched node is told too, or the hold would never let go.
+		const release = (e: TouchEvent) => {
+			if (!e.touches.length) this.touching = false;
+		};
+		on(s, "touchstart", (e) => {
+			this.touching = true;
+			for (const type of ["touchend", "touchcancel"] as const) on(e.target as Element, type, release, { once: true });
+		});
+		on(s, "touchend", release);
+		on(s, "touchcancel", release);
+		// Opening thinking or a tool card is for reading it from the start: it lets go, unless what opened still ends on
+		// screen. Checked after its own toggle handler, which draws live thinking.
+		on(
+			s.querySelector("#transcript")!,
+			"click",
+			(e) => {
+				const d = (e.target as Element).closest("summary")?.parentElement as HTMLDetailsElement | undefined;
+				if (d?.tagName !== "DETAILS" || d.open) return;
+				this.on = false;
+				on(d, "toggle", () => requestAnimationFrame(() => this.atEnd() && (this.on = true)), { once: true });
+			},
+			{ capture: true },
+		);
+		return () => {
+			gone.abort();
+			sizes.disconnect();
+			cancelAnimationFrame(this.frame);
+			this.frame = 0;
+			this.scroller = undefined;
+		};
+	};
+}

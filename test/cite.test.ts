@@ -1,12 +1,8 @@
-// Quoting selected text into the message box (web/src/legacy/cite.js), loaded the way the browser loads it.
+// Quoting selected text into the message box (web/src/lib/transcript/cite/cite.ts).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-
-// A browser script, not a module: importing runs it and it sets globalThis.PiCite.
-const script = "../web/src/legacy/cite.js";
-await import(script);
-const C = (globalThis as any).PiCite;
+import * as C from "../web/src/lib/transcript/cite/cite.ts";
 
 test("a selection becomes a Markdown quote, one > per line", () => {
 	assert.equal(C.quote("one line"), "> one line");

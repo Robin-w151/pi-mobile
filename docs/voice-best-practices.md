@@ -101,16 +101,16 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: product decision from the user ("no-one speaks about variable names over voice mode"); consistent with Grice's maxim of quantity and Google's conversation design ([learn about conversation](https://developers.google.com/assistant/conversation-design/learn-about-conversation)). *Measured*: briefs like "When the user is missing, the authentication module throws an error saying no user was found for that ID."
 
 ### 4.3 Lead with the outcome; keep it short; at most two options
-**What:** first sentence is the outcome; eyes-busy ≤ 2 sentences (~30 words), glance ≤ 3; questions answerable with yes, no or a short phrase; dialog options read two at a time ("or say *more options*"). `BRIEF_SYSTEM`, `speakPrompt` in `web/src/legacy/voice-core.js`.
+**What:** first sentence is the outcome; eyes-busy ≤ 2 sentences (~30 words), glance ≤ 3; questions answerable with yes, no or a short phrase; dialog options read two at a time ("or say *more options*"). `BRIEF_SYSTEM`, `speakPrompt` in `web/src/lib/voice/core.ts`.
 **Evidence:** *Source*: rule of three and limited spoken lists ([Google](https://design.google/library/rule-of-three), [Alexa list patterns](https://developer.amazon.com/en-US/alexa/alexa-haus/patterns-and-components/patterns-lists)); listeners have ~8 s to act after a list.
 **Exception:** a caveat that changes what you do next (something irreversible, a risk to production, data or security, an assumption the work rests on) is always said, even past the length limit, and never deferred to "more". The length limits are cognitive-load targets; a missed caveat cannot be recovered. *Source*: the minimum-sufficient-output policy (pi-minimum-sufficient-output), which keeps such caveats visible "whatever the length pressure".
 
 ### 4.4 Tool activity is not news, except significant actions
-**What:** reads, searches, edits and routine commands stay silent. Actions touching production or data, deployments, shared history, deletions, external services or money are "significant": the voice knows when one runs, and a failure is announced with a tone and one sentence. `SIGNIFICANT` in `speech.ts` and `voice-core.js`.
+**What:** reads, searches, edits and routine commands stay silent. Actions touching production or data, deployments, shared history, deletions, external services or money are "significant": the voice knows when one runs, and a failure is announced with a tone and one sentence. `SIGNIFICANT` in `speech.ts` and `web/src/lib/voice/core.ts`.
 **Evidence:** *Source*: product decision from the user; Codex's prompt allows progress updates only when "brief, grounded, and genuinely useful".
 
 ### 4.5 Sounds for state, words for news
-**What:** short earcons for listening, heard-you, working (a soft tick every 6 s), needs you, done, failed, off. Speech only when something changes what you do next. `EARCONS` in `voice-core.js`.
+**What:** short earcons for listening, heard-you, working (a soft tick every 6 s), needs you, done, failed, off. Speech only when something changes what you do next. `EARCONS` in `web/src/lib/voice/core.ts`.
 **Evidence:** *Source*: earcons don't interfere with understanding concurrent speech; hierarchical earcons are learnable ([Brewster](https://eprints.gla.ac.uk/3247/1/using22_non_speech.pdf), [CHI](https://dl.acm.org/doi/pdf/10.1145/1518701.1518932), [review](https://www.tandfonline.com/doi/full/10.1080/25742442.2023.2219201)).
 
 ### 4.6 Never announce, just act
@@ -141,7 +141,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: OpenAI VAD guide ([docs](https://developers.openai.com/api/docs/guides/realtime-vad)); end-of-turn is judged on latency versus false cut-offs ([LiveKit](https://livekit.com/blog/solving-end-of-turn-detection)). *Observed*: eagerness `low` never closed a turn on our test audio.
 
 ### 5.3 Soft barge-in: duck, then decide
-**What:** when you make a sound over pi, its voice drops to 20% at once; it stops after ~800 ms of voiced speech, or when your words turn out to mean something. "Mm-hmm", coughs and pi's own echo leave it talking. `clientTurns`, `clientVadFrame`, `duck`, `hardInterrupt` in `web/src/legacy/voice.js`; `isBackchannel` in `voice-core.js`.
+**What:** when you make a sound over pi, its voice drops to 20% at once; it stops after ~800 ms of voiced speech, or when your words turn out to mean something. "Mm-hmm", coughs and pi's own echo leave it talking. `clientTurns`, `clientVadFrame`, `duck`, `hardInterrupt` in `web/src/legacy/voice.js`; `isBackchannel` in `web/src/lib/voice/core.ts`.
 **Why:** about half the sounds that trip a voice detector while an assistant talks are backchannels, coughs or noise; listeners backchannel ~7× more often than they interrupt.
 **Evidence:** *Source*: [Deepgram on backchannels vs interruptions](https://deepgram.com/learn/backchannels-vs-interruptions-voice-agents) (45% false triggers); [LiveKit adaptive interruption](https://livekit.com/blog/adaptive-interruption-handling) (rejects 51% of VAD barge-ins); Hume `min_interruption_ms` default 800 ([docs](https://dev.hume.ai/docs/speech-to-speech-evi/configuration/interruption.mdx)). *Measured*: "mm-hmm" ignored (0 cancels); ducking 177 ms after you start; interruption committed and answered.
 **Note:** the realtime server clears the assistant's audio on any detected speech regardless of `interrupt_response` ([community bug report](https://community.openai.com/t/issues-with-realtime-turn-taking/1369161)). So while pi speaks, server VAD is switched off and the phone does turn-taking; it hands back when pi is silent.
@@ -151,7 +151,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Observed*: an earlier version discarded a quick "Stop." spoken over pi's "…say stop to cancel" as a backchannel, and the deploy went ahead. Now it cancels (`confirm=false`).
 
 ### 5.5 Local commands are instant
-**What:** "stop", "repeat", "status", "shorter", "go on", "yes/no", "option two", "what can I say?" are recognised on the phone; "stop" aborts pi before the model has answered. `parseCommand` in `voice-core.js`.
+**What:** "stop", "repeat", "status", "shorter", "go on", "yes/no", "option two", "what can I say?" are recognised on the phone; "stop" aborts pi before the model has answered. `parseCommand` in `web/src/lib/voice/core.ts`.
 **Evidence:** *Source*: in the Alexa study the only fast responses users got were "stop" during agent speech ([SemDial 2025](https://www.semdial.org/anthology/Z25-Barthel_semdial_3315.pdf)).
 
 ### 5.6 Turn styles for the context
@@ -163,7 +163,7 @@ The practices the voice features are built on, where each lives in the code, why
 ## 6. Voice mode: safety
 
 ### 6.1 Explicit confirmation for high-consequence actions only
-**What:** permission dialogs are read out and answered by voice or tap; irreversible or outward-facing actions need the action named ("yes, deploy"); a bare "yeah" is refused by the phone even if the model tries to accept it. `answerFor`, `isDestructive` in `voice-core.js`.
+**What:** permission dialogs are read out and answered by voice or tap; irreversible or outward-facing actions need the action named ("yes, deploy"); a bare "yeah" is refused by the phone even if the model tries to accept it. `answerFor`, `isDestructive` in `web/src/lib/voice/core.ts`.
 **Evidence:** *Source*: confirm explicitly only when misunderstanding is costly; otherwise implicitly ([Google confirmations](https://developers.google.com/assistant/conversation-design/confirmations), [Alexa: be trustworthy](https://developer.amazon.com/en-US/alexa/alexa-haus/design-principles/be-trustworthy)). *Measured*: the model called `answer_question("yes")` on "Yeah."; the phone refused; "Yes, deploy" confirmed.
 
 ### 6.2 Ask once, with an undo window

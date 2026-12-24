@@ -5,7 +5,9 @@
 //
 // Control it on stdin: `work` starts a streaming turn with a running tool, `ask` opens a confirm
 // dialog, `think` streams a long thinking block (as a reasoning model does) and then an answer,
-// `pick` a select, `done` finishes the turn, `quiet` empties the second session.
+// `write` streams a long answer (Markdown, for test/ui/perf.mjs),
+// `turn` streams a message with several blocks, then runs its tool, whose output grows until `turn end` (`turn fail`),
+// `pick` a select, `type` a text field; questions add up. `answer` answers the oldest in the terminal. `done` finishes the turn, `quiet` empties the second session.
 // Composer dictation longer than a chunk becomes a draft through the real drafting engine with a
 // scripted recogniser and models (set `window.PiDraftDebug = { minMs: 1500, maxMs: 2500 }` in the
 // page for short chunks). `renew` starts a new session in the first pi (as /new does), `quit` ends it.
@@ -16,6 +18,7 @@
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
 // `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents (until `old pi off`).
+// `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
 // `realtime off` / `realtime on` set `realtime` in the laptop's voice config (the phone sees it on its next resync, e.g. a reload).
 
@@ -26,7 +29,7 @@ import { createInterface } from "node:readline";
 import { Hub } from "../../src/hub.ts";
 import { HubLink } from "../../src/link.ts";
 import { listDocuments, readDocument } from "../../src/documents.ts";
-import type { AgentInfo, Item } from "../../src/protocol.ts";
+import type { AgentInfo, Item, Prompt } from "../../src/protocol.ts";
 import { DeviceStore, OfferStore, PushStore } from "../../src/store.ts";
 import { personaList } from "../../packages/pi-speech/src/personas.ts";
 import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../../packages/pi-speech/src/drafting.ts";
@@ -190,6 +193,9 @@ interface Fake {
 	items: Item[];
 	link?: HubLink;
 	n: number;
+	/** The message pi is writing, and the tools that run: a snapshot has them. */
+	streaming?: { id: string; blocks: any[] };
+	tools?: Map<string, { id: string; name: string; title: string; output: string }>;
 	/** The transcript before `compact`, for `uncompact`. */
 	uncompacted?: Item[];
 }
@@ -305,11 +311,33 @@ const drafts = new PhoneDrafts({
 	dir: () => join(dir, "drafts"),
 });
 
-function snapshotOf(f: Fake) {
-	return { n: f.n, info: f.info, items: f.items, start: 0, total: f.items.length, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
+/** As pi does (src/bridge.ts): the last `limit` items, or those before item `before`. */
+function snapshotOf(f: Fake, p: { limit?: number; before?: number }) {
+	const end = p.before ?? f.items.length;
+	const start = Math.max(0, end - (p.limit ?? 120));
+	return { n: f.n, info: f.info, items: f.items.slice(start, end), start, total: f.items.length, streaming: f.streaming, tools: [...(f.tools?.values() ?? [])], prompts: prompts.get(f.info.agent) ?? [] };
+}
+
+/** What a snapshot taken right after `ev` says is going on (src/bridge.ts). */
+function goesOn(f: Fake, ev: any): void {
+	const s = f.streaming;
+	const tools = (f.tools ??= new Map());
+	if (ev.type === "stream_start") f.streaming = { id: ev.key, blocks: [] };
+	else if (ev.type === "stream" && s?.id === ev.key) {
+		const b = (s!.blocks[ev.i] ??= ev.kind === "tool" ? { t: "tool", id: "", name: ev.name, title: "", args: "" } : { t: ev.kind, text: "" });
+		b[ev.kind === "tool" ? "args" : "text"] += ev.delta;
+	} else if (ev.type === "item" && s && s.id === ev.replaces) f.streaming = undefined;
+	else if (ev.type === "tool_start") tools.set(ev.id, { id: ev.id, name: ev.name, title: ev.title, output: "" });
+	else if (ev.type === "tool_update" && tools.has(ev.id)) tools.get(ev.id)!.output = ev.output;
+	else if (ev.type === "tool_end") tools.delete(ev.id);
+	else if (ev.type === "reset") {
+		f.streaming = undefined;
+		tools.clear();
+	}
 }
 
 function emit(f: Fake, ev: any): void {
+	goesOn(f, ev);
 	f.link?.send({ t: "ev", ev: { ...ev, n: ++f.n } });
 }
 
@@ -319,7 +347,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 		secret,
 		info: () => f.info,
 		onRequest: (m, p) => {
-			if (m === "snapshot") return held ? new Promise<void>((r) => held!.push(r)).then(() => snapshotOf(f)) : snapshotOf(f);
+			if (m === "snapshot") return held ? new Promise<void>((r) => held!.push(r)).then(() => snapshotOf(f, p)) : snapshotOf(f, p);
 			if (m === "models")
 				return {
 					current: f.info.model,
@@ -374,6 +402,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			}
 			if (m === "commands") return [{ name: "review", description: "Review the current diff" }, { name: "compact", description: "Compact the conversation context" }];
 			if (m === "answer") {
+				console.log(`answer ${f.info.agent} ${JSON.stringify(p.value)}`);
 				prompts.set(f.info.agent, (prompts.get(f.info.agent) ?? []).filter((x) => x.id !== p.id));
 				emit(f, { type: "prompt_end", id: p.id, by: "remote" });
 				f.info = { ...f.info, status: "working" };
@@ -514,6 +543,41 @@ function manyOff(): void {
 		fakes.splice(fakes.indexOf(f), 1);
 	}
 }
+
+// A long session (`long` on stdin). Seven items a turn, so that parts of 120 also begin with a tool's result, whose
+// call comes only with the part before.
+function longOn(): void {
+	if (fakes.some((f) => f.info.agent === "f-long")) return;
+	const turn = (n: number): Item[] => {
+		const ts = now - (72 - n) * 60_000;
+		const id = `l${n}`;
+		const fails = n % 5 === 4;
+		return [
+			{ k: "user", id: `${id}u`, text: `Part ${n + 1}: are the totals of this month right?`, images: 0, ts },
+			{
+				k: "assistant",
+				id: `${id}a`,
+				ts: ts + 1000,
+				stop: "toolUse",
+				blocks: [
+					{ t: "thinking", text: `Part ${n + 1} sums with \`add()\`. Read it first, then run its tests.` },
+					{ t: "text", text: "Let me look at how it is computed." },
+					{ t: "tool", id: `${id}r`, name: "read", title: `src/part_${n + 1}.py`, args: "" },
+					{ t: "tool", id: `${id}b`, name: "bash", title: `pytest -q tests/test_part_${n + 1}.py`, args: "" },
+				],
+			},
+			{ k: "tool", id: `${id}r`, name: "read", output: "def total(lines):\n    return sum(line.amount for line in lines)\n".repeat(8), isError: false, truncated: false, ts: ts + 2000 },
+			{ k: "tool", id: `${id}b`, name: "bash", output: fails ? "FAILED test_total - assert 3 == 4\n1 failed in 0.31s" : "42 passed in 0.31s", isError: fails, truncated: false, ts: ts + 3000 },
+			{ k: "assistant", id: `${id}c`, ts: ts + 4000, stop: "toolUse", blocks: [{ t: "tool", id: `${id}e`, name: "edit", title: `src/part_${n + 1}.py`, args: "" }] },
+			{ k: "tool", id: `${id}e`, name: "edit", output: "", diff: "@@ -1,4 +1,4 @@\n def total(lines):\n     amounts = [line.amount for line in lines]\n-    return round(sum(amounts))\n+    return round(sum(amounts), 2)", isError: false, truncated: false, ts: ts + 5000 },
+			{ k: "assistant", id: `${id}d`, ts: ts + 6000, stop: "stop", blocks: [{ t: "text", text: md }] },
+		];
+	};
+	const f: Fake = { info: { ...fakes[0]!.info, agent: "f-long", pid: 400, sessionId: "sl", name: "report", task: "Check the totals month by month", cwd: "/Users/you/work/report", status: "idle", last: undefined, active: now - 24 * 3_600_000 }, items: Array.from({ length: 72 }, (_, n) => turn(n)).flat().slice(0, 500), n: 0 };
+	fakes.push(f);
+	link(f, config, SECRET);
+}
+
 async function work(): Promise<void> {
 	api.info = { ...api.info, status: "working", since: Date.now() - 4000, active: Date.now() };
 	emit(api, { type: "info", info: api.info });
@@ -556,6 +620,72 @@ async function think(): Promise<void> {
 	emit(api, { type: "info", info: api.info });
 }
 
+// A long answer: 150 pieces at pi-mobile's 60 ms batching, with headings, lists, a table and code.
+async function write(): Promise<void> {
+	api.info = { ...api.info, status: "working", since: Date.now(), active: Date.now() };
+	emit(api, { type: "info", info: api.info });
+	const key = `s7${Date.now().toString(36)}`;
+	emit(api, { type: "stream_start", key, ts: Date.now() });
+	const text = Array.from({ length: 6 }, (_, i) => `## Part ${i + 1}\n\n${md}\n\n`).join("");
+	const step = Math.ceil(text.length / 150);
+	for (let i = 0; i < text.length; i += step) {
+		emit(api, { type: "stream", key, i: 0, kind: "text", delta: text.slice(i, i + step) });
+		await wait(60);
+	}
+	emit(api, { type: "item", replaces: key, item: { k: "assistant", id: key, ts: Date.now(), blocks: [{ t: "text", text }] } });
+	api.info = { ...api.info, status: "idle" };
+	emit(api, { type: "info", info: api.info });
+}
+
+// A message with several blocks: text, thinking, text that grows for two seconds, and a call of a tool of an extension.
+// Then the tool runs, and says a line more every 250 ms until `turn end` or `turn fail`.
+let ending: ((failed: boolean) => void) | undefined;
+async function turn(): Promise<void> {
+	api.info = { ...api.info, status: "working", since: Date.now(), active: Date.now() };
+	emit(api, { type: "info", info: api.info });
+	const id = `s6${Date.now().toString(36)}`;
+	const call = `t-${id}`;
+	const [name, title] = ["check_totals", "June"];
+	const args = JSON.stringify({ month: "June", files: Array.from({ length: 12 }, (_, i) => `src/part_${i + 1}.py`) }, null, 2);
+	const parts = [
+		{ kind: "text", text: "The totals drift by **a cent or two**. I check where that starts.", pieces: 4 },
+		{ kind: "thinking", text: "Each line is rounded before the sum, so every line can be half a cent off. ".repeat(20).trim(), pieces: 20 },
+		{ kind: "text", text: "It starts in `add()`: it rounds each line, not the sum.\n\n".repeat(8).trim(), pieces: 32 },
+		{ kind: "tool", text: args, pieces: 10, name },
+	];
+	emit(api, { type: "stream_start", key: id, ts: Date.now() });
+	for (const [i, { kind, text, pieces, name }] of parts.entries()) {
+		const step = Math.ceil(text.length / pieces);
+		for (let at = 0; at < text.length; at += step) {
+			emit(api, { type: "stream", key: id, i, kind, delta: text.slice(at, at + step), name });
+			await wait(60);
+		}
+	}
+	const blocks = parts.map((p) => (p.kind === "tool" ? { t: "tool", id: call, name, title, args } : { t: p.kind, text: p.text }));
+	const reset = api.streaming?.id !== id; // pi says no more about the message then; this does, for test/ui/live.mjs
+	emit(api, { type: "item", replaces: id, item: { k: "assistant", id, ts: Date.now(), blocks } });
+	if (reset) return;
+	emit(api, { type: "tool_start", id: call, name, title });
+	let failed: boolean | undefined;
+	ending = (f) => (failed = f);
+	const lines: string[] = [];
+	while (failed === undefined && api.tools?.has(call)) {
+		lines.push(`part_${lines.length + 1}.py: ok`);
+		emit(api, { type: "tool_update", id: call, output: lines.join("\n") });
+		await wait(250);
+	}
+	if (failed === undefined) return; // the session ended or loaded again
+	emit(api, { type: "tool_end", id: call, isError: failed });
+	emit(api, { type: "item", item: { k: "tool", id: call, name, output: failed ? "June is a cent off" : "June adds up", isError: failed, truncated: false, ts: Date.now() } });
+	api.info = { ...api.info, status: "idle" };
+	emit(api, { type: "info", info: api.info });
+}
+
+/** Asks in the first session, after what it already asks. */
+function ask(p: Prompt): void {
+	prompts.set("f-api", [...(prompts.get("f-api") ?? []), p]);
+	emit(api, { type: "prompt", prompt: p });
+}
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const cmd = line.trim();
 	if (cmd === "slow") held ??= [];
@@ -566,17 +696,20 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	}
 	if (cmd === "work") await work();
 	if (cmd === "think") await think();
+	if (cmd === "write") await write();
+	if (cmd === "turn") await turn();
+	if (cmd === "turn end" || cmd === "turn fail") ending?.(cmd === "turn fail");
 	if (cmd === "ask") {
-		const p = { id: `pa${Date.now()}`, kind: "confirm", title: "Allow file change?", message: "edit wants to modify src/report.py (+12 −4)" };
-		prompts.set("f-api", [p]);
 		api.info = { ...api.info, status: "waiting" };
 		emit(api, { type: "info", info: api.info });
-		emit(api, { type: "prompt", prompt: p });
+		ask({ id: `pa${Date.now()}`, kind: "confirm", title: "Allow file change?", message: "edit wants to modify src/report.py (+12 −4)" });
 	}
-	if (cmd === "pick") {
-		const p = { id: `pp${Date.now()}`, kind: "select", title: "Which branch should the PR target?", options: ["main", "release/2026.10", "develop"] };
-		prompts.set("f-api", [p]);
-		emit(api, { type: "prompt", prompt: p });
+	if (cmd === "pick") ask({ id: `pp${Date.now()}`, kind: "select", title: "Which branch should the PR target?", options: ["main", "release/2026.10", "develop"] });
+	if (cmd === "type") ask({ id: `pt${Date.now()}`, kind: "input", title: "What should the branch be called?", placeholder: "fix/rounding" });
+	if (cmd === "answer") {
+		const [first, ...rest] = prompts.get("f-api") ?? [];
+		prompts.set("f-api", rest);
+		if (first) emit(api, { type: "prompt_end", id: first.id, by: "terminal" });
 	}
 	if (cmd === "doc") {
 		writeFileSync(docFile, PLAN.replace("- [ ] Round once", "- [x] Round once"));
@@ -613,6 +746,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		if (cmd === "quit") return;
 		await wait(600);
 		api.items = [];
+		api.streaming = undefined;
+		api.tools?.clear();
 		docEntries = [];
 		api.n = 0;
 		prompts.delete(api.info.agent);
@@ -634,6 +769,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "box off") boxOff();
 	if (cmd === "many") manyOn();
 	if (cmd === "many off") manyOff();
+	if (cmd === "long") longOn();
 	if (cmd === "box on") await boxOn();
 	if (cmd === "realtime off" || cmd === "realtime on") voiceConfig = { realtime: cmd === "realtime off" ? "off" : "auto" };
 	if (cmd === "pair") console.log(hub.createPairing().links.map((l) => l.url).join("\n"));
@@ -642,4 +778,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | ask | pick | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");
+console.log("stdin: work | think | write | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off | long");

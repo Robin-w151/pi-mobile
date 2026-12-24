@@ -1,6 +1,6 @@
 # Epic 0002: Move the UI to Svelte
 
-**Status:** Planned
+**Status:** In progress
 **Created:** 2026-12-23
 
 ## Summary
@@ -38,6 +38,7 @@ Replace the old scripts in the SvelteKit app with Svelte 5 components and typed 
 
 | Folder | Content | Stories |
 |---|---|---|
+| `app/` | The layout's and the page's components, and creating the stores | 08 |
 | `connection/` | Talking to the computers: fleet, crypto, connection store, connection chip | 01, 02, 03 |
 | `sessions/` | Sessions store, header, session sheets in `list/`, model picker in `model/` | 02, 03, 05 |
 | `transcript/` | Transcript store, items in `messages/`, `tools/`, `images/`, `live/` for streaming, `actions/`, `cite/` | 02, 06, 07, 10 |
@@ -50,8 +51,8 @@ Replace the old scripts in the SvelteKit app with Svelte 5 components and typed 
 | `shared/` | Only what several features use: `sheet/`, `toasts/`, `icon/`, `markdown/`, `attachments/`, `storage.ts` | 01, 03, 04, 06, 08 |
 
 **Stores** follow the pattern in `AGENTS.md`, "Svelte stores":
-- The page creates every store once with `set…Store()`. Components get them with `get…Store()`.
-- A store that needs another one gets it in a field, like `private connection = getConnectionStore()`. The page therefore creates them in this order: first the stores that need no other (toasts, sheet), then connection, sessions, transcript, then the other features.
+- The layout creates every store once with `set…Store()` (`web/src/lib/app/stores.ts`). Components get them with `get…Store()`.
+- A store that needs another one gets it in a field, like `private connection = getConnectionStore()`. The layout therefore creates them in this order: first the stores that need no other (toasts, sheet), then connection, sessions, transcript, then the other features.
 - A store only calls stores created before it. Later stores, such as notifications, offers and voice mode, listen to the events of the connection and transcript stores instead.
 - The story whose components first need a store creates it. Fields that no component needs yet stay plain values in `S`.
 - Rules that need unit tests go in a plain `.ts` file beside the store. The store calls them.
@@ -71,15 +72,15 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 ## Stories
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
-| 01 | [Logic as typed modules](01-logic-modules.md) | Claude | M | – | Todo |
-| 02 | [Shared state in rune stores](02-rune-stores.md) | Claude | L | 01 | Todo |
-| 03 | [Header, banners and toasts](03-header-banners.md) | Claude | M | 02 | Todo |
-| 04 | [Sheet system and shared rows](04-sheets.md) | Claude | M | 03 | Todo |
-| 05 | [Session, model and menu sheets](05-session-sheets.md) | Claude | M | 04 | Todo |
-| 06 | [Transcript](06-transcript.md) | Claude | L | 03 | Todo |
-| 07 | [Streaming and running tools](07-streaming.md) | Claude | L | 06 | Todo |
-| 08 | [Composer and questions](08-composer.md) | Claude | L | 04, 06 | Todo |
-| 09 | [iPhone check of transcript and composer](09-iphone-check.md) | Human | S | 05, 07, 08 | Todo |
+| 01 | [Logic as typed modules](01-logic-modules.md) | Claude | M | – | Done |
+| 02 | [Shared state in rune stores](02-rune-stores.md) | Claude | L | 01 | Done |
+| 03 | [Header, banners and toasts](03-header-banners.md) | Claude | M | 02 | Done |
+| 04 | [Sheet system and shared rows](04-sheets.md) | Claude | M | 03 | Done |
+| 05 | [Session, model and menu sheets](05-session-sheets.md) | Claude | M | 04 | Done |
+| 06 | [Transcript](06-transcript.md) | Claude | L | 03 | Done |
+| 07 | [Streaming and running tools](07-streaming.md) | Claude | L | 06 | Done |
+| 08 | [Composer and questions](08-composer.md) | Claude | L | 04, 06 | Done |
+| 09 | [iPhone check of transcript and composer](09-iphone-check.md) | Human | S | 05, 07, 08 | In progress |
 | 10 | [Message actions, documents and Cite](10-message-actions.md) | Claude | L | 05, 09 | Todo |
 | 11 | [Computers, pairing and notifications](11-computers-pairing.md) | Claude | L | 05, 09 | Todo |
 | 12 | [Dictation and drafts](12-dictation-drafts.md) | Claude | L | 09 | Todo |

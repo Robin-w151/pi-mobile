@@ -283,6 +283,31 @@ async function session(theme, width, flow) {
 					await page.evaluate(() => localStorage.removeItem("pi-mobile-session-sort"));
 				}
 			});
+			await step("a session that leaves under its sheet", async () => {
+				// The sheet says so and disables what would fail, and keeps the name you typed.
+				try {
+					await say("many");
+					await sleep(800);
+					await tap("#sessionBtn");
+					await tap(".sheet-panel .row-more[aria-label='Rename or close docs']");
+					await tap(".sheet-panel .field input");
+					await page.keyboard.type("export API");
+					await say("many off");
+					await page.waitForFunction(() => document.querySelector(".sheet-panel .sheet-gone:not([hidden])"), { timeout: 10000 });
+					const left = await page.evaluate(() => ({
+						title: document.querySelector("#sheetTitle")?.textContent,
+						note: document.querySelector(".sheet-panel .sheet-gone").textContent,
+						typed: document.querySelector(".sheet-panel .field input").value,
+						off: [...document.querySelectorAll(".sheet-panel .btn")].map((b) => b.disabled),
+					}));
+					report.checks[`${tag} a session that left under its sheet`] = left;
+					if (left.title !== "docs" || left.note !== "This session is no longer shared." || left.typed !== "export API" || left.off.join() !== "true,true") throw new Error(`stale session sheet: ${JSON.stringify(left)}`);
+					await shot("03h-session-left");
+				} finally {
+					await closeSheet();
+					await say("many off");
+				}
+			});
 			await step("rename", async () => {
 				// The sheet a rename goes back to shows the new name as soon as it's drawn, before pi's info event
 				// (which redraws the list with the same name).
@@ -1093,15 +1118,20 @@ async function session(theme, width, flow) {
 						up.push(await dist());
 					}
 					await toEnd();
-					// A finger on the live thinking while that node is replaced, as a redraw or the finished message does.
+					// A finger on the live thinking while that node leaves the page, as a redraw or the finished message does.
+					// Afterwards it is put back, because the app goes on writing in it.
 					const r = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 					await page.touchscreen.touchStart(r.x, r.y);
 					const touchedLive = await page.evaluate(({ x, y }) => {
 						const l = document.elementFromPoint(x, y)?.closest(".thinking-live");
-						l?.replaceWith(l.cloneNode(true));
-						return !!l;
+						if (!l) return false;
+						const copy = l.cloneNode(true);
+						l.replaceWith(copy);
+						window.putBack = () => copy.replaceWith(l);
+						return true;
 					}, r);
 					await page.touchscreen.touchEnd();
+					await page.evaluate(() => window.putBack?.());
 					await toEnd();
 					await sleep(1000);
 					const afterTouch = await dist();
@@ -1626,7 +1656,7 @@ async function session(theme, width, flow) {
 			};
 			const toastSays = async (text) => {
 				await page.waitForFunction((t) => [...document.querySelectorAll(".toast.error")].some((x) => x.textContent.includes(t)), { timeout: 10000 }, text);
-				await page.evaluate(() => document.querySelector("#toasts").replaceChildren());
+				await page.evaluate(() => document.querySelectorAll(".toast").forEach((t) => t.remove()));
 			};
 			const submit = async (text) => {
 				await page.evaluate((t) => {

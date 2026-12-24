@@ -1,20 +1,18 @@
 // Scanning a pairing QR without BarcodeDetector: the vendored decoder (web/static/qr.js, jsQR) reads the
 // exact QR that `/remote` draws in the terminal, in a light and a dark terminal, and the link it
-// yields is recognised as a pairing link (web/src/legacy/fleet.js `pairingLink`).
+// yields is recognised as a pairing link (web/src/lib/connection/fleet.ts `pairingLink`).
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import { test } from "node:test";
 import { qrMatrix } from "../src/qr.ts";
+import { pairingLink } from "../web/src/lib/connection/fleet.ts";
 
 // A classic browser script (UMD); this package is ESM, so run it as a script with a CommonJS shim.
 const mod = { exports: {} as any };
 runInNewContext(readFileSync(new URL("../web/static/qr.js", import.meta.url), "utf8"), { module: mod, exports: mod.exports });
 const jsQR = mod.exports;
-const fleetScript = "../web/src/legacy/fleet.js"; // a browser script: importing runs it and sets globalThis.PiFleet
-await import(fleetScript);
-const { pairingLink } = (globalThis as any).PiFleet;
 
 /** The matrix as camera-like RGBA pixels: `scale` px per module inside a `margin` of `surround`. */
 function pixels(m: boolean[][], scale: number, margin: number, surround: number) {
@@ -41,7 +39,7 @@ for (const [name, surround] of [
 		const { data, size } = pixels(qrMatrix(LINK), 6, 24, surround);
 		const found = jsQR(data, size, size, { inversionAttempts: "dontInvert" });
 		assert.equal(found?.data, LINK);
-		const p = pairingLink(found.data);
+		const p = pairingLink(found.data)!;
 		assert.equal(p.url.origin, "https://laptop.tail1234.ts.net");
 		assert.equal(p.id, "Zx9k2mQ4r7");
 	});

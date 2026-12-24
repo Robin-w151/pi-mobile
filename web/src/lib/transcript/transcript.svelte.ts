@@ -1,0 +1,464 @@
+// The transcript of the session on screen: loading it, and keeping it, the list of sessions and the session on
+// screen true as pi's events arrive. Which event waits, is dropped or applied is decided in events.ts.
+
+import { flushSync, getContext, setContext } from "svelte";
+import type { CompactReason, HubEvent } from "../../../../src/protocol.ts";
+import { getConnectionStore, type HubReply } from "../connection/connection.svelte.ts";
+import { Unauthorized } from "../connection/fleet.ts";
+import { getSessionsStore } from "../sessions/sessions.svelte.ts";
+import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
+import { afterSnapshot, answerFor, grow, isSessionEvent, route, Route, type RunningTool, type Snapshot, streamOf, toolEnded, toolStarted, writing } from "./events.ts";
+import { ItemList, type Page } from "./items.svelte.ts";
+import type { LiveMessage } from "./live/live.svelte.ts";
+import { tokenCount } from "./messages/words.ts";
+import { Scroll, type ScrollInterface } from "./scroll/scroll.svelte.ts";
+import { toolLook } from "./tools/look.ts";
+import type { Step } from "./tools/step.svelte.ts";
+
+const PROTOCOL = 1; // src/protocol.ts
+/** How many items load at once. */
+const PAGE = 120;
+/** What pi writes comes about every 60 ms. It is collected for this long, then drawn. */
+const COLLECT_MS = 80;
+
+/** The events that change a session on screen. */
+export type DrawnEvent = Extract<HubEvent, { type: "stream_start" | "item" | "tool_start" | "tool_update" | "tool_end" }>;
+/** A compaction that just finished. */
+export interface Compacted {
+	agent: string;
+	id: string;
+	tokensBefore: number;
+	reason: CompactReason;
+}
+
+/**
+ * What pi did, for stores created later. pi's events as they come, except that a session's leaving is told only
+ * once it is for good, as `gone`; one that came back with a new session is `renewed`, in place of its `info`.
+ */
+export type SessionEvent = HubEvent | { type: "renewed"; agent: string; info: Extract<HubEvent, { type: "info" }>["info"] | undefined } | { type: "gone"; agent: string };
+export interface TranscriptListener {
+	event?(ev: SessionEvent): void;
+	/** A computer's sessions were taken afresh, after every (re)connect. */
+	synced?(id: string, hub: HubReply): void;
+}
+
+/** What stands in the transcript's place. */
+export type Empty =
+	| { kind: "pairing" }
+	/** Not paired: how to do it. `reason`: why it isn't any more, or why pairing failed. */
+	| { kind: "unpaired"; reason?: string }
+	| { kind: "connecting" }
+	/** No computer shares a session. */
+	| { kind: "none" }
+	| { kind: "loading" }
+	| { kind: "failed"; message: string }
+	/** The session has no messages yet. */
+	| { kind: "new" };
+
+/** What the old scripts do for the store: Cite and the sheets about a session. Story 10 removes them (docs/plans/0002-svelte-ui). */
+export interface TranscriptHooks {
+	/** The transcript was emptied, to load `agent` or because there is no session to show. */
+	cleared(agent: string | null): void;
+	/** All is drawn. */
+	loaded(): void;
+	/** An event was drawn. */
+	event(ev: DrawnEvent): void;
+	/** What is on screen may have moved: the Cite pill follows. */
+	moved(): void;
+	/** A session's info or questions changed, or it left (`gone`). Without `ev`, any of them may have. */
+	sessionsChanged(ev?: HubEvent | { type: "gone"; agent: string }): void;
+}
+
+export interface TranscriptView {
+	readonly agent: string;
+	readonly loading: boolean;
+	/** How many older items aren't loaded. */
+	readonly start: number;
+	readonly total: number;
+}
+
+export interface TranscriptStoreInterface {
+	/** The transcript on screen. A new object for every load, so compare it after an `await`. */
+	readonly view: TranscriptView | null;
+	/** What is in it, oldest first. */
+	readonly pages: ReadonlyArray<Page>;
+	/** Tools that run without a step in it, e.g. because their message isn't loaded. */
+	readonly stepless: ReadonlyArray<Step>;
+	/** What stands in its place, if anything. */
+	readonly empty: Empty | null;
+	/** The id of the compaction whose line was just drawn, for a moment. */
+	readonly fresh: string | null;
+	readonly scroll: ScrollInterface;
+	/** A compaction that just finished, until the transcript has loaded again. */
+	readonly compacted: Compacted | null;
+	/** What pi is doing right now, in one word: the running tool, else what it writes. */
+	readonly phase: string;
+
+	/** Loads the session on screen (again). */
+	loadCurrent: () => Promise<void>;
+	/** Loads the messages before those on screen, which stay where they are. */
+	loadOlder: () => Promise<void>;
+	openAgent: (agent: string | null | undefined) => void;
+	/** For what happens before there are sessions: pairing and connecting. */
+	setEmpty: (empty: Empty) => void;
+	/** Opens another session when the one on screen is no longer shared; true if it did. */
+	leaveMissing: () => boolean;
+	/** Forgets all sessions and the transcript (unpaired). */
+	clear: () => void;
+	/** Calls `listener` for what pi does, in the order listeners were added. Returns how to stop. */
+	listen: (listener: TranscriptListener) => () => void;
+	setHooks: (hooks: Partial<TranscriptHooks>) => void;
+}
+
+// Kept as it is ($state.raw below), so `view === this.view` tells whether it is still on screen. What components
+// show of it is reactive by field.
+class View implements TranscriptView {
+	loading = $state(true);
+	start = $state(0);
+	total = $state(0);
+	/** The message pi is writing. */
+	live: LiveMessage | null = null;
+	writing = $state(writing(null));
+	running = $state.raw<readonly RunningTool[]>([]);
+	/** The last event in the snapshot. */
+	n = 0;
+	/** Events that arrived before the snapshot. */
+	pending: HubEvent[] = [];
+	readonly agent: string;
+
+	constructor(agent: string) {
+		this.agent = agent;
+	}
+}
+
+class TranscriptStore implements TranscriptStoreInterface {
+	private readonly toasts = getToastsStore();
+	private readonly connection = getConnectionStore();
+	private readonly sessions = getSessionsStore();
+	private readonly listeners = new Set<TranscriptListener>();
+	private hooks: Partial<TranscriptHooks> = {};
+
+	private readonly list = new ItemList();
+	/** The timer that draws what pi wrote. */
+	private collecting: ReturnType<typeof setTimeout> | undefined;
+	/** The key of the last message that left the screen while pi was writing it. */
+	private dropped?: string;
+
+	view = $state.raw<View | null>(null);
+	empty = $state.raw<Empty | null>(null);
+	fresh = $state<string | null>(null);
+	readonly scroll: ScrollInterface = new Scroll(() => !!this.view, () => this.hooks.moved?.());
+	compacted = $state.raw<Compacted | null>(null);
+	phase = $derived.by(() => {
+		const tool = this.view?.running[0];
+		return tool ? toolLook(tool.name).doing : (this.view?.writing ?? writing(null));
+	});
+
+	constructor() {
+		this.connection.listen({
+			hello: (id) => this.resync(id),
+			event: (_id, ev) => {
+				if (!("offer" in ev)) this.handleEvent(ev);
+			},
+		});
+	}
+
+	get pages(): readonly Page[] {
+		return this.list.pages;
+	}
+	get stepless(): readonly Step[] {
+		return this.list.stepless;
+	}
+
+	setHooks = (hooks: Partial<TranscriptHooks>): void => {
+		this.hooks = hooks;
+	};
+	listen = (listener: TranscriptListener): (() => void) => {
+		this.listeners.add(listener);
+		return () => void this.listeners.delete(listener);
+	};
+	private tell(ev: SessionEvent): void {
+		for (const l of [...this.listeners]) l.event?.(ev);
+	}
+
+	loadCurrent = async (): Promise<void> => {
+		const agent = this.sessions.current;
+		if (this.compacted && this.compacted.agent !== agent) this.compacted = null; // you moved on: not news here
+		const view = agent ? new View(agent) : null;
+		this.clean(view, { kind: agent ? "loading" : "none" });
+		if (!agent || !view) return;
+		try {
+			await this.connection.focus(agent);
+			const snap = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: PAGE }, agent));
+			if (!snap) return;
+			view.n = snap.n || 0;
+			view.start = snap.start;
+			view.total = snap.total;
+			view.running = snap.tools;
+			const { session, apply, again } = afterSnapshot(view.pending, view.n);
+			this.sessions.setAgent(snap.info);
+			this.sessions.setPrompts(agent, snap.prompts);
+			for (const ev of session) this.applySessionEvent(ev);
+			this.list.reset(snap.items);
+			this.setLive(view, snap.streaming ? this.list.stream(streamOf(snap.streaming)) : null);
+			for (const t of snap.tools) {
+				this.list.start({ ...t, args: "" });
+				if (t.output) this.list.say(t.id, t.output);
+			}
+			this.empty = null;
+			view.loading = false;
+			view.pending = [];
+			flushSync(); // what follows measures the page
+			for (const ev of apply) this.applyAgentEvent(ev);
+			// A reset among them is loading the transcript again.
+			if (this.view !== view) return void this.view?.pending.push(...again);
+			const compacted = this.compacted;
+			this.compacted = null;
+			this.hooks.loaded?.();
+			this.scroll.toEnd();
+			if (compacted) this.showCompacted(compacted);
+			if (this.list.isEmpty) this.empty = { kind: "new" };
+		} catch (e: any) {
+			if (e instanceof Unauthorized) return; // the connection's `revoked` handles it
+			if (this.view === view) this.empty = { kind: "failed", message: e.message };
+		}
+	};
+
+	/** Leaves nothing of the transcript on screen, for `view` to load. */
+	private clean(view: View | null, empty: Empty): void {
+		this.drop(view);
+		this.empty = empty;
+		this.hooks.cleared?.(this.sessions.current);
+	}
+
+	/** Takes the transcript off the screen, with what waits to be drawn. */
+	private drop(next: View | null): void {
+		clearTimeout(this.collecting);
+		this.collecting = undefined;
+		this.dropped = this.view?.live?.key ?? this.dropped;
+		this.view = next;
+		this.list.clear();
+	}
+
+	/**
+	 * A compaction of the session on screen just finished and the transcript loaded again: says so and lights up the new
+	 * line. Only one you asked for moves the view there: pi compacts by itself right after a run, while you read its
+	 * answer, or in the middle of one, which it goes straight on with.
+	 */
+	private showCompacted({ id, tokensBefore, reason }: Compacted): void {
+		this.toasts.show(tokensBefore ? `Context compacted · was ${tokenCount(tokensBefore)} tokens` : "Context compacted");
+		this.fresh = id;
+		setTimeout(() => this.fresh === id && (this.fresh = null), 1200);
+		if (reason === "manual") this.scroll.holdOn(`i-${id}`);
+	}
+
+	loadOlder = async (): Promise<void> => {
+		const view = this.view;
+		if (!view || view.start === 0) return;
+		const snap = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: PAGE, before: view.start }));
+		if (!snap) return;
+		this.scroll.keepPlace(() => {
+			view.start = snap.start;
+			this.list.prepend(snap.items);
+			flushSync();
+		});
+	};
+
+	openAgent = (agent: string | null | undefined): void => {
+		if (!agent) return;
+		// Opening the one on screen again is a way out when it couldn't be loaded.
+		if (agent === this.sessions.current && this.empty?.kind !== "failed") return;
+		this.sessions.show(agent);
+		if (this.sessions.agents.has(agent)) void this.loadCurrent();
+		else this.clean(null, { kind: "loading" }); // e.g. from a notification: `arrived` loads it
+	};
+
+	setEmpty = (empty: Empty): void => {
+		this.empty = empty;
+	};
+
+	leaveMissing = (): boolean => {
+		const { current, agents } = this.sessions;
+		if (current && agents.has(current)) return false;
+		this.sessions.pick();
+		void this.loadCurrent();
+		return true;
+	};
+
+	clear = (): void => {
+		this.sessions.clear();
+		this.drop(null);
+	};
+
+	/** A computer said hello (first connect, or after a gap it couldn't replay): take its sessions fresh. */
+	private resync = async (id: string): Promise<void> => {
+		const { connection, sessions } = this;
+		try {
+			const hub = await connection.askHub(id);
+			if (hub.protocol !== undefined && hub.protocol !== PROTOCOL) {
+				this.toasts.show(`${hub.host} runs a different pi-mobile version; update it to use it here`, ToastLevel.Warning);
+				return;
+			}
+			const mine = new Set(hub.agents.map((a) => a.agent));
+			for (const a of connection.agentsOf(id)) if (!mine.has(a)) sessions.remove(a);
+			connection.adopt(id, [...mine]);
+			for (const a of hub.agents) sessions.setAgent(a);
+			// A session the app was waiting for is back without an info event of its own (the gap wasn't replayed).
+			for (const a of hub.agents) {
+				if (!sessions.returned(a.agent)) continue;
+				sessions.clearPrompts(a.agent);
+				this.tell({ type: "renewed", agent: a.agent, info: a });
+			}
+			for (const l of [...this.listeners]) l.synced?.(id, hub);
+			if (!sessions.current || !sessions.agents.has(sessions.current)) sessions.pick();
+			const { current } = sessions;
+			// Not when another computer's session is on screen and loaded: it goes on undisturbed.
+			if (!current || connection.machineOf(current) === id || this.view?.agent !== current) await this.loadCurrent();
+			this.hooks.sessionsChanged?.();
+		} catch (e: any) {
+			if (e instanceof Unauthorized) return;
+			this.toasts.show(`Sync failed: ${e.message}`, ToastLevel.Error);
+		}
+	};
+
+	/** A session is gone for good: forget it, and open another one if it was on screen. */
+	private left(agent: string): void {
+		this.tell({ type: "gone", agent });
+		this.sessions.remove(agent);
+		const closed = this.sessions.stopClosing(agent);
+		if (agent === this.sessions.current) {
+			if (!closed) this.toasts.show("That pi session stopped sharing", ToastLevel.Warning);
+			this.leaveMissing();
+		}
+		this.hooks.sessionsChanged?.({ type: "gone", agent });
+	}
+
+	private handleEvent(ev: HubEvent): void {
+		const { sessions } = this;
+		const { agent } = ev;
+		if (ev.type === "info" && sessions.leaving.has(agent)) this.tell({ type: "renewed", agent, info: ev.info });
+		else if (ev.type !== "gone") this.tell(ev);
+
+		if (ev.type === "gone") {
+			if (agent !== sessions.current) return this.left(agent);
+			sessions.waitFor(agent, () => this.left(agent));
+			this.hooks.sessionsChanged?.(ev);
+			return;
+		}
+		if (isSessionEvent(ev)) {
+			this.applySessionEvent(ev);
+			// The snapshot on its way may be older than this.
+			if (this.view?.loading && this.view.agent === agent) this.view.pending.push(ev);
+			if (ev.type === "info") this.arrived(agent, ev.info.spawn);
+			this.hooks.sessionsChanged?.(ev);
+			return;
+		}
+		if (ev.type === "reset") {
+			if (ev.compacted && agent === sessions.current) this.compacted = { agent, ...ev.compacted };
+			// A session this phone closed that starts afresh instead: pi found it was the last one on its computer.
+			if (sessions.stopClosing(agent)) this.toasts.show(`${sessions.agents.get(agent)?.name || "pi"} started a new session: it's the last pi there`);
+		}
+		switch (route(ev, sessions.current, this.view)) {
+			case Route.Other:
+				if (ev.type === "notice" && ev.level !== ToastLevel.Info) this.toasts.show(`${sessions.agents.get(agent)?.name || "pi"}: ${ev.text}`, ev.level);
+				return;
+			case Route.Queue:
+				this.view?.pending.push(ev);
+				return;
+			case Route.Apply:
+				this.applyAgentEvent(ev);
+		}
+	}
+
+	private applySessionEvent(ev: HubEvent): void {
+		if (ev.type === "info") this.sessions.setAgent(ev.info);
+		else if (ev.type === "prompt") this.sessions.addPrompt(ev.agent, ev.prompt);
+		else if (ev.type === "prompt_end") this.sessions.endPrompt(ev.agent, ev.id);
+	}
+
+	/** An info came: open its session if this phone was waiting for it. */
+	private arrived(agent: string, spawn: string | undefined): void {
+		const { sessions } = this;
+		// A session this phone asked herdr to start has arrived: open it.
+		if (sessions.spawning && spawn === sessions.spawning) {
+			sessions.setSpawning(null);
+			this.openAgent(agent);
+		}
+		if (!sessions.current) {
+			sessions.show(agent);
+			void this.loadCurrent();
+		} else if (sessions.returned(agent)) {
+			sessions.clearPrompts(agent); // questions of the session it left
+			if (agent === sessions.current) void this.loadCurrent();
+		} else if (agent === sessions.current && !this.view) void this.loadCurrent(); // it was opened before it was known
+	}
+
+	private applyAgentEvent(ev: HubEvent): void {
+		const view = this.view;
+		if (!view) return;
+		switch (ev.type) {
+			case "reset":
+				void this.loadCurrent();
+				return;
+			case "notice":
+				this.toasts.show(ev.text, ev.level);
+				return;
+			case "stream_start":
+				this.setLive(view, this.list.stream({ key: ev.key, blocks: [] }));
+				this.empty = null;
+				break;
+			case "stream":
+				if (!grow(view.live?.stream, ev)) return;
+				view.writing = writing(view.live?.stream);
+				this.collecting ??= setTimeout(this.drawLive, COLLECT_MS);
+				return;
+			case "item":
+				if (ev.replaces !== undefined && view.live?.key === ev.replaces) this.setLive(view, null);
+				else if (ev.replaces !== undefined && ev.replaces === this.dropped) return; // it went with a reset
+				if (ev.item.k === "tool") view.running = toolEnded(view.running, ev.item.id);
+				this.list.add(ev.item, ev.replaces);
+				this.empty = null;
+				break;
+			case "tool_start":
+				view.running = toolStarted(view.running, ev.id, ev.name);
+				this.list.start({ id: ev.id, name: ev.name, title: ev.title, args: "" });
+				break;
+			case "tool_update":
+				this.list.say(ev.id, ev.output);
+				break;
+			case "tool_end":
+				view.running = toolEnded(view.running, ev.id);
+				this.list.end(ev.id, ev.isError);
+				break;
+			default:
+				return;
+		}
+		flushSync(); // what follows measures the page
+		this.hooks.event?.(ev);
+		this.scroll.follow();
+	}
+
+	private setLive(view: View, live: LiveMessage | null): void {
+		view.live = live;
+		view.writing = writing(live?.stream);
+	}
+	/** Draws what pi wrote since the last time. Nothing waits for a message that is finished: that drew all of it. */
+	private drawLive = (): void => {
+		this.collecting = undefined;
+		const live = this.view?.live;
+		if (!live) return;
+		live.draw();
+		flushSync(); // what follows measures the page
+		this.scroll.follow();
+	};
+}
+
+const DEFAULT_KEY = Symbol("root_transcript_store");
+
+export function getTranscriptStore(key: symbol = DEFAULT_KEY): TranscriptStoreInterface {
+	return getContext(key);
+}
+
+export function setTranscriptStore(key: symbol = DEFAULT_KEY): TranscriptStoreInterface {
+	return setContext(key, new TranscriptStore());
+}

@@ -1,14 +1,10 @@
-// Markdown to HTML (web/src/legacy/md.js), loaded the way the browser loads it.
+// Markdown to HTML (web/src/lib/shared/markdown/md.ts).
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-
-// A browser script, not a module: importing runs it and it sets globalThis.PiMd.
-const script = "../web/src/legacy/md.js";
-await import(script);
-const { chat, doc } = (globalThis as any).PiMd as Record<string, (s: string) => string>;
-const { depths } = (globalThis as any).PiMd as { depths: (levels: number[]) => number[] };
+import { chat, depths, doc } from "../web/src/lib/shared/markdown/md.ts";
+import { scrollable } from "../web/src/lib/shared/markdown/scrollable.ts";
 
 test("chat keeps line breaks; a document's hard-wrapped lines flow", () => {
 	assert.equal(chat("one\ntwo"), "<p>one<br>two</p>");
@@ -118,4 +114,11 @@ test("this repo's own documents render, with balanced tags and no stray markers"
 	const t = Date.now();
 	doc(`${"*a ".repeat(3000)}\n\n${"`".repeat(3000)}\n\n${"> ".repeat(3000)}x\n\n${"[a](".repeat(3000)}\n\n${"<!-- x\n\n".repeat(20000)}`);
 	assert.ok(Date.now() - t < 2000, `took ${Date.now() - t} ms`);
+});
+
+test("code and tables can be reached by keyboard, text that looks like them stays text", () => {
+	assert.equal(scrollable(chat("```\n<pre>\n```")), '<pre tabindex="0"><code>&lt;pre&gt;</code></pre>');
+	assert.equal(scrollable(doc("---\na: 1\n---\nb")), '<pre tabindex="0" class="md-front"><code>a: 1</code></pre><p>b</p>');
+	assert.match(scrollable(chat("| a |\n|---|\n| <table> |")), /^<table tabindex="0"><thead>.*<td>&lt;table&gt;<\/td>/);
+	assert.equal(scrollable(chat("a <pre> b")), "<p>a &lt;pre&gt; b</p>");
 });

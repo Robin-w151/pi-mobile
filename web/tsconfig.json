@@ -2,7 +2,8 @@
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
 		// The scripts in src/legacy are plain JavaScript and stay unchecked (epic 0002 moves them to Svelte).
-		"checkJs": false
+		"checkJs": false,
+		"strict": true
 	},
 	// Lets TypeScript 7 read .svelte files.
 	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],

@@ -1,0 +1,627 @@
+// Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
+// is writing, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
+// you attached, the commands, pi's questions. In Chrome, against the scripted hub (fixture.ts). It takes about 30 seconds.
+//
+//   npm run build && node test/ui/live.mjs
+//   node test/ui/live.mjs --only older --port 7961
+//
+// Each scenario gets a hub and a browser of its own. It exits 1 when one fails, or the page reports an error. Needs
+// Chrome or Chromium: CHROME=/path/to/chrome when it isn't in the usual place.
+
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import puppeteer from "puppeteer-core";
+import { NO_SOUND } from "./no-sound.mjs";
+
+const { values: opt } = parseArgs({ options: { only: { type: "string" }, port: { type: "string", default: "7961" } } });
+const CHROME =
+	process.env.CHROME ||
+	["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync);
+if (!CHROME) throw new Error("no Chrome found: set CHROME=/path/to/chrome");
+const FIXTURE = fileURLToPath(new URL("./fixture.ts", import.meta.url));
+const PARALLEL = 3;
+
+/** A phone that shows the first session ("api"), `say` for the fixture's commands, and `heard` for what it printed. */
+async function start(port) {
+	const fx = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", FIXTURE, String(port)], { stdio: ["pipe", "pipe", "inherit"] });
+	let printed = "";
+	fx.stdout.on("data", (d) => (printed += d));
+	let browser;
+	const stop = async () => {
+		await browser?.close();
+		fx.removeAllListeners("exit");
+		fx.kill();
+	};
+	try {
+		const link = await new Promise((done, fail) => {
+			fx.on("exit", (c) => fail(new Error(`fixture exited (${c}); is port ${port} in use?`)));
+			fx.stdout.on("data", () => {
+				const m = /this computer: (\S+)/.exec(printed);
+				if (m) done(m[1]);
+			});
+		});
+		browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--mute-audio", ...(process.getuid?.() === 0 ? ["--no-sandbox"] : [])] });
+		const [page] = await browser.pages();
+		const errors = [];
+		page.on("pageerror", (e) => errors.push(e.message));
+		page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+		page.setDefaultTimeout(10_000);
+		await page.evaluateOnNewDocument(NO_SOUND);
+		await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+		await page.evaluateOnNewDocument(HELPERS);
+		await page.goto(link);
+		const say = (cmd) => void fx.stdin.write(`${cmd}\n`);
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		const open = async (agent) => {
+			await page.evaluate((a) => window.PiMobile.openAgent(a), agent);
+			await page.waitForFunction((a) => window.PiMobile.S.view?.agent === a && !window.PiMobile.S.view.loading && document.querySelector("#transcript > *"), {}, agent);
+			await settled(page);
+		};
+		await open("f-api");
+		return { page, errors, say, open, stop, heard: () => printed };
+	} catch (e) {
+		await stop();
+		throw e;
+	}
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Two frames: what was drawn is laid out, and scroll events have come. */
+const settled = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+
+/** For the pages. */
+function helpers() {
+	window.live = {
+		/** The last message or step. */
+		last: () => document.querySelector("#transcript").lastElementChild,
+		scroller: () => document.querySelector("#scroller"),
+		fromEnd: () => {
+			const s = live.scroller();
+			return Math.round(s.scrollHeight - s.scrollTop - s.clientHeight);
+		},
+		/** Where an element is on screen. */
+		top: (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top),
+		/** Text put in the message box by code, as dictation does it. */
+		write: (text) => {
+			window.PiMobile.input().value = text;
+			window.PiMobile.autosize();
+		},
+		/** Of Voice mode and Send, the ones that show. */
+		lastButton: () => ["voiceBtn", "sendBtn"].filter((id) => !document.getElementById(id).hidden).join(),
+		attach: (name, bytes) => {
+			const files = new DataTransfer();
+			files.items.add(new File([new Uint8Array(bytes)], name, { type: "application/octet-stream" }));
+			const input = document.querySelector("#fileInput");
+			input.files = files.files;
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		},
+		toasts: () => [...document.querySelectorAll(".toast")].map((t) => t.textContent),
+	};
+}
+const HELPERS = `(${helpers})()`;
+
+/** New items come at the end: a document edited (a message with a step, then its result), then a whole turn. */
+async function news({ page, say }) {
+	const before = await page.$$eval("#transcript > *", (l) => l.length);
+	say("doc");
+	await page.waitForFunction((n) => document.querySelectorAll("#transcript > *").length > n, {}, before);
+	say("work");
+	await page.waitForSelector("#t-t9 .live");
+	say("done");
+	await page.waitForFunction(() => document.querySelector("#t-t9 .result")?.textContent.includes("pull/918"));
+	await settled(page);
+}
+
+const scenarios = {
+	/** What you opened stays open, and what you selected stays selected. */
+	async reading({ page, say, open }) {
+		assert.equal(await page.$eval("#t-t2", (d) => d.open), true, "a failed step is open");
+		await page.evaluate(() => {
+			document.querySelector("#t-t1 > summary").click();
+			document.querySelector("#i-a1 details.thinking > summary").click();
+			document.querySelector("#i-c1 > summary").click();
+			const words = document.querySelector("#i-a3 .md strong").firstChild;
+			getSelection().setBaseAndExtent(words, 0, words, words.length);
+			window.kept = ["#t-t1", "#i-a1 details.thinking", "#i-c1", "#i-a3"].map((s) => document.querySelector(s));
+		});
+		const state = () =>
+			page.evaluate(() => ({
+				open: ["#t-t1", "#i-a1 details.thinking", "#i-c1"].map((s) => document.querySelector(s).open),
+				same: window.kept.every((n) => n.isConnected),
+				selected: getSelection().toString(),
+			}));
+		const all = { open: [true, true, true], same: true, selected: "What I changed" };
+		assert.deepEqual(await state(), all);
+		await news({ page, say });
+		assert.deepEqual(await state(), all, "after new items");
+		// Thinking that you opened while it streams stays open in the finished message.
+		say("think");
+		await page.waitForFunction(() => [...document.querySelectorAll("#transcript details.thinking > summary")].at(-1).textContent === "Thinking");
+		await page.evaluate(() => [...document.querySelectorAll("#transcript details.thinking > summary")].at(-1).click());
+		await page.waitForFunction(() => [...document.querySelectorAll("#transcript details.thinking > summary")].at(-1).textContent === "Thought", { timeout: 15_000 });
+		assert.equal(await page.evaluate(() => [...document.querySelectorAll("#transcript details.thinking")].at(-1).open), true);
+		assert.deepEqual(await state(), all, "after a streamed message");
+		await open("f-web");
+		assert.equal(await page.evaluate(() => window.kept.some((n) => n.isConnected)), false);
+	},
+
+	/** Text you select in a block that is finished stays selected while pi writes the next ones, and after the message. */
+	async writing({ page, say }) {
+		say("turn");
+		await page.waitForFunction(() => live.last()?.querySelectorAll(":scope > .md").length === 2);
+		await page.evaluate(() => {
+			window.md = [...live.last().querySelectorAll(":scope > .md")];
+			window.words = md[0].querySelector("strong").firstChild;
+			getSelection().setBaseAndExtent(words, 0, words, words.length);
+			window.kept = [live.last(), words, live.last().querySelector("details.thinking")];
+		});
+		const state = () => page.evaluate(() => ({ same: kept.every((n) => n.isConnected), selected: getSelection().toString() }));
+		const all = { same: true, selected: "a cent or two" };
+		for (let i = 0, before = 0; i < 4; i++) {
+			await page.waitForFunction((n) => md[1].textContent.length > n, {}, before);
+			before = await page.evaluate(() => md[1].textContent.length);
+			assert.deepEqual(await state(), all, `as the last block grows to ${before}`);
+		}
+		await page.waitForSelector("#transcript .tool .live");
+		assert.deepEqual(await state(), all, "in the finished message");
+		assert.equal(await page.evaluate(() => live.last().id.startsWith("i-s6") && md.every((n) => n.isConnected)), true);
+		// Below, where the message grew, it followed.
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0);
+	},
+
+	/** Thinking: nothing is drawn while it is closed. Open, it is only added to, and it is the same row once it is finished. */
+	async thinking({ page, say }) {
+		await page.evaluate(() => {
+			window.thoughts = () => live.last()?.querySelector("details.thinking");
+			window.label = () => thoughts()?.querySelector("summary").textContent;
+		});
+		say("turn");
+		await page.waitForFunction(() => label() === "Thinking");
+		await page.evaluate(() => {
+			window.changes = 0;
+			window.row = thoughts();
+			window.seen = new MutationObserver((l) => (changes += l.length));
+			seen.observe(row, { childList: true, subtree: true, characterData: true, attributes: true });
+		});
+		await page.waitForFunction(() => live.last().querySelectorAll(":scope > .md").length === 2);
+		assert.deepEqual(await page.evaluate(() => [changes, row.isConnected, row.children.length]), [0, true, 1], "closed: nothing is drawn");
+		await page.waitForSelector("#transcript .tool .live");
+		assert.deepEqual(await page.evaluate(() => [label(), row === thoughts(), row.open, !!row.querySelector(".md p")]), ["Thought", true, false, true]);
+		say("turn end");
+		await page.waitForSelector("#transcript .msg .tool .result");
+
+		await page.waitForFunction(() => document.querySelector("#workBar").hidden);
+		say("turn");
+		await page.waitForFunction(() => label() === "Thinking");
+		await page.evaluate(() => {
+			window.row = thoughts();
+			row.querySelector("summary").click();
+		});
+		await page.waitForFunction(() => row.querySelector(".thinking-live")?.textContent.startsWith("Each line is rounded"));
+		await page.evaluate(() => {
+			window.drawn = row.querySelector(".thinking-live");
+			window.first = drawn.firstChild;
+			getSelection().setBaseAndExtent(first, 0, first, 9);
+		});
+		for (let i = 0, before = 0; i < 4; i++) {
+			await page.waitForFunction((n) => drawn.textContent.length > n, {}, before);
+			before = await page.evaluate(() => drawn.textContent.length);
+			assert.deepEqual(await page.evaluate(() => [row.open, first.isConnected, getSelection().toString()]), [true, true, "Each line"]);
+		}
+		await page.waitForSelector("#transcript .msg .tool.running .live");
+		assert.deepEqual(await page.evaluate(() => [label(), row === thoughts(), row.open, !!row.querySelector(".md p"), !!row.querySelector(".thinking-live")]), ["Thought", true, true, true, false]);
+	},
+
+	/** A tool you opened stays open: from the call pi writes, through its output, to the end. One that opened by itself closes. */
+	async running({ page, say, open }) {
+		say("turn");
+		await page.waitForSelector("[id^=t-stream-]");
+		await page.evaluate(() => {
+			for (const s of document.querySelectorAll("[id^=t-stream-] summary")) s.click();
+			window.card = () => live.last().querySelector(":scope > .tool");
+		});
+		await page.waitForFunction(() => card().querySelector(".args pre").textContent.includes("src/part_5"));
+		assert.equal(await page.evaluate(() => card().id.startsWith("t-stream-") && card().open && card().querySelector(".args").open), true, "while pi writes the call");
+		await page.waitForSelector("[id^=t-t-] .live");
+		await page.evaluate(() => (window.step = card()));
+		const grown = async (n) => {
+			await page.waitForFunction((n) => step.querySelector(".live").textContent.split("\n").length >= n, {}, n);
+			assert.deepEqual(await page.evaluate(() => [step.isConnected, step.open, step.querySelector(".args").open]), [true, true, true], `with ${n} lines`);
+		};
+		await grown(3);
+		await grown(5);
+		say("turn end");
+		await page.waitForSelector("[id^=t-t-] .result");
+		await settled(page);
+		assert.deepEqual(await page.evaluate(() => [step.isConnected, step.open, step.className]), [true, true, "tool"], "once it ended");
+
+		await page.waitForFunction(() => document.querySelector("#workBar").hidden);
+		const ended = () => page.waitForFunction(() => document.querySelector("#workBar").hidden && card().querySelector(".result"));
+		say("turn");
+		await page.waitForFunction(() => card()?.querySelector(".live") && card() !== step);
+		assert.equal(await page.evaluate(() => card().open), true, "its first words open it");
+		say("turn end");
+		await ended();
+		await settled(page);
+		assert.equal(await page.evaluate(() => card().open), false, "nobody opened it");
+
+		// Without its message in the list: below it while it runs, then in it.
+		say("work");
+		await page.waitForSelector("#t-t9 .live");
+		await open("f-web");
+		await open("f-api");
+		await page.waitForSelector("#liveTools > #t-t9.running .live");
+		assert.match(await page.$eval("#t-t9", (d) => d.textContent), /Running.*gh pr create --fill.*Creating pull request/s);
+		await page.evaluate(() => document.querySelector("#t-t9 > summary").click());
+		await settled(page);
+		await page.evaluate(() => document.querySelector("#t-t9 > summary").click());
+		await settled(page);
+		say("done");
+		await page.waitForSelector("#transcript > #t-t9 .result");
+		await settled(page);
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#t-t9").open, document.querySelectorAll("#t-t9").length, document.querySelector("#liveTools").childElementCount]), [true, 1, 0]);
+	},
+
+	/** You open a session in which pi is writing: what it wrote so far is there, and goes on. */
+	async joining({ page, say, open }) {
+		say("turn");
+		await page.waitForFunction(() => live.last()?.querySelectorAll(":scope > .md").length === 2);
+		await open("f-web");
+		await sleep(200);
+		assert.deepEqual(await page.$$eval("#transcript > *, #liveTools > *", (l) => l.map((n) => n.id)), ["i-w1"], "nothing of it in the other session");
+		await open("f-api");
+		const text = () => page.evaluate(() => [...live.last().children].map((n) => n.textContent.trim()));
+		const before = await text();
+		assert.equal(before[0], "The totals drift by a cent or two. I check where that starts.");
+		assert.equal(before[1], "Thinking");
+		assert.ok(before[2].startsWith("It starts in add(): it rounds each line"), before[2]);
+		await page.waitForFunction((n) => live.last().children[2].textContent.length > n + 20, {}, before[2].length);
+		await page.evaluate(() => live.last().querySelector("details.thinking > summary").click());
+		await page.waitForFunction(() => live.last().querySelector(".thinking-live")?.textContent.length > 1000); // all of it, though it came before
+		await page.waitForSelector("#transcript .tool.running .live");
+		assert.equal(await page.$$eval("#transcript > [id^=i-s6]", (l) => l.length), 1);
+		assert.equal(await page.evaluate(() => live.last().children.length), 4);
+		assert.equal(await page.evaluate(() => live.last().querySelector("details.thinking").open), true);
+	},
+
+	/** The transcript loads again while pi writes, or a new session starts: what pi still says about the message is ignored. */
+	async resetting({ page, say }) {
+		for (const cmd of ["compact", "renew"]) {
+			say("turn");
+			await page.waitForFunction(() => live.last()?.id.startsWith("i-s6") && live.last().children.length >= 2);
+			await page.evaluate(() => {
+				window.old = live.last();
+				window.view = window.PiMobile.S.view;
+			});
+			say(cmd);
+			// The text goes on after it, for a while: the last block hasn't started.
+			await page.waitForFunction(() => window.PiMobile.S.view !== view && !window.PiMobile.S.view?.loading && !old.isConnected);
+			const items = () => page.$$eval("#transcript > *, #liveTools > *", (l) => l.map((n) => n.id));
+			const after = await items();
+			assert.ok(cmd === "renew" ? !after.length : after.length && !after.some((id) => id.startsWith("i-s6")), `${cmd}: ${after}`);
+			await sleep(cmd === "compact" ? 3500 : 4000); // until the message would be finished
+			assert.deepEqual(await items(), after, `after ${cmd}`);
+		}
+	},
+
+	/** Scrolled up, nothing moves; at the end, it follows. */
+	async scrolling({ page, say }) {
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "a session opens at its end");
+		await news({ page, say });
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "it follows at the end");
+		await page.evaluate(() => (live.scroller().scrollTop -= 300));
+		await settled(page);
+		const before = await page.evaluate(() => live.top("#i-a3"));
+		say("doc");
+		say("doc two");
+		await page.waitForFunction(() => document.querySelector("#transcript").textContent.includes("Edited 2 files"));
+		await settled(page);
+		assert.equal(await page.evaluate(() => live.top("#i-a3")), before, "what you read stays in place");
+		await page.tap("#jumpBtn");
+		await settled(page);
+		say("doc");
+		await page.waitForFunction(() => document.querySelectorAll(".tool-open").length >= 5);
+		await settled(page);
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "back at the end it follows again");
+	},
+
+	/** Load earlier messages, until all 500 items are there. */
+	async older({ page, say, open }) {
+		// Opened before the phone knows it, as from a notification: nothing of the other session stays, and it loads once it is there.
+		await page.evaluate(() => window.PiMobile.openAgent("f-long"));
+		await settled(page);
+		assert.equal(await page.$$eval("#transcript > *", (l) => l.length), 0);
+		say("long");
+		await page.waitForSelector("#transcript > *");
+		await open("f-long");
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0);
+		assert.equal(await page.$$eval("#transcript > .tool", (l) => l.length), 2, "two results whose call isn't loaded");
+		let parts = 0;
+		for (; !(await page.$eval("#olderBtn", (b) => b.hidden)); parts++) {
+			const before = await page.evaluate(() => {
+				live.scroller().scrollTop = 0;
+				window.first = document.querySelector("#transcript > .msg");
+				window.first.querySelector("summary")?.click(); // opened now, open afterwards
+				return { items: document.querySelectorAll("#transcript > *").length };
+			});
+			await settled(page);
+			before.top = await page.evaluate(() => window.first.getBoundingClientRect().top);
+			before.open = await page.evaluate(() => window.first.querySelector("details")?.open);
+			await page.evaluate(() => document.querySelector("#olderBtn").click());
+			await page.waitForFunction((n) => document.querySelectorAll("#transcript > *").length > n + 5, {}, before.items);
+			await settled(page);
+			const after = await page.evaluate(() => ({ top: window.first.getBoundingClientRect().top, open: window.first.querySelector("details")?.open }));
+			assert.ok(Math.abs(after.top - before.top) <= 1, `part ${parts + 1} moved from ${before.top} to ${after.top}`); // heights are rounded
+			assert.equal(after.open, before.open);
+		}
+		assert.equal(parts, 4);
+		const all = await page.evaluate(() => ({
+			ids: [...document.querySelectorAll("#transcript .msg.user")].map((n) => n.id),
+			loose: document.querySelectorAll("#transcript > .tool").length,
+			results: document.querySelectorAll("#transcript .tool .result").length,
+			failed: [...document.querySelectorAll("#transcript .tool.err")].map((d) => d.open),
+		}));
+		assert.deepEqual(all.ids, Array.from({ length: 72 }, (_, i) => `i-l${i}u`), "every message once, in order");
+		assert.equal(all.loose, 0, "every result is in its step");
+		assert.equal(all.results, 214);
+		assert.ok(all.failed.length === 14 && all.failed.every(Boolean), "failed steps are open");
+	},
+
+	/** A computer that doesn't answer for a moment: a session loads after all, and no device counts as revoked. */
+	async failing({ page, open, errors }) {
+		const cut = (request) => (request.url().endsWith("/api/rpc") ? request.abort() : request.continue());
+		const down = async (on) => {
+			if (on) page.on("request", cut);
+			await page.setRequestInterception(on);
+			if (!on) page.off("request", cut);
+		};
+		const fail = async () => {
+			await open("f-web");
+			await down(true);
+			await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+			await page.waitForSelector("#empty .btn");
+			assert.match(await page.$eval("#empty", (n) => n.textContent), /^Could not load the session/);
+			await down(false);
+		};
+		await fail();
+		await page.tap("#empty .btn");
+		await page.waitForSelector("#i-a3");
+		await fail();
+		await open("f-api"); // chosen in the list again
+
+		page.on("dialog", (d) => d.accept());
+		const row = (words) => page.evaluate((w) => [...document.querySelectorAll("#sheetBody .row")].find((r) => r.textContent.includes(w)).click(), words);
+		await page.tap("#menuBtn");
+		await row("Manage devices");
+		await page.waitForFunction(() => document.querySelector("#sheetBody")?.textContent.includes("this device"));
+		await down(true);
+		await row("this device");
+		await page.waitForSelector(".toast.error");
+		assert.equal(await page.evaluate(() => !!window.PiMobile.S.device && document.querySelector("#sheetTitle").textContent), "Devices", "still paired");
+		await page.tap(".sheet-close");
+		await page.tap("#menuBtn");
+		await row("Unpair this device");
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Unpaired on this phone only"));
+		await down(false);
+		// The requests it cut.
+		assert.ok(errors.splice(0).every((e) => e.includes("ERR_FAILED")));
+	},
+
+	/** Another session, or a new one in the same pi: nothing of the old one stays. */
+	async switching({ page, say, open }) {
+		say("work");
+		await page.waitForSelector("#t-t9 .live");
+		await open("f-web");
+		assert.deepEqual(await page.$$eval("#transcript > *", (l) => l.map((n) => n.id)), ["i-w1"]);
+		await open("f-api");
+		assert.ok(await page.$("#i-a3"));
+		say("renew");
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		assert.equal(await page.$$eval("#transcript > *, #liveTools > *", (l) => l.length), 0);
+	},
+
+	/** Whatever a session does, and in another session, your text, its cursor and the focus stay. */
+	async typing({ page, say, open }) {
+		await page.type("#input", "Round the totals to cents");
+		const height = await page.evaluate(() => {
+			window.field = document.querySelector("#input");
+			field.setSelectionRange(10, 16);
+			return field.offsetHeight;
+		});
+		const kept = async (when) => {
+			const now = await page.evaluate(() => [field.isConnected, field.value, field.selectionStart, field.selectionEnd, document.activeElement?.id, field.readOnly, field.offsetHeight, live.lastButton()]);
+			assert.deepEqual(now, [true, "Round the totals to cents", 10, 16, "input", false, height, "sendBtn"], when);
+		};
+		const hint = () => page.$eval("#input", (i) => i.placeholder);
+		await kept("typed");
+		assert.equal(await hint(), "Message api");
+		say("work");
+		await page.waitForFunction(() => !document.querySelector("#workBar").hidden && document.querySelector("#workText").textContent.startsWith("Running"));
+		await kept("pi works");
+		assert.equal(await hint(), "Steer pi");
+		const seconds = await page.$eval("#workText", (t) => t.textContent);
+		await page.waitForFunction((t) => document.querySelector("#workText").textContent !== t, {}, seconds);
+		await kept("the seconds count");
+		say("ask");
+		await page.waitForSelector("#prompts .prompt");
+		await kept("pi asks");
+		assert.equal(await page.$eval("#workBar", (b) => b.hidden), true);
+		say("answer");
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+		say("done");
+		await page.waitForSelector("#t-t9 .result");
+		await kept("pi is done");
+		say("compact");
+		await page.waitForFunction(() => document.querySelector("#workBar").classList.contains("only"));
+		await kept("pi compacts");
+		await page.waitForFunction(() => document.querySelector("#workBar").hidden);
+		await kept("the transcript loaded again");
+		await open("f-web");
+		await kept("another session");
+		await open("f-api");
+		say("renew");
+		await page.waitForFunction(() => document.querySelector("#sendBtn").disabled);
+		await kept("pi is away for a moment");
+		await page.waitForFunction(() => !document.querySelector("#sendBtn").disabled && document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		await kept("a new session");
+	},
+
+	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when old code writes the text. */
+	async swapping({ page }) {
+		const state = () => page.evaluate(() => [live.lastButton(), document.activeElement?.id]);
+		await page.focus("#voiceBtn");
+		assert.deepEqual(await state(), ["voiceBtn", "voiceBtn"]);
+		const written = await page.evaluate(() => {
+			live.write("One\ntwo\nthree");
+			return [live.lastButton(), document.activeElement.id, document.querySelector("#input").offsetHeight > 80];
+		});
+		assert.deepEqual(written, ["sendBtn", "sendBtn", true], "before the call returns");
+		assert.deepEqual(await page.evaluate(() => (live.write(" "), [live.lastButton(), document.activeElement.id])), ["voiceBtn", "voiceBtn"]);
+		await page.evaluate(() => live.attach("a.bin", 10));
+		await page.waitForFunction(() => live.lastButton() === "sendBtn");
+		await page.tap("#attachments .att-x");
+		assert.equal((await state())[0], "voiceBtn");
+		await page.focus("#input");
+		await page.keyboard.type("Go on");
+		assert.deepEqual(await state(), ["sendBtn", "input"]);
+		await page.focus("#sendBtn");
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => document.querySelector("#input").value === "");
+		assert.equal((await state())[0], "voiceBtn", "sent");
+	},
+
+	/** Sending: what doesn't arrive stays, and what you sent goes where you sent it. */
+	async sending({ page, say, open }) {
+		const sent = (text) => page.evaluate((t) => [...document.querySelectorAll("#transcript .msg.user")].filter((m) => m.textContent.includes(t)).length, text);
+		const box = () => page.evaluate(() => [document.querySelector("#input").value, document.querySelectorAll("#attachments .att").length, document.querySelector("#input").readOnly, document.querySelector("#sendBtn").getAttribute("aria-label")]);
+		await page.type("#input", "Plot these");
+		await page.evaluate(() => live.attach("fail.csv", 10));
+		await page.waitForSelector("#attachments .file-chip");
+
+		// A computer whose pi-mobile knows no files.
+		await page.evaluate(() => {
+			const { features } = window.PiMobile.S;
+			for (const [id, all] of features) (window.all ??= []).push([id, all]), features.set(id, new Set([...all].filter((f) => f !== "files")));
+		});
+		await page.tap("#sendBtn");
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("runs an older pi-mobile; update it to send files")));
+		assert.deepEqual(await box(), ["Plot these", 1, false, "Send"]);
+		await page.evaluate(() => all.forEach(([id, f]) => window.PiMobile.S.features.set(id, f)));
+		assert.equal(await sent("Plot these"), 0);
+
+		await page.tap("#sendBtn");
+		await page.waitForFunction(() => document.querySelector("#sendBtn").classList.contains("sending"));
+		say("doc"); // the session goes on meanwhile
+		await page.waitForFunction(() => document.querySelectorAll(".tool-open").length > 1);
+		assert.deepEqual(await box(), ["Plot these", 1, true, "Sending…"]);
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("couldn't save fail.csv")));
+		assert.deepEqual(await box(), ["Plot these", 1, false, "Send"], "after an error");
+		await page.tap("#attachments .att-x");
+
+		// Another session is opened while a file is still being read: the message goes where you tapped Send.
+		await page.evaluate(() => {
+			live.attach("late.bin", 6 * 1024 * 1024);
+			document.querySelector("#sendBtn").click();
+			window.PiMobile.openAgent("f-web");
+		});
+		await page.waitForFunction(() => document.querySelector("#input").value === "" && !document.querySelector("#sendBtn").classList.contains("sending"));
+		await settled(page);
+		assert.equal(await sent("late.bin"), 0);
+		await open("f-api");
+		assert.equal(await sent("late.bin"), 1);
+	},
+
+	/** `/` shows pi's commands, for a finger and for the keyboard. */
+	async commands({ page, open }) {
+		const shown = () => page.$$eval("#suggest:not([hidden]) button .cmd", (l) => l.map((n) => n.textContent));
+		const state = () => page.evaluate(() => [document.querySelector("#input").value, document.activeElement?.id, document.querySelector("#suggest").hidden]);
+		await page.type("#input", "/");
+		await page.waitForSelector("#suggest:not([hidden])");
+		assert.deepEqual(await shown(), ["/review", "/compact"]);
+		await page.keyboard.type("RE");
+		assert.deepEqual(await shown(), ["/review"]);
+		await page.tap("#suggest button");
+		assert.deepEqual(await state(), ["/review ", "input", true]);
+		await page.evaluate(() => live.write(""));
+		await page.keyboard.type("/c");
+		assert.deepEqual(await shown(), ["/compact"]);
+		await open("f-web"); // asked again there
+		await page.waitForSelector("#suggest:not([hidden])");
+		for (let i = 0; i < 2; i++) {
+			await page.keyboard.down("Shift");
+			await page.keyboard.press("Tab");
+			await page.keyboard.up("Shift");
+		}
+		assert.equal(await page.evaluate(() => document.activeElement.textContent.startsWith("/compact")), true);
+		await page.keyboard.press("Enter");
+		assert.deepEqual(await state(), ["/compact ", "input", true]);
+		await page.keyboard.type("now");
+		assert.deepEqual(await state(), ["/compact now", "input", true]);
+	},
+
+	/** Several questions: one goes, here or in the terminal, and what you typed into another stays. */
+	async questions({ page, say, heard }) {
+		const cards = () => page.$$eval("#prompts .prompt .ptitle", (l) => l.map((n) => n.textContent));
+		const count = (n) => page.waitForFunction((n) => document.querySelectorAll("#prompts .prompt").length === n, {}, n);
+		const news = () => page.evaluate(() => live.toasts().filter((t) => !t.startsWith("Paired")));
+		say("ask");
+		await count(1);
+		say("type");
+		await count(2);
+		await page.type("#prompts input", "fix/cents");
+		await page.evaluate(() => {
+			window.field = document.querySelector("#prompts input");
+			field.setSelectionRange(4, 9);
+		});
+		const kept = async (when) => assert.deepEqual(await page.evaluate(() => [field.isConnected, field.value, field.selectionStart, field.selectionEnd, document.activeElement === field, field.disabled]), [true, "fix/cents", 4, 9, true, false], when);
+		say("pick");
+		await count(3);
+		await kept("another question came");
+		say("answer");
+		await count(2);
+		await kept("one was answered in the terminal");
+		assert.deepEqual(await cards(), ["What should the branch be called?", "Which branch should the PR target?"]);
+		assert.deepEqual(await news(), ["Answered in the terminal"]);
+		await page.tap("#prompts .pact.col button");
+		await count(1);
+		assert.deepEqual(await page.evaluate(() => [field.isConnected, field.value]), [true, "fix/cents"], "one was answered here");
+		await page.focus("#prompts input");
+		// Enter that ends a word being composed (Japanese, Chinese, Korean) isn't an answer yet.
+		await page.evaluate(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true })));
+		await settled(page);
+		assert.equal(await page.evaluate(() => field.disabled), false, "a word is still being composed");
+		await page.keyboard.press("Enter");
+		await count(0);
+		assert.deepEqual(heard().match(/^answer .*/gm), ['answer f-api "main"', 'answer f-api "fix/cents"']);
+		assert.ok((await news()).length <= 1, "an answer from here is no news");
+	},
+};
+
+const names = opt.only?.split(",") ?? Object.keys(scenarios);
+for (const n of names) if (!scenarios[n]) throw new Error(`no scenario ${n}: ${Object.keys(scenarios).join(", ")}`);
+const started = Date.now();
+const queue = names.map((name, i) => ({ name, port: Number(opt.port) + i * 2 }));
+let failed = 0;
+async function lane() {
+	for (let next; (next = queue.shift()); ) {
+		const { name, port } = next;
+		const from = Date.now();
+		let phone;
+		try {
+			phone = await start(port);
+			await scenarios[name](phone);
+			assert.deepEqual(phone.errors, [], "errors on the page");
+			console.log(`ok   ${name} (${((Date.now() - from) / 1000).toFixed(1)} s)`);
+		} catch (e) {
+			failed++;
+			console.log(`FAIL ${name}: ${e.stack}\n  page errors: ${JSON.stringify(phone?.errors ?? [])}`);
+		} finally {
+			await phone?.stop();
+		}
+	}
+}
+await Promise.all(Array.from({ length: PARALLEL }, lane));
+console.log(`${names.length - failed} of ${names.length} passed in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+process.exit(failed ? 1 : 0);
