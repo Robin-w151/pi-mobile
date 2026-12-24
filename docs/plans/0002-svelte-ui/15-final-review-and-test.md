@@ -2,7 +2,7 @@
 
 **Epic:** [0002 Move the UI to Svelte](README.md)
 **Owner:** Human
-**Status:** In progress
+**Status:** Done
 **Depends on:** 14
 **Size:** M — every area of the app on a real iPhone, voice included
 
@@ -17,10 +17,10 @@ Final gate of the epic. The app must feel the same as before, on the real phone.
 #### Prerequisites
 - [x] All other stories of this epic are Done
 - [x] The last commit on `main` before story 01: `4062a83`
-- [ ] Version 0.5.2, the release with story 14, runs in the sandbox, installed as in [story 09](09-iphone-check.md), steps 1 to 3
-- [ ] The iPhone with the existing Home Screen app
-- [ ] A Mac with Node 22 or newer, and Chrome
-- [ ] A second computer with pi and the same pi-mobile version, installed as in [epic 0001, story 11](../0001-sveltekit-package/11-switch-sandbox.md). `TODO: confirm` that the iPhone can reach it over HTTPS, through Tailscale or its own address.
+- [x] Version 0.5.2, the release with story 14, runs in the sandbox, installed as in [story 09](09-iphone-check.md), steps 1 to 3
+- [x] The iPhone with the existing Home Screen app
+- [x] A Mac with Node 22 or newer, and Chrome
+- [x] A second computer with pi and the same pi-mobile version, installed as in [epic 0001, story 11](../0001-sveltekit-package/11-switch-sandbox.md). The iPhone can reach it over HTTPS.
 
 #### 1. Review the changes
 ```zsh
@@ -86,12 +86,12 @@ On the iPhone, in the Home Screen app, unless noted.
 | T18 | 05 | Rename a session, then close it, both with **⋯** in the session list | The list follows, and nothing else closes | Pass |
 | T19 | 06 | In a long session: tap Load earlier messages, scroll up with the arrow, open an image and close it | What's on screen stays in place | Pass |
 | T20 | 08 | Type a text and attach a file over 10 MB. Then turn on flight mode and try to send. | A message names the file. Send is disabled or shows an error, and the text stays. | Pass |
-| T21 | 11 | Under **⋯**, turn notifications off, then on again. Repeat T10. | The notification arrives | Open: repeat the notification |
+| T21 | 11 | Under **⋯**, turn notifications off, then on again. Repeat T10. | The notification arrives | Pass |
 | T22 | 13 | Use voice mode, turn on flight mode for a few seconds, then turn it off | It says once that the computer is offline | Not tested with realtime |
 | T23 | 13 | In the sandbox, set `"realtime": "off"` in `~/.pi/agent/pi-speech/config.json` and restart pi. Repeat T9. Then undo the change and restart pi. | Voice mode works with the basic engine too | Pass |
 | T24 | G5, 11 | On the second computer: `/remote pair`. On the phone: **⋯ → Computers → Add a computer**, then scan the code. | Its sessions join the list, labelled with its name. The first computer stays. | Pass |
 | T25 | 03, 11 | Stop pi on the second computer | The app says it can't be reached. The first computer's sessions still work. | Pass |
-| T26 | 11 | Start it again, then **⋯ → Computers →** the second computer **→ Remove from this phone**. Repeat T10. | Its sessions are gone, and the first computer still notifies | Open: repeat the notification |
+| T26 | 11 | Start it again, then **⋯ → Computers →** the second computer **→ Remove from this phone**. Repeat T10. | Its sessions are gone, and the first computer still notifies | Pass |
 | T27 | G4, 14 | On GitHub, read the comparison with the epic's starting point in the pull request of story 14 | Only shots on the list of exceptions differ | Pass |
 | T28 | 10 | Tap one of your messages, then **Edit and redo** | The keyboard comes up with the cursor at the end of the text | Pass |
 | T29 | 10 | Hold on a word in pi's answer to select it | **Cite** shows beside the selection, clear of the iPhone's own menu. A tap quotes it in your message. | Pass |
@@ -119,8 +119,8 @@ On the iPhone, in the Home Screen app, unless noted.
 - **`npm run shots` finds no Chrome** → set `CHROME=/path/to/chrome`.
 
 ## Findings
-First round with 0.5.2, reported by the user: all other tests pass.
-- **Realtime voice mode** can't be tested. That leaves T9, T22, T36, T38 and T39 open for the realtime engine.
+Tested with 0.5.2, and reported by the user: the code is reviewed, the automated checks pass, and so do all tests not named here.
+- **Realtime voice mode** couldn't be tested on the iPhone. The user decided to finish without it, so T9, T22, T36, T38 and T39 are untested with a real call. The scenarios in `test/ui/live.mjs` only simulate one. A problem found later becomes its own fix.
 - **T10:** no push notification arrived in the first try. In the second, with the steps as they are now, it did. The hub sends none in these cases, all older than this epic:
   - You typed in a pi terminal on that computer in the last two minutes (`PRESENCE_MS` in `src/hub.ts`).
   - pi worked for 20 seconds or less, or was aborted (`agentSettled` in `src/bridge.ts`).
@@ -129,10 +129,10 @@ First round with 0.5.2, reported by the user: all other tests pass.
 - **T30:** removing the image closes the keyboard, because the text field loses the focus. `Attachments.svelte` expects an iPhone to leave the focus in the text after a tap, which isn't so here. The old app didn't keep the keyboard on purpose either: it moved the focus to the next button. The user accepted it as it is.
 
 ## Acceptance criteria
-- [ ] Code changes of all stories reviewed; no open concerns (or concerns recorded as findings).
-- [ ] Automated checks pass.
-- [ ] Every manual test case passes, covering every epic goal and every story's acceptance criteria.
-- [ ] User signs off; epic Status set to Done.
+- [x] Code changes of all stories reviewed; no open concerns (or concerns recorded as findings).
+- [x] Automated checks pass.
+- [ ] Every manual test case passes, covering every epic goal and every story's acceptance criteria. Not met in full: realtime voice is untested, and T30 is accepted as it is. The user finishes the epic without them.
+- [x] User signs off; epic Status set to Done.
 
 ## Out of scope
 - Fixing problems found here. They become new stories.
