@@ -15,7 +15,7 @@ Replace `#sheet` and its helpers with components in `web/src/lib/shared/sheet/`:
 - `Sheet.svelte` with the behaviour of `openSheet` and `closeSheet`: title and subtitle, `cls`, `focusSel`, `focusTitle`, `unprompted`, closing by backdrop, grip, × and Escape, focus back to the opener, one sheet at a time, and `sheetGone` when it closes or is replaced.
 - `Group.svelte`, `Section.svelte`, `Row.svelte` with the same options as `group`, `section`, `row`.
 - `Segmented.svelte`, `Chips.svelte`, `Field.svelte` for the patterns in `docs/ui.md` §4.
-- `sheet.svelte.ts`: the sheet store. It knows which sheet is open, and has the actions `open` and `close`. The page creates it together with the toasts store, before the connection store.
+- `sheet.svelte.ts`: the sheet store. It knows which sheet is open, and has the actions `open` and `close`. The layout creates it together with the toasts store, before the connection store.
 
 New code opens a component with the store's `open`. `openSheet(build, options)` keeps working for old code and calls the same action: `build` fills an empty element that Svelte doesn't touch.
 

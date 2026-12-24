@@ -265,7 +265,9 @@ class TranscriptStore implements TranscriptStoreInterface {
 	};
 
 	openAgent = (agent: string | null | undefined): void => {
-		if (!agent || agent === this.sessions.current) return;
+		if (!agent) return;
+		// Opening the one on screen again is a way out when it couldn't be loaded.
+		if (agent === this.sessions.current && this.empty?.kind !== "failed") return;
 		this.sessions.show(agent);
 		if (this.sessions.agents.has(agent)) void this.loadCurrent();
 		else this.clean(null, { kind: "loading" }); // e.g. from a notification: `arrived` loads it

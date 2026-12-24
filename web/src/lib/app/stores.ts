@@ -1,15 +1,25 @@
 // The app's stores. The layout creates them once, and every component below it gets them with get…Store().
 
-import type { Stores } from "../../legacy/state.svelte.ts";
-import { setComposerStore } from "../composer/composer.svelte.ts";
-import { setConnectionStore } from "../connection/connection.svelte.ts";
-import { setNotificationsStore } from "../notifications/notifications.svelte.ts";
+import { setComposerStore, type ComposerStoreInterface } from "../composer/composer.svelte.ts";
+import { setConnectionStore, type ConnectionStoreInterface } from "../connection/connection.svelte.ts";
+import { setNotificationsStore, type NotificationsStoreInterface } from "../notifications/notifications.svelte.ts";
 import { setModelsStore } from "../sessions/model/models.svelte.ts";
-import { setSessionsStore } from "../sessions/sessions.svelte.ts";
-import { setSheetStore } from "../shared/sheet/sheet.svelte.ts";
-import { setToastsStore } from "../shared/toasts/toasts.svelte.ts";
-import { setImagesStore } from "../transcript/images/images.svelte.ts";
-import { setTranscriptStore } from "../transcript/transcript.svelte.ts";
+import { setSessionsStore, type SessionsStoreInterface } from "../sessions/sessions.svelte.ts";
+import { setSheetStore, type SheetStoreInterface } from "../shared/sheet/sheet.svelte.ts";
+import { setToastsStore, type ToastsStoreInterface } from "../shared/toasts/toasts.svelte.ts";
+import { setImagesStore, type ImagesStoreInterface } from "../transcript/images/images.svelte.ts";
+import { setTranscriptStore, type TranscriptStoreInterface } from "../transcript/transcript.svelte.ts";
+
+export interface Stores {
+	toasts: ToastsStoreInterface;
+	sheets: SheetStoreInterface;
+	connection: ConnectionStoreInterface;
+	sessions: SessionsStoreInterface;
+	transcript: TranscriptStoreInterface;
+	images: ImagesStoreInterface;
+	notifications: NotificationsStoreInterface;
+	composer: ComposerStoreInterface;
+}
 
 /** Call it while the layout initialises. The old scripts need what it returns. */
 export function setStores(): Stores {

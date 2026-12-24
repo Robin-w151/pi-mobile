@@ -46,6 +46,7 @@
 		<span class="spinner" aria-hidden="true"></span><p>Loading the conversation…</p>
 	{:else if empty?.kind === "failed"}
 		<p>Could not load the session: {empty.message}</p>
+		<button class="btn" onclick={transcript.loadCurrent}>Try again</button>
 	{:else if empty?.kind === "new"}
 		<h2>Nothing here yet</h2>
 		<p>Tell pi what to do in {sessions.session?.name || "this session"}.</p>

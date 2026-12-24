@@ -38,6 +38,7 @@ Replace the old scripts in the SvelteKit app with Svelte 5 components and typed 
 
 | Folder | Content | Stories |
 |---|---|---|
+| `app/` | The layout's and the page's components, and creating the stores | 08 |
 | `connection/` | Talking to the computers: fleet, crypto, connection store, connection chip | 01, 02, 03 |
 | `sessions/` | Sessions store, header, session sheets in `list/`, model picker in `model/` | 02, 03, 05 |
 | `transcript/` | Transcript store, items in `messages/`, `tools/`, `images/`, `live/` for streaming, `actions/`, `cite/` | 02, 06, 07, 10 |
@@ -51,7 +52,7 @@ Replace the old scripts in the SvelteKit app with Svelte 5 components and typed 
 
 **Stores** follow the pattern in `AGENTS.md`, "Svelte stores":
 - The layout creates every store once with `set…Store()` (`web/src/lib/app/stores.ts`). Components get them with `get…Store()`.
-- A store that needs another one gets it in a field, like `private connection = getConnectionStore()`. The page therefore creates them in this order: first the stores that need no other (toasts, sheet), then connection, sessions, transcript, then the other features.
+- A store that needs another one gets it in a field, like `private connection = getConnectionStore()`. The layout therefore creates them in this order: first the stores that need no other (toasts, sheet), then connection, sessions, transcript, then the other features.
 - A store only calls stores created before it. Later stores, such as notifications, offers and voice mode, listen to the events of the connection and transcript stores instead.
 - The story whose components first need a store creates it. Fields that no component needs yet stay plain values in `S`.
 - Rules that need unit tests go in a plain `.ts` file beside the store. The store calls them.

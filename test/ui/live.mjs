@@ -369,6 +369,46 @@ const scenarios = {
 		assert.ok(all.failed.length === 14 && all.failed.every(Boolean), "failed steps are open");
 	},
 
+	/** A computer that doesn't answer for a moment: a session loads after all, and no device counts as revoked. */
+	async failing({ page, open, errors }) {
+		const cut = (request) => (request.url().endsWith("/api/rpc") ? request.abort() : request.continue());
+		const down = async (on) => {
+			if (on) page.on("request", cut);
+			await page.setRequestInterception(on);
+			if (!on) page.off("request", cut);
+		};
+		const fail = async () => {
+			await open("f-web");
+			await down(true);
+			await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+			await page.waitForSelector("#empty .btn");
+			assert.match(await page.$eval("#empty", (n) => n.textContent), /^Could not load the session/);
+			await down(false);
+		};
+		await fail();
+		await page.tap("#empty .btn");
+		await page.waitForSelector("#i-a3");
+		await fail();
+		await open("f-api"); // chosen in the list again
+
+		page.on("dialog", (d) => d.accept());
+		const row = (words) => page.evaluate((w) => [...document.querySelectorAll("#sheetBody .row")].find((r) => r.textContent.includes(w)).click(), words);
+		await page.tap("#menuBtn");
+		await row("Manage devices");
+		await page.waitForFunction(() => document.querySelector("#sheetBody")?.textContent.includes("this device"));
+		await down(true);
+		await row("this device");
+		await page.waitForSelector(".toast.error");
+		assert.equal(await page.evaluate(() => !!window.PiMobile.S.device && document.querySelector("#sheetTitle").textContent), "Devices", "still paired");
+		await page.tap(".sheet-close");
+		await page.tap("#menuBtn");
+		await row("Unpair this device");
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Unpaired on this phone only"));
+		await down(false);
+		// The requests it cut.
+		assert.ok(errors.splice(0).every((e) => e.includes("ERR_FAILED")));
+	},
+
 	/** Another session, or a new one in the same pi: nothing of the old one stays. */
 	async switching({ page, say, open }) {
 		say("work");
@@ -548,6 +588,10 @@ const scenarios = {
 		await count(1);
 		assert.deepEqual(await page.evaluate(() => [field.isConnected, field.value]), [true, "fix/cents"], "one was answered here");
 		await page.focus("#prompts input");
+		// Enter that ends a word being composed (Japanese, Chinese, Korean) isn't an answer yet.
+		await page.evaluate(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true })));
+		await settled(page);
+		assert.equal(await page.evaluate(() => field.disabled), false, "a word is still being composed");
 		await page.keyboard.press("Enter");
 		await count(0);
 		assert.deepEqual(heard().match(/^answer .*/gm), ['answer f-api "main"', 'answer f-api "fix/cents"']);

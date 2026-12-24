@@ -2,25 +2,7 @@
 // reads the store, setting one calls its action. Fields without a store yet are plain values. Components never use
 // this. It goes when the old scripts do (docs/plans/0002-svelte-ui, story 14).
 
-import type { ConnectionStoreInterface } from "../lib/connection/connection.svelte.ts";
-import type { ComposerStoreInterface } from "../lib/composer/composer.svelte.ts";
-import type { NotificationsStoreInterface } from "../lib/notifications/notifications.svelte.ts";
-import type { SheetStoreInterface } from "../lib/shared/sheet/sheet.svelte.ts";
-import type { ToastsStoreInterface } from "../lib/shared/toasts/toasts.svelte.ts";
-import type { SessionsStoreInterface } from "../lib/sessions/sessions.svelte.ts";
-import type { ImagesStoreInterface } from "../lib/transcript/images/images.svelte.ts";
-import type { TranscriptStoreInterface } from "../lib/transcript/transcript.svelte.ts";
-
-export interface Stores {
-	toasts: ToastsStoreInterface;
-	sheets: SheetStoreInterface;
-	connection: ConnectionStoreInterface;
-	sessions: SessionsStoreInterface;
-	transcript: TranscriptStoreInterface;
-	images: ImagesStoreInterface;
-	notifications: NotificationsStoreInterface;
-	composer: ComposerStoreInterface;
-}
+import type { Stores } from "../lib/app/stores.ts";
 
 function wrap({ connection, sessions, transcript, composer }: Stores) {
 	return {
@@ -71,7 +53,7 @@ function wrap({ connection, sessions, transcript, composer }: Stores) {
 export let stores: Stores;
 export let S: ReturnType<typeof wrap>;
 
-/** Gives the old scripts the page's stores. The page calls it before it starts them. */
+/** Gives the old scripts the app's stores. The layout calls it before it starts them. */
 export function share(given: Stores): void {
 	stores = given;
 	S = wrap(given);

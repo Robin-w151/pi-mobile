@@ -29,7 +29,11 @@
 	async function revoke(device: PairedDevice) {
 		if (!confirm(`Revoke ${device.name}? It loses access immediately.`)) return;
 		const mine = device.id === here;
-		await connection.rpc("revoke", { ids: [device.id] }).catch((e) => toasts.show(e.message, ToastLevel.Error));
+		try {
+			await connection.rpc("revoke", { ids: [device.id] });
+		} catch (e: any) {
+			return toasts.show(e.message, ToastLevel.Error); // it still has access
+		}
 		if (mine) {
 			sheet.close();
 			return old("unpaired", "You revoked this device");

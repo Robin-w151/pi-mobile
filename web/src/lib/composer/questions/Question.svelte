@@ -47,7 +47,7 @@
 			<button class="ghost" disabled={answering} onclick={() => answer(undefined)}>Cancel</button>
 		</div>
 	{:else}
-		<input bind:value={text} placeholder={question.placeholder ?? ""} enterkeyhint="send" disabled={answering} onkeydown={(e) => e.key === "Enter" && ok?.click()} />
+		<input bind:value={text} placeholder={question.placeholder ?? ""} enterkeyhint="send" disabled={answering} onkeydown={(e) => e.key === "Enter" && !e.isComposing && ok?.click()} />
 		<div class="pact">
 			<button bind:this={ok} class="primary" disabled={answering} onclick={() => answer(text)}>Submit</button>
 			<button disabled={answering} onclick={() => answer(undefined)}>Cancel</button>

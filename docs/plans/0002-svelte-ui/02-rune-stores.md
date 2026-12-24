@@ -22,7 +22,7 @@ Split `S`, the fleet and the event handling out of `app.js` into three store cla
 - The parts of these actions that draw or show a notice call hooks, which the old code fills in for now.
 - The connection and transcript stores have a way to listen for events. Old code uses it for what later stores will do: notifications, offers, and telling voice mode (`PiVoice.onEvent`, `onMachine`).
 - `test/ui/perf.mjs` measures the time spent in scripts. It takes two builds and a scenario, runs both builds several times in turn, and compares the medians.
-- The page creates the stores before it starts the old scripts.
+- The layout creates the stores (`lib/app/stores.ts`) before it starts the old scripts.
 - `sendText` stays old code until story 08. The other fields of `S` stay plain values until the story that needs them: `push`, `pushKeys`, `notifyOn`, `notifyWhy` (03), `models` (05), `mode`, `sending`, `attachments`, `commands` (08), `offers`, `accepted` (11).
 
 **The wrapper for old scripts:** `web/src/legacy/state.svelte.ts` builds an `S` with the same field names. Reading a field reads the store. Setting one, like `S.current = agent`, calls the store's action. Where old code changes `S.agents` or `S.prompts` directly (unpairing, renaming, removing a computer), change it to call an action. Old scripts keep using it through `window.PiMobile`, and story 14 deletes it.
@@ -64,7 +64,7 @@ Split `S`, the fleet and the event handling out of `app.js` into three store cla
 - `transcript.listen({ event, synced })`. `event` gets pi's events for all sessions, with `renewed` in place of the `info` that brings a session back, and `gone` only once it is for good, as voice mode expects. `synced(id, hub)` comes after a computer's sessions were taken afresh; the notifications store of story 03 needs it.
 - `transcript.setHooks({ cleared, drawn, loaded, failed, older, event, sessionsChanged, notice })`: the drawing in `app.js`. A story removes the hooks of the parts it moves: `notice` and most of `sessionsChanged` in 03, the others in 06 and 07.
 - `transcript/events.ts` decides which event waits, is dropped or applied. `toolLook` is in `transcript/tools/look.ts`, because `phase` needs it.
-- `S` is made by `share()` in `legacy/state.svelte.ts`, which the page calls before it starts the scripts.
+- `S` is made by `share()` in `legacy/state.svelte.ts`, which the layout calls before it starts the scripts.
 - **Fixed on the way:** a question that arrived while its session loaded could be overwritten by the older snapshot, and a notice could be dropped. After a reconnect that ended the session on screen, another computer's session could show the old transcript.
 - **Small change:** text that follows a tool call in the same message says "Writing". Before, it kept saying "Running".
 - **`perf.mjs`** measures with V8's sampling profiler, because Chrome's `ScriptDuration` leaves out what runs after an `await`. Scenarios: `write` (a long answer, a new command of the fixture), `think`, `open`. Let nothing else run: a run beside other work showed +8.9 % for `write`; two alone showed −4.7 % and +2.3 %.

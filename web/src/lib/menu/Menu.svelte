@@ -5,7 +5,7 @@
 	import { openDevices, openPairing } from "../computers/pairing/open.ts";
 	import { awayLine } from "../connection/away.ts";
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
-	import { MachineState } from "../connection/fleet.ts";
+	import { MachineState, Unauthorized } from "../connection/fleet.ts";
 	import { getNotificationsStore, pushSupported } from "../notifications/notifications.svelte.ts";
 	import NotifyLines from "../notifications/NotifyLines.svelte";
 	import { closeSession, closeText } from "../sessions/list/close.ts";
@@ -65,10 +65,14 @@
 	}
 	async function unpair() {
 		sheet.close();
+		let reason = "You unpaired this device";
 		try {
 			await connection.rpc("revoke", { ids: [connection.device?.d] });
-		} catch {}
-		old("unpaired", "You unpaired this device");
+		} catch (e) {
+			// The computer may be gone for good, so this phone forgets it anyway. Unauthorized: it had revoked this phone already.
+			if (!(e instanceof Unauthorized)) reason = "Unpaired on this phone only. To revoke its access, run /remote devices on your computer";
+		}
+		old("unpaired", reason);
 	}
 </script>
 
@@ -122,7 +126,7 @@
 	{#each connection.machines as m (m.id)}
 		{const count = $derived(connection.agentsOf(m.id).length)}
 		<Row title={m.name || "Computer"} sub={m.state === MachineState.Online ? `${count} session${count === 1 ? "" : "s"}` : awayLine(m)} onclick={() => old("machineSheet", m.id)}>
-			{#snippet lead()}<span class="lead dot {m.state === 'online' ? 'idle' : 'gone'}"></span>{/snippet}
+			{#snippet lead()}<span class="lead dot {m.state === MachineState.Online ? 'idle' : 'gone'}"></span>{/snippet}
 			{#snippet trail()}<Icon name="chev-right" class="trail" />{/snippet}
 		</Row>
 	{/each}
