@@ -1,5 +1,43 @@
 # @robin-w151/pi-mobile
 
+## 0.5.2
+
+### Patch Changes
+
+- a43ac1d: Small fixes around your computers and notifications:
+  
+  - The sheet of a computer now follows it while open: it says when the computer goes offline, comes back or is removed.
+  - An offered computer that is removed before you answer can no longer be added. Closing an offer without an answer no longer holds up the next one.
+  - Removing a computer that can't be reached now says that it is only removed on this phone.
+  - Turning on notifications asks for permission right in the tap, as iPhones require.
+- a43ac1d: Small fixes around dictation on the phone:
+  
+  - When another app takes the microphone while you dictate, ✓ now keeps what you said until then. Before, it was lost.
+  - A change you dictate to a draft is no longer lost when you keep the draft as text meanwhile: it becomes a dictation.
+  - Tapping the mic twice while the phone still asks for the microphone no longer turns it on twice, and sending a message meanwhile keeps it off.
+  - What you type while a dictation is being recognised is kept, and a message you send meanwhile no longer comes back with it.
+  - ✕ on a draft that is still forming now says that it is in the message box.
+  - Names are learned only from the message you dictated, no longer from the one after it.
+- a43ac1d: Small fixes around your messages and documents:
+  
+  - The sheets that redo or edit one of your messages now say when its session is reconnecting or its computer can't be reached, instead of letting you send and fail. What you wrote stays.
+  - A file you add to an edit right before sending goes with it, also while it is still being read.
+  - Closing an edit while its file is still being read cancels it.
+  - Citing text while a message is being sent no longer keeps the sent words in the message box.
+  - On narrow screens, the text of an open document no longer jumps when the document is deleted.
+  - Removing the last attachment with the keyboard keeps the focus next to it.
+- a43ac1d: Small fixes around voice mode on the phone:
+  
+  - Ending voice mode while it is still connecting now releases the microphone, and nothing connects afterwards.
+  - When the session you talk about stops, voice mode says so before it goes on with the next one.
+  - Switching session while voice mode counts down to an action you asked for now drops the countdown. Before, the answer went to the session you switched to.
+  - After you talk over pi in basic voice, its next answer is spoken again.
+  - An action you asked for by name goes ahead after the countdown, also when the voice model asks for it too. Before, that could answer no.
+  - Choosing Open mic during your turn in basic voice ends the turn. Before, basic voice heard nothing any more.
+  - In basic voice, what you said to one session no longer goes to another one that you opened meanwhile.
+  - A voice sample stops when you close its sheet, and the voice settings and pi's question follow what changes while they are open.
+  - Dictation can no longer start while voice mode has the microphone, and removing the last computer ends voice mode.
+
 ## 0.5.1
 
 ### Patch Changes
