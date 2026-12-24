@@ -1,6 +1,7 @@
 // The app's stores. The layout creates them once, and every component below it gets them with get…Store().
 
 import { setComposerStore, type ComposerStoreInterface } from "../composer/composer.svelte.ts";
+import { setOffersStore, type OffersStoreInterface } from "../computers/offers/offers.svelte.ts";
 import { setConnectionStore, type ConnectionStoreInterface } from "../connection/connection.svelte.ts";
 import { setNotificationsStore, type NotificationsStoreInterface } from "../notifications/notifications.svelte.ts";
 import { setModelsStore } from "../sessions/model/models.svelte.ts";
@@ -18,10 +19,11 @@ export interface Stores {
 	transcript: TranscriptStoreInterface;
 	images: ImagesStoreInterface;
 	notifications: NotificationsStoreInterface;
+	offers: OffersStoreInterface;
 	composer: ComposerStoreInterface;
 }
 
-/** Call it while the layout initialises. The old scripts need what it returns. */
+/** Call it while the layout initialises. The startup (start.ts) and the old scripts need what it returns. */
 export function setStores(): Stores {
 	// In this order: a store gets the ones it needs, which were created before it.
 	const toasts = setToastsStore();
@@ -32,6 +34,7 @@ export function setStores(): Stores {
 	const transcript = setTranscriptStore();
 	const images = setImagesStore();
 	const notifications = setNotificationsStore();
+	const offers = setOffersStore();
 	const composer = setComposerStore();
-	return { toasts, sheets, connection, sessions, transcript, images, notifications, composer };
+	return { toasts, sheets, connection, sessions, transcript, images, notifications, offers, composer };
 }

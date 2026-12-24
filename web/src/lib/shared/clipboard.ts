@@ -2,11 +2,11 @@
 
 import { ToastLevel, type ToastsStoreInterface } from "./toasts/toasts.svelte.ts";
 
-/** True once it is copied. */
-export async function copyText(text: string, toasts: ToastsStoreInterface): Promise<boolean> {
+/** True once it is copied. `done`: what to say then. */
+export async function copyText(text: string, toasts: ToastsStoreInterface, done = "Copied"): Promise<boolean> {
 	try {
 		await navigator.clipboard.writeText(text);
-		toasts.show("Copied");
+		toasts.show(done);
 		return true;
 	} catch {
 		toasts.show("Couldn't copy: this browser didn't allow it", ToastLevel.Error);

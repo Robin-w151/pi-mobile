@@ -13,7 +13,7 @@
 // page for short chunks). `renew` starts a new session in the first pi (as /new does), `quit` ends it.
 // `lose` makes the computer lose every open draft (as when pi restarts).
 // Several machines: `box` starts a second computer (port + 1) and offers it to paired phones, as
-// `/remote add` does; `box off` / `box on` take it away and bring it back.
+// `/remote add` does; `box off` / `box on` take it away and bring it back; `box remove` does what `/remote remove` does.
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
@@ -516,6 +516,12 @@ async function offerBox(prefix = "fx"): Promise<void> {
 		writeFileSync(join(dir, "offers", `${prefix}${d.phone}.json`), JSON.stringify({ id: `${prefix}${d.phone}`, device: d.phone, kind: "add", machine: box, origin: out.origin, d: d.d, k: d.k, from: laptop.name, createdAt: Date.now() }));
 }
 
+/** What `/remote remove` does: tells every phone here to let go of the box. */
+function removeBox(): void {
+	for (const p of new DeviceStore(dir).list())
+		writeFileSync(join(dir, "offers", `gone${p.id}.json`), JSON.stringify({ id: `gone${p.id}`, device: p.id, kind: "remove", machine: box, from: laptop.name, createdAt: Date.now() }));
+}
+
 const [api, web] = fakes;
 
 // A long session list (`many` on stdin): enough idle sessions to scroll the list and offer its search.
@@ -772,6 +778,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	}
 	if (cmd === "box") await offerBox();
 	if (cmd === "box again") await offerBox("fx2");
+	if (cmd === "box remove") removeBox();
 	if (cmd === "box off") boxOff();
 	if (cmd === "many") manyOn();
 	if (cmd === "many off") manyOff();
@@ -784,4 +791,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off | long");
+console.log("stdin: work | think | write | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | renew | quit | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | many | many off | long");

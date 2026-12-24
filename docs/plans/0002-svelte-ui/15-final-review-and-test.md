@@ -93,6 +93,10 @@ On the iPhone, in the Home Screen app, unless noted.
 | T25 | 03, 11 | Stop pi on the second computer | The app says it can't be reached. The first computer's sessions still work. | |
 | T26 | 11 | Start it again, then **⋯ → Computers →** the second computer **→ Remove from this phone**. Repeat T10. | Its sessions are gone, and the first computer still notifies | |
 | T27 | G4, 14 | On GitHub, read the comparison with the epic's starting point in the pull request of story 14 | Only shots on the list of exceptions differ | |
+| T28 | 10 | Tap one of your messages, then **Edit and redo** | The keyboard comes up with the cursor at the end of the text | |
+| T29 | 10 | Hold on a word in pi's answer to select it | **Cite** shows beside the selection, clear of the iPhone's own menu. A tap quotes it in your message. | |
+| T30 | 10 | Attach an image, tap into the message box, then remove the image | The keyboard stays | |
+| T31 | 11 | **⋯ → Computers → Add a computer → Scan QR code**, then **Paste link instead** | The camera's light goes off, and the keyboard comes up in the field | |
 
 #### 5. Outcome
 - **Pass:** set this story and the epic's Status to Done, and delete `~/tmp-pi-mobile`.

@@ -9,12 +9,14 @@
 </script>
 
 <script lang="ts">
-	import { old } from "../../../legacy/old.ts";
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
 	import Group from "../../shared/sheet/Group.svelte";
 	import Row from "../../shared/sheet/Row.svelte";
 	import { getSheetStore, type OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
 	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
+	import { getTranscriptStore } from "../../transcript/transcript.svelte.ts";
+	import { getOffersStore } from "../offers/offers.svelte.ts";
+	import { unpaired } from "./connect.ts";
 	import { openDevices } from "./open.ts";
 
 	const { devices, sheet }: { devices: PairedDevice[]; sheet: OpenSheet } = $props();
@@ -22,6 +24,8 @@
 	const toasts = getToastsStore();
 	const sheets = getSheetStore();
 	const connection = getConnectionStore();
+	const transcript = getTranscriptStore();
+	const offers = getOffersStore();
 
 	const here = $derived(connection.device?.d);
 	const seen = (at: number | undefined) => (at ? new Date(at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "never");
@@ -36,7 +40,7 @@
 		}
 		if (mine) {
 			sheet.close();
-			return old("unpaired", "You revoked this device");
+			return unpaired({ connection, transcript, offers }, "You revoked this device");
 		}
 		if (sheet.isOpen) void openDevices({ toasts, sheets, connection });
 	}

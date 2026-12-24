@@ -1,6 +1,5 @@
 <!-- The one-time offer to turn on notifications, or the step that makes them possible. -->
 <script lang="ts">
-	import { old } from "../../legacy/old.ts";
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 	import Icon from "../shared/icon/Icon.svelte";
 	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
@@ -15,7 +14,7 @@
 	function yes(): void {
 		const web = !homescreen;
 		notifications.answerOffer();
-		if (web) old("setPush", true);
+		if (web) void notifications.turnOn();
 		else toasts.show("In Safari tap Share → Add to Home Screen, open pi from there, then turn notifications on.");
 	}
 </script>

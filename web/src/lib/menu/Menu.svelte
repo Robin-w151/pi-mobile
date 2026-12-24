@@ -2,6 +2,9 @@
 <script lang="ts">
 	import { MediaQuery } from "svelte/reactivity";
 	import { old, oldPersona } from "../../legacy/old.ts";
+	import { getOffersStore } from "../computers/offers/offers.svelte.ts";
+	import { openAddComputer, openComputer } from "../computers/open.ts";
+	import { unpaired } from "../computers/pairing/connect.ts";
 	import { openDevices, openPairing } from "../computers/pairing/open.ts";
 	import { awayLine } from "../connection/away.ts";
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
@@ -33,6 +36,7 @@
 	const models = getModelsStore();
 	const transcript = getTranscriptStore();
 	const notifications = getNotificationsStore();
+	const offers = getOffersStore();
 	const stores = { toasts, sheets, connection, sessions, models };
 
 	const info = $derived(sessions.session);
@@ -59,6 +63,11 @@
 		sheet.close();
 		void transcript.loadCurrent();
 	}
+	/** In the tap: iOS asks for permission only there. */
+	function setNotifications(on: boolean) {
+		sheet.close();
+		void (on ? notifications.turnOn() : notifications.turnOff());
+	}
 	function startVoiceMode() {
 		sheet.close();
 		old("startVoiceMode");
@@ -72,7 +81,7 @@
 			// The computer may be gone for good, so this phone forgets it anyway. Unauthorized: it had revoked this phone already.
 			if (!(e instanceof Unauthorized)) reason = "Unpaired on this phone only. To revoke its access, run /remote devices on your computer";
 		}
-		old("unpaired", reason);
+		unpaired({ connection, transcript, offers }, reason);
 	}
 </script>
 
@@ -94,13 +103,13 @@
 {#if pushSupported()}
 	<Group>
 		{#if notifications.on}
-			<Row lead="bell" title="Turn off notifications" sub="You get one when pi finishes or asks" onclick={() => old("setPush", false)} />
+			<Row lead="bell" title="Turn off notifications" sub="You get one when pi finishes or asks" onclick={() => setNotifications(false)} />
 		{:else}
 			<Row
 				lead="bell"
 				title="Turn on notifications"
 				sub={Notification.permission === "denied" ? "Allow notifications for this site in the browser settings first" : "When pi finishes or needs you"}
-				onclick={() => old("setPush", true)}
+				onclick={() => setNotifications(true)}
 			/>
 		{/if}
 	</Group>
@@ -125,12 +134,12 @@
 <Group>
 	{#each connection.machines as m (m.id)}
 		{const count = $derived(connection.agentsOf(m.id).length)}
-		<Row title={m.name || "Computer"} sub={m.state === MachineState.Online ? `${count} session${count === 1 ? "" : "s"}` : awayLine(m)} onclick={() => old("machineSheet", m.id)}>
+		<Row title={m.name || "Computer"} sub={m.state === MachineState.Online ? `${count} session${count === 1 ? "" : "s"}` : awayLine(m)} onclick={() => openComputer(stores, m.id)}>
 			{#snippet lead()}<span class="lead dot {m.state === MachineState.Online ? 'idle' : 'gone'}"></span>{/snippet}
 			{#snippet trail()}<Icon name="chev-right" class="trail" />{/snippet}
 		</Row>
 	{/each}
-	<Row lead="plus" title="Add a computer" sub="Or run /remote add <host> in pi" onclick={() => old("addComputerSheet")} />
+	<Row lead="plus" title="Add a computer" sub="Or run /remote add <host> in pi" onclick={() => openAddComputer(stores)} />
 </Group>
 
 <Section text={connection.several ? `Devices on ${connection.device?.host || "this computer"}` : "Devices"} />

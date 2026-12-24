@@ -1,7 +1,8 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite. In Chrome, against
-// the scripted hub (fixture.ts). It takes about 40 seconds.
+// you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite; and the sheets for
+// computers: offers, removing one, the scan, notifications, a pairing that fails. In Chrome, against the scripted hub
+// (fixture.ts). It takes about 45 seconds.
 //
 //   npm run build && node test/ui/live.mjs
 //   node test/ui/live.mjs --only older --port 7961
@@ -62,7 +63,7 @@ async function start(port) {
 			await settled(page);
 		};
 		await open("f-api");
-		return { page, errors, say, open, stop, heard: () => printed };
+		return { page, errors, say, open, stop, link, box: `127.0.0.1:${port + 1}`, heard: () => printed };
 	} catch (e) {
 		await stop();
 		throw e;
@@ -99,6 +100,14 @@ function helpers() {
 			input.dispatchEvent(new Event("change", { bubbles: true }));
 		},
 		toasts: () => [...document.querySelectorAll(".toast")].map((t) => t.textContent),
+		title: () => document.querySelector("#sheetTitle")?.textContent,
+		subtitle: () => document.querySelector("#sheet .subtitle")?.textContent ?? null,
+		/** A row or button of the open sheet. */
+		inSheet: (words) => [...document.querySelectorAll("#sheetBody .row, #sheetBody .btn")].find((b) => b.textContent.includes(words)),
+		/** What the open sheet says stopped being possible. */
+		gone: () => document.querySelector("#sheetBody .sheet-gone:not([hidden])")?.textContent ?? null,
+		/** Clicks: a tap can miss what is still sliding in. */
+		menu: (words) => (document.querySelector("#menuBtn").click(), live.inSheet(words).click()),
 	};
 }
 const HELPERS = `(${helpers})()`;
@@ -782,6 +791,193 @@ const scenarios = {
 		say("compact"); // the transcript loads again
 		await page.waitForFunction(() => document.querySelector("#citeBtn").hidden);
 		assert.equal(await below(), null);
+	},
+
+	/** A computer offered by another one: the sheet says what you agree to, also when the offer ends while it is open. */
+	async offering({ page, say, box }) {
+		const offered = () => page.waitForFunction(() => live.title() === "Add hetzner-box?");
+		const machines = () => page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-machines")).map((m) => m.name));
+		say("box");
+		await offered();
+		assert.deepEqual(await page.evaluate(() => [live.subtitle(), document.querySelector("#sheetBody .linkbox").textContent, document.querySelector("#sheetBody .note").textContent, document.activeElement.id, live.gone()]), [
+			"From MacBook Pro",
+			box,
+			"Its pi sessions join your list, next to the others. You asked for this on MacBook Pro.",
+			"sheetTitle",
+			null,
+		]);
+		say("box remove");
+		await page.waitForFunction(() => live.gone());
+		assert.deepEqual(await page.evaluate(() => [live.gone(), live.inSheet("Add").disabled]), ["hetzner-box was removed meanwhile, so it can't be added.", true]);
+		await page.evaluate(() => live.inSheet("Close").click());
+		assert.deepEqual(await machines(), ["MacBook Pro"]);
+
+		// Closed without an answer, then "Add" on the notification (Android): no second tap.
+		say("box again");
+		await offered();
+		await page.keyboard.press("Escape");
+		const accept = () =>
+			page.evaluate(() => {
+				const offer = `fx2${window.PiMobile.S.device.d}`;
+				navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "accept", offer } }));
+			});
+		await accept();
+		await page.waitForFunction(() => live.toasts().includes("hetzner-box added") && window.PiMobile.S.agents.has("f-deploy"));
+		assert.deepEqual(await machines(), ["MacBook Pro", "hetzner-box"]);
+		assert.equal(await page.evaluate(() => document.querySelector("#sheet").hidden), true);
+	},
+
+	/** A computer's sheet follows it: away, back, removed on another computer. Then one is removed that doesn't answer. */
+	async computers({ page, say, errors }) {
+		const add = async (cmd) => {
+			say(cmd);
+			await page.waitForFunction(() => live.title() === "Add hetzner-box?");
+			await page.evaluate(() => live.inSheet("Add").click());
+			await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		};
+		const sheet = () => page.evaluate(() => [live.title(), live.subtitle(), [...document.querySelectorAll("#sheetBody .row .title")].map((t) => t.textContent), live.gone(), live.inSheet("Remove").disabled]);
+		await add("box");
+		await page.evaluate(() => live.menu("hetzner-box"));
+		const online = ["hetzner-box", "Online", ["deploy"], null, false];
+		assert.deepEqual(await sheet(), online);
+		say("box off");
+		await page.waitForFunction(() => live.subtitle().startsWith("Offline since"));
+		assert.deepEqual((await sheet()).slice(2), [[], null, false], "no sessions that won't answer");
+		say("box on");
+		await page.waitForFunction(() => live.subtitle() === "Online" && live.inSheet("deploy"));
+		assert.deepEqual(await sheet(), online);
+		say("box remove");
+		await page.waitForFunction(() => live.gone());
+		assert.deepEqual(await sheet(), ["hetzner-box", null, [], "This computer is no longer on this phone.", true]);
+		assert.deepEqual(await page.evaluate(() => live.toasts().filter((t) => t.startsWith("hetzner-box removed"))), ["hetzner-box removed"]);
+		await page.keyboard.press("Escape");
+
+		await add("box again");
+		await page.evaluate(() => live.menu("hetzner-box"));
+		say("box off");
+		await page.waitForFunction(() => live.subtitle().startsWith("Offline since"));
+		page.on("dialog", (d) => d.accept());
+		await page.evaluate(() => live.inSheet("Remove").click());
+		await page.waitForFunction(() => live.toasts().some((t) => t === "hetzner-box removed on this phone only. To revoke its access, run /remote devices there"));
+		assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem("pi-mobile-machines")).length, window.PiMobile.S.device.host, window.PiMobile.S.agents.has("f-deploy")]), [1, "MacBook Pro", false]);
+		assert.ok(errors.splice(0).every((e) => e.includes("ERR_CONNECTION_REFUSED") || e.includes("401") || e.includes("INCOMPLETE")));
+	},
+
+	/** The camera is on only while the scan is open, however late it starts, and it is asked for inside the tap. */
+	async scanning({ page }) {
+		await page.evaluate(() => {
+			window.cameras = [];
+			navigator.mediaDevices.getUserMedia = () =>
+				new Promise((start) => {
+					const canvas = document.createElement("canvas");
+					canvas.getContext("2d").fillRect(0, 0, 9, 9);
+					const stream = canvas.captureStream(10);
+					window.cameras.push({ start: () => start(stream), on: () => stream.getTracks().some((t) => t.readyState === "live") });
+				});
+			window.scan = () => {
+				live.menu("Add a computer");
+				const asked = window.cameras.length;
+				live.inSheet("Scan QR code").click();
+				return window.cameras.length - asked;
+			};
+			window.background = (state) => {
+				Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+				document.dispatchEvent(new Event("visibilitychange"));
+			};
+		});
+		const leave = {
+			closed: () => document.querySelector(".sheet-close").click(),
+			cancelled: () => live.inSheet("Cancel").click(),
+			"replaced by another sheet": () => document.querySelector("#sessionBtn").click(),
+			"in the background": () => window.background("hidden"),
+			pasting: () => live.inSheet("Paste link instead").click(),
+		};
+		for (const [how, go] of Object.entries(leave))
+			for (const late of [true, false]) {
+				assert.equal(await page.evaluate(() => window.scan()), 1, "the camera is asked for before the tap ends");
+				assert.equal(await page.$eval(".scan-view", (v) => v.dataset.state), "starting");
+				if (!late) {
+					await page.evaluate(() => window.cameras.at(-1).start());
+					await page.waitForFunction(() => document.querySelector(".scan-view").dataset.state === "live");
+					assert.equal(await page.evaluate(() => window.cameras.at(-1).on()), true);
+				}
+				await page.evaluate(go);
+				if (how === "pasting") assert.equal(await page.evaluate(() => document.activeElement.type), "url", "the field has the focus");
+				if (late) await page.evaluate(() => window.cameras.at(-1).start());
+				await settled(page);
+				assert.equal(await page.evaluate(() => window.cameras.at(-1).on()), false, `${how}${late ? " while it started" : ""}`);
+				assert.equal(await page.$(".scan-view"), null);
+				await page.evaluate(() => (window.background("visible"), document.querySelector(".sheet-close")?.click()));
+			}
+	},
+
+	/** Every computer notifies this phone; removing one gives the others a new key, which the removed one doesn't have. */
+	async notifying({ page, say }) {
+		// Headless Chrome has no push service, so the subscription is made up.
+		await page.evaluate(() => {
+			window.push = { sub: null, made: 0, asked: 0 };
+			const manager = {
+				getSubscription: async () => push.sub,
+				subscribe: async ({ applicationServerKey: key }) =>
+					(push.sub = {
+						options: { applicationServerKey: new Uint8Array(key).buffer },
+						toJSON: () => ({ endpoint: `https://push.invalid/${push.made}`, keys: { p256dh: "x", auth: "y" } }),
+						unsubscribe: async () => ((push.sub = null), true),
+						key: btoa(String.fromCharCode(...new Uint8Array(key))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+						n: ++push.made,
+					}),
+			};
+			Object.defineProperty(ServiceWorkerRegistration.prototype, "pushManager", { get: () => manager });
+			Notification.requestPermission = async () => (push.asked++, "granted");
+		});
+		say("box");
+		await page.waitForFunction(() => live.title() === "Add hetzner-box?");
+		await page.evaluate(() => live.inSheet("Add").click());
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		const lines = () =>
+			page.evaluate(() => {
+				document.querySelector("#menuBtn").click();
+				const said = [...document.querySelectorAll(".notify-line")].map((l) => l.textContent.trim());
+				document.querySelector(".sheet-close").click();
+				return said;
+			});
+		const mac = () => page.evaluate(async () => (({ pushOn, pushKey }) => ({ pushOn, same: pushKey === push.sub?.key }))(await window.PiMobile.rpc("hub")));
+		assert.equal(await page.evaluate(() => (live.menu("Turn on notifications"), push.asked)), 1, "permission is asked before the tap ends");
+		await page.waitForFunction(() => live.toasts().includes("Notifications on"));
+		assert.deepEqual(await lines(), ["MacBook Pro notifies this phone.", "hetzner-box notifies this phone."]);
+		assert.deepEqual(await mac(), { pushOn: true, same: true });
+
+		const old = await page.evaluate(() => push.sub.key);
+		page.on("dialog", (d) => d.accept());
+		await page.evaluate(() => (live.menu("hetzner-box"), live.inSheet("Remove").click()));
+		await page.waitForFunction((k) => push.sub && push.sub.key !== k, {}, old);
+		await page.waitForFunction(async () => (await window.PiMobile.rpc("hub")).pushKey === push.sub.key);
+		assert.deepEqual(await mac(), { pushOn: true, same: true });
+		assert.deepEqual(await lines(), ["MacBook Pro notifies this phone."]);
+
+		await page.evaluate(() => live.menu("Turn off notifications"));
+		await page.waitForFunction(() => live.toasts().includes("Notifications off"));
+		assert.deepEqual(await lines(), ["MacBook Pro won't notify this phone: notifications are off."]);
+		assert.equal((await mac()).pushOn, false);
+	},
+
+	/** A used link while paired: it says so, and the pairing stays. The code is out of the address before anything runs. */
+	async pairing({ page, link, errors }) {
+		const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-machines")).map(({ lastSeen, ...m }) => m));
+		const before = await stored();
+		await page.evaluateOnNewDocument(() => {
+			const put = history.replaceState.bind(history);
+			window.addresses = [];
+			history.replaceState = (...a) => (put(...a), window.addresses.push([location.href, !!window.PiMobile]));
+		});
+		await page.goto("about:blank");
+		await page.goto(link.replace("/#", "/?agent=f-web#"));
+		await page.waitForFunction(() => window.live.toasts().some((t) => /^Pairing failed: .*already used/.test(t)));
+		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-web" && !window.PiMobile.S.view.loading);
+		assert.deepEqual(await stored(), before);
+		const at = await page.evaluate(() => window.addresses.find(([href]) => !href.includes("p=")));
+		assert.deepEqual(at, [new URL("/", link).href, false], "before the old scripts loaded");
+		assert.ok(errors.splice(0).every((e) => e.includes("410")));
 	},
 };
 

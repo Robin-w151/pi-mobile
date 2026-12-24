@@ -1,14 +1,8 @@
-// What Svelte still needs from the old scripts, which start with the page. A story that moves one of these removes it
-// here (docs/plans/0002-svelte-ui): computers, pairing and notifications in 11, voice in 13.
+// What Svelte still needs from the old scripts, which start with the page: voice, until story 13
+// (docs/plans/0002-svelte-ui).
 
 interface Old {
-	machineSheet: (id: string) => void;
-	addComputerSheet: () => void;
-	/** Forgets every computer and shows how to pair, with this reason. */
-	unpaired: (reason: string) => void;
-	/** Turns notifications on or off and closes the sheet. Call it in the tap: the permission prompt needs one. */
-	setPush: (on: boolean) => void;
-	/** Voice mode with the session on screen. Also needs the tap, for the microphone. */
+	/** Voice mode with the session on screen. Call it in the tap: the microphone needs one. */
 	startVoiceMode: () => void;
 	voiceSheet: () => void;
 }
