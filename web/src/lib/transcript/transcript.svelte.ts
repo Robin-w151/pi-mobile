@@ -166,6 +166,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 		const view = agent ? new View(agent) : null;
 		this.clean(view, { kind: agent ? "loading" : "none" });
 		if (!agent || !view) return;
+		const online = this.connection.reachable(agent);
 		try {
 			await this.connection.focus(agent);
 			const snap = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: PAGE }, agent));
@@ -198,7 +199,11 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (this.list.isEmpty) this.empty = { kind: "new" };
 		} catch (e: any) {
 			if (e instanceof Unauthorized) return; // the connection's `revoked` handles it
-			if (this.view === view) this.empty = { kind: "failed", message: e.message };
+			if (this.view !== view) return;
+			// The connection dropped meanwhile, e.g. the pi that served it was closed and another one takes over: its
+			// hello loads this again.
+			if (online && !this.connection.reachable(agent)) return;
+			this.empty = { kind: "failed", message: e.message };
 		}
 	};
 
@@ -315,7 +320,8 @@ class TranscriptStore implements TranscriptStoreInterface {
 		else if (ev.type !== "gone") this.tell(ev);
 
 		if (ev.type === "gone") {
-			if (agent !== sessions.current) return this.left(agent);
+			// Nothing to wait for when it isn't on screen, or when this phone closed it.
+			if (agent !== sessions.current || sessions.closing.has(agent)) return this.left(agent);
 			sessions.waitFor(agent, () => this.left(agent));
 			return;
 		}

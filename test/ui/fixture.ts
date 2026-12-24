@@ -400,6 +400,12 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 					}, 1500),
 				);
 			}
+			// As pi does (src/close.ts): it answers, then quits, which takes a moment.
+			if (m === "close") {
+				console.log(`close ${f.info.agent}`);
+				setTimeout(() => f.link?.stop(), 500);
+				return { ok: true };
+			}
 			if (m === "compact") {
 				compact(f, "manual");
 				return { ok: true, reports: true };
