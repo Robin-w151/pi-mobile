@@ -6,7 +6,9 @@
 //   npm run shots -- --forced            forced colours (Windows high contrast)
 //   npm run shots -- --reduced           reduced motion
 //
-// Flows: app (pairing, sessions, renaming one, transcript, tools, questions, sheets, focus ring), voice (dictation and
+// Flows: app (unpaired, sessions, renaming one, transcript, tools, questions, documents, compaction, sheets), messages
+// (the composer: commands, attachments, sending, the keyboard; focus ring, cite, redo, following the end, and what
+// happens to open views when the session is renewed or leaves), voice (dictation and
 // every voice-mode state, settings, push to talk), draft (a long dictation forming into a draft with
 // the real drafting engine and scripted models: forming, a change glowing, the 9-minute warning, the
 // check, refining by voice with and without motion, editing as text, sending, keeping as text, lost by
@@ -34,7 +36,7 @@ const { values: opt } = parseArgs({
 		out: { type: "string", default: "shots" },
 		width: { type: "string", default: "390,320" },
 		theme: { type: "string", default: "light,dark" },
-		only: { type: "string", default: "app,voice,draft,picker,machines,scan,pairing" },
+		only: { type: "string", default: "app,messages,voice,draft,picker,machines,scan,pairing" },
 		port: { type: "string", default: "7979" },
 		forced: { type: "boolean", default: false },
 		reduced: { type: "boolean", default: false },
@@ -667,6 +669,11 @@ async function session(theme, width, flow) {
 				await shot("12-new-session");
 				await closeSheet();
 			});
+		}
+
+		if (flow === "messages") {
+			await ready();
+			await openApi();
 			await step("slash", async () => {
 				await page.type("#input", "/");
 				await sleep(400);

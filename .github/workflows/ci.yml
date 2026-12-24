@@ -33,12 +33,48 @@ jobs:
       # --ignore-scripts skips `pretest`, which would build a second time.
       - run: npm test --ignore-scripts
 
-  shots:
+  # The browser tests, side by side. They are started directly: through npm, each would build again.
+  screenshots:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # the other half's screenshots are still of use
+      matrix:
+        include: # about equally long
+          - name: app
+            flows: app,pairing
+          - name: messages
+            flows: messages
     env:
       # Ubuntu's AppArmor rules let the installed Chrome use its sandbox, but not a downloaded one.
       CHROME: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Screenshots
+        id: shots
+        timeout-minutes: 8 # below the job's limit, so a run that hangs still uploads what it has
+        run: node test/ui/shots.mjs --only ${{ matrix.flows }} --theme dark --width 390
+      - name: Upload the screenshots
+        if: ${{ !cancelled() && steps.shots.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: shots-${{ matrix.name }}
+          path: shots/
+          retention-days: 14
+
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CHROME: /usr/bin/google-chrome # as in `screenshots`
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,21 +86,20 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      # The browser tests are started directly: through npm, each would build again.
-      - name: Screenshots
-        id: shots
-        timeout-minutes: 12 # below the job's limit, so a run that hangs still uploads what it has
-        run: node test/ui/shots.mjs --only app,pairing --theme dark --width 390
-      - name: Upload the screenshots
-        if: ${{ !cancelled() && steps.shots.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: shots
-          path: shots/
-          retention-days: 14
       - name: What you read and write while it changes
-        if: ${{ !cancelled() && steps.shots.outcome != 'skipped' }}
+        id: live
         run: node test/ui/live.mjs
       - name: Service worker
-        if: ${{ !cancelled() && steps.shots.outcome != 'skipped' }}
+        if: ${{ !cancelled() && steps.live.outcome != 'skipped' }}
         run: node --experimental-strip-types --no-warnings test/ui/sw.mjs
+
+  # The required check for the browser tests above.
+  shots:
+    needs: [screenshots, live]
+    if: always() # a skipped job would count as passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: All browser tests passed
+        if: needs.screenshots.result != 'success' || needs.live.result != 'success'
+        run: exit 1
