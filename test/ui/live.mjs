@@ -708,6 +708,101 @@ const scenarios = {
 		await kept("a new session");
 	},
 
+	/** A session you close makes room for the next one as soon as its pi has quit; one that quits by itself may come back. */
+	async closing({ page, say, open, heard }) {
+		page.on("dialog", (d) => d.accept());
+		await page.evaluate(() => live.write("One more thing"));
+		const sub = () => page.evaluate(() => document.querySelector("#sessionSub").textContent);
+		await page.evaluate(() => {
+			window.subs = [];
+			new MutationObserver(() => subs.push(document.querySelector("#sessionSub").textContent)).observe(document.querySelector("#sessionSub"), { childList: true, characterData: true, subtree: true });
+			live.menu("Close session");
+		});
+		await page.waitForFunction(() => document.querySelector("#sessionSub").textContent === "Closing…");
+		const from = Date.now();
+		// Nothing more goes to it, also not with Enter; what you wrote stays.
+		const off = await page.evaluate(() => {
+			document.querySelector("#input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+			document.querySelector("#menuBtn").click();
+			const row = live.inSheet("Close session").disabled;
+			document.querySelector(".sheet-close").click();
+			return [document.querySelector("#sendBtn").disabled, row];
+		});
+		assert.deepEqual(off, [true, true]);
+		await page.waitForFunction(() => window.PiMobile.S.view?.agent !== "f-api" && window.PiMobile.S.view && !window.PiMobile.S.view.loading);
+		assert.ok(Date.now() - from < 4000, `the next session after ${Date.now() - from} ms`);
+		assert.deepEqual(await page.evaluate(() => [window.PiMobile.S.agents.has("f-api"), subs.some((t) => t.includes("Reconnecting")), live.toasts().some((t) => t.includes("stopped sharing"))]), [false, false, false]);
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#input").value, live.toasts().includes("This session is closing.")]), ["One more thing", true]);
+		assert.ok(!heard().includes("One more thing"), "not sent");
+
+		// It quits by itself: the app waits for it.
+		say("back");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-api"));
+		await open("f-api");
+		say("quit");
+		await page.waitForFunction(() => window.PiMobile.S.leaving.has("f-api"));
+		assert.equal(await sub(), "Reconnecting…");
+	},
+
+	/** A session you close that goes on after all: its pi turned out to be the last one, or works on something new. */
+	async staying({ page, say, open }) {
+		page.on("dialog", (d) => d.accept());
+		say("close renew");
+		await page.evaluate(() => live.menu("Close session"));
+		await page.waitForFunction(() => !window.PiMobile.S.agents.has("f-api"));
+		await page.waitForFunction(() => live.toasts().includes("api started a new session: it's the last pi there"));
+		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		assert.ok(!(await page.evaluate(() => document.querySelector("#sessionSub").textContent)).includes("Closing"));
+		await page.evaluate(() => live.menu("Close session"));
+		await page.waitForFunction(() => document.querySelector("#sessionSub").textContent === "Closing…");
+		say("work");
+		await page.waitForFunction(() => document.querySelector("#sessionSub").textContent.startsWith("Working"));
+	},
+
+	/** The connection drops while a session loads, as when the pi that serves the app is closed: no error, it loads once it is back. */
+	async dropping({ page, say, open, errors, box }) {
+		say("box");
+		await page.waitForFunction(() => live.inSheet("Add"));
+		await page.evaluate(() => live.inSheet("Add").click());
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		await page.evaluate(() => {
+			window.failed = false;
+			new MutationObserver(() => (failed ||= document.querySelector("#empty").textContent.includes("Could not load"))).observe(document.querySelector("#empty"), { childList: true, characterData: true, subtree: true });
+		});
+		say("slow");
+		await sleep(200);
+		await page.evaluate(() => window.PiMobile.openAgent("f-deploy"));
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Loading"));
+		say("box off");
+		await sleep(1000);
+		assert.deepEqual(await page.evaluate(() => [failed, document.querySelector("#empty").textContent.includes("Loading")]), [false, true]);
+		say("slow off");
+		say("box on");
+		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-deploy" && !window.PiMobile.S.view.loading, { timeout: 15_000 });
+		assert.equal(await page.evaluate(() => failed), false);
+
+		// It is back, but asking it for its sessions fails: that is said, with a way to try again.
+		await open("f-web");
+		say("slow");
+		await sleep(200);
+		await page.evaluate(() => window.PiMobile.openAgent("f-deploy"));
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Loading"));
+		say("box off");
+		await sleep(500);
+		await page.evaluate((box) => {
+			const { fetch } = window;
+			window.fetch = (url, o) => (String(url).includes(`${box}/api/rpc`) ? Promise.reject(new Error("no answer")) : fetch(url, o));
+			window.answers = () => (window.fetch = fetch);
+		}, box);
+		say("slow off");
+		say("box on");
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Could not load the session: no answer"), { timeout: 15_000 });
+		await page.evaluate(() => (answers(), document.querySelector("#empty .btn").click()));
+		await page.waitForFunction(() => !window.PiMobile.S.view.loading);
+		assert.ok(errors.splice(0).every((e) => e.includes("ERR_CONNECTION_REFUSED") || e.includes("INCOMPLETE") || e.includes("ERR_EMPTY_RESPONSE")));
+	},
+
 	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when code writes the text. */
 	async swapping({ page }) {
 		const state = () => page.evaluate(() => [live.lastButton(), document.activeElement?.id]);

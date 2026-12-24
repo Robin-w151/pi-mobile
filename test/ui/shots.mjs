@@ -1248,6 +1248,20 @@ async function session(theme, width, flow) {
 				if (waiting.name !== before.name || !waiting.sub.includes("Reconnecting") || !waiting.send) throw new Error(`waiting: ${JSON.stringify(waiting)}`);
 				if (quit.name === before.name || !quit.warned) throw new Error(`quit: ${JSON.stringify(quit)}`);
 			});
+			// One you close says so until its pi has quit; then the next one opens, with no wait.
+			await step("closing a session", async () => {
+				await say("back");
+				await openApi();
+				await tap("#menuBtn");
+				page.once("dialog", (d) => d.accept());
+				await tap(".sheet-panel .row", "Close session");
+				await page.waitForFunction(() => document.querySelector("#sessionSub").textContent.includes("Closing…"));
+				await shot("17b-closing");
+				const seen = await page.evaluate(() => document.querySelector("#sessionSub").textContent);
+				if (!seen.includes("Closing…")) throw new Error(`the shot came too late: ${seen}`);
+				await page.waitForFunction(() => window.PiMobile.S.view?.agent !== "f-api", { timeout: 4000 });
+				report.checks[`${tag} closing a session`] = { warned: await page.evaluate(() => [...document.querySelectorAll(".toast.warning")].some((t) => t.textContent.includes("stopped sharing"))) };
+			});
 			// Open on a batched edit leads to the list. The list goes dead with its session and works again when
 			// it is back; a pi too old for documents says what to do.
 			await step("documents as the session leaves and returns", async () => {

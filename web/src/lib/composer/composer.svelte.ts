@@ -220,7 +220,12 @@ class ComposerStore implements ComposerStoreInterface {
 	}
 
 	sendText = async (text: string, images: SentImage[] = [], agent: string | null = this.sessions.current, files: SentFile[] = []): Promise<boolean> => {
-		const { connection, toasts } = this;
+		const { connection, sessions, toasts } = this;
+		// Enter gets here also while Send is disabled.
+		if (agent && sessions.closing.has(agent)) {
+			toasts.show(sessions.unavailable(agent), ToastLevel.Warning);
+			return false;
+		}
 		// An older pi-mobile ignores files: say so rather than send the message without them.
 		const machine = connection.machineOf(agent);
 		if (files.length && machine && !connection.features.get(machine)?.has("files")) {
