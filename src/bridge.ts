@@ -192,7 +192,8 @@ export class Bridge {
 		let cost = 0;
 		let firstUser = "";
 		let last = "";
-		let active = 0;
+		// A new session has no messages yet, and a fork only older ones: when it was started counts as activity.
+		let active = Date.parse(safe(() => sm.getHeader()?.timestamp) ?? "") || 0;
 		try {
 			for (const e of sm.getBranch() as any[]) {
 				if (e.type !== "message") continue;
