@@ -566,6 +566,58 @@ const scenarios = {
 		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "back at the end it follows again");
 	},
 
+	/** A table wider and longer than the screen: it scrolls sideways in itself, and its header stays while you scroll past it. */
+	async tables({ page }) {
+		/** Makes the first table in `box` big, scrolls it sideways, then to its middle and its end. */
+		const check = (box, table) =>
+			page.evaluate(
+				async (box, table) => {
+					const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+					box = document.querySelector(box);
+					table = document.querySelector(table);
+					for (const row of table.rows) while (row.cells.length < 6) row.append(row.cells[1].cloneNode(true));
+					const body = table.tBodies[0];
+					while (body.rows.length < 60) body.append(body.rows[0].cloneNode(true));
+					const head = table.tHead.rows[0].cells[3];
+					const y = (el) => el.getBoundingClientRect().top;
+					const edge = () => y(box) + box.clientTop;
+					const by = async (px) => ((box.scrollTop += px), await frames());
+					await by(y(table) - edge() - 40);
+					const above = y(head) - y(table);
+					table.scrollLeft = 150;
+					await by(700);
+					const at = head.getBoundingClientRect();
+					const cell = body.rows[30].cells[3].getBoundingClientRect();
+					const middle = {
+						stuck: Math.abs(at.top - edge()) < 1,
+						over: document.elementFromPoint(at.left + 20, at.top + at.height / 2) === head,
+						aligned: at.left === cell.left && at.width === cell.width,
+					};
+					await by(table.getBoundingClientRect().bottom - edge() + 20);
+					const { left, bottom } = table.getBoundingClientRect();
+					const after = document.elementFromPoint(left + 20, bottom + 4);
+					return {
+						above,
+						sideways: table.scrollLeft,
+						narrowest: Math.min(...[...table.rows[0].cells].map((c) => c.offsetWidth)) >= 120,
+						fits: box.scrollWidth === box.clientWidth,
+						...middle,
+						gone: !table.contains(after),
+						still: table.scrollTop,
+					};
+				},
+				box,
+				table,
+			);
+		const good = { above: 1, sideways: 150, narrowest: true, fits: true, stuck: true, over: true, aligned: true, gone: true, still: 0 };
+		assert.deepEqual(await check("#scroller", "#transcript .md table"), good, "in the transcript");
+		await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+		await page.evaluate(() => document.querySelector(".tool-open").click());
+		await page.waitForSelector(".doc-body table");
+		await page.evaluate(() => Promise.all(document.querySelector(".sheet-panel").getAnimations().map((a) => a.finished)));
+		assert.deepEqual(await check(".doc-body", ".doc-body table"), good, "in a document, with reduced motion");
+	},
+
 	/** Load earlier messages, until all 500 items are there. */
 	async older({ page, say, open }) {
 		// Opened before the phone knows it, as from a notification: nothing of the other session stays, and it loads once it is there.
