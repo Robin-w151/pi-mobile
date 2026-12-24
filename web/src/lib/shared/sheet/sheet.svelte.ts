@@ -30,8 +30,6 @@ export interface OpenSheet {
 	close: () => void;
 	/** Calls `listener` once, when the sheet goes away (closed or replaced), e.g. to turn the camera off. */
 	onGone: (listener: () => void) => void;
-	/** For old sheets, which don't draw with state. A component passes a function as `subtitle` instead. */
-	setSubtitle: (text: string) => void;
 }
 
 /** What Sheet.svelte draws. */
@@ -49,24 +47,19 @@ export interface SheetStoreInterface {
 	open: <P extends object>(content: Component<P & { sheet: OpenSheet }>, props: P, options?: SheetOptions) => OpenSheet;
 	/** Closes the sheet that is open, and gives the focus back to what opened it. */
 	close: () => void;
-	/** `changed`: a sheet opened or closed. For the Cite pill, until story 10 (docs/plans/0002-svelte-ui). */
-	setHooks: (hooks: { changed?: () => void }) => void;
 }
 
 const read = (words: Words | undefined): string | undefined => (typeof words === "function" ? words() : words);
 
 class Sheet implements DrawnSheet {
 	private listeners: (() => void)[] = [];
-	private words = $state.raw<Words>();
 
 	constructor(
 		private readonly store: SheetStoreInterface,
 		readonly content: Component<any>,
 		readonly props: object,
 		readonly options: SheetOptions,
-	) {
-		this.words = options.subtitle;
-	}
+	) {}
 
 	get isOpen(): boolean {
 		return this.store.current === this;
@@ -75,7 +68,7 @@ class Sheet implements DrawnSheet {
 		return read(this.options.title);
 	}
 	get subtitle(): string | undefined {
-		return read(this.words);
+		return read(this.options.subtitle);
 	}
 
 	close = (): void => {
@@ -84,9 +77,6 @@ class Sheet implements DrawnSheet {
 	onGone = (listener: () => void): void => {
 		this.listeners.push(listener);
 	};
-	setSubtitle = (text: string): void => {
-		this.words = text;
-	};
 	/** For the store: it goes away. */
 	end(): void {
 		for (const listener of this.listeners.splice(0)) listener();
@@ -94,23 +84,18 @@ class Sheet implements DrawnSheet {
 }
 
 class SheetStore implements SheetStoreInterface {
-	private hooks: { changed?: () => void } = {};
 	/** Had the focus when the first of the sheets that replaced each other opened. */
 	private opener: Element | null = null;
 
 	// Kept as it is, so `isOpen` can compare it.
 	current = $state.raw<Sheet | null>(null);
 
-	setHooks = (hooks: { changed?: () => void }): void => {
-		this.hooks = hooks;
-	};
 	open = <P extends object>(content: Component<P & { sheet: OpenSheet }>, props: P, options: SheetOptions = {}): OpenSheet => {
 		if (this.current) this.current.end();
 		else this.opener = document.activeElement;
 		const sheet = new Sheet(this, content, props, options);
 		this.current = sheet;
 		flushSync();
-		this.hooks.changed?.();
 		return sheet;
 	};
 	close = (): void => {
@@ -118,7 +103,6 @@ class SheetStore implements SheetStoreInterface {
 		this.current.end();
 		this.current = null;
 		flushSync();
-		this.hooks.changed?.();
 		const opener = this.opener as HTMLElement | null;
 		this.opener = null;
 		opener?.focus?.({ preventScroll: true });

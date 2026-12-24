@@ -17,6 +17,7 @@
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
+// `saved` gives the messages you sent their final ids and loads the transcript again, as pi does.
 // `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents (until `old pi off`).
 // `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
@@ -760,6 +761,11 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		api.uncompacted = undefined;
 		emit(api, { type: "reset" });
 	}
+	// pi writes its session file: what you sent gets its final id, and the transcript loads again.
+	if (cmd === "saved") {
+		api.items = api.items.map((x) => (x.k === "user" && /^u\d{10,}$/.test(x.id) ? { ...x, id: `e${x.id}` } : x));
+		emit(api, { type: "reset" });
+	}
 	if (cmd === "lose") {
 		for (const id of openDrafts) drafts.close({ id, how: "discard" });
 		openDrafts.clear();
@@ -778,4 +784,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off | long");
+console.log("stdin: work | think | write | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off | long");

@@ -1,15 +1,15 @@
-<!-- Your message. Its words open what you can do with it: redo from here, edit and redo, copy. -->
+<!-- Your message. Its words open what you can do with it (../actions/). -->
 <script lang="ts">
 	import type { Item } from "../../../../../src/protocol.ts";
-	import { old } from "../../../legacy/old.ts";
 	import FileChip from "../../shared/attachments/FileChip.svelte";
 	import Icon from "../../shared/icon/Icon.svelte";
 	import Thumbs from "../images/Thumbs.svelte";
 
-	/** `redo`: its session can go back to it. */
-	const { item, agent, redo }: { item: Extract<Item, { k: "user" }>; agent: string; redo: boolean } = $props();
+	type YourMessage = Extract<Item, { k: "user" }>;
+	/** `onopen` opens its actions; there are none unless its session can go back to it (`redo`). */
+	const { item, agent, redo, onopen }: { item: YourMessage; agent: string; redo: boolean; onopen: (item: YourMessage) => void } = $props();
 
-	const onclick = () => old("messageSheet", item);
+	const onclick = () => onopen(item);
 	const after = $derived(item.text ? "after-text" : "");
 </script>
 
@@ -19,7 +19,7 @@
 {/snippet}
 
 <!-- The bubble keeps line breaks and spaces, so there are none between its parts. A live item's id is temporary; its
-     timestamp still finds it after a reload (`messageHere` in app.js). -->
+     timestamp still finds it after a reload (`presence` in ../actions/message.ts). -->
 <div id="i-{item.id}" class={["msg user", { old: item.old }]} data-ts={item.ts}>{#if item.text && redo}<button class="utext" type="button" aria-haspopup="dialog" {onclick}>{item.text}</button>{:else}{item.text}{/if}{#if item.files?.length}<div class={["file-chips", after]}>
 		{#each item.files as name}<FileChip {name} />{/each}
 		{#if !item.images}{@render more()}{/if}

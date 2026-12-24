@@ -1,8 +1,8 @@
 // The composer: what you write and attach, sending it, the commands `/` offers and your answers to pi's questions. The
 // questions themselves are in the sessions store.
 //
-// The text belongs to its field: dictation, drafts and Cite write there directly and then call `autosize`. The store
-// keeps a copy for what depends on it, and never writes the field for any other reason than you choosing or sending.
+// The text belongs to its field: dictation and drafts write there directly and then call `autosize`. The store
+// keeps a copy for what depends on it, and never writes the field for any other reason than you choosing, citing or sending.
 
 import { flushSync, getContext, setContext } from "svelte";
 import type { Prompt } from "../../../../src/protocol.ts";
@@ -12,6 +12,7 @@ import { AttachmentList, type SentFile, type SentImage } from "../shared/attachm
 import type { Attachment } from "../shared/attachments/files.ts";
 import { store } from "../shared/storage.ts";
 import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
+import { appendQuote } from "../transcript/cite/cite.ts";
 import { getTranscriptStore, type SessionEvent, type TranscriptView } from "../transcript/transcript.svelte.ts";
 
 const MODE_KEY = "pi-mobile-mode";
@@ -61,6 +62,11 @@ export interface ComposerStoreInterface {
 	loadCommands: () => Promise<void>;
 	/** Puts a command in the field. Call it in the tap: it focuses the field. */
 	choose: (command: Command) => void;
+	/**
+	 * Quotes `text` at the end of what you wrote and puts the cursor after it, for your words. Call it in the tap: it
+	 * focuses the field.
+	 */
+	cite: (text: string) => void;
 	/** Sends what is in the composer to the session on screen. */
 	send: () => Promise<void>;
 	/** Sends a message (the composer's, or a draft); true once pi has it. An error is told in a toast. */
@@ -149,6 +155,20 @@ class ComposerStore implements ComposerStoreInterface {
 	choose = ({ name }: Command): void => {
 		this.write(`/${name} `);
 		this.field?.focus();
+	};
+
+	cite = (text: string): void => {
+		const { field } = this;
+		if (!field || !this.sessions.session) return;
+		// A draft is the composer while it is open: the field is hidden under it.
+		if (this.hooks?.draft().open) return this.toasts.show("Send the draft or keep it as text first, then cite", ToastLevel.Warning);
+		const quoted = appendQuote(field.value, text);
+		if (quoted === field.value) return;
+		getSelection()?.removeAllRanges();
+		this.write(quoted);
+		field.focus({ preventScroll: true });
+		field.setSelectionRange(quoted.length, quoted.length);
+		field.scrollTop = field.scrollHeight;
 	};
 
 	send = async (): Promise<void> => {

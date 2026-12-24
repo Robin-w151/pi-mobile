@@ -6,6 +6,7 @@
 	import { awayLine } from "../connection/away.ts";
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
 	import { MachineState, Unauthorized } from "../connection/fleet.ts";
+	import { hasDocuments, openDocuments } from "../documents/open.ts";
 	import { getNotificationsStore, pushSupported } from "../notifications/notifications.svelte.ts";
 	import NotifyLines from "../notifications/NotifyLines.svelte";
 	import { closeSession, closeText } from "../sessions/list/close.ts";
@@ -36,8 +37,7 @@
 
 	const info = $derived(sessions.session);
 	const machine = $derived(connection.machineOf(sessions.current));
-	/** Its computer can list the files pi wrote. */
-	const documents = $derived(!!machine && !!connection.features.get(machine)?.has("documents"));
+	const documents = $derived(hasDocuments(connection, sessions.current));
 	/** Its computer's voice config allows voice mode. */
 	const voiceMode = $derived(!!info && !!machine && !connection.voiceOff.has(machine));
 	const closing = $derived(info && closeText(info, { connection }));
@@ -82,7 +82,7 @@
 		<Row lead="chip" title="Model" sub="{shortModel(info.model.name || info.model.id)}{info.thinking ? ` · thinking ${info.thinking}` : ''}" onclick={() => openModels(stores)} />
 	{/if}
 	{#if sessions.current}<Row lead="compact" title="Compact context" sub="Summarise older messages to free context" onclick={compact} />{/if}
-	{#if documents}<Row lead="file" title="Documents" sub="Markdown files pi wrote in this session" onclick={() => old("documentsSheet")} />{/if}
+	{#if documents}<Row lead="file" title="Documents" sub="Markdown files pi wrote in this session" onclick={() => sessions.current && openDocuments(stores, sessions.current)} />{/if}
 	<Row lead="refresh" title="Reload transcript" onclick={reload} />
 	{#if info && closing}
 		<Row lead="pencil" title="Rename session" sub={info.name} onclick={() => openSession(stores, info.agent, () => openMenu(stores))} />

@@ -1,18 +1,13 @@
 // pi mobile — phone client. Every API payload is sealed with NaCl secretbox under a per-device key
 // that arrived in the pairing QR's URL fragment (never sent to any server in clear).
-import { mount, unmount } from "svelte";
 import { awayLine } from "../lib/connection/away.ts";
 import { b64u, open, seal, unb64u } from "../lib/connection/crypto.ts";
 import { pushSupported } from "../lib/notifications/notifications.svelte.ts";
 import { openSessions } from "../lib/sessions/list/open.ts";
-import { ago } from "../lib/sessions/list/sorting.ts";
 import { dotState, statusLine as statusOf } from "../lib/sessions/status.ts";
-import { AttachmentList } from "../lib/shared/attachments/attachments.svelte.ts";
-import Attachments from "../lib/shared/attachments/Attachments.svelte";
-import { isNew } from "../lib/shared/attachments/files.ts";
+import { chat } from "../lib/shared/markdown/md.ts";
 import { scrollable } from "../lib/shared/markdown/scrollable.ts";
 import { store } from "../lib/shared/storage.ts";
-import { canRedo as redoable } from "../lib/transcript/actions/redo.ts";
 import OldSheet from "./OldSheet.svelte";
 import { S, stores } from "./state.svelte.ts";
 
@@ -22,7 +17,7 @@ import { S, stores } from "./state.svelte.ts";
 
 	// ── state ──────────────────────────────────────────────────────────────────────
 	// Shared with Svelte: the stores hold it. `S` reads them under the names used here (state.svelte.ts).
-	const { sheets, connection, sessions, transcript, images, notifications, composer } = stores;
+	const { sheets, connection, sessions, transcript, notifications, composer } = stores;
 	const toast = stores.toasts.show;
 	const { call, rpc, speechCall, machineName, reachable } = connection;
 	const { loadCurrent, openAgent } = transcript;
@@ -116,8 +111,6 @@ import { S, stores } from "./state.svelte.ts";
 			wasOffline.add(id);
 			window.PiVoice?.onMachine?.(id, name, false);
 		} else if (st === "online" && wasOffline.delete(id)) window.PiVoice?.onMachine?.(id, name, true);
-		// An open sheet about a session follows its computer going away and coming back.
-		sheetLive?.();
 	}
 
 	function machineRevoked(id, reason) {
@@ -127,23 +120,8 @@ import { S, stores } from "./state.svelte.ts";
 		if (!connection.machines.length) return unpaired(reason);
 		toast(`${m.name || "A computer"} removed this phone`, "warning");
 		transcript.leaveMissing();
-		sheetLive?.();
 	}
 
-	// ── what follows the transcript store ──────────────────────────────────────────
-	transcript.setHooks({
-		cleared: hideCite,
-		loaded: () => sheetLive?.(),
-		event(ev) {
-			if (ev.type === "item" && ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
-		},
-		moved: placeCite,
-		sessionsChanged(ev) {
-			// A session that left may come back in a moment (`leaving`).
-			if (ev?.type === "gone") return void (S.leaving.has(ev.agent) || sheetLive?.());
-			if (!ev || ev.type === "info") sheetLive?.(ev?.agent);
-		},
-	});
 	composer.setHooks({
 		draft: () => ({ open: !!window.PiDraft?.open(), ready: !!window.PiDraft?.canSend() }),
 		sendDraft: () => window.PiDraft.send(),
@@ -172,16 +150,11 @@ import { S, stores } from "./state.svelte.ts";
 		s.appendChild(u);
 		return s;
 	}
-	/** Scrollable regions must be reachable by keyboard. */
-	function scrollBox(node) {
-		node.tabIndex = 0;
-		return node;
-	}
 	// Markdown is rendered by lib/shared/markdown/md.ts, which escapes everything first.
-	/** Markdown as an element, for old code (Markdown.svelte is the same): a chat message, or with `render: PiMd.doc` a whole document. */
-	function mdNode(text, render = window.PiMd.chat) {
+	/** A chat message's Markdown as an element, for old code (Markdown.svelte is the same). */
+	function mdNode(text) {
 		const div = el("div", "md");
-		div.innerHTML = scrollable(render(String(text || "")));
+		div.innerHTML = scrollable(chat(String(text || "")));
 		return div;
 	}
 
@@ -206,7 +179,6 @@ import { S, stores } from "./state.svelte.ts";
 
 	// ── sheets ─────────────────────────────────────────────────────────────────────
 	// Drawn by lib/shared/sheet/Sheet.svelte. The sheets below build their content by hand in an element of it.
-	sheets.setHooks({ changed: placeCite }); // the Cite pill gives way to a sheet, and comes back for a selection still there
 	const closeSheet = sheets.close;
 	/**
 	 * Opens a sheet that `build` fills (`SheetOptions` in sheet.svelte.ts). After an `await`, close the one this
@@ -238,640 +210,6 @@ import { S, stores } from "./state.svelte.ts";
 		r.onclick = onclick;
 		g.appendChild(r);
 		return r;
-	}
-
-	/** Whether the session on screen can go back to one of your messages (its computer knows `redo`). */
-	function canRedo(agent = S.current) {
-		return redoable(connection, agent);
-	}
-
-	/** One of your messages: send it again from there (as it was, or edited), or copy it. */
-	function messageSheet(item, agent = S.current) {
-		const a = S.agents.get(agent);
-		if (!a) return;
-		let again, edit, gone;
-		const sheet = openSheet(
-			(body) => {
-				const g = group(body);
-				again = row(g, {
-					lead: "refresh",
-					title: "Redo from here",
-					sub: " ",
-					onclick: () => redoMessage(item, undefined, agent, again),
-				});
-				edit = row(g, { lead: "pencil", title: "Edit and redo", sub: "Change it, then send it from here", onclick: () => editMessageSheet(item, agent) });
-				gone = el("p", "note sheet-gone");
-				gone.setAttribute("role", "status");
-				body.appendChild(gone);
-				if (item.text) {
-					row(g, {
-						lead: "quote",
-						title: "Cite",
-						sub: "Quote it in your next message",
-						onclick: () => {
-							closeSheet();
-							citeText(item.text);
-						},
-					});
-				}
-				if (item.text && navigator.clipboard) {
-					row(g, {
-						lead: "copy",
-						title: "Copy",
-						onclick: () =>
-							navigator.clipboard.writeText(item.text).then(
-								() => (sheet.close(), toast("Copied")),
-								() => toast("Couldn't copy: this browser didn't allow it", "error"),
-							),
-					});
-				}
-				body.appendChild(el("p", "note", REDO_NOTE));
-			},
-			{ title: "Your message", subtitle: oneLine(item.text) || attachmentWords(item) },
-		);
-		// The session moves on while the sheet is open: its state, and whether the message is still there.
-		liveSheet(() => {
-			if (again.querySelector(".going")) return; // this redo is under way: pi going back is expected
-			const s = S.agents.get(agent)?.status;
-			const why = whyNotRedo(item, agent);
-			again.querySelector(".sub").textContent =
-				s === "waiting" ? "Answer pi's question first" : s === "working" ? "Stops pi, then sends this message again" : "Sends this message again";
-			again.disabled = edit.disabled = !!why;
-			gone.textContent = why;
-			gone.hidden = !why;
-		});
-	}
-
-	// ── documents ──────────────────────────────────────────────────────────────────
-	// The Markdown files pi wrote or edited in a session (src/documents.ts): a list, and a reader.
-	const documentError = (e) => (/unknown request document/.test(e.message) ? "Update pi-mobile in that pi to read its documents on the phone." : `${e.message.charAt(0).toUpperCase()}${e.message.slice(1).replace(/\.?$/, ".")}`);
-	/** Whether asking again could help. */
-	const canRetry = (e) => e.message !== NOT_SHARED && !/unknown request/.test(e.message);
-	const NOT_SHARED = "This session is no longer shared.";
-	const documentSub = (d) => [d.gone && "Deleted", d.folder, d.ts && `edited ${ago(d.ts)}`].filter(Boolean).join(" · ");
-
-	/**
-	 * Keeps the open sheet true from the computer: `load` runs now, and again when the session moves on
-	 * (`liveSheet`; another session's events don't count), one at a time and at most once a second. It gets `mine()`, to check after each await
-	 * that its sheet is still the open one. Returns the refresh, for Try again.
-	 */
-	function loadedSheet(agent, load) {
-		let busy = false;
-		let again = false;
-		const mine = () => sheetLive === refresh;
-		async function refresh(from) {
-			if (from && from !== agent) return;
-			if (busy) return void (again = true);
-			busy = true;
-			again = false;
-			await load(mine);
-			if (again) await new Promise((r) => setTimeout(r, 1000));
-			busy = false;
-			if (again && mine()) refresh();
-		}
-		liveSheet(refresh);
-		return refresh;
-	}
-
-	/** Every document of a session, latest change first. */
-	function documentsSheet(agent = S.current) {
-		let list, note, retry;
-		let drawn = "";
-		openSheet(
-			(body) => {
-				list = el("div", "documents");
-				note = el("p", "note", "Loading documents…");
-				note.setAttribute("role", "status");
-				retry = el("button", "pill doc-retry", "Try again");
-				retry.hidden = true;
-				body.append(list, note, retry);
-			},
-			{ title: "Documents", subtitle: agentName(agent), focusTitle: true },
-		);
-		const refresh = loadedSheet(agent, async (mine) => {
-			let docs;
-			try {
-				if (!S.agents.has(agent)) throw new Error(NOT_SHARED);
-				docs = (await call("documents", {}, agent)).documents;
-			} catch (e) {
-				// What is listed stays, unless its session is gone; a passing failure is retried on the next event.
-				if (!mine() || (drawn && S.agents.has(agent))) return;
-				for (const r of list.querySelectorAll(".row")) r.disabled = true;
-				drawn = ""; // drawn afresh, and working, once the session is back
-				note.textContent = documentError(e);
-				note.hidden = false;
-				retry.hidden = !canRetry(e);
-				return;
-			}
-			if (!mine()) return;
-			note.textContent = "Markdown files pi writes in this session appear here.";
-			note.hidden = docs.length > 0;
-			retry.hidden = true;
-			// Redraw only what changed: a row replaced under a finger loses its tap.
-			const sig = JSON.stringify(docs.map((d) => [d.id, d.i, d.name, documentSub(d)]));
-			if (sig === drawn) return;
-			drawn = sig;
-			const key = (d) => `${d.folder}/${d.name}`;
-			const focused = list.contains(document.activeElement) && document.activeElement.dataset.key;
-			list.replaceChildren();
-			if (!docs.length) return void (focused && $("sheetTitle").focus({ preventScroll: true }));
-			const g = group(list);
-			for (const d of docs) {
-				const r = row(g, { lead: "file", title: d.name, sub: documentSub(d), trail: icon("chev-right", "trail"), onclick: () => documentSheet(d, agent) });
-				r.dataset.key = key(d);
-				if (focused === key(d)) r.focus({ preventScroll: true });
-			}
-		});
-		retry.onclick = () => {
-			retry.hidden = true;
-			note.textContent = "Loading documents…";
-			$("sheetTitle").focus({ preventScroll: true });
-			refresh();
-		};
-	}
-
-	/**
-	 * Reads one document (`doc`: its tool call's id and position, and what is known of it). When pi changes
-	 * it meanwhile, the text stays where you are reading and a button offers the latest.
-	 */
-	function documentSheet(doc, agent = S.current) {
-		let shown = null;
-		let next = null; // newer than what is shown
-		let note, fresh, heard, text, contents, toc, copy, retry;
-		let jumped = null; // the heading last chosen there, and where that scrolled to
-		const say = (words) => {
-			const top = text.getBoundingClientRect().top;
-			if (note.textContent !== words) note.textContent = words;
-			note.hidden = !words;
-			// The note takes room above the text: scroll as far, so the lines you are reading stay put.
-			text.scrollTop += text.getBoundingClientRect().top - top;
-		};
-		/** Whether to offer `next`; said aloud too, as focus stays in the text. */
-		const offer = (on) => {
-			fresh.hidden = !on;
-			const words = on ? "Document updated" : "";
-			if (heard.textContent !== words) heard.textContent = words;
-		};
-		const about = (d) =>
-			d.kept
-				? "Deleted on the computer. The text you opened stays here until you close it."
-				: d.gone
-					? `Deleted on the computer. This is how pi wrote it${d.older ? ", without its later edits" : ""}.`
-					: d.truncated
-						? "Only the start: this document is too long to show here whole."
-						: "";
-		const subtitle = (d) => {
-			sheet.setSubtitle(documentSub(d) || agentName(agent));
-		};
-		/** The document's own headings, not ones inside a quote or a list. */
-		const headings = () => [...text.querySelectorAll(":scope > .md > :is(h1, h2, h3, h4, h5, h6)")].filter((h) => h.textContent.trim());
-		/** Where a chosen heading lands: at the text's top, clear of "Show latest". */
-		const headingTop = () => (fresh.hidden ? 14 : fresh.offsetTop + fresh.offsetHeight + 10);
-		/** A heading's words on one line: a line break in it is a space. */
-		const headingText = (h) => {
-			const c = h.cloneNode(true);
-			for (const b of c.querySelectorAll("br")) b.replaceWith(" ");
-			return c.textContent;
-		};
-		const closeContents = () => toc.hasAttribute("data-open") && toc.hidePopover();
-		/** iOS before 18.3 has popovers but doesn't close them on a tap outside. The button toggles by itself. */
-		const pressedOutside = (e) => !toc.contains(e.target) && !contents.contains(e.target) && closeContents();
-		const goTo = (h) => {
-			closeContents();
-			text.scrollTop += h.getBoundingClientRect().top - text.getBoundingClientRect().top - headingTop();
-			jumped = { h, top: text.scrollTop };
-			h.tabIndex = -1;
-			h.focus({ preventScroll: true });
-		};
-		/** Lists the headings above the button, the section being read marked; a tap goes there. */
-		const fillContents = () => {
-			const all = headings();
-			// A short last section can't reach the top: until you scroll, you are where you chose to go.
-			const line = text.getBoundingClientRect().top + headingTop() + 2;
-			const here = jumped?.top === text.scrollTop ? jumped.h : all.findLast((h) => h.getBoundingClientRect().top <= line);
-			const depths = window.PiMd.depths(all.map((h) => Number(h.tagName[1])));
-			toc.replaceChildren();
-			all.forEach((h, n) => {
-				const r = row(toc, { title: headingText(h), trail: icon("check", "check"), cls: `plain${h === here ? " current" : ""}`, onclick: () => goTo(h) });
-				r.style.setProperty("--depth", Math.min(depths[n], 4));
-				if (h === here) r.setAttribute("aria-current", "location");
-			});
-			const b = contents.getBoundingClientRect();
-			toc.style.setProperty("--x", `${b.left}px`);
-			toc.style.setProperty("--y", `${b.top}px`);
-		};
-		/** The popover opens or closes, by its button, a tap outside, Escape or a choice. */
-		const onContents = (e) => {
-			const open = e.newState === "open";
-			if (e.type === "beforetoggle") {
-				contents.setAttribute("aria-expanded", String(open));
-				toc.toggleAttribute("data-open", open);
-				// It is placed once: turning the phone closes it.
-				const listen = open ? addEventListener : removeEventListener;
-				listen("resize", closeContents);
-				listen("pointerdown", pressedOutside, true);
-				if (open) fillContents();
-			} else if (open && toc.hasAttribute("data-open")) {
-				const at = toc.querySelector("[aria-current]") || toc.firstChild;
-				toc.scrollTop = at.offsetTop - (toc.clientHeight - at.offsetHeight) / 2;
-				at.focus({ preventScroll: true });
-			}
-		};
-		const draw = (d) => {
-			shown = d;
-			next = null;
-			jumped = null;
-			closeContents();
-			offer(false);
-			copy.hidden = !navigator.clipboard;
-			retry.hidden = true;
-			subtitle(d);
-			say(about(d));
-			const top = text.scrollTop;
-			text.replaceChildren(d.text.trim() ? mdNode(d.text, window.PiMd.doc) : el("p", "note", "This document is empty."));
-			text.scrollTop = top;
-			contents.hidden = !toc.showPopover || headings().length < 2;
-		};
-		const sheet = openSheet(
-			(body) => {
-				note = el("p", "note doc-note", "Loading…");
-				note.setAttribute("role", "status");
-				fresh = el("button", "pill primary doc-fresh");
-				fresh.append(icon("refresh", "sm"), "Updated · Show latest");
-				fresh.hidden = true;
-				heard = el("p", "sr-only");
-				heard.setAttribute("role", "status");
-				fresh.onclick = () => {
-					draw(next);
-					text.focus({ preventScroll: true });
-				};
-				text = scrollBox(el("div", "doc-body"));
-				text.setAttribute("role", "region");
-				text.setAttribute("aria-label", "Document");
-				const read = el("div", "doc-read");
-				read.append(fresh, text);
-				const actions = el("div", "doc-actions");
-				const all = el("button", "pill");
-				all.append(icon("file", "sm"), "All documents");
-				all.onclick = () => documentsSheet(agent);
-				contents = el("button", "pill");
-				contents.append(icon("list", "sm"), "Contents");
-				contents.setAttribute("aria-expanded", "false");
-				contents.hidden = true;
-				toc = el("nav", "doc-toc");
-				toc.popover = "auto";
-				toc.setAttribute("aria-label", "Contents");
-				toc.addEventListener("beforetoggle", onContents);
-				toc.addEventListener("toggle", onContents);
-				contents.popoverTargetElement = toc;
-				copy = el("button", "pill only-icon");
-				copy.setAttribute("aria-label", "Copy");
-				copy.append(icon("copy", "md"));
-				copy.hidden = true;
-				copy.onclick = () =>
-					navigator.clipboard.writeText(shown.text).then(
-						() => toast("Copied"),
-						() => toast("Couldn't copy: this browser didn't allow it", "error"),
-					);
-				retry = el("button", "pill", "Try again");
-				retry.hidden = true;
-				actions.append(contents, all, copy, retry);
-				if (toc.showPopover) actions.append(toc);
-				body.append(note, heard, read, actions);
-			},
-			{ title: doc.name, subtitle: documentSub(doc) || agentName(agent), cls: "col doc", focusTitle: true },
-		);
-		const refresh = loadedSheet(agent, async (mine) => {
-			if (!S.agents.has(agent)) {
-				retry.hidden = true;
-				return say(NOT_SHARED);
-			}
-			try {
-				const d = await call("document", { id: doc.id, i: doc.i, since: (next || shown)?.version }, agent);
-				if (!mine()) return;
-				if (d.same) {
-					if (!next) say(about(shown)); // e.g. its session came back
-				} else if (!shown) draw(d);
-				else if (d.gone && !shown.gone) {
-					// Deleted while you read: what the phone has is newer than pi's original in the session.
-					const kept = { gone: true, kept: true, version: d.version };
-					if (next) next = { ...next, ...kept };
-					else {
-						shown = { ...shown, ...kept };
-						say(about(shown));
-					}
-				} else if (d.text === shown.text) {
-					// Saved again unchanged, or changed back.
-					shown = d;
-					next = null;
-					offer(false);
-					say(about(d));
-				} else {
-					next = d;
-					offer(true);
-				}
-				if (!next) subtitle(shown);
-			} catch (e) {
-				if (!mine()) return;
-				// With the text on screen, only what stopped being true matters; a dropped connection comes back.
-				if (!shown) {
-					say(documentError(e));
-					retry.hidden = !canRetry(e);
-				} else if (/no longer in this session|was deleted/.test(e.message)) say(documentError(e));
-			}
-		});
-		// Closed or replaced with Contents open: close that first, or its listeners would stay.
-		sheet.onGone(closeContents);
-		retry.onclick = () => {
-			retry.hidden = true;
-			say("Loading…");
-			$("sheetTitle").focus({ preventScroll: true });
-			refresh();
-		};
-	}
-
-	// ── cite ───────────────────────────────────────────────────────────────────────
-	// Select text in the transcript and a Cite pill floats next to it: it quotes the selection at the end
-	// of the message box (lib/transcript/cite/cite.ts). The phone's own menu (Copy, Look Up) stays; a page can't add to it,
-	// so the pill sits below the selection, where that menu usually isn't.
-	// `text` and `ends` are read once per selection change (`dirty`); a frame only measures the two ends.
-	const cite = { text: "", ends: null, dirty: true, hold: false, raf: 0 };
-
-	/** The selection, when it is text in the transcript that can be quoted into the message box now. */
-	function citeRange() {
-		const sel = getSelection();
-		if (!sel?.rangeCount || sel.isCollapsed) return null;
-		if (!S.view || $("composer").hidden || !$("sheet").hidden) return null;
-		const r = sel.getRangeAt(0);
-		const node = r.commonAncestorContainer;
-		const host = node.nodeType === 1 ? node : node.parentElement;
-		if (!host?.isConnected || !$("scroller").contains(host) || host.closest(".empty")) return null;
-		return r;
-	}
-
-	/**
-	 * A collapsed range at one end of `r` that has a box to measure. At an element boundary (a whole
-	 * paragraph selected) a collapsed range has none, so it moves into the nearest selected text.
-	 */
-	function citeEdge(r, start) {
-		const c = r.cloneRange();
-		c.collapse(start);
-		if (c.getBoundingClientRect().height) return c;
-		const walk = document.createTreeWalker(r.commonAncestorContainer, NodeFilter.SHOW_TEXT, {
-			acceptNode: (n) => (n.data.trim() && r.intersectsNode(n) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
-		});
-		let n = walk.nextNode();
-		if (!start) for (let m; (m = walk.nextNode()); ) n = m;
-		if (!n) return c;
-		const e = document.createRange();
-		if (start) e.setStart(n, n === r.startContainer ? r.startOffset : 0);
-		else e.setStart(n, n === r.endContainer ? r.endOffset : n.length);
-		return e;
-	}
-
-	/** The pill's box would sit under one of the transcript's arrows (they float at the right, above it). */
-	function underArrow(x, y, w, h) {
-		for (const id of ["jumpBtn", "prevBtn"]) {
-			const b = $(id);
-			if (b.hidden) continue;
-			const a = b.getBoundingClientRect();
-			if (x < a.right + 8 && x + w > a.left - 8 && y < a.bottom + 8 && y + h > a.top - 8) return a;
-		}
-		return null;
-	}
-
-	/** Shows, moves or hides the pill for the selection now: once a frame, after selection, scroll and layout changes. */
-	function placeCite() {
-		const btn = $("citeBtn");
-		if (btn.hidden && getSelection()?.isCollapsed !== false) return; // nothing selected, nothing shown: no layout reads
-		cancelAnimationFrame(cite.raf);
-		cite.raf = requestAnimationFrame(() => {
-			if (cite.hold) return; // a press on the pill may clear the selection before its click
-			const r = citeRange();
-			if (r && cite.dirty) {
-				cite.dirty = false;
-				cite.text = window.PiCite.clean(r.toString());
-				cite.ends = [citeEdge(r, true), citeEdge(r, false)];
-			}
-			const first = r && cite.ends?.[0].getBoundingClientRect();
-			const last = r && cite.ends?.[1].getBoundingClientRect();
-			const view = $("scroller").getBoundingClientRect();
-			// Hidden once the selection has scrolled out of the transcript's view.
-			if (!r || !cite.text.trim() || !first?.height || !last?.height || last.bottom < view.top || first.top > view.bottom) {
-				btn.hidden = true;
-				return;
-			}
-			btn.hidden = false;
-			const w = btn.offsetWidth;
-			const h = btn.offsetHeight;
-			// Clear of the selection's end handle: iOS's knob, and Android's taller teardrop under a touch.
-			const gap = matchMedia("(pointer: coarse)").matches ? 28 : 14;
-			// Under the connection chip while it shows (it floats at the transcript's top edge, on the same layer).
-			const chip = $("banner");
-			const top = chip.hidden ? view.top + 8 : chip.getBoundingClientRect().bottom + 8;
-			const bottom = view.bottom - h - 8;
-			// Below the selection's end; above its start when there's no room; else at the transcript's bottom edge.
-			let y = last.bottom + gap;
-			if (y > bottom) y = first.top - gap - h >= top ? first.top - gap - h : bottom;
-			y = Math.max(top, y);
-			const fit = (x) => Math.min(Math.max(x, 8), window.innerWidth - w - 8);
-			let x = fit(last.right - w / 2);
-			// Never under the transcript's arrows (the same layer): to their left instead.
-			const arrow = underArrow(x, y, w, h);
-			if (arrow) x = fit(arrow.left - w - 8);
-			btn.style.left = `${Math.round(x)}px`;
-			btn.style.top = `${Math.round(y)}px`;
-		});
-	}
-
-	function hideCite() {
-		cancelAnimationFrame(cite.raf);
-		cite.hold = false;
-		$("citeBtn").hidden = true;
-	}
-
-	/** Quotes `text` at the end of the message box and puts the cursor after it, for your words. */
-	function citeText(text) {
-		hideCite();
-		if ($("composer").hidden) return;
-		// A draft is the composer while it is open: the message box is hidden under it.
-		if (window.PiDraft?.open()) return toast("Send the draft or keep it as text first, then cite", "warning");
-		const input = $("input");
-		const next = window.PiCite.appendQuote(input.value, text);
-		if (next === input.value) return;
-		input.value = next;
-		getSelection()?.removeAllRanges();
-		composer.autosize();
-		input.focus({ preventScroll: true });
-		input.setSelectionRange(next.length, next.length);
-		input.scrollTop = input.scrollHeight;
-	}
-
-	function wireCite() {
-		const btn = $("citeBtn");
-		document.addEventListener("selectionchange", () => {
-			cite.dirty = true;
-			placeCite();
-		});
-		$("scroller").addEventListener("scroll", placeCite, { passive: true });
-		window.addEventListener("resize", placeCite);
-		// A mouse press would take the selection away (and focus the pill); a touch may clear it before the
-		// click, so the text is the one read when the pill was placed.
-		btn.addEventListener("pointerdown", (e) => {
-			cite.hold = true;
-			if (e.pointerType === "mouse") e.preventDefault();
-		});
-		const release = () => {
-			cite.hold = false;
-			placeCite();
-		};
-		btn.addEventListener("pointercancel", release);
-		// A press that ends anywhere else (dragged off the pill) gives the pill back to the selection.
-		window.addEventListener("pointerup", () => cite.hold && setTimeout(() => cite.hold && release(), 300));
-		btn.onclick = () => {
-			cite.hold = false;
-			if (cite.text) citeText(cite.text);
-		};
-	}
-
-	/**
-	 * Refreshes the open sheet when the session it shows changes (an info event, a reloaded transcript),
-	 * so it never offers what has stopped being true. Ends with the sheet.
-	 */
-	let sheetLive = null;
-	function liveSheet(refresh) {
-		sheetLive = refresh;
-		sheets.current.onGone(() => (sheetLive = null));
-		refresh();
-	}
-
-	/**
-	 * Whether one of your messages is still in its session, as far as the phone can tell: "here", "gone",
-	 * or "unknown" (the session isn't on screen, it is loading, or older messages aren't loaded).
-	 */
-	function messageHere(item, agent) {
-		if (agent !== S.current || !S.view || S.view.loading) return "unknown";
-		for (const n of document.querySelectorAll("#transcript .msg.user")) if (n.id === `i-${item.id}` || n.dataset.ts === String(item.ts)) return "here";
-		return S.view.start === 0 ? "gone" : "unknown";
-	}
-
-	/** Why a message can't be sent again from where it was any more, in words; empty while it can. */
-	function whyNotRedo(item, agent) {
-		if (!S.agents.has(agent)) return "This session is no longer shared.";
-		if (messageHere(item, agent) === "gone") return "This message is no longer in the session: pi went back past it or started over.";
-		return "";
-	}
-	const REDO_NOTE = "pi goes back to just before this message. What came after stays in the session's history (/tree in pi), but files pi changed stay changed.";
-	/** A message without words, as the sheet's subtitle: "monthly-report.pdf", "2 images", "An image and a file". */
-	const attachmentWords = (item) => {
-		const files = item.files || [];
-		const images = item.images || 0;
-		if (files.length === 1 && !images) return files[0];
-		const parts = [images && (images === 1 ? "an image" : `${images} images`), files.length && (files.length === 1 ? "a file" : `${files.length} files`)].filter(Boolean);
-		const t = parts.join(" and ");
-		return t.charAt(0).toUpperCase() + t.slice(1);
-	};
-	const oneLine = (text) => {
-		const t = String(text).trim().split("\n")[0];
-		return t.length > 80 ? `${t.slice(0, 79)}…` : t;
-	};
-
-	/** An edit's attachments as pi takes them: which of the message's own it keeps, and the new ones. */
-	function editedAttachments(tray) {
-		const own = (kind) => tray.list.filter((a) => a.kind === kind && !isNew(a)).map((a) => a.orig);
-		return { keepImages: own("image"), keepFiles: own("file"), images: tray.images, files: tray.files };
-	}
-
-	/** Edit one of your messages (its words and attachments), then send it from where it was. */
-	function editMessageSheet(item, agent = S.current) {
-		const a = S.agents.get(agent);
-		if (!a) return;
-		let refresh = () => {};
-		let strip;
-		// The message's own files and images (they stay on pi's computer unless removed), then any added here.
-		const own = [
-			...(item.files || []).map((name, i) => ({ kind: "file", orig: i, name })),
-			...Array.from({ length: item.images || 0 }, (_, i) => ({ kind: "image", orig: i, load: images.load({ agent, id: item.id, ts: item.ts }, i) })),
-		];
-		const tray = new AttachmentList((why) => toast(why, "error"), own, () => refresh());
-		const sheet = openSheet(
-			(body) => {
-				const text = el("textarea");
-				text.value = item.text;
-				text.rows = Math.min(8, Math.max(3, item.text.split("\n").length + 1));
-				const f = el("label", "field");
-				f.append(el("span", "", "Message"), text);
-				const go = el("button", "btn primary");
-				const gone = el("p", "note sheet-gone");
-				gone.setAttribute("role", "status");
-				const empty = () => !text.value.trim() && !tray.list.length;
-				// Live: the label follows pi's state; a message that is gone can't be sent from there (the edit stays, to copy).
-				refresh = () => {
-					if (go.classList.contains("going")) return;
-					const why = whyNotRedo(item, agent);
-					go.textContent = S.agents.get(agent)?.status === "working" ? "Stop pi and send" : "Send from here";
-					go.disabled = empty() || !!why;
-					gone.textContent = why;
-					gone.hidden = !why;
-				};
-				go.onclick = () => (empty() ? text.focus() : redoMessage(item, text.value, agent, go, editedAttachments(tray)));
-				text.oninput = refresh;
-
-				const pick = el("input");
-				pick.type = "file";
-				pick.multiple = true;
-				pick.hidden = true;
-				pick.onchange = () => {
-					tray.add([...pick.files]);
-					pick.value = "";
-				};
-				const add = el("button", "pill att-add");
-				add.type = "button";
-				add.append(icon("plus", "sm"), "Add image or file");
-				add.onclick = () => pick.click();
-				body.append(f, add, pick, gone, go, el("p", "note", REDO_NOTE));
-				strip = mount(Attachments, { target: body, anchor: add, props: { attachments: tray, class: "edit-atts" } });
-			},
-			{ title: "Edit and redo", subtitle: a.name },
-		);
-		sheet.onGone(() => unmount(strip));
-		liveSheet(refresh);
-		// Straight to the words, cursor at the end: editing is what this sheet is for.
-		const text = $("sheetBody").querySelector("textarea");
-		text.focus({ preventScroll: true });
-		text.setSelectionRange(text.value.length, text.value.length);
-	}
-
-	/**
-	 * Sends one of your messages again from where it was (`text`: edited). True once pi has gone back and
-	 * sent it. Stopping a long step can take a while, so the button says it is going back meanwhile.
-	 */
-	async function redoMessage(item, text, agent, button, attachments = {}) {
-		// A row says it in its second line; a full-width button in place of its label.
-		const label = button?.querySelector(".sub") || button;
-		const was = label && [...label.childNodes];
-		if (button) {
-			button.disabled = true;
-			label.replaceChildren(el("span", "spinner"), " Going back…");
-			label.classList.add("going");
-		}
-		try {
-			await call("redo", { id: item.id, ts: item.ts, ...(text === undefined ? {} : { text, ...attachments }) }, agent);
-			// Only the sheet that asked: you may have closed it, or opened another, while pi went back.
-			if (button?.isConnected) closeSheet();
-			toast(text === undefined ? "Sent again from there" : "Sent from there");
-			return true;
-		} catch (e) {
-			if (button) {
-				button.disabled = false;
-				label.replaceChildren(...was);
-				label.classList.remove("going");
-				sheetLive?.(); // what changed meanwhile (pi's state, the message gone) shows now
-			}
-			// A pi older than its computer's hub doesn't know the request.
-			toast(/unknown request redo/.test(e.message) ? "Update pi-mobile in that pi to redo from the phone" : e.message, "error");
-			return false;
-		}
 	}
 
 	// ── lock-screen notifications ─────────────────────────────────────────────────
@@ -962,7 +300,6 @@ import { S, stores } from "./state.svelte.ts";
 		for (const a of connection.remove(id)) sessions.remove(a);
 		if (!connection.machines.length) return unpaired("You removed every computer");
 		transcript.leaveMissing();
-		sheetLive?.();
 		void rotatePushKey();
 	}
 
@@ -1332,7 +669,6 @@ import { S, stores } from "./state.svelte.ts";
 
 	// ── start ─────────────────────────────────────────────────────────────────────
 	async function main() {
-		wireCite();
 		// Opened from a notification: jump to that session.
 		const query = new URLSearchParams(location.search);
 		const fromPush = query.get("agent");
@@ -1392,9 +728,6 @@ import { S, stores } from "./state.svelte.ts";
 		openSheet,
 		sheetNow: () => sheets.current,
 		sessionsSheet: () => openSessions(stores),
-		messageSheet: (item) => messageSheet(item),
-		documentsSheet: (agent) => documentsSheet(agent),
-		documentSheet,
 		machineSheet,
 		addComputerSheet: () => addComputerSheet(),
 		unpaired,

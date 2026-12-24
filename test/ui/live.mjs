@@ -1,6 +1,7 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions. In Chrome, against the scripted hub (fixture.ts). It takes about 30 seconds.
+// you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite. In Chrome, against
+// the scripted hub (fixture.ts). It takes about 40 seconds.
 //
 //   npm run build && node test/ui/live.mjs
 //   node test/ui/live.mjs --only older --port 7961
@@ -395,13 +396,14 @@ const scenarios = {
 		const row = (words) => page.evaluate((w) => [...document.querySelectorAll("#sheetBody .row")].find((r) => r.textContent.includes(w)).click(), words);
 		await page.tap("#menuBtn");
 		await row("Manage devices");
-		await page.waitForFunction(() => document.querySelector("#sheetBody")?.textContent.includes("this device"));
+		// The menu, open until they are loaded, has "Unpair this device".
+		await page.waitForFunction(() => document.querySelector("#sheetTitle")?.textContent === "Devices" && document.querySelector("#sheetBody").textContent.includes("this device"));
 		await down(true);
 		await row("this device");
 		await page.waitForSelector(".toast.error");
 		assert.equal(await page.evaluate(() => !!window.PiMobile.S.device && document.querySelector("#sheetTitle").textContent), "Devices", "still paired");
-		await page.tap(".sheet-close");
-		await page.tap("#menuBtn");
+		// Clicks: a tap can miss what is still sliding in.
+		await page.evaluate(() => (document.querySelector(".sheet-close").click(), document.querySelector("#menuBtn").click()));
 		await row("Unpair this device");
 		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Unpaired on this phone only"));
 		await down(false);
@@ -481,8 +483,15 @@ const scenarios = {
 		assert.deepEqual(await page.evaluate(() => (live.write(" "), [live.lastButton(), document.activeElement.id])), ["voiceBtn", "voiceBtn"]);
 		await page.evaluate(() => live.attach("a.bin", 10));
 		await page.waitForFunction(() => live.lastButton() === "sendBtn");
-		await page.tap("#attachments .att-x");
-		assert.equal((await state())[0], "voiceBtn");
+		await page.focus("#attachments .att-x");
+		await page.keyboard.press("Enter");
+		assert.deepEqual(await state(), ["voiceBtn", "attachBtn"], "the last attachment removed");
+		// A tap that doesn't take the focus, as on an iPhone: it stays in the text, with the keyboard.
+		await page.evaluate(() => live.attach("b.bin", 10));
+		await page.waitForSelector("#attachments .att-x");
+		await page.focus("#input");
+		await page.evaluate(() => document.querySelector("#attachments .att-x").click());
+		assert.deepEqual(await state(), ["voiceBtn", "input"]);
 		await page.focus("#input");
 		await page.keyboard.type("Go on");
 		assert.deepEqual(await state(), ["sendBtn", "input"]);
@@ -596,6 +605,183 @@ const scenarios = {
 		await count(0);
 		assert.deepEqual(heard().match(/^answer .*/gm), ['answer f-api "main"', 'answer f-api "fix/cents"']);
 		assert.ok((await news()).length <= 1, "an answer from here is no news");
+	},
+
+	/** One of your messages with its sheet open: it is found again under its final id, and an edit stays when it can't be sent any more. */
+	async message({ page, say, open, heard }) {
+		const send = async (text) => {
+			await page.evaluate((t) => live.write(t), text);
+			await page.tap("#sendBtn");
+			await page.waitForFunction((t) => [...document.querySelectorAll("#transcript .msg.user .utext")].at(-1)?.textContent === t, {}, text);
+		};
+		const openSheet = () => page.evaluate(() => [...document.querySelectorAll("#transcript .msg.user .utext")].at(-1).click());
+		const row = (title) => page.evaluate((t) => [...document.querySelectorAll("#sheetBody .row")].find((r) => r.querySelector(".title").textContent === t).click(), title);
+		const note = () => page.evaluate(() => document.querySelector(".sheet-gone:not([hidden])")?.textContent ?? "");
+		const noted = (words) => page.waitForFunction((w) => document.querySelector(".sheet-gone:not([hidden])")?.textContent.includes(w), {}, words);
+
+		await send("Check the rounding");
+		const before = await page.evaluate(() => live.last().id);
+		await openSheet();
+		say("saved");
+		await page.waitForFunction((id) => !document.getElementById(id) && live.last()?.id === `i-e${id.slice(2)}`, {}, before);
+		assert.deepEqual([await note(), await page.$$eval("#sheetBody .row", (l) => l.filter((r) => r.disabled).length)], ["", 0], "it has its final id");
+		say("work");
+		await page.waitForFunction(() => document.querySelector("#sheetBody .sub").textContent.startsWith("Stops pi"));
+		await row("Redo from here");
+		assert.equal(await page.$eval("#sheetBody .sub", (n) => n.textContent), " Going back…");
+		await page.waitForFunction(() => document.querySelector("#sheet").hidden);
+		assert.match(heard(), /^redo f-api "Check the rounding"/m);
+		say("done");
+
+		// The words have the focus before the tap ends, or the phone wouldn't bring up its keyboard.
+		const edit = async () => {
+			await openSheet();
+			const at = await page.evaluate(() => {
+				[...document.querySelectorAll("#sheetBody .row")].find((r) => r.textContent.startsWith("Edit and redo")).click();
+				window.field = document.querySelector("#sheetBody textarea");
+				return [document.activeElement === field, field.selectionStart, field.value.length];
+			});
+			assert.deepEqual(at, [true, at[2], at[2]]);
+			await page.keyboard.type(" again");
+			await page.evaluate(() => {
+				const files = new DataTransfer();
+				for (const name of ["a.bin", "b.bin"]) files.items.add(new File([new Uint8Array(10)], name));
+				const input = document.querySelector("#sheetBody input[type=file]");
+				input.files = files.files;
+				input.dispatchEvent(new Event("change", { bubbles: true }));
+			});
+			await page.waitForFunction(() => document.querySelectorAll("#sheetBody .att").length === 2);
+		};
+		const kept = () => page.evaluate(() => [field.isConnected, field.value, document.querySelectorAll("#sheetBody .att").length, document.querySelector("#sheetBody .btn.primary").disabled]);
+		await edit();
+		// The focus stays in the strip, and then goes to what adds another.
+		const focus = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent);
+		await page.focus("#sheetBody .att-x[aria-label='Remove b.bin']");
+		await page.keyboard.press("Enter");
+		assert.equal(await focus(), "Remove a.bin");
+		await page.keyboard.press("Enter");
+		assert.equal(await focus(), "Add image or file");
+		await page.tap(".sheet-close");
+
+		await edit();
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, false]);
+		say("renew");
+		await noted("Reconnecting");
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, true], "pi is away for a moment");
+		await noted("no longer in the session");
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, true], "a new session");
+		await page.tap(".sheet-close");
+
+		await send("Check the rounding");
+		await edit();
+		say("quit");
+		await noted("no longer shared");
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, true], "the session left");
+		await page.tap(".sheet-close");
+
+		// A computer whose pi-mobile knows neither.
+		say("back");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-api"));
+		await open("f-api");
+		const offered = async () => {
+			await page.evaluate(() => document.querySelector("#menuBtn").click());
+			const menu = await page.$$eval("#sheetBody .row .title", (l) => l.some((t) => t.textContent === "Documents"));
+			await page.evaluate(() => document.querySelector(".sheet-close").click());
+			return [menu, await page.$$eval("#transcript :is(.utext, .tool-open:not([hidden]))", (l) => l.length)];
+		};
+		say("doc");
+		await page.waitForSelector(".tool-open:not([hidden])");
+		assert.deepEqual(await offered(), [true, 2]);
+		await page.evaluate(() => {
+			const { features } = window.PiMobile.S;
+			for (const [id, all] of features) features.set(id, new Set([...all].filter((f) => f !== "redo" && f !== "documents")));
+		});
+		assert.deepEqual(await offered(), [false, 0]);
+	},
+
+	/** An open document: pi edits it, it is deleted, its session leaves. What you read doesn't move. */
+	async document({ page, say }) {
+		await page.setViewport({ ...page.viewport(), width: 280 }); // where "Deleted" gives the sheet's head another line
+		await page.evaluate(() => document.querySelector(".tool-open").click());
+		await page.waitForSelector(".doc-body table");
+		await page.evaluate(async () => {
+			await Promise.all(document.querySelector(".sheet-panel").getAnimations().map((a) => a.finished));
+			window.text = document.querySelector(".doc-body");
+			text.scrollTop = 200;
+			const words = document.querySelector(".doc-body table td").firstChild;
+			getSelection().setBaseAndExtent(words, 0, words, words.length);
+			window.words = words;
+			window.selected = getSelection().toString();
+		});
+		const y = () => page.evaluate(() => Math.round(document.querySelector(".doc-body table").getBoundingClientRect().top));
+		const same = () => page.evaluate(() => words.isConnected && !!selected && getSelection().toString() === selected);
+		const note = () => page.evaluate(() => document.querySelector(".doc-note:not([hidden])")?.textContent ?? "");
+		const before = await y();
+		say("doc");
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		assert.deepEqual([await y(), await same(), await note()], [before, true, ""], "edited");
+		assert.equal(await page.$eval(".doc-fresh", (b) => b.textContent), "Updated · Show latest");
+		await page.tap(".doc-fresh");
+		await page.waitForFunction(() => document.querySelectorAll(".doc-body .md-box.done").length === 2);
+		assert.deepEqual([await y(), await page.evaluate(() => document.activeElement === text && document.querySelector(".doc-fresh").hidden)], [before, true], "the latest");
+
+		await page.evaluate(() => {
+			window.words = document.querySelector(".doc-body table td").firstChild;
+			getSelection().setBaseAndExtent(words, 0, words, words.length);
+		});
+		say("doc delete");
+		await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent.includes("stays here until you close it"));
+		assert.ok(Math.abs((await y()) - before) <= 1, "deleted");
+		assert.equal(await same(), true);
+		say("quit");
+		await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent === "This session is no longer shared.");
+		assert.ok(Math.abs((await y()) - before) <= 1, "its session left");
+		assert.equal(await same(), true);
+	},
+
+	/** Cite follows the selected text, and gives way to a sheet. */
+	async citing({ page, say }) {
+		const select = (selector) =>
+			page.evaluate((s) => {
+				const p = document.querySelector(s);
+				p.scrollIntoView({ block: "center" });
+				getSelection().selectAllChildren(p);
+			}, selector);
+		/** How far the pill is below the selection's end; null while it is hidden. */
+		const below = async () => {
+			await settled(page);
+			await settled(page);
+			return page.evaluate(() => {
+				const pill = document.querySelector("#citeBtn");
+				return pill.hidden ? null : Math.round(pill.getBoundingClientRect().top - [...getSelection().getRangeAt(0).getClientRects()].at(-1).bottom);
+			});
+		};
+		assert.equal(await below(), null);
+		await select("#i-a3 .md p");
+		const gap = await below();
+		assert.ok(gap >= 28 && gap <= 32, `${gap} px`);
+		await page.evaluate(() => (live.scroller().scrollTop -= 60));
+		assert.equal(await below(), gap, "scrolled a little");
+		await page.evaluate(() => getSelection().setBaseAndExtent(document.querySelector("#i-a3 .md strong").firstChild, 0, document.querySelector("#i-a3 .md strong").firstChild, 6));
+		assert.notEqual(await below(), null, "another selection");
+		// Clicks: where the browser takes the selection away on a tap, there is nothing to come back for.
+		await page.evaluate(() => document.querySelector("#menuBtn").click());
+		assert.equal(await below(), null, "under a sheet");
+		await page.keyboard.press("Escape");
+		assert.notEqual(await below(), null, "back");
+		const at = await page.evaluate(() => (window.was = live.scroller().scrollTop));
+		await page.evaluate(() => (live.scroller().scrollTop = 0));
+		assert.equal(await below(), null, "scrolled away");
+		await page.evaluate((t) => (live.scroller().scrollTop = t), at);
+		assert.notEqual(await below(), null, "scrolled back");
+		await page.evaluate(() => live.write("Look:"));
+		await page.tap("#citeBtn");
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#input").value, document.activeElement.id, document.querySelector("#input").selectionStart, document.querySelector("#citeBtn").hidden, live.lastButton()]), ["Look:\n\n> What I\n\n", "input", 17, true, "sendBtn"]);
+		await select("#i-a3 .md p");
+		assert.notEqual(await below(), null);
+		say("compact"); // the transcript loads again
+		await page.waitForFunction(() => document.querySelector("#citeBtn").hidden);
+		assert.equal(await below(), null);
 	},
 };
 

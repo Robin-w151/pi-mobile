@@ -21,6 +21,7 @@
 
 	let field: HTMLTextAreaElement;
 	let files: HTMLInputElement;
+	let attachBtn: HTMLButtonElement;
 	let sendBtn: HTMLButtonElement;
 	let voiceBtn: HTMLButtonElement;
 
@@ -81,11 +82,11 @@
 <footer id="composer" hidden={!connection.device || !info} {@attach measure}>
 	<WorkBar {working} busy={working || (!leaving && !sessions.questions.length && !!info?.compacting)} />
 	<Commands />
-	<Attachments id="attachments" attachments={composer.attachments} disabled={composer.sending} />
+	<Attachments id="attachments" attachments={composer.attachments} disabled={composer.sending} next={() => attachBtn} />
 	<section id="draftSheet" class="draft" hidden aria-labelledby="draftTitle"></section>
 	<div id="dictBar" class="dict-bar" hidden aria-live="polite"></div>
 	<div class="compose-box">
-		<button id="attachBtn" class="icon-btn attach" aria-label="Attach image or file" title="Attach image or file" disabled={composer.sending} onclick={() => files.click()}><Icon name="plus" /></button>
+		<button bind:this={attachBtn} id="attachBtn" class="icon-btn attach" aria-label="Attach image or file" title="Attach image or file" disabled={composer.sending} onclick={() => files.click()}><Icon name="plus" /></button>
 		<input bind:this={files} id="fileInput" type="file" multiple hidden {@attach picked} />
 		<!-- Read-only while a message is on its way, not disabled: that would put the phone's keyboard away. -->
 		<textarea bind:this={field} id="input" rows="1" {placeholder} enterkeyhint="send" autocomplete="off" aria-label="Message" readonly={composer.sending} {@attach composer.attach} {onkeydown} {onpaste}></textarea>

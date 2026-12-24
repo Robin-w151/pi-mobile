@@ -436,7 +436,7 @@ pre.diff .h { color: var(--muted); }
 	.jump.prev:not([hidden]) { transform: translateY(-8px) scale(.8); }
 }
 
-/* Cite: floats under text you selected in the transcript (placeCite() in app.js sets left/top), a 44 px
+/* Cite: floats under text you selected in the transcript (Cite.svelte sets left/top), a 44 px
    pill like the arrows: raised, quiet, the phone's own Copy menu above it. It pops in like them. */
 .cite-btn { position: fixed; left: 0; top: 0; z-index: 3; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px 0 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); color: var(--text); font-size: 15px; font-weight: 600; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: opacity .18s var(--ease), scale .18s var(--ease), display .18s allow-discrete; }
 .cite-btn .i { color: var(--accent-ink); }
