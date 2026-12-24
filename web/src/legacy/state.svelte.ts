@@ -5,12 +5,14 @@
 import type { ConnectionStoreInterface } from "../lib/connection/connection.svelte.ts";
 import type { NotificationsStoreInterface } from "../lib/notifications/notifications.svelte.ts";
 import { store } from "../lib/shared/storage.ts";
+import type { SheetStoreInterface } from "../lib/shared/sheet/sheet.svelte.ts";
 import type { ToastsStoreInterface } from "../lib/shared/toasts/toasts.svelte.ts";
 import type { SessionsStoreInterface } from "../lib/sessions/sessions.svelte.ts";
 import type { TranscriptStoreInterface } from "../lib/transcript/transcript.svelte.ts";
 
 export interface Stores {
 	toasts: ToastsStoreInterface;
+	sheets: SheetStoreInterface;
 	connection: ConnectionStoreInterface;
 	sessions: SessionsStoreInterface;
 	transcript: TranscriptStoreInterface;

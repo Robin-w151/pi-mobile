@@ -9,12 +9,15 @@
 	import Attention from "../lib/sessions/attention/Attention.svelte";
 	import Header from "../lib/sessions/header/Header.svelte";
 	import { setSessionsStore } from "../lib/sessions/sessions.svelte.ts";
+	import Sheet from "../lib/shared/sheet/Sheet.svelte";
+	import { setSheetStore } from "../lib/shared/sheet/sheet.svelte.ts";
 	import { setToastsStore } from "../lib/shared/toasts/toasts.svelte.ts";
 	import Toasts from "../lib/shared/toasts/Toasts.svelte";
 	import { setTranscriptStore } from "../lib/transcript/transcript.svelte.ts";
 
 	// In this order: a store gets the ones it needs, which were created before it.
 	const toasts = setToastsStore();
+	const sheets = setSheetStore();
 	const connection = setConnectionStore();
 	const sessions = setSessionsStore();
 	const transcript = setTranscriptStore();
@@ -25,7 +28,7 @@
 
 	// The scripts look up the elements below by ID as they load, so they start once the page is mounted.
 	onMount(() => {
-		share({ toasts, connection, sessions, transcript, notifications });
+		share({ toasts, sheets, connection, sessions, transcript, notifications });
 		import("../legacy/main.js");
 	});
 </script>
@@ -111,13 +114,7 @@
 		</div>
 	</footer>
 </div>
-<div id="sheet" class="sheet" hidden>
-	<div class="sheet-backdrop" data-close></div>
-	<div class="sheet-panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
-		<div class="sheet-grip" data-close aria-hidden="true"></div>
-		<div id="sheetBody"></div>
-	</div>
-</div>
+<Sheet />
 <div id="voice" class="voice" hidden role="dialog" aria-modal="true" aria-label="Voice mode">
 	<header class="v-top">
 		<button id="vSession" class="session-btn v-session" aria-label="Switch session">

@@ -2029,6 +2029,7 @@
 
 	async function voiceSheet() {
 		const a = app();
+		const from = a.sheetNow();
 		let info = cachedPersonas();
 		try {
 			info = await a.speechCall("voices", {});
@@ -2036,6 +2037,7 @@
 		} catch (e) {
 			if (!info) return a.toast(/unknown request/.test(e.message) ? "Update pi-mobile on the computer to choose a voice." : e.message, "error");
 		}
+		if (a.sheetNow() !== from) return; // you went on meanwhile
 		a.openSheet(
 			(body) => {
 				const g = a.group(body);

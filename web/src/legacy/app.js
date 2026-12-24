@@ -6,6 +6,7 @@ import { everySecond } from "../lib/sessions/clock.ts";
 import { shortModel, shortPath, statusLine as statusOf, workLine } from "../lib/sessions/status.ts";
 import { store } from "../lib/shared/storage.ts";
 import { toolLook } from "../lib/transcript/tools/look.ts";
+import OldSheet from "./OldSheet.svelte";
 import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 (() => {
@@ -15,7 +16,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	// ── state ──────────────────────────────────────────────────────────────────────
 	// Shared with Svelte: the stores hold it. `S` reads them under the names used here (state.svelte.ts).
-	const { connection, sessions, transcript, notifications } = stores;
+	const { sheets, connection, sessions, transcript, notifications } = stores;
 	const toast = stores.toasts.show;
 	const { call, rpc, speechCall, machineName, reachable } = connection;
 	const { urgency } = sessions;
@@ -1344,60 +1345,15 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	}
 
 	// ── sheets ─────────────────────────────────────────────────────────────────────
-	let sheetOpener = null;
-	/** Runs when the current sheet goes away (closed or replaced), e.g. to turn the camera off. */
-	let sheetGone = null;
-	function endSheet() {
-		const f = sheetGone;
-		sheetGone = null;
-		f?.();
-	}
-	/** Bottom sheet. `head` gives it a title (and subtitle) with a close button. */
-	function openSheet(build, head) {
-		endSheet();
-		const body = $("sheetBody");
-		body.replaceChildren();
-		if (head) {
-			const h = el("div", "sheet-head");
-			const g = el("div", "grow");
-			const t = el("h2", "", head.title);
-			t.id = "sheetTitle";
-			t.tabIndex = -1;
-			g.appendChild(t);
-			if (head.subtitle) g.appendChild(el("div", "subtitle", head.subtitle));
-			const x = el("button", "sheet-close");
-			x.setAttribute("aria-label", "Close");
-			x.appendChild(icon("x"));
-			x.onclick = closeSheet;
-			h.append(g, x);
-			body.appendChild(h);
-		}
-		build(body);
-		const panel = $("sheet").querySelector(".sheet-panel");
-		panel.className = `sheet-panel${head?.cls ? ` ${head.cls}` : ""}`;
-		if (head) panel.setAttribute("aria-labelledby", "sheetTitle");
-		else panel.removeAttribute("aria-labelledby");
-		if ($("sheet").hidden) sheetOpener = document.activeElement;
-		$("sheet").hidden = false;
-		placeCite(); // the Cite pill gives way to a sheet
-		panel.scrollTop = 0;
-		// A sheet that opened by itself (an offer from another computer) starts at its title, so nothing
-		// looks pre-selected; one you opened starts at its first control, unless that would only bring up
-		// the keyboard over what you came for (`focusTitle`: the session sheet's Close).
-		const first =
-			head?.unprompted || head?.focusTitle
-				? $("sheetTitle")
-				: (head?.focusSel && panel.querySelector(head.focusSel)) || panel.querySelector(".row, .btn, input, button:not(.sheet-close)") || panel.querySelector("button");
-		first?.focus({ preventScroll: true });
-	}
-	function closeSheet() {
-		if ($("sheet").hidden) return;
-		endSheet();
-		$("sheet").hidden = true;
-		placeCite(); // and comes back for a selection still there
-		sheetOpener?.focus?.({ preventScroll: true });
-		sheetOpener = null;
-	}
+	// Drawn by lib/shared/sheet/Sheet.svelte. The sheets below build their content by hand in an element of it.
+	sheets.setHooks({ changed: placeCite }); // the Cite pill gives way to a sheet, and comes back for a selection still there
+	const closeSheet = sheets.close;
+	/**
+	 * Opens a sheet that `build` fills (`SheetOptions` in sheet.svelte.ts). After an `await`, close the one this
+	 * returns and not whichever is open by then.
+	 */
+	const openSheet = (build, options) => sheets.open(OldSheet, { build }, options);
+
 	function group(parent) {
 		const g = el("div", "group");
 		parent.appendChild(g);
@@ -1622,11 +1578,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 				liveSheet(draw);
 				// "9 min ago" keeps up while the list is open; the redraw is skipped when no label changed.
 				const tick = setInterval(() => sort === "recent" && draw(), 60_000);
-				const gone = sheetGone;
-				sheetGone = () => {
-					clearInterval(tick);
-					gone?.();
-				};
+				sheets.current.onGone(() => clearInterval(tick));
 			},
 			{
 				title: "Sessions",
@@ -1675,6 +1627,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		const busy = a.status !== "idle" || S.prompts.get(agent)?.size;
 		if (!confirm(`${t.confirm}${busy ? " It's working: this stops it first." : ""}`)) return false;
 		closingNow.add(agent);
+		const sheet = sheets.current; // the one that asked
 		try {
 			// `/close` waits for pi to be idle: stop the run first, or it would wait for all of it.
 			if (busy) await call("abort", {}, agent);
@@ -1684,7 +1637,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 				setTimeout(() => sessions.stopClosing(agent), 30_000);
 			}
 			await call("close", {}, agent);
-			closeSheet();
+			sheet?.close();
 			toast(t.last ? "Starting a new session…" : `Closing ${a.name}…`);
 			return true;
 		} catch (e) {
@@ -1707,7 +1660,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		const a = S.agents.get(agent);
 		if (!a) return;
 		let again, edit, gone;
-		openSheet(
+		const sheet = openSheet(
 			(body) => {
 				const g = group(body);
 				again = row(g, {
@@ -1737,7 +1690,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 						title: "Copy",
 						onclick: () =>
 							navigator.clipboard.writeText(item.text).then(
-								() => (closeSheet(), toast("Copied")),
+								() => (sheet.close(), toast("Copied")),
 								() => toast("Couldn't copy: this browser didn't allow it", "error"),
 							),
 					});
@@ -1879,7 +1832,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 						? "Only the start: this document is too long to show here whole."
 						: "";
 		const subtitle = (d) => {
-			$("sheetBody").querySelector(".subtitle").textContent = documentSub(d) || agentName(agent);
+			sheet.setSubtitle(documentSub(d) || agentName(agent));
 		};
 		/** The document's own headings, not ones inside a quote or a list. */
 		const headings = () => [...text.querySelectorAll(":scope > .md > :is(h1, h2, h3, h4, h5, h6)")].filter((h) => h.textContent.trim());
@@ -1950,7 +1903,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			text.scrollTop = top;
 			contents.hidden = !toc.showPopover || headings().length < 2;
 		};
-		openSheet(
+		const sheet = openSheet(
 			(body) => {
 				note = el("p", "note doc-note", "Loading…");
 				note.setAttribute("role", "status");
@@ -2039,11 +1992,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			}
 		});
 		// Closed or replaced with Contents open: close that first, or its listeners would stay.
-		const gone = sheetGone;
-		sheetGone = () => {
-			closeContents();
-			gone?.();
-		};
+		sheet.onGone(closeContents);
 		retry.onclick = () => {
 			retry.hidden = true;
 			say("Loading…");
@@ -2203,7 +2152,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	let sheetLive = null;
 	function liveSheet(refresh) {
 		sheetLive = refresh;
-		sheetGone = () => (sheetLive = null);
+		sheets.current.onGone(() => (sheetLive = null));
 		refresh();
 	}
 
@@ -2348,7 +2297,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		const computer = machineName(agent) || S.device?.host || "your computer";
 		const folder = a.cwd.split(/[\\/]/).filter(Boolean).pop() || a.cwd;
 		const t = closeText(agent);
-		openSheet((body) => {
+		const sheet = openSheet((body) => {
 			const name = el("input");
 			// An unnamed session goes by its folder: show that as the hint, not as a name to edit.
 			name.value = a.name === folder ? "" : a.name;
@@ -2370,7 +2319,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 						if (agent === S.current) refreshSession();
 					}
 					toast(value ? "Renamed" : `Named after its folder again`);
-					back();
+					if (sheet.isOpen) back();
 				} catch (e) {
 					save.disabled = false;
 					toast(e.message, "error");
@@ -2406,7 +2355,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		const starter = starters.get(target);
 		const folders = [...new Set([...S.agents.values()].filter((a) => connection.machineOf(a.agent) === target).map((a) => a.cwd))].sort();
 		const where = connection.get(target)?.name || "your computer";
-		openSheet((body) => {
+		const sheet = openSheet((body) => {
 			if (starters.size > 1) {
 				section(body, "Computer");
 				const seg = el("div", "seg wide");
@@ -2442,7 +2391,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 				try {
 					S.spawning = spawnId;
 					await call("spawn", { cwd: folder.value.trim(), prompt: prompt.value, spawnId }, starter);
-					closeSheet();
+					sheet.close();
 					toast("Starting pi…");
 				} catch (e) {
 					S.spawning = null;
@@ -2459,16 +2408,17 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	}
 
 	async function modelSheet() {
-		openSheet((body) => body.appendChild(el("p", "note", "Loading models…")), { title: "Model" });
+		const loading = openSheet((body) => body.appendChild(el("p", "note", "Loading models…")), { title: "Model" });
 		try {
 			S.models = await call("models");
 		} catch (e) {
-			closeSheet();
+			loading.close();
 			return toast(e.message, "error");
 		}
+		if (!loading.isOpen) return;
 		const m = S.models;
 		const info = S.agents.get(S.current);
-		openSheet((body) => {
+		const sheet = openSheet((body) => {
 			if (info?.model?.reasoning) {
 				section(body, "Thinking");
 				const lv = el("div", "chips");
@@ -2480,7 +2430,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 					b.onclick = async () => {
 						try {
 							await call("setThinking", { level: l });
-							closeSheet();
+							sheet.close();
 						} catch (e) {
 							toast(e.message, "error");
 						}
@@ -2502,7 +2452,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 					onclick: async () => {
 						try {
 							await call("setModel", { provider: x.provider, id: x.id });
-							closeSheet();
+							sheet.close();
 							toast(`Switched to ${x.name}`);
 						} catch (e) {
 							toast(e.message, "error");
@@ -2614,8 +2564,10 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	}
 
 	async function pairSheet() {
+		const from = sheets.current;
 		try {
 			const r = await rpc("pair", {});
+			if (sheets.current !== from) return; // you went on meanwhile
 			// Only a secure link: the page's own origin first, else any https one, never a plain-http loopback fallback.
 			const secure = r.links.filter((l) => l.url.startsWith("https://"));
 			const here = secure.find((l) => l.url.startsWith(`${location.origin}/`)) || secure[0];
@@ -2649,9 +2601,11 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	}
 
 	async function devicesSheet() {
+		const from = sheets.current;
 		try {
 			const list = await rpc("devices");
-			openSheet(
+			if (sheets.current !== from) return; // you went on meanwhile
+			const sheet = openSheet(
 				(body) => {
 					const g = group(body);
 					for (const d of list) {
@@ -2668,7 +2622,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 								if (!confirm(`Revoke ${d.name}? It loses access immediately.`)) return;
 								await rpc("revoke", { ids: [d.id] }).catch((e) => toast(e.message, "error"));
 								if (d.id === S.device.d) return unpaired("You revoked this device");
-								devicesSheet();
+								if (sheet.isOpen) devicesSheet();
 							},
 						});
 					}
@@ -2851,6 +2805,8 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		S.accepted = id;
 		if (S.offers[0]?.offer.id === id) showOffer(); // its sheet is open: finish it; otherwise it adds on its turn
 	}
+	/** The sheet of the offer shown now. */
+	let offerSheet = null;
 	function showOffer() {
 		const next = S.offers[0];
 		if (!next) return;
@@ -2858,7 +2814,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		const done = () => {
 			connection.rpcOn(fromId, "offerDone", { id: offer.id }).catch(() => {});
 			S.offers.shift();
-			closeSheet();
+			offerSheet?.close();
 			if (S.offers.length) setTimeout(showOffer, 300);
 		};
 		const add = () => {
@@ -2874,7 +2830,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		try {
 			host = new URL(offer.origin).host;
 		} catch {}
-		openSheet(
+		offerSheet = openSheet(
 			(body) => {
 				body.appendChild(el("p", "note", `Its pi sessions join your list, next to the others. ${offer.from ? `You asked for this on ${offer.from}.` : ""}`.trim()));
 				body.appendChild(el("div", "linkbox", host));
@@ -2910,7 +2866,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	 */
 	function addComputerSheet(link) {
 		const first = !S.device;
-		openSheet(
+		const sheet = openSheet(
 			(body) => {
 				body.appendChild(
 					el(
@@ -2940,7 +2896,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 					go.disabled = true;
 					try {
 						const name = await pairLink(input.value.trim());
-						closeSheet();
+						sheet.close();
 						if (first) connect();
 						toast(first ? `Paired with ${name}` : `${name} added`);
 					} catch (e) {
@@ -2986,7 +2942,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		let stream = null;
 		let alive = true;
 		let timer = 0;
-		openSheet(
+		const sheet = openSheet(
 			(body) => {
 				const view = el("div", "scan-view");
 				const video = el("video");
@@ -3084,12 +3040,12 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		// Leaving the app ends the scan: the camera never runs in the background.
 		const hidden = () => document.visibilityState === "hidden" && addComputerSheet();
 		document.addEventListener("visibilitychange", hidden);
-		sheetGone = () => {
+		sheet.onGone(() => {
 			alive = false;
 			clearTimeout(timer);
 			stopStream(stream);
 			document.removeEventListener("visibilitychange", hidden);
-		};
+		});
 	}
 	function stopStream(s) {
 		for (const t of s?.getTracks?.() ?? []) t.stop();
@@ -3298,9 +3254,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			},
 			true,
 		);
-		$("sheet").addEventListener("click", (e) => {
-			if (e.target.hasAttribute("data-close")) closeSheet();
-		});
 		$("sendBtn").onclick = send;
 		$("stopBtn").onclick = async () => {
 			try {
@@ -3320,24 +3273,18 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			};
 		}
 		document.addEventListener("keydown", (e) => {
-			if (viewer) {
-				if (e.key === "Escape") closeViewer();
-				else if (e.key === "ArrowLeft") viewer.step(-1);
-				else if (e.key === "ArrowRight") viewer.step(1);
-				else if (e.key === "Tab") {
-					const f = [...viewer.node.querySelectorAll("button")];
-					const i = f.indexOf(document.activeElement);
-					e.preventDefault();
-					f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
-				}
-				return;
+			if (!viewer) return;
+			if (e.key === "Escape") {
+				e.preventDefault(); // a sheet under it stays
+				closeViewer();
+			} else if (e.key === "ArrowLeft") viewer.step(-1);
+			else if (e.key === "ArrowRight") viewer.step(1);
+			else if (e.key === "Tab") {
+				const f = [...viewer.node.querySelectorAll("button")];
+				const i = f.indexOf(document.activeElement);
+				e.preventDefault();
+				f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
 			}
-			if (e.key !== "Escape" || $("sheet").hidden) return;
-			// A popover in the sheet goes first. (The browser would close it too, but only after this.)
-			const pop = $("sheet").querySelector("[popover][data-open]");
-			if (!pop) return closeSheet();
-			e.preventDefault();
-			pop.hidePopover();
 		});
 		const input = $("input");
 		input.addEventListener("input", () => {
@@ -3474,6 +3421,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		attachmentsRead,
 		mdNode,
 		openSheet,
+		sheetNow: () => sheets.current,
 		sessionsSheet,
 		modelSheet,
 		menuSheet,

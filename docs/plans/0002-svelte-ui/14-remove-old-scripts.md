@@ -37,6 +37,7 @@ As the maintainer, I want no old script left and documents that match the code, 
 - `test/ui/shots.mjs` keeps finding elements by ID and class. Changing that is not worth it.
 - `connection.watch` (reconnecting frozen connections) and its `visibilitychange` listener are still in `app.js` after story 02. They need a home before the file goes.
 - `#othersBadge` in `Header.svelte` (with `.others` in `app.css`) has never been shown, not even before this epic. Remove it, or ask whether it should count the other sessions that need you.
+- Left over from story 04: delete `legacy/OldSheet.svelte`, `.sheet-old` in `app.css`, `setSubtitle` in the sheet store, and `PiMobile.sheetNow`.
 
 ## Testing
 - Everything: `npm test`, `npm run typecheck`, `npm run check`, all shots, the service worker test.
