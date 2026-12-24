@@ -5,7 +5,11 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
+	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
+	import { getSheetStore } from "../shared/sheet/sheet.svelte.ts";
 	import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
+	import type { YourMessage } from "./actions/message.ts";
+	import { openMessage } from "./actions/open.ts";
 	import { canRedo } from "./actions/redo.ts";
 	import Empty from "./Empty.svelte";
 	import Compacting from "./live/Compacting.svelte";
@@ -26,9 +30,12 @@
 	const connection = getConnectionStore();
 	const transcript = getTranscriptStore();
 	const toasts = getToastsStore();
+	const sheets = getSheetStore();
+	const sessions = getSessionsStore();
 
 	const agent = $derived(transcript.view?.agent ?? "");
 	const redo = $derived(canRedo(connection, agent));
+	const onopen = (item: YourMessage) => openMessage({ sheets, sessions }, item, agent);
 	let loadingOlder = $state(false);
 
 	async function loadOlder() {
@@ -56,7 +63,7 @@
 				{:else if entry.kind === "live"}
 					<LiveMessage message={entry} {agent} />
 				{:else if entry.item.k === "user"}
-					<UserMessage item={entry.item} {agent} {redo} />
+					<UserMessage item={entry.item} {agent} {redo} {onopen} />
 				{:else if entry.item.k === "bash"}
 					<Bash item={entry.item} />
 				{:else if entry.item.k === "custom"}

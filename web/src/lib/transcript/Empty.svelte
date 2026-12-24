@@ -1,10 +1,12 @@
 <!-- What stands in the transcript's place: how to pair, that something loads, or what went wrong. -->
 <script lang="ts">
-	import { old } from "../../legacy/old.ts";
+	import { openAddComputer } from "../computers/open.ts";
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
+	import { getSheetStore } from "../shared/sheet/sheet.svelte.ts";
 	import { getTranscriptStore } from "./transcript.svelte.ts";
 
+	const sheets = getSheetStore();
 	const connection = getConnectionStore();
 	const sessions = getSessionsStore();
 	const transcript = getTranscriptStore();
@@ -35,7 +37,7 @@
 			<li><span>Tap Connect to pi, then scan its QR code or paste its link</span></li>
 		</ol>
 		<!-- A Home Screen app on iPhone has none of Safari's storage and no address bar: it pairs here. -->
-		<button class="btn primary" onclick={() => old("addComputerSheet")}>Connect to pi</button>
+		<button class="btn primary" onclick={() => openAddComputer({ sheets, connection })}>Connect to pi</button>
 	{:else if empty?.kind === "connecting"}
 		<span class="spinner" aria-hidden="true"></span><p>Connecting to {connection.several ? "your computers" : connection.device?.host || "your computer"}…</p>
 	{:else if empty?.kind === "none"}

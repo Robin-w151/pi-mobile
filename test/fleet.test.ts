@@ -2,7 +2,7 @@
 // machine, a machine going away without touching the other, and coming back.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
@@ -12,6 +12,7 @@ import { HubLink } from "../src/link.ts";
 import type { AgentInfo } from "../src/protocol.ts";
 import { DeviceStore, machineIdentity, OfferStore, PushStore } from "../src/store.ts";
 import { createFleet } from "../web/src/lib/connection/fleet.ts";
+import { store } from "../web/src/lib/shared/storage.ts";
 import { freePort, Phone, until } from "./phone.ts";
 
 const dirs: string[] = [];
@@ -236,3 +237,55 @@ test("adding the same computer again replaces it instead of listing it twice", a
 		],
 	);
 });
+
+// What the app left in localStorage, written by its own code at commit 3031b96 (the last before SvelteKit) and at version
+// 0.5.1, plus the single pairing from before several computers. The keys and ids are invented. Losing one of these costs
+// the user a pairing: never change the file to get this green.
+const stored: Record<string, Record<string, string>> = JSON.parse(readFileSync(new URL("./fixtures/stored-pairings.json", import.meta.url), "utf8"));
+const MAC = "https://macbook.example.ts.net"; // serves the app
+const BOX = "https://box.example.ts.net";
+
+for (const [version, data] of Object.entries(stored))
+	test(`pairings stored by ${version} still work, and stay in the same format`, async () => {
+		const mem = new Map(Object.entries(data));
+		Object.defineProperty(globalThis, "localStorage", {
+			configurable: true,
+			value: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) },
+		});
+		const before = JSON.parse(data["pi-mobile-machines"] ?? "null");
+		const asked: [string, string | null, Uint8Array][] = [];
+		const fleet = createFleet({
+			seal: (key, value) => (asked.push(["", null, key]), seal(key, value)),
+			open: (key, s) => open<any>(key, s)?.value,
+			unb64u,
+			fetch: (async (url: string) => {
+				const at = new URL(url);
+				Object.assign(asked.at(-1)!, [at.origin, at.searchParams.get("d")]);
+				return new Response(null, { status: 503 });
+			}) as typeof fetch,
+			origin: MAC,
+			storage: store,
+		});
+		cleanup.push(() => fleet.stop());
+		const key = (first: number) => Uint8Array.from({ length: 32 }, (_, i) => first + i);
+
+		assert.equal(fleet.primary()?.d, "phoneOnMac");
+		assert.deepEqual(fleet.machines.map((m) => m.name), before ? ["MacBook Pro", "hetzner-box"] : ["MacBook Pro"]);
+		if (before) assert.deepEqual(fleet.machines.map(({ state: _s, error: _e, ...m }) => m), before);
+		fleet.start();
+		assert.deepEqual(asked, [[MAC, "phoneOnMac", key(1)], ...(before ? [[BOX, "phoneOnBox", key(101)]] : [])], "each is asked at its address, as this phone, with its key");
+
+		// A change writes both entries again, in the format every version reads.
+		fleet.identify(fleet.primary()!.id, { id: "mac-1f0c", name: "Mac mini" });
+		const now = JSON.parse(mem.get("pi-mobile-machines")!);
+		const [mac] = JSON.parse(stored["3031b96"]["pi-mobile-machines"]);
+		assert.deepEqual(now[0], { ...(before?.[0] ?? { id: now[0].id, primary: true, added: 0, lastSeen: 0, d: mac.d, k: mac.k }), machine: "mac-1f0c", name: "Mac mini" });
+		if (before) assert.deepEqual(now[1], before[1]);
+		const single = JSON.parse(stored["3031b96"]["pi-mobile-device"]);
+		assert.deepEqual(JSON.parse(mem.get("pi-mobile-device")!), { ...single, host: "Mac mini" });
+		assert.deepEqual([...mem.keys()].sort(), ["pi-mobile-device", "pi-mobile-machines"]);
+
+		// And a new pairing has the same fields.
+		const added = fleet.add({ d: "x", k: mac.k, machine: "third", name: "third", origin: "https://third.example.ts.net" });
+		assert.deepEqual(Object.keys(added).sort(), Object.keys(mac).sort());
+	});

@@ -30,6 +30,8 @@ export interface ScrollInterface {
 	keepPlace: (draw: () => void) => void;
 	/** The connection chip came or went over the top edge. The page passes it on from Banner.svelte. */
 	underChip: (shown: boolean) => void;
+	/** Calls `listener` whenever what is on screen may have moved, often several times a frame. Returns how to stop. */
+	listen: (listener: () => void) => () => void;
 }
 
 export class Scroll implements ScrollInterface {
@@ -40,13 +42,21 @@ export class Scroll implements ScrollInterface {
 	private top = 0;
 	private touching = false;
 	private frame = 0;
+	private readonly listeners = new Set<() => void>();
+	/** Whether a session is on screen; without one no arrow shows. */
+	private readonly inUse: () => boolean;
 
-	constructor(
-		/** Whether a session is on screen; without one no arrow shows. */
-		private readonly inUse: () => boolean,
-		/** What is on screen may have moved. */
-		private readonly moved: () => void,
-	) {}
+	constructor(inUse: () => boolean) {
+		this.inUse = inUse;
+	}
+
+	listen = (listener: () => void): (() => void) => {
+		this.listeners.add(listener);
+		return () => void this.listeners.delete(listener);
+	};
+	private moved(): void {
+		for (const l of this.listeners) l();
+	}
 
 	get following(): boolean {
 		return this.on && !this.touching;

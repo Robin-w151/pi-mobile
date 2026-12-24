@@ -58,15 +58,15 @@ v1 rejected merging on the phone for four reasons. Each one dissolves once machi
 | Component | Responsibility | Interface | Files |
 |---|---|---|---|
 | MachineIdentity | A stable machine id and an editable name per machine | `machine(): { id, name }` in `machine.json` | `src/store.ts` |
-| Enrol (new machine side) | Without pi running: create device records (one per phone, with fresh keys), adopt the fleet's VAPID key and the phones' push subscriptions, and report the machine's HTTPS origin, setting up `tailscale serve` if allowed | `pi-mobile enrol` CLI: JSON on stdin and stdout, never secrets in argv | `src/cli.ts` (new, `bin` in `package.json`), `src/enrol.ts` (new) |
-| Sponsor (trusted machine side) | `/remote add <ssh-host>`: run `enrol` on the host over SSH with the same pi-mobile version, then queue an offer for each phone paired here; `/remote remove <name>` queues a removal | slash subcommands plus headless `pi-mobile add <host>` / `remove <name>` for scripts and pi | `src/index.ts`, `src/sponsor.ts` (new) |
+| Enrol (new machine side) | Without pi running: create device records (one per phone, with fresh keys), adopt the fleet's VAPID key and the phones' push subscriptions, and report the machine's HTTPS origin, setting up `tailscale serve` if allowed | `pi-mobile enrol` CLI: JSON on stdin and stdout, never secrets in argv | `bin/pi-mobile.mjs` |
+| Sponsor (trusted machine side) | `/remote add <ssh-host>`: run `enrol` on the host over SSH with the same pi-mobile version, then queue an offer for each phone paired here; `/remote remove <name>` queues a removal | slash subcommands plus headless `pi-mobile add <host>` / `remove <name>` for scripts and pi | `src/index.ts`, `bin/pi-mobile.mjs` |
 | Offers | Persist offers and removals per phone until delivered (7-day TTL); deliver over that phone's sealed event stream and as a push ("Add box?") | hub event `machine_offer { machine, origin, d, k, from }`, `machine_removed { machine }` | `src/hub.ts`, `src/store.ts`, `src/protocol.ts` |
 | Hub CORS and CSP | Answer `/api/*` from the phone's app origin (sealed bodies, no credentials, so `Access-Control-Allow-Origin: *`); allow `connect-src` to `https://*.ts.net` plus configured HTTPS addresses | headers | `src/hub.ts` |
-| Fleet (phone) | The machine list `{ id, name, origin, d, k, added, lastSeen }`, one connection per machine (sealed RPC and SSE), merging their `info`/`prompt` events into one session map keyed `machine/agent` and routing calls to the right machine. Migrates the old single device into the list | `fleet.call(key, m, p)`, `fleet.on(event)`, `fleet.add(offer)`, `fleet.remove(id)` | `web/fleet.js` (new, pure where possible), `web/app.js` |
-| Machines UI (phone) | Offer sheet ("Add box?"); machine chip on sessions when there is more than one machine; offline rows; the Computers sheet (rename shown, remove, Add a computer by scan or paste); machine picker for new sessions | components per `docs/ui.md` | `web/app.js`, `web/app.css` |
-| Shell cache (phone) | Cache the app shell in the service worker, so the app opens while the machine that served it sleeps | cache-first for shell files, network-first for `/api` | `web/sw.js` |
-| Push fan-in | Every machine sends its own notifications with the shared VAPID key; the payload carries the machine; the tag is `pi-<machine>-<agent>` | `webpush.ts` unchanged; payload `{ machine, agent, title, body }` | `src/hub.ts`, `web/sw.js` |
-| Voice across machines | Match sessions by machine; one speech machine per call; announce a machine that drops | as `plans/multi-machine.md` step 7 | `web/voice.js`, `web/voice-core.js`, `src/voice/realtime.ts` |
+| Fleet (phone) | The machine list `{ id, name, origin, d, k, added, lastSeen }`, one connection per machine (sealed RPC and SSE), merging their `info`/`prompt` events into one session map keyed `machine/agent` and routing calls to the right machine. Migrates the old single device into the list | `fleet.call(key, m, p)`, `fleet.on(event)`, `fleet.add(offer)`, `fleet.remove(id)` | `web/src/lib/connection/fleet.ts` (pure), `web/src/lib/connection/connection.svelte.ts` |
+| Machines UI (phone) | Offer sheet ("Add box?"); machine chip on sessions when there is more than one machine; offline rows; the Computers sheet (rename shown, remove, Add a computer by scan or paste); machine picker for new sessions | components per `docs/ui.md` | `web/src/lib/computers/`, `web/src/lib/sessions/list/` |
+| Shell cache (phone) | Cache the app shell in the service worker, so the app opens while the machine that served it sleeps | cache-first for shell files, network-first for `/api` | `web/src/sw.js` |
+| Push fan-in | Every machine sends its own notifications with the shared VAPID key; the payload carries the machine; the tag is `pi-<machine>-<agent>` | `webpush.ts` unchanged; payload `{ machine, agent, title, body }` | `src/hub.ts`, `web/src/sw.js` |
+| Voice across machines | Match sessions by machine; one speech machine per call; announce a machine that drops | as `plans/multi-machine.md` step 7 | `web/src/lib/voice/mode/`, `web/src/lib/voice/core.ts`, `packages/pi-speech/src/realtime.ts` |
 
 ```mermaid
 graph LR
@@ -168,7 +168,7 @@ It works before any pi runs on the box; the box shows as offline until one does.
   - The sponsor adding silently: rejected; a prompt-injected agent with a shell could enrol a hostile box that then phishes through "pi asks" cards. One tap names the box, where it was added from, and its address.
 - **Reversibility:** cheap.
 - **Validated by:**
-  - `test/enrol.test.ts`: `enrol` on a temp `PI_CODING_AGENT_DIR` creates per-phone devices and adopts VAPID, with no secrets in argv.
+  - `test/machines.test.ts`: `enrol` on a temp `PI_CODING_AGENT_DIR` creates per-phone devices and adopts VAPID, with no secrets in argv.
   - A sponsor test with a fake `ssh` executable.
   - A phone test that an offer is never added without Add.
 
@@ -223,7 +223,7 @@ If the owner tags the boxes, `tailscale serve --service=svc:pi` on each box give
 
 ## Conformance rules
 
-- `web/fleet.js` has no DOM access and imports nothing; `node --test` loads it, like `voice-core.js`.
-- Secrets never appear in a process argv: `test/enrol.test.ts` asserts the sponsor spawns `ssh` with keys only on stdin.
-- `src/enrol.ts` and `src/cli.ts` import nothing from `src/bridge.ts`, `src/index.ts` or `src/voice/**`; `enrol` must run without pi.
+- `web/src/lib/connection/fleet.ts` has no DOM access; `node --test` loads it, like `web/src/lib/voice/core.ts`.
+- Secrets never appear in a process argv: `test/machines.test.ts` asserts the sponsor spawns `ssh` with keys only on stdin.
+- `bin/pi-mobile.mjs` imports nothing from `src/`; `enrol` must run without pi.
 - No machine-to-machine network code. `rg "pi-mobile-peer" src` stays empty.

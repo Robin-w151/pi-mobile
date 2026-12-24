@@ -1,0 +1,13 @@
+{
+	"3031b96": {
+		"pi-mobile-machines": "[{\"id\":\"m05e88148cb3b\",\"machine\":\"mac-1f0c\",\"name\":\"MacBook Pro\",\"origin\":\"\",\"d\":\"phoneOnMac\",\"k\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\",\"primary\":true,\"added\":1798122281943,\"lastSeen\":1798122281948},{\"id\":\"m7779ec7a6b43\",\"machine\":\"box-77aa\",\"name\":\"hetzner-box\",\"origin\":\"https://box.example.ts.net\",\"d\":\"phoneOnBox\",\"k\":\"ZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg4Q\",\"primary\":false,\"added\":1798122281943,\"lastSeen\":1798122281950}]",
+		"pi-mobile-device": "{\"d\":\"phoneOnMac\",\"k\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\",\"role\":\"control\",\"host\":\"MacBook Pro\"}"
+	},
+	"0.5.1": {
+		"pi-mobile-machines": "[{\"id\":\"m441e14518087\",\"machine\":\"mac-1f0c\",\"name\":\"MacBook Pro\",\"origin\":\"\",\"d\":\"phoneOnMac\",\"k\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\",\"primary\":true,\"added\":1798122282279,\"lastSeen\":1798122282283},{\"id\":\"m15671b3d8a7f\",\"machine\":\"box-77aa\",\"name\":\"hetzner-box\",\"origin\":\"https://box.example.ts.net\",\"d\":\"phoneOnBox\",\"k\":\"ZWZnaGlqa2xtbm9wcXJzdHV2d3h5ent8fX5_gIGCg4Q\",\"primary\":false,\"added\":1798122282279,\"lastSeen\":1798122282284}]",
+		"pi-mobile-device": "{\"d\":\"phoneOnMac\",\"k\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\",\"role\":\"control\",\"host\":\"MacBook Pro\"}"
+	},
+	"before several computers": {
+		"pi-mobile-device": "{\"d\":\"phoneOnMac\",\"k\":\"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA\",\"role\":\"control\",\"host\":\"MacBook Pro\"}"
+	}
+}

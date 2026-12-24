@@ -265,9 +265,9 @@ export function realtimeSession(o: SessionOptions): Record<string, unknown> {
 				// Semantic VAD waits for the end of a thought, not just a pause: fewer cut-offs mid-sentence.
 				// The phone, not the server, decides what a turn is: about half of raw barge-ins are
 				// backchannels, coughs or echo. It ducks pi's voice at once, interrupts only when the speech
-				// goes on or means something, and asks for the reply itself (see web/src/legacy/voice.js). The terminal
-				// (headphones, no echo) takes the server's hard interruption and asks for replies itself too
-				// (voice-session.ts).
+				// goes on or means something, and asks for the reply itself (see
+				// web/src/lib/voice/mode/engine/realtime.ts). The terminal (headphones, no echo) takes the server's
+				// hard interruption and asks for replies itself too (voice-session.ts).
 				turn_detection:
 					o.turnDetection === "server"
 						? { type: "server_vad", silence_duration_ms: 700, create_response: false, interrupt_response: false }

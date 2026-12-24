@@ -62,7 +62,6 @@
 			<span class="session-line"><span id="sessionName" class="session-name">{name}</span><Icon name="chev-down" class="chev" /></span>
 			<span id="sessionSub" class={["session-sub", line.cls]}>{shown}</span>
 		</span>
-		<span id="othersBadge" class="others" hidden></span>
 	</button>
 	<button id="modelBtn" class="model-btn" hidden={!model} aria-label={model && `Model ${model}${info?.thinking ? `, thinking ${info.thinking}` : ""}. Change`} onclick={() => openModels(stores)}>
 		{#if model}<span class="label">{shortModel(model)}</span>{/if}

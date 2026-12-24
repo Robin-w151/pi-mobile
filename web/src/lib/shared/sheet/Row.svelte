@@ -1,4 +1,7 @@
-<!-- A list row: leading icon, title, optional second line, trailing element. Other attributes go to the button. -->
+<!--
+	A list row: leading icon, title, optional second line, trailing element. Other attributes go to the button. There are
+	no spaces between its parts, as they would be part of its text.
+-->
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import type { HTMLButtonAttributes } from "svelte/elements";
@@ -21,11 +24,5 @@
 </script>
 
 <button {...rest} class={["row", cls]} aria-label={label}>
-	{#if typeof lead === "string"}<Icon name={lead} />{:else}{@render lead?.()}{/if}
-	<span class="grow">
-		<span class="title">{title}</span>
-		{#if sub}<span class="sub">{sub}</span>{/if}
-		{@render extra?.()}
-	</span>
-	{@render trail?.()}
+	{#if typeof lead === "string"}<Icon name={lead} />{:else}{@render lead?.()}{/if}<span class="grow"><span class="title">{title}</span>{#if sub}<span class="sub">{sub}</span>{/if}{@render extra?.()}</span>{@render trail?.()}
 </button>

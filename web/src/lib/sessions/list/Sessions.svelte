@@ -1,7 +1,7 @@
 <!-- The session list: sorted by status, recent activity or name, and searchable once it's long. The list scrolls by
      itself, so New session stays in reach under it. -->
 <script lang="ts">
-	import { old } from "../../../legacy/old.ts";
+	import { openComputer } from "../../computers/open.ts";
 	import { awayLine } from "../../connection/away.ts";
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
 	import { MachineState } from "../../connection/fleet.ts";
@@ -133,7 +133,7 @@
 		<Section text="Offline" count={away.length} />
 		<Group>
 			{#each away as m (m.id)}
-				<Row title={m.name || "Computer"} sub={awayLine(m)} cls="plain" onclick={() => old("machineSheet", m.id)}>
+				<Row title={m.name || "Computer"} sub={awayLine(m)} cls="plain" onclick={() => openComputer(stores, m.id)}>
 					{#snippet lead()}<span class="lead dot gone"></span>{/snippet}
 				</Row>
 			{/each}

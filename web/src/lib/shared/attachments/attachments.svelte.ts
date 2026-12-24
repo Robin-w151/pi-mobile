@@ -14,14 +14,11 @@ export class AttachmentList {
 	list = $state.raw<readonly Attachment[]>([]);
 	/** The files still being read. */
 	private readonly reading = new Set<Promise<void>>();
+	/** Tells why one was refused. */
+	private readonly refuse: (why: string) => void;
 
-	constructor(
-		/** Tells why one was refused. */
-		private readonly refuse: (why: string) => void,
-		list: readonly Attachment[] = [],
-		/** For old code, which doesn't follow `list` (story 10, docs/plans/0002-svelte-ui). */
-		private readonly changed: () => void = () => {},
-	) {
+	constructor(refuse: (why: string) => void, list: readonly Attachment[] = []) {
+		this.refuse = refuse;
 		this.list = list;
 	}
 
@@ -40,7 +37,7 @@ export class AttachmentList {
 
 	/** Attaches picked or pasted files, as far as they fit. */
 	add = (files: readonly File[]): void => {
-		const done = readFiles(files, { list: () => this.list, add: (a) => this.set([...this.list, a]), refuse: this.refuse });
+		const done = readFiles(files, { list: () => this.list, add: (a) => (this.list = [...this.list, a]), refuse: this.refuse });
 		this.reading.add(done);
 		void done.finally(() => this.reading.delete(done));
 	};
@@ -50,10 +47,6 @@ export class AttachmentList {
 	};
 	/** Removes these; without them, all. */
 	remove = (these: readonly Attachment[] = this.list): void => {
-		this.set(this.list.filter((a) => !these.includes(a)));
+		this.list = this.list.filter((a) => !these.includes(a));
 	};
-	private set(list: readonly Attachment[]): void {
-		this.list = list;
-		this.changed();
-	}
 }

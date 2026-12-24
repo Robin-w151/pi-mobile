@@ -1,8 +1,6 @@
 <!--
 	What you write to the session on screen, under its transcript: the text, attachments, Send or voice mode in one spot,
-	and over them pi's work and the commands. Dictation and drafts are still old code: `#draftSheet`, `#dictBar`,
-	`#draftHint`, `#micBtn` and the footer's class are theirs, so nothing here may change them. voice.js also sets what a
-	tap on `#voiceBtn` does.
+	and over them pi's work, the commands, a draft and the dictation's strip.
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
@@ -10,6 +8,12 @@
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 	import Attachments from "../shared/attachments/Attachments.svelte";
 	import Icon from "../shared/icon/Icon.svelte";
+	import DictationBar from "../voice/dictation/DictationBar.svelte";
+	import Mic from "../voice/dictation/Mic.svelte";
+	import { getDraftStore } from "../voice/draft/draft.svelte.ts";
+	import DraftHint from "../voice/draft/DraftHint.svelte";
+	import DraftSheet from "../voice/draft/DraftSheet.svelte";
+	import { getVoiceModeStore } from "../voice/mode/voice-mode.svelte.ts";
 	import Commands from "./commands/Commands.svelte";
 	import { getComposerStore, Mode } from "./composer.svelte.ts";
 	import { watchKeyboard } from "./keyboard/keyboard.ts";
@@ -18,9 +22,12 @@
 	const connection = getConnectionStore();
 	const sessions = getSessionsStore();
 	const composer = getComposerStore();
+	const draft = getDraftStore();
+	const voiceMode = getVoiceModeStore();
 
 	let field: HTMLTextAreaElement;
 	let files: HTMLInputElement;
+	let attachBtn: HTMLButtonElement;
 	let sendBtn: HTMLButtonElement;
 	let voiceBtn: HTMLButtonElement;
 
@@ -78,20 +85,20 @@
 	}
 </script>
 
-<footer id="composer" hidden={!connection.device || !info} {@attach measure}>
+<footer id="composer" class={{ drafting: draft.open() }} hidden={!connection.device || !info} {@attach measure}>
 	<WorkBar {working} busy={working || (!leaving && !sessions.questions.length && !!info?.compacting)} />
 	<Commands />
-	<Attachments id="attachments" attachments={composer.attachments} disabled={composer.sending} />
-	<section id="draftSheet" class="draft" hidden aria-labelledby="draftTitle"></section>
-	<div id="dictBar" class="dict-bar" hidden aria-live="polite"></div>
+	<Attachments id="attachments" attachments={composer.attachments} disabled={composer.sending} next={() => attachBtn} />
+	<DraftSheet />
+	<DictationBar />
 	<div class="compose-box">
-		<button id="attachBtn" class="icon-btn attach" aria-label="Attach image or file" title="Attach image or file" disabled={composer.sending} onclick={() => files.click()}><Icon name="plus" /></button>
+		<button bind:this={attachBtn} id="attachBtn" class="icon-btn attach" aria-label="Attach image or file" title="Attach image or file" disabled={composer.sending} onclick={() => files.click()}><Icon name="plus" /></button>
 		<input bind:this={files} id="fileInput" type="file" multiple hidden {@attach picked} />
 		<!-- Read-only while a message is on its way, not disabled: that would put the phone's keyboard away. -->
 		<textarea bind:this={field} id="input" rows="1" {placeholder} enterkeyhint="send" autocomplete="off" aria-label="Message" readonly={composer.sending} {@attach composer.attach} {onkeydown} {onpaste}></textarea>
-		<span id="draftHint" class="draft-hint" hidden></span>
-		<button id="micBtn" class="icon-btn mic" aria-label="Dictate: hold to talk, or tap to start and stop" aria-pressed="false" title="Speak instead of typing: hold to talk, or tap to start and stop"><Icon name="mic" /></button>
-		<button bind:this={voiceBtn} id="voiceBtn" class="send voice-go" aria-label="Voice mode" title="Voice mode: talk with pi hands-free" hidden={!voice}><Icon name="wave" /></button>
+		<DraftHint />
+		<Mic />
+		<button bind:this={voiceBtn} id="voiceBtn" class="send voice-go" aria-label="Voice mode" title="Voice mode: talk with pi hands-free" hidden={!voice} onclick={voiceMode.start}><Icon name="wave" /></button>
 		<button
 			bind:this={sendBtn}
 			id="sendBtn"

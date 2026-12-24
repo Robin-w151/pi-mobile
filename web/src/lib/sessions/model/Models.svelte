@@ -1,13 +1,13 @@
 <!-- The model picker: thinking levels, if the model has them, and the models. -->
 <script lang="ts">
 	import Icon from "../../shared/icon/Icon.svelte";
-	import Chips from "../../shared/sheet/Chips.svelte";
 	import Group from "../../shared/sheet/Group.svelte";
 	import Row from "../../shared/sheet/Row.svelte";
 	import Section from "../../shared/sheet/Section.svelte";
 	import type { OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
 	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
+	import Chips from "./Chips.svelte";
 	import { getModelsStore, type Model } from "./models.svelte.ts";
 
 	interface Props {

@@ -4,7 +4,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 
 ## Commands
 
-- `npm install`, `npm test` (node test runner, `test/*.test.ts`), `npm run typecheck`, `npm run check` (svelte-check for `web/`).
+- `npm install`, `npm test` (node test runner, `test/*.test.ts`), `npm run typecheck`, `npm run check` (svelte-check for `web/`, and `tsc` for its service worker).
 - `npm run build` builds the phone app into `web/build/` (ignored by git). The hub serves that folder as it was when pi started, so after a change in `web/`: build, then restart pi. `npm test`, `npm run test:sw`, `npm run ui`, `npm run shots` and `npm pack` build first.
 - `npm run dev` serves the phone app with hot reload, on the scripted hub: start `npm run ui` beside it, and open the link `ui` prints with Vite's address (`http://localhost:5173/#p=…`) in place of its own. It has no service worker and no CSP, so check those in a build.
 - Try it: `pi -e ./src/index.ts`, then `/remote`.
@@ -29,7 +29,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 - A build replaces `web/build/`: don't start one (or `npm test`) while tests or shots are reading it. For shots side by side, build once and call `node test/ui/shots.mjs` directly.
 - `npm run shots:compare -- <before> <after>` names the shots whose pixels changed; `docs/ui.md` §7 says how to make the "before" shots.
 - Under `--forced`, axe flags the contrast of toast text (`.toast > span`) and, in dark, of primary buttons; that predates current work.
-- `node test/ui/live.mjs` checks what you read and write in Chrome while the session changes, in about 30 seconds: in the transcript opened steps and selected text as new items arrive and while pi writes, tools that run, the scroll position, Load earlier messages, changing sessions, a reset or a session switch while pi writes; below it the text with its cursor and focus, Voice mode or Send, sending, the commands, pi's questions. Run it after a change to `web/src/lib/transcript/` or `composer/`; `--only older` runs one scenario. It needs a build and `CHROME=`.
+- `node test/ui/live.mjs` checks what you read and write in Chrome while the session changes, in about a minute and a half: in the transcript opened steps and selected text as new items arrive and while pi writes, tools that run, the scroll position, Load earlier messages, changing sessions, a reset or a session switch while pi writes; below it the text with its cursor and focus, Voice mode or Send, sending, the commands, pi's questions; over it a message's sheet, an open document and Cite; the sheets for computers: offers, removing one, the scan, notifications, a pairing that fails; dictation and drafts: hold, tap, what happens while you talk; and voice mode, with a realtime call the scenarios play the other end of: talking over pi, questions, however it ends. Run it after a change to `web/src/lib/transcript/`, `composer/`, `documents/`, `computers/`, `notifications/` or `voice/`; `--only older` runs one scenario. It needs a build and `CHROME=`.
 - `node test/ui/perf.mjs <before> <after>` compares the time two builds spend in scripts, for `--scenario write` (a long answer streams), `think`, `open` (loading sessions) or `long` (a session of 500 items, in parts). A change to loading or streaming may cost at most 10 % more. Run nothing else meanwhile.
 - A state that only lasts while waiting (a spinner, "Going back…") won't show up in the screenshots unless the fixture's handler takes a moment (`test/ui/fixture.ts`, e.g. `redo` waits 1.5 s).
 
@@ -43,7 +43,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 
 ## Code structure
 
-- **`web/`:** `vite.config.js` holds all configuration (SvelteKit 3 has no `svelte.config.js`), `src/app.html` the `<head>`, `src/routes/` the layout, which sets up the app, and the page, each only a few lines around its component in `src/lib/app/`, `src/app.css` the styles, `src/sw.js` the service worker (the build fills in its list of files, chosen by `globPatterns` in `vite.config.js`), `static/` the files served as they are. `src/lib/` holds the stores and typed modules, by feature. `src/legacy/` holds the app's scripts from before SvelteKit: `main.js` starts them once the page is mounted, in an order that matters, and they share `window.Pi*` globals; `globals.js` sets the ones that come from `src/lib/`. The layout creates the stores (`src/lib/app/stores.ts`) and hands them over through `state.svelte.ts`, whose `S` reads them under the old names. Old code changes sessions, questions and the session on screen only through store actions.
+- **`web/`:** `vite.config.js` holds all configuration (SvelteKit 3 has no `svelte.config.js`), `src/app.html` the `<head>`, `src/routes/` the layout, which sets up the app, and the page, each only a few lines around its component in `src/lib/app/`, `src/app.css` the styles, `src/sw.js` the service worker (the build fills in its list of files, chosen by `globPatterns` in `vite.config.js`), `static/` the files served as they are. `src/lib/` holds the components, stores and typed modules, by feature. The layout creates the stores (`src/lib/app/stores.ts`: a store only uses those created before it, later ones listen to it), starts the app (`src/lib/app/start.ts`: the pairing code in the address, notifications, the connections) and gives the tests their hooks (`src/lib/shared/testing.ts`: `window.PiMobile`, `PiDraft`, `PiVoice`), which nothing in the app may use.
 - **Ignore build output in the root `.gitignore`, never in `web/.gitignore`:** npm applies a nested ignore file even to folders in `files`, and the package would ship without the app.
 - **Group files by feature, not by kind.** Keep what changes together in one folder: component, store, logic and types of the composer in `composer/`, not spread over `components/`, `stores/` and `utils/`. Only code that several features use goes in `shared/`.
 - **Nest deeper when it helps**, e.g. `transcript/tools/diff/`. Prefer a subfolder for a part with several files of its own over a long flat folder.
@@ -53,7 +53,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 
 ## Svelte stores
 
-Shared state in Svelte code lives in a rune store: a class in `<name>.svelte.ts`, in its feature's folder. Don't use `writable`/`readable` from `svelte/store`. Full example: [audio.svelte.ts](https://github.com/Robin-w151/orfarchiv-ui/blob/develop/src/lib/stores/runes/audio.svelte.ts).
+Shared state in Svelte code lives in a rune store: a class in `<name>.svelte.ts`, in its feature's folder. Don't use `writable`/`readable` from `svelte/store`. Full example: `web/src/lib/sessions/model/models.svelte.ts`, which also uses another store and drops answers that come late.
 
 ```ts
 import { getContext, setContext } from 'svelte';
@@ -90,26 +90,33 @@ export function setQueueStore(key: symbol = DEFAULT_KEY): QueueStoreInterface {
 
 ## Stale views: check every UI change
 
-The phone's state changes under an open view: info events (status, name), a reset (`loadCurrent()` in `web/src/lib/transcript/transcript.svelte.ts` rebuilds the transcript after `/tree`, `/new`, a redo), a session leaving, a resync with new hub `features`. Review each change for these:
+The phone's state changes under an open view: a session's status or name, a reset (`/tree`, `/new` or a redo; `loadCurrent()` in `web/src/lib/transcript/transcript.svelte.ts` loads the transcript again), a session or computer that leaves, a resync with other hub `features`. Components read the stores, so what they show follows by itself. Check each change for what doesn't:
 
-- **Only Svelte updates by itself.** Old code draws a change of the stores in the hooks it gives the transcript store (`transcript.setHooks` in `web/src/legacy/app.js`) and in its listeners. The transcript and the composer are all Svelte; dictation and drafts reach the composer through `window.PiMobile`, whose functions call its store (`web/src/lib/composer/composer.svelte.ts`). The text you write belongs to its field: after changing it from code, call the store's `autosize`. The text pi is writing isn't reactive: it comes many times a second, so `web/src/lib/transcript/live/` puts it on the page itself, every 80 ms, only where it grew.
-- **Built once, shown for a while.** A sheet, label or closure computed from `S.agents`, `S.view` or the transcript when it opened goes stale. Keep it true while visible: `liveSheet(refresh)` in `web/src/legacy/app.js` reruns `refresh` on info events, after a transcript reload and when a session leaves (see `messageSheet`, `editMessageSheet`), or rebuild it. A Svelte sheet (`web/src/lib/shared/sheet/`) reads the stores and needs none of this. Say in the view what stopped being possible ("This message is no longer in the session"), keep what the user typed, and disable what would fail.
-- **After every `await`.** Check that what you touch next is still current: `S.view === view` (as `loadCurrent` does through `answerFor`), the sheet still open before you leave it: `sheet.close()` or `sheet.isOpen` of the one that asked, not `closeSheet()` (you may have closed it or opened another meanwhile), `S.current === agent` before drawing into the transcript. Older code doesn't always do this: fix it when you touch it.
-- **Transcript identity.** Live items carry temporary ids until a reload; find a message by `ts` too (`findUserMessage`, `messageHere`, `data-ts` on user bubbles). Never keep DOM nodes across events: a reset replaces them all. Between resets an item keeps its entry (`items.svelte.ts`), the key in the list, so it is never drawn again; the message pi is writing keeps it when it is finished.
-- **What decides rendering** (feature flags, the session on screen) must be re-read when it changes; a resync reloads the transcript, so render-time checks like `canRedo()` follow.
-- **Test it.** Open the view in `npm run ui` or `test/ui/shots.mjs`, then change the session under it with the fixture's stdin commands (`work`, `ask`, `done`, `renew`, `quit`, `box off`), and check the view (as the redo step does with `renew`).
+- **What was read once.** A value taken from a store in the component's script, a click handler or a sheet's options stays as it was. Use `$derived` in components, and a function for a sheet's `title` or `subtitle` that can change. `transcript.view` keeps its identity while its fields change, so read the fields.
+- **What isn't reactive.** `SvelteMap` and `$state.raw` only notice that a value is replaced: set a new object (`sessions.setAgent`), never change one in place. The text pi is writing is left out on purpose, because it comes many times a second: `web/src/lib/transcript/live/` puts it on the page every 80 ms, only where it grew. Voice mode's engine (`web/src/lib/voice/mode/engine/`) is plain modules that hear of changes through listeners (`connection.listen`, `transcript.listen`).
+- **What a computer answered.** It is as old as the request. Ask again when the session moves on: `followSession` in `web/src/lib/documents/follow.svelte.ts`.
+- **After every `await`,** check that what you touch next is still current; reactivity doesn't help here:
+  - the transcript: `transcript.view === view` (as `answerFor` in `web/src/lib/transcript/events.ts` does);
+  - the session: `sessions.current === agent`. Send a request to the session the view was opened for, not to the one on screen by then;
+  - the sheet: `sheet.close()` and `sheet.isOpen` of the content's own `sheet` prop, never `close()` of the store, which closes whatever is open by then;
+  - a request that can be made twice: count them, and drop the answers to older ones (`models.svelte.ts`).
+- **What is no longer possible.** Say so in the view, keep what the user typed, and disable what would fail: `sessions.unavailable(agent)`, `whyNotRedo` in `web/src/lib/transcript/actions/follow.svelte.ts`.
+- **Transcript identity.** A live item has a temporary ID until the transcript loads again, so find a message by `ts` too (`presence` in `web/src/lib/transcript/actions/message.ts`). Between resets an item keeps its entry (`web/src/lib/transcript/items.svelte.ts`), which is its key in the list: it is never drawn again, and keeps the reader's selection and open steps. A reset replaces every entry and element, so don't keep DOM nodes across events.
+- **Text you write** belongs to its field: change it from code with `write` of the composer store (`web/src/lib/composer/composer.svelte.ts`).
+- **Test it.** Change the session under the open view with the fixture's commands (`work`, `ask`, `done`, `renew`, `quit`, `box off`), by hand in `npm run ui` or as a scenario in `test/ui/live.mjs`.
 
 ## Adding a phone action
 
 A request from the phone that changes a session touches several places; miss one and it fails only at run time:
 
-- `src/bridge.ts`: handle it in `dispatch`, and add it to `ACTIONS` (idempotency) if it changes the session. Mirror `ACTIONS` in `web/src/lib/connection/fleet.ts`.
-- Gate the UI on a hub feature: add it to `features` in `src/hub.ts` (and the assertion in `test/hub.test.ts`), check it with `S.features` in `web/src/legacy/app.js`. A pi older than its hub still answers `unknown request <m>`, so turn that into "update pi-mobile" wording.
-- If it needs a command's context, register a pi command and have the bridge send `/<name>` to itself, found by its description because pi renames duplicates (`src/close.ts`, `src/redo.ts`).
-- Answer it in `test/ui/fixture.ts` as pi would, and add its states to `test/ui/shots.mjs` (`docs/ui.md` §1.5).
+- **`src/bridge.ts`:** answer it in `dispatch`. If it changes the session, add it to `ACTIONS` there and to the copy in `web/src/lib/connection/fleet.ts`: when an answer gets lost and you try again, it runs once. If it is missing in either, it runs twice.
+- **If it needs a command's context,** register a pi command and have the bridge send `/<name>` to itself, found by its description because pi renames duplicates (`src/close.ts`, `src/redo.ts`).
+- **An older computer:** add a feature to `features` in `src/hub.ts` and to the assertion in `test/hub.test.ts`, and show the action only if `connection.features` has it for the session's computer (`canRedo` in `web/src/lib/transcript/actions/redo.ts`, `hasDocuments` in `web/src/lib/documents/open.ts`). A pi older than its hub still answers `unknown request <name>`: turn that into words that say what to update (`documentError` in `web/src/lib/documents/reading.ts`).
+- **In the app:** `connection.call(name, params, agent)`, with the session the view is about. An error becomes a toast or a line in the view.
+- **Tests:** answer it in `test/ui/fixture.ts` as pi would, add its states to `test/ui/shots.mjs` (`docs/ui.md` §1), and what happens when the session changes meanwhile to `test/ui/live.mjs`.
 
 ## Read before changing
 
 - **Any UI in `web/`**: `docs/ui.md` (the design system: tokens, components, patterns, past mistakes; `npm run ui` and `npm run shots` checks) and `docs/design-principles.md` (why it works this way, dictation and voice surfaces, motion, copy, what "done" means).
-- **Voice** (`packages/pi-speech/`, its own pi extension, which pi-mobile imports by relative path and ships in its package, not published separately; `web/src/lib/voice/`, `web/src/legacy/voice.js`, `draft.js`): `docs/voice.md` (design, verification), `docs/voice-best-practices.md` (each practice, why, references) and the research notes `docs/voice-research.md`, `docs/voice-research-2.md`.
+- **Voice** (`packages/pi-speech/`, its own pi extension, which pi-mobile imports by relative path and ships in its package, not published separately; `web/src/lib/voice/`): `docs/voice.md` (design, verification), `docs/voice-best-practices.md` (each practice, why, references) and the research notes `docs/voice-research.md`, `docs/voice-research-2.md`.
 - **Multi-machine work** (`web/src/lib/connection/fleet.ts`, `bin/pi-mobile.mjs`, offers in `src/hub.ts`): `specs/`, `designs/`, `plans/multi-machine.md`. `bin/` stays dependency-free JavaScript: it runs via `npx` on a fresh box.

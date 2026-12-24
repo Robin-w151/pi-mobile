@@ -69,7 +69,7 @@ On the iPhone, in the Home Screen app, unless noted.
 | T1 | G4, 03, 06–08 | Open a session, send a message, watch the reply, answer a question, send another | Works and looks as before | |
 | T2 | G5, 11 | Check the computers, session sort, and voice settings | Nothing was lost, no new pairing | |
 | T3 | 07 | Select text and open a tool step while pi writes | Both stay | |
-| T4 | 08 | Type, attach a photo and a file, use a slash command | Works, no jump around the keyboard | |
+| T4 | 08 | Type, attach a photo and a file, use a slash command | Works, no jump around the keyboard. That the header moves off the screen is accepted (story 09) | |
 | T5 | G3, 05 | Keep the session list open while a session starts, works and ends | The list follows by itself | |
 | T6 | G3, 10 | Open Edit and redo on a message, run `/new` in the terminal | The sheet says it's no longer possible and keeps your text | |
 | T7 | 10 | Redo a message, quote selected text, open a document and its Contents | As before | |
@@ -93,6 +93,18 @@ On the iPhone, in the Home Screen app, unless noted.
 | T25 | 03, 11 | Stop pi on the second computer | The app says it can't be reached. The first computer's sessions still work. | |
 | T26 | 11 | Start it again, then **⋯ → Computers →** the second computer **→ Remove from this phone**. Repeat T10. | Its sessions are gone, and the first computer still notifies | |
 | T27 | G4, 14 | On GitHub, read the comparison with the epic's starting point in the pull request of story 14 | Only shots on the list of exceptions differ | |
+| T28 | 10 | Tap one of your messages, then **Edit and redo** | The keyboard comes up with the cursor at the end of the text | |
+| T29 | 10 | Hold on a word in pi's answer to select it | **Cite** shows beside the selection, clear of the iPhone's own menu. A tap quotes it in your message. | |
+| T30 | 10 | Attach an image, tap into the message box, then remove the image | The keyboard stays | |
+| T31 | 11 | **⋯ → Computers → Add a computer → Scan QR code**, then **Paste link instead** | The camera's light goes off, and the keyboard comes up in the field | |
+| T32 | 12 | In the iPhone's settings for the site, set the microphone to **Ask**. Hold the mic, allow the microphone, then talk. | It records. The strip says how to finish. | |
+| T33 | 12 | Dictate for over 30 seconds until the draft shows, finish, then tap **Edit as text** | The keyboard comes up in the draft's text | |
+| T34 | 12 | Dictate, let another app take the microphone (e.g. a call), go back and tap ✓ | What you said until then becomes the message | |
+| T35 | 12 | Dictate, switch session while recording, then tap ✓ | The recording goes on, and the text lands in the message box | |
+| T36 | 13 | Start voice mode. While pi speaks, talk over it, then say "mm-hmm" over its next answer. | Your words make it quiet at once, and it stops. After "mm-hmm" it goes on. | |
+| T37 | 13 | Repeat T36 with the basic engine (T23) | It stops, and its next answer is spoken again | |
+| T38 | 13 | In voice mode, press play/pause on a headset. Then leave the phone alone for two minutes. | The headset works like a tap on the circle, and the screen stays on | |
+| T39 | 13 | Tap **Voice mode** and end it at once, while it says it is connecting | The iPhone's microphone sign goes off, and nothing speaks afterwards | |
 
 #### 5. Outcome
 - **Pass:** set this story and the epic's Status to Done, and delete `~/tmp-pi-mobile`.

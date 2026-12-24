@@ -10,10 +10,12 @@
 		attachments: AttachmentList;
 		/** They are on their way: none can be removed. */
 		disabled?: boolean;
+		/** Gets the focus once the last one is removed. Not a text field: that would bring up the keyboard. */
+		next: () => HTMLElement;
 		id?: string;
 		class?: string;
 	}
-	const { attachments, disabled = false, id, class: cls }: Props = $props();
+	const { attachments, disabled = false, next, id, class: cls }: Props = $props();
 
 	let box: HTMLElement;
 	const images: readonly Attachment[] = $derived(attachments.list.filter((a) => a.kind === "image"));
@@ -21,11 +23,14 @@
 	const number = (a: Attachment) => (images.length > 1 ? ` ${images.indexOf(a) + 1}` : "");
 
 	function remove(a: Attachment, i: number) {
+		const focused = box.contains(document.activeElement);
 		attachments.remove([a]);
 		flushSync();
-		// The button is gone with its attachment: keep focus in the strip, or on what follows it.
+		// On an iPhone a tap leaves the focus where it was, maybe in the text with the keyboard up.
+		if (!focused) return;
+		// The button is gone with its attachment: keep the focus in the strip, or on what adds another.
 		const left = box.querySelectorAll<HTMLElement>(".att-x");
-		(left[Math.min(i, left.length - 1)] ?? (box.nextElementSibling as HTMLElement | null))?.focus({ preventScroll: true });
+		(left[Math.min(i, left.length - 1)] ?? next()).focus({ preventScroll: true });
 	}
 </script>
 

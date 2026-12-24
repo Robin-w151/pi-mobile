@@ -1,4 +1,4 @@
-// A test phone: speaks the same sealed protocol as web/src/legacy/app.js.
+// A test phone: speaks the same sealed protocol as web/src/lib/connection/fleet.ts.
 
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";

@@ -3,7 +3,6 @@
 	color-scheme: light dark;
 	--bg: #f7f7f5;
 	--surface: #ffffff;
-	--panel: var(--surface);
 	/* The selected segment: lifted off its track in light, a lighter fill in dark. */
 	--seg-on: var(--surface);
 	--panel-2: #efefeb;
@@ -203,7 +202,6 @@ header#top { display: flex; align-items: center; gap: 4px; padding: calc(6px + v
 .session-sub.waiting { color: var(--warn); font-weight: 600; }
 .session-sub.working { color: var(--busy); }
 header#top.bare .chev, header#top.bare .dot { display: none; }
-.others { margin-left: auto; flex: none; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--warn-dot); color: #1b1203; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 
 .dot { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--fill-2); flex: none; }
 .dot.idle { background: var(--ok); }
@@ -218,7 +216,6 @@ header#top.bare .chev, header#top.bare .dot { display: none; }
 
 .model-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; max-width: 30vw; padding: 0 12px; border-radius: 999px; background: var(--panel-2); font-size: 13px; font-weight: 550; color: var(--text-2); }
 .model-btn .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.model-btn .lvl { color: var(--muted); font-weight: 500; }
 .icon-btn { width: 44px; height: 44px; border-radius: var(--r-m); display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--text-2); }
 .icon-btn:active { background: var(--panel-2); }
 .icon-btn.small { width: 36px; height: 36px; }
@@ -295,7 +292,7 @@ main#scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit
 .viewer-note { margin: 0; color: var(--d-text-2); font-size: 15px; }
 .viewer-btn { position: fixed; width: 44px; height: 44px; border-radius: 50%; background: var(--d-panel-2); color: var(--d-text); display: inline-flex; align-items: center; justify-content: center; box-shadow: var(--shadow-1); }
 .viewer-btn .i { width: 20px; height: 20px; stroke-width: 2.2; }
-.viewer-btn.close { top: calc(12px + var(--safe-t)); right: calc(12px + var(--safe-r, 0px)); }
+.viewer-btn.close { top: calc(12px + var(--safe-t)); right: 12px; }
 .viewer-btn.prev, .viewer-btn.next { bottom: calc(20px + var(--safe-b)); }
 .viewer-btn.prev { left: calc(50% - 56px); }
 .viewer-btn.prev .i { transform: scaleX(-1); }
@@ -436,7 +433,7 @@ pre.diff .h { color: var(--muted); }
 	.jump.prev:not([hidden]) { transform: translateY(-8px) scale(.8); }
 }
 
-/* Cite: floats under text you selected in the transcript (placeCite() in app.js sets left/top), a 44 px
+/* Cite: floats under text you selected in the transcript (Cite.svelte sets left/top), a 44 px
    pill like the arrows: raised, quiet, the phone's own Copy menu above it. It pops in like them. */
 .cite-btn { position: fixed; left: 0; top: 0; z-index: 3; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px 0 12px; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); color: var(--text); font-size: 15px; font-weight: 600; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: opacity .18s var(--ease), scale .18s var(--ease), display .18s allow-discrete; }
 .cite-btn .i { color: var(--accent-ink); }
@@ -568,17 +565,15 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-head h2 { margin: 6px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
 .sheet-head h2:focus { outline: none; }
 .sheet-head .subtitle { font-size: 13px; color: var(--muted); margin-top: 2px; }
-/* The old scripts fill this element of a sheet; what they put in it lies in the sheet itself. */
-.sheet-old { display: contents; }
 /* A sheet whose middle scrolls by itself (the session list), so what's above and below it stays in reach.
    The middle keeps two rows' room; on a shorter screen the whole sheet scrolls again. */
 .sheet-panel.col { display: flex; flex-direction: column; }
 .sheet-panel.col > #sheetBody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.sheet-panel.col :is(#sheetBody, .sheet-old) > * { flex: none; }
+.sheet-panel.col #sheetBody > * { flex: none; }
 .sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
 .sheet-panel.doc { height: 92dvh; max-height: 92dvh; }
-.sheet-panel.col :is(#sheetBody, .sheet-old) > .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 -16px; }
+.sheet-panel.col #sheetBody > .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 -16px; }
 .doc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
 .doc-body:focus-visible { outline-offset: -2px; }
 .sheet-panel .doc-note { margin: 0 0 10px; }
@@ -673,11 +668,10 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .onboard, .banner,
 	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
 	.primary, .chips button[aria-pressed="true"], .seg button[aria-pressed="true"] { border-width: 3px; }
-	.dot, .badge, .others { forced-color-adjust: none; }
+	.dot, .badge { forced-color-adjust: none; }
 }
 
 /* ── voice ─────────────────────────────────────────────────────────────────────────────────── */
-.icon-btn svg:not(.i) { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Dictation in the composer. Recording is "you" (blue, like voice mode listening); distilling is pi
    working (violet). The strip replaces itself in place, so the composer never jumps. */
@@ -708,7 +702,7 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 /* While a draft forms, the sheet and the composer say what is going on; the time needs the room. */
 .dict-bar.drafting .rec-hint { display: none; }
 
-/* The draft sheet: a long dictation forming in the composer (draft.js). It rests on the page like the
+/* The draft sheet: a long dictation forming in the composer (lib/voice/draft/). It rests on the page like the
    composer; what dictation just changed takes the "you" tint and fades over ~3 s. Without motion (or in
    forced colours) a changed block gets a mark in its left margin instead, until you touch the draft. */
 .draft { margin: 0 0 8px; padding: 12px 16px 12px; border-radius: var(--r-xl); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-1); animation: rise .25s var(--ease); }

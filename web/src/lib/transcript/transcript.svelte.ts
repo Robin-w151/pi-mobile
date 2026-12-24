@@ -21,8 +21,6 @@ const PAGE = 120;
 /** What pi writes comes about every 60 ms. It is collected for this long, then drawn. */
 const COLLECT_MS = 80;
 
-/** The events that change a session on screen. */
-export type DrawnEvent = Extract<HubEvent, { type: "stream_start" | "item" | "tool_start" | "tool_update" | "tool_end" }>;
 /** A compaction that just finished. */
 export interface Compacted {
 	agent: string;
@@ -54,20 +52,6 @@ export type Empty =
 	| { kind: "failed"; message: string }
 	/** The session has no messages yet. */
 	| { kind: "new" };
-
-/** What the old scripts do for the store: Cite and the sheets about a session. Story 10 removes them (docs/plans/0002-svelte-ui). */
-export interface TranscriptHooks {
-	/** The transcript was emptied, to load `agent` or because there is no session to show. */
-	cleared(agent: string | null): void;
-	/** All is drawn. */
-	loaded(): void;
-	/** An event was drawn. */
-	event(ev: DrawnEvent): void;
-	/** What is on screen may have moved: the Cite pill follows. */
-	moved(): void;
-	/** A session's info or questions changed, or it left (`gone`). Without `ev`, any of them may have. */
-	sessionsChanged(ev?: HubEvent | { type: "gone"; agent: string }): void;
-}
 
 export interface TranscriptView {
 	readonly agent: string;
@@ -107,7 +91,6 @@ export interface TranscriptStoreInterface {
 	clear: () => void;
 	/** Calls `listener` for what pi does, in the order listeners were added. Returns how to stop. */
 	listen: (listener: TranscriptListener) => () => void;
-	setHooks: (hooks: Partial<TranscriptHooks>) => void;
 }
 
 // Kept as it is ($state.raw below), so `view === this.view` tells whether it is still on screen. What components
@@ -136,7 +119,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 	private readonly connection = getConnectionStore();
 	private readonly sessions = getSessionsStore();
 	private readonly listeners = new Set<TranscriptListener>();
-	private hooks: Partial<TranscriptHooks> = {};
 
 	private readonly list = new ItemList();
 	/** The timer that draws what pi wrote. */
@@ -147,7 +129,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 	view = $state.raw<View | null>(null);
 	empty = $state.raw<Empty | null>(null);
 	fresh = $state<string | null>(null);
-	readonly scroll: ScrollInterface = new Scroll(() => !!this.view, () => this.hooks.moved?.());
+	readonly scroll: ScrollInterface = new Scroll(() => !!this.view);
 	compacted = $state.raw<Compacted | null>(null);
 	phase = $derived.by(() => {
 		const tool = this.view?.running[0];
@@ -170,9 +152,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 		return this.list.stepless;
 	}
 
-	setHooks = (hooks: Partial<TranscriptHooks>): void => {
-		this.hooks = hooks;
-	};
 	listen = (listener: TranscriptListener): (() => void) => {
 		this.listeners.add(listener);
 		return () => void this.listeners.delete(listener);
@@ -214,7 +193,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (this.view !== view) return void this.view?.pending.push(...again);
 			const compacted = this.compacted;
 			this.compacted = null;
-			this.hooks.loaded?.();
 			this.scroll.toEnd();
 			if (compacted) this.showCompacted(compacted);
 			if (this.list.isEmpty) this.empty = { kind: "new" };
@@ -228,7 +206,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 	private clean(view: View | null, empty: Empty): void {
 		this.drop(view);
 		this.empty = empty;
-		this.hooks.cleared?.(this.sessions.current);
 	}
 
 	/** Takes the transcript off the screen, with what waits to be drawn. */
@@ -314,7 +291,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 			const { current } = sessions;
 			// Not when another computer's session is on screen and loaded: it goes on undisturbed.
 			if (!current || connection.machineOf(current) === id || this.view?.agent !== current) await this.loadCurrent();
-			this.hooks.sessionsChanged?.();
 		} catch (e: any) {
 			if (e instanceof Unauthorized) return;
 			this.toasts.show(`Sync failed: ${e.message}`, ToastLevel.Error);
@@ -330,7 +306,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (!closed) this.toasts.show("That pi session stopped sharing", ToastLevel.Warning);
 			this.leaveMissing();
 		}
-		this.hooks.sessionsChanged?.({ type: "gone", agent });
 	}
 
 	private handleEvent(ev: HubEvent): void {
@@ -342,7 +317,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 		if (ev.type === "gone") {
 			if (agent !== sessions.current) return this.left(agent);
 			sessions.waitFor(agent, () => this.left(agent));
-			this.hooks.sessionsChanged?.(ev);
 			return;
 		}
 		if (isSessionEvent(ev)) {
@@ -350,7 +324,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 			// The snapshot on its way may be older than this.
 			if (this.view?.loading && this.view.agent === agent) this.view.pending.push(ev);
 			if (ev.type === "info") this.arrived(agent, ev.info.spawn);
-			this.hooks.sessionsChanged?.(ev);
 			return;
 		}
 		if (ev.type === "reset") {
@@ -434,7 +407,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 				return;
 		}
 		flushSync(); // what follows measures the page
-		this.hooks.event?.(ev);
 		this.scroll.follow();
 	}
 

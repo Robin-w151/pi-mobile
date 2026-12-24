@@ -1,6 +1,9 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions. In Chrome, against the scripted hub (fixture.ts). It takes about 30 seconds.
+// you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite; and the sheets for
+// computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
+// whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
+// against the scripted hub (fixture.ts). It takes about a minute and a half.
 //
 //   npm run build && node test/ui/live.mjs
 //   node test/ui/live.mjs --only older --port 7961
@@ -61,7 +64,7 @@ async function start(port) {
 			await settled(page);
 		};
 		await open("f-api");
-		return { page, errors, say, open, stop, heard: () => printed };
+		return { page, errors, say, open, stop, link, box: `127.0.0.1:${port + 1}`, heard: () => printed };
 	} catch (e) {
 		await stop();
 		throw e;
@@ -98,9 +101,245 @@ function helpers() {
 			input.dispatchEvent(new Event("change", { bubbles: true }));
 		},
 		toasts: () => [...document.querySelectorAll(".toast")].map((t) => t.textContent),
+		title: () => document.querySelector("#sheetTitle")?.textContent,
+		subtitle: () => document.querySelector("#sheet .subtitle")?.textContent ?? null,
+		/** A row or button of the open sheet. */
+		inSheet: (words) => [...document.querySelectorAll("#sheetBody .row, #sheetBody .btn")].find((b) => b.textContent.includes(words)),
+		/** What the open sheet says stopped being possible. */
+		gone: () => document.querySelector("#sheetBody .sheet-gone:not([hidden])")?.textContent ?? null,
+		/** Clicks: a tap can miss what is still sliding in. */
+		menu: (words) => (document.querySelector("#menuBtn").click(), live.inSheet(words).click()),
 	};
 }
 const HELPERS = `(${helpers})()`;
+
+/** For the pages: a microphone that buzzes, and a log of what is asked of the phone, with the event it is asked in. */
+function microphone() {
+	const Audio = window.AudioContext;
+	const mic = (window.mic = {
+		log: [],
+		/** Each stream handed out. */
+		streams: [],
+		/** While set, the phone still asks whether the app may use the microphone. */
+		asking: false,
+		allow: () => {},
+		on: () => mic.streams.filter((s) => s.getTracks().some((t) => t.readyState === "live")).length,
+		/** Voice mode's scenarios: silence, until you talk. */
+		quiet: false,
+		mouths: [],
+		talk: (on) => mic.mouths.forEach((m) => (m.gain.value = on ? 1 : 0)),
+		/** The phone gives the microphone to something else. */
+		take: () => mic.streams.at(-1).getTracks().forEach((t) => t.stop()),
+	});
+	navigator.mediaDevices.getUserMedia = async () => {
+		mic.log.push(`microphone in ${window.event?.type}`);
+		if (mic.asking) await new Promise((ok, no) => Object.assign(mic, { allow: ok, refuse: () => no(new DOMException("", "NotAllowedError")) }));
+		const c = new Audio({ sinkId: { type: "none" } });
+		const [out, voice, level, syllables, depth] = [c.createMediaStreamDestination(), c.createOscillator(), c.createGain(), c.createOscillator(), c.createGain()];
+		voice.type = "sawtooth";
+		voice.frequency.value = 140;
+		level.gain.value = depth.gain.value = 0.15;
+		syllables.frequency.value = 4;
+		syllables.connect(depth).connect(level.gain);
+		const mouth = c.createGain();
+		if (mic.quiet) mouth.gain.value = depth.gain.value = 0;
+		mic.mouths.push(mouth);
+		voice.connect(level).connect(mouth).connect(out);
+		voice.start();
+		syllables.start();
+		mic.streams.push(out.stream);
+		return out.stream;
+	};
+	window.AudioContext = class extends Audio {
+		constructor(...a) {
+			super(...a);
+			mic.log.push("sound");
+		}
+	};
+	const { start } = MediaRecorder.prototype;
+	MediaRecorder.prototype.start = function (...a) {
+		mic.log.push("recorder");
+		return start.apply(this, a);
+	};
+	/** What dictation shows. */
+	mic.now = () => ({
+		strip: document.querySelector("#dictBar").hidden ? null : document.querySelector("#dictBar").dataset.kind,
+		mic: document.querySelector("#micBtn").getAttribute("aria-pressed") === "true",
+		on: mic.on(),
+		text: document.querySelector("#input").value,
+	});
+	mic.words = () => document.querySelector("#dictBar .grow")?.textContent;
+	mic.hint = () => document.querySelector("#dictBar .rec-hint")?.textContent;
+}
+/** Dictation on a page: the finger on the mic, and waiting for the strip. */
+function dictation(page) {
+	return {
+		async down() {
+			const b = await (await page.$("#micBtn")).boundingBox();
+			await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+			await page.mouse.down();
+		},
+		up: () => page.mouse.up(),
+		now: () => page.evaluate(() => mic.now()),
+		until: (kind) => page.waitForFunction((k) => mic.now().strip === k, {}, kind),
+		/** Click: the strip moves the button. */
+		click: (selector) => page.$eval(selector, (b) => b.click()),
+	};
+}
+/** For the pages, after `microphone`: the rest of what voice mode uses, and a realtime call the scenarios play the other end of. */
+function headset() {
+	const { log } = mic;
+	mic.quiet = true;
+	const phone = (window.phone = {
+		/** Wake locks held. While `slowLock` is set, the next one comes with `lock`. */
+		locks: 0,
+		slowLock: false,
+		lock: () => {},
+		/** Every audio element, and what the headset's buttons do. */
+		audios: [],
+		buttons: {},
+		/** What the phone's own voice was given to say. */
+		spoken: [],
+		calls: [],
+		/** How loud pi's voice was set, and when. */
+		volumes: [],
+		/** What was sent to the realtime model, and when. */
+		sent: [],
+		/** The realtime model says something. */
+		hear: (...events) => events.forEach((e) => phone.calls.at(-1).channel.onmessage?.({ data: JSON.stringify(e) })),
+		/** pi's voice starts, and goes on. */
+		speak: (words) => phone.hear({ type: "response.created" }, { type: "output_audio_buffer.started" }, { type: "response.output_audio_transcript.delta", delta: words }),
+		/** ...and ends. */
+		finish: (words) => phone.hear({ type: "response.output_audio_transcript.done", transcript: words }, { type: "response.done", response: { status: "completed" } }, { type: "output_audio_buffer.stopped" }),
+		/** The words of your last turn. */
+		words: (transcript) => phone.hear({ type: "conversation.item.input_audio_transcription.completed", transcript }),
+		drop: () => {
+			const call = phone.calls.at(-1);
+			call.connectionState = "failed";
+			call.onconnectionstatechange?.();
+		},
+		count: (type) => phone.sent.filter((e) => e.type === type).length,
+		/** What voice mode was told about pi, by words in it. */
+		told: (words) => phone.sent.filter((e) => e.item?.content?.[0].text.includes(words)).length,
+		state: () => document.querySelector("#voice").dataset.state,
+		text: (id) => document.getElementById(id).textContent,
+		card: () => (document.querySelector("#vAsk").hidden ? null : document.querySelector("#vAsk").innerText.split("\n").filter(Boolean)),
+		press: (words) => [...document.querySelectorAll("#vAsk button")].find((b) => b.textContent === words).click(),
+		/** What of the phone voice mode still has. */
+		has: () => ({
+			open: !document.querySelector("#voice").hidden || document.body.classList.contains("voice-on"),
+			microphones: mic.on(),
+			locks: phone.locks,
+			calls: phone.calls.filter((c) => c.connectionState !== "closed").length,
+			audio: phone.audios.filter((a) => !a.paused).length,
+			buttons: Object.keys(phone.buttons).filter((a) => phone.buttons[a] && a !== "voiceactivity").sort().join(),
+			session: navigator.audioSession.type,
+		}),
+	});
+	Object.defineProperty(navigator, "wakeLock", {
+		value: {
+			request: async () => {
+				log.push("wake lock");
+				if (phone.slowLock) await new Promise((r) => (phone.lock = r));
+				phone.locks++;
+				return { release: async () => void phone.locks-- };
+			},
+		},
+	});
+	Object.defineProperty(navigator, "audioSession", { value: { type: "auto" } });
+	navigator.mediaSession.setActionHandler = (action, handler) => void (phone.buttons[action] = handler);
+	window.Audio = new Proxy(window.Audio, {
+		construct(T, args) {
+			log.push("audio element");
+			phone.audios.push(Reflect.construct(T, args));
+			return phone.audios.at(-1);
+		},
+	});
+	const { speak } = speechSynthesis;
+	speechSynthesis.speak = (u) => {
+		log.push(`speech in ${window.event?.type}`);
+		if (u.text) phone.spoken.push(u.text);
+		speak(u);
+	};
+	const remote = document.querySelector("#vRemote");
+	let volume = 1;
+	Object.defineProperty(remote, "volume", { get: () => volume, set: (v) => phone.volumes.push([(volume = v), performance.now()]) });
+	window.RTCPeerConnection = class {
+		connectionState = "new";
+		constructor() {
+			phone.calls.push(this);
+		}
+		check() {
+			if (this.connectionState === "closed") throw new DOMException("The call is closed", "InvalidStateError");
+		}
+		addTrack(track) {
+			this.track = track;
+		}
+		createDataChannel() {
+			return (this.channel = {
+				readyState: "connecting",
+				send: (d) => phone.sent.push({ ...JSON.parse(d), at: performance.now() }),
+				close() {
+					this.readyState = "closed";
+				},
+			});
+		}
+		async createOffer() {
+			this.check();
+			return { type: "offer", sdp: "offer" };
+		}
+		async setLocalDescription() {
+			this.check();
+		}
+		async setRemoteDescription() {
+			this.check();
+			this.connectionState = "connected";
+			this.ontrack?.({ streams: [new MediaStream([this.track.clone()])] });
+			setTimeout(() => {
+				if (this.connectionState === "closed") return;
+				this.channel.readyState = "open";
+				this.channel.onopen?.(new Event("open"));
+				phone.hear({ type: "session.created", session: { audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "low" } } } } });
+			});
+		}
+		close() {
+			this.connectionState = "closed";
+		}
+	};
+}
+const NOTHING = { open: false, microphones: 0, locks: 0, calls: 0, audio: 0, buttons: "", session: "auto" };
+const EVERYTHING = { open: true, microphones: 1, locks: 1, calls: 1, audio: 1, buttons: "pause,play,togglemicrophone", session: "play-and-record" };
+/** Voice mode on a page. */
+async function voice(page) {
+	await page.evaluate(microphone);
+	await page.evaluate(headset);
+	// Not the first time: no introduction.
+	await page.evaluate(() => localStorage.setItem("pi-mobile-voice-intro", "1"));
+	const is = (state) => page.waitForFunction((s) => phone.state() === s, {}, state);
+	return {
+		is,
+		has: () => page.evaluate(() => phone.has()),
+		/** From the composer's button, until it listens. */
+		async start() {
+			await page.tap("#voiceBtn");
+			await is("listening");
+			await page.waitForFunction(() => phone.locks);
+		},
+		/** You talk for so long, then stop. */
+		async talk(ms) {
+			await page.evaluate(() => mic.talk(true));
+			await sleep(ms);
+			await page.evaluate(() => mic.talk(false));
+		},
+		card: (words) => page.waitForFunction((w) => (w === null ? !phone.card() : phone.card()?.join(" ").includes(w)), {}, words),
+		/** The API's answer_question, as the model calls it. */
+		tool: (name, args) => page.evaluate((name, args) => phone.hear({ type: "response.function_call_arguments.done", call_id: `c${Math.random()}`, name, arguments: JSON.stringify(args) }), name, args),
+		click: (selector) => page.$eval(selector, (b) => b.click()),
+	};
+}
+const DISTILLED = "In the report, make the totals use `add` instead of subtract, and round them to cents.";
+/** Long enough to hold words. */
+const TALK_MS = 900;
 
 /** New items come at the end: a document edited (a message with a step, then its result), then a whole turn. */
 async function news({ page, say }) {
@@ -395,13 +634,14 @@ const scenarios = {
 		const row = (words) => page.evaluate((w) => [...document.querySelectorAll("#sheetBody .row")].find((r) => r.textContent.includes(w)).click(), words);
 		await page.tap("#menuBtn");
 		await row("Manage devices");
-		await page.waitForFunction(() => document.querySelector("#sheetBody")?.textContent.includes("this device"));
+		// The menu, open until they are loaded, has "Unpair this device".
+		await page.waitForFunction(() => document.querySelector("#sheetTitle")?.textContent === "Devices" && document.querySelector("#sheetBody").textContent.includes("this device"));
 		await down(true);
 		await row("this device");
 		await page.waitForSelector(".toast.error");
 		assert.equal(await page.evaluate(() => !!window.PiMobile.S.device && document.querySelector("#sheetTitle").textContent), "Devices", "still paired");
-		await page.tap(".sheet-close");
-		await page.tap("#menuBtn");
+		// Clicks: a tap can miss what is still sliding in.
+		await page.evaluate(() => (document.querySelector(".sheet-close").click(), document.querySelector("#menuBtn").click()));
 		await row("Unpair this device");
 		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Unpaired on this phone only"));
 		await down(false);
@@ -468,7 +708,7 @@ const scenarios = {
 		await kept("a new session");
 	},
 
-	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when old code writes the text. */
+	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when code writes the text. */
 	async swapping({ page }) {
 		const state = () => page.evaluate(() => [live.lastButton(), document.activeElement?.id]);
 		await page.focus("#voiceBtn");
@@ -481,8 +721,15 @@ const scenarios = {
 		assert.deepEqual(await page.evaluate(() => (live.write(" "), [live.lastButton(), document.activeElement.id])), ["voiceBtn", "voiceBtn"]);
 		await page.evaluate(() => live.attach("a.bin", 10));
 		await page.waitForFunction(() => live.lastButton() === "sendBtn");
-		await page.tap("#attachments .att-x");
-		assert.equal((await state())[0], "voiceBtn");
+		await page.focus("#attachments .att-x");
+		await page.keyboard.press("Enter");
+		assert.deepEqual(await state(), ["voiceBtn", "attachBtn"], "the last attachment removed");
+		// A tap that doesn't take the focus, as on an iPhone: it stays in the text, with the keyboard.
+		await page.evaluate(() => live.attach("b.bin", 10));
+		await page.waitForSelector("#attachments .att-x");
+		await page.focus("#input");
+		await page.evaluate(() => document.querySelector("#attachments .att-x").click());
+		assert.deepEqual(await state(), ["voiceBtn", "input"]);
 		await page.focus("#input");
 		await page.keyboard.type("Go on");
 		assert.deepEqual(await state(), ["sendBtn", "input"]);
@@ -531,6 +778,25 @@ const scenarios = {
 		assert.equal(await sent("late.bin"), 0);
 		await open("f-api");
 		assert.equal(await sent("late.bin"), 1);
+
+		// Cited while a message is on its way: only the quote stays.
+		await page.evaluate(() => {
+			live.write("Look at this");
+			live.attach("notes.bin", 10);
+		});
+		await page.waitForSelector("#attachments .file-chip");
+		await page.evaluate(() => {
+			getSelection().selectAllChildren(document.querySelector("#i-a3 .md strong"));
+			document.querySelector("#i-a3").scrollIntoView();
+		});
+		await page.waitForSelector("#citeBtn:not([hidden])");
+		await page.evaluate(() => document.querySelector("#sendBtn").click());
+		await page.waitForFunction(() => document.querySelector("#sendBtn").classList.contains("sending"));
+		await page.evaluate(() => document.querySelector("#citeBtn").click());
+		assert.match((await box())[0], /^Look at this\n\n> /);
+		await page.waitForFunction(() => !document.querySelector("#sendBtn").classList.contains("sending"));
+		await settled(page);
+		assert.match((await box())[0], /^> /);
 	},
 
 	/** `/` shows pi's commands, for a finger and for the keyboard. */
@@ -596,6 +862,1160 @@ const scenarios = {
 		await count(0);
 		assert.deepEqual(heard().match(/^answer .*/gm), ['answer f-api "main"', 'answer f-api "fix/cents"']);
 		assert.ok((await news()).length <= 1, "an answer from here is no news");
+	},
+
+	/** One of your messages with its sheet open: it is found again under its final id, and an edit stays when it can't be sent any more. */
+	async message({ page, say, open, heard }) {
+		const send = async (text) => {
+			await page.evaluate((t) => live.write(t), text);
+			await page.tap("#sendBtn");
+			await page.waitForFunction((t) => [...document.querySelectorAll("#transcript .msg.user .utext")].at(-1)?.textContent === t, {}, text);
+		};
+		const openSheet = () => page.evaluate(() => [...document.querySelectorAll("#transcript .msg.user .utext")].at(-1).click());
+		const row = (title) => page.evaluate((t) => [...document.querySelectorAll("#sheetBody .row")].find((r) => r.querySelector(".title").textContent === t).click(), title);
+		const note = () => page.evaluate(() => document.querySelector(".sheet-gone:not([hidden])")?.textContent ?? "");
+		const noted = (words) => page.waitForFunction((w) => document.querySelector(".sheet-gone:not([hidden])")?.textContent.includes(w), {}, words);
+
+		await send("Check the rounding");
+		const before = await page.evaluate(() => live.last().id);
+		await openSheet();
+		say("saved");
+		await page.waitForFunction((id) => !document.getElementById(id) && live.last()?.id === `i-e${id.slice(2)}`, {}, before);
+		assert.deepEqual([await note(), await page.$$eval("#sheetBody .row", (l) => l.filter((r) => r.disabled).length)], ["", 0], "it has its final id");
+		say("work");
+		await page.waitForFunction(() => document.querySelector("#sheetBody .sub").textContent.startsWith("Stops pi"));
+		await row("Redo from here");
+		assert.equal(await page.$eval("#sheetBody .sub", (n) => n.textContent), " Going back…");
+		await page.waitForFunction(() => document.querySelector("#sheet").hidden);
+		assert.match(heard(), /^redo f-api "Check the rounding"/m);
+		say("done");
+		const redos = () => heard().match(/^redo /gm).length;
+
+		// The words have the focus before the tap ends, or the phone wouldn't bring up its keyboard.
+		const edit = async () => {
+			await openSheet();
+			const at = await page.evaluate(() => {
+				[...document.querySelectorAll("#sheetBody .row")].find((r) => r.textContent.startsWith("Edit and redo")).click();
+				window.field = document.querySelector("#sheetBody textarea");
+				return [document.activeElement === field, field.selectionStart, field.value.length];
+			});
+			assert.deepEqual(at, [true, at[2], at[2]]);
+			await page.keyboard.type(" again");
+			await page.evaluate(() => {
+				const files = new DataTransfer();
+				for (const name of ["a.bin", "b.bin"]) files.items.add(new File([new Uint8Array(10)], name));
+				const input = document.querySelector("#sheetBody input[type=file]");
+				input.files = files.files;
+				input.dispatchEvent(new Event("change", { bubbles: true }));
+			});
+			await page.waitForFunction(() => document.querySelectorAll("#sheetBody .att").length === 2);
+		};
+		const kept = () => page.evaluate(() => [field.isConnected, field.value, document.querySelectorAll("#sheetBody .att").length, document.querySelector("#sheetBody .btn.primary").disabled]);
+		await edit();
+		// The focus stays in the strip, and then goes to what adds another.
+		const focus = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent);
+		await page.focus("#sheetBody .att-x[aria-label='Remove b.bin']");
+		await page.keyboard.press("Enter");
+		assert.equal(await focus(), "Remove a.bin");
+		await page.keyboard.press("Enter");
+		assert.equal(await focus(), "Add image or file");
+		await page.tap(".sheet-close");
+
+		// Closed while a file you added is still being read: pi doesn't go back.
+		await edit();
+		await page.evaluate(() => {
+			const { readAsDataURL } = FileReader.prototype;
+			const read = new Promise((r) => (window.finishReading = r));
+			FileReader.prototype.readAsDataURL = function (file) {
+				read.then(() => readAsDataURL.call(this, file));
+			};
+			const files = new DataTransfer();
+			files.items.add(new File([new Uint8Array(10)], "c.bin"));
+			const input = document.querySelector("#sheetBody input[type=file]");
+			input.files = files.files;
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+			document.querySelector("#sheetBody .btn.primary").click();
+		});
+		await page.waitForSelector("#sheetBody .btn.primary.going");
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		await page.evaluate(() => finishReading());
+		await sleep(500);
+		assert.equal(redos(), 1);
+
+		await edit();
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, false]);
+		say("renew");
+		await noted("Reconnecting");
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, true], "pi is away for a moment");
+		await noted("no longer in the session");
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, true], "a new session");
+		await page.tap(".sheet-close");
+
+		await send("Check the rounding");
+		await edit();
+		say("quit");
+		await noted("no longer shared");
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, true], "the session left");
+		await page.tap(".sheet-close");
+
+		// A computer whose pi-mobile knows neither.
+		say("back");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-api"));
+		await open("f-api");
+		const offered = async () => {
+			await page.evaluate(() => document.querySelector("#menuBtn").click());
+			const menu = await page.$$eval("#sheetBody .row .title", (l) => l.some((t) => t.textContent === "Documents"));
+			await page.evaluate(() => document.querySelector(".sheet-close").click());
+			return [menu, await page.$$eval("#transcript :is(.utext, .tool-open:not([hidden]))", (l) => l.length)];
+		};
+		say("doc");
+		await page.waitForSelector(".tool-open:not([hidden])");
+		assert.deepEqual(await offered(), [true, 2]);
+		await page.evaluate(() => {
+			const { features } = window.PiMobile.S;
+			for (const [id, all] of features) features.set(id, new Set([...all].filter((f) => f !== "redo" && f !== "documents")));
+		});
+		assert.deepEqual(await offered(), [false, 0]);
+	},
+
+	/** An open document: pi edits it, it is deleted, its session leaves. What you read doesn't move. */
+	async document({ page, say }) {
+		await page.setViewport({ ...page.viewport(), width: 280 }); // where "Deleted" gives the sheet's head another line
+		await page.evaluate(() => document.querySelector(".tool-open").click());
+		await page.waitForSelector(".doc-body table");
+		await page.evaluate(async () => {
+			await Promise.all(document.querySelector(".sheet-panel").getAnimations().map((a) => a.finished));
+			window.text = document.querySelector(".doc-body");
+			text.scrollTop = 200;
+			const words = document.querySelector(".doc-body table td").firstChild;
+			getSelection().setBaseAndExtent(words, 0, words, words.length);
+			window.words = words;
+			window.selected = getSelection().toString();
+		});
+		const y = () => page.evaluate(() => Math.round(document.querySelector(".doc-body table").getBoundingClientRect().top));
+		const same = () => page.evaluate(() => words.isConnected && !!selected && getSelection().toString() === selected);
+		const note = () => page.evaluate(() => document.querySelector(".doc-note:not([hidden])")?.textContent ?? "");
+		const before = await y();
+		say("doc");
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		assert.deepEqual([await y(), await same(), await note()], [before, true, ""], "edited");
+		assert.equal(await page.$eval(".doc-fresh", (b) => b.textContent), "Updated · Show latest");
+		await page.tap(".doc-fresh");
+		await page.waitForFunction(() => document.querySelectorAll(".doc-body .md-box.done").length === 2);
+		assert.deepEqual([await y(), await page.evaluate(() => document.activeElement === text && document.querySelector(".doc-fresh").hidden)], [before, true], "the latest");
+
+		await page.evaluate(() => {
+			window.words = document.querySelector(".doc-body table td").firstChild;
+			getSelection().setBaseAndExtent(words, 0, words, words.length);
+		});
+		say("doc delete");
+		await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent.includes("stays here until you close it"));
+		assert.ok(Math.abs((await y()) - before) <= 1, "deleted");
+		assert.equal(await same(), true);
+		say("quit");
+		await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent === "This session is no longer shared.");
+		assert.ok(Math.abs((await y()) - before) <= 1, "its session left");
+		assert.equal(await same(), true);
+	},
+
+	/** Cite follows the selected text, and gives way to a sheet. */
+	async citing({ page, say }) {
+		const select = (selector) =>
+			page.evaluate((s) => {
+				const p = document.querySelector(s);
+				p.scrollIntoView({ block: "center" });
+				getSelection().selectAllChildren(p);
+			}, selector);
+		/** How far the pill is below the selection's end; null while it is hidden. */
+		const below = async () => {
+			await settled(page);
+			await settled(page);
+			return page.evaluate(() => {
+				const pill = document.querySelector("#citeBtn");
+				return pill.hidden ? null : Math.round(pill.getBoundingClientRect().top - [...getSelection().getRangeAt(0).getClientRects()].at(-1).bottom);
+			});
+		};
+		assert.equal(await below(), null);
+		await select("#i-a3 .md p");
+		const gap = await below();
+		assert.ok(gap >= 28 && gap <= 32, `${gap} px`);
+		await page.evaluate(() => (live.scroller().scrollTop -= 60));
+		// The pill sits on whole pixels, the text may not.
+		assert.ok(Math.abs((await below()) - gap) <= 1, "scrolled a little");
+		await page.evaluate(() => getSelection().setBaseAndExtent(document.querySelector("#i-a3 .md strong").firstChild, 0, document.querySelector("#i-a3 .md strong").firstChild, 6));
+		assert.notEqual(await below(), null, "another selection");
+		// Clicks: where the browser takes the selection away on a tap, there is nothing to come back for.
+		await page.evaluate(() => document.querySelector("#menuBtn").click());
+		assert.equal(await below(), null, "under a sheet");
+		await page.keyboard.press("Escape");
+		assert.notEqual(await below(), null, "back");
+		const at = await page.evaluate(() => (window.was = live.scroller().scrollTop));
+		await page.evaluate(() => (live.scroller().scrollTop = 0));
+		assert.equal(await below(), null, "scrolled away");
+		await page.evaluate((t) => (live.scroller().scrollTop = t), at);
+		assert.notEqual(await below(), null, "scrolled back");
+		await page.evaluate(() => live.write("Look:"));
+		await page.tap("#citeBtn");
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#input").value, document.activeElement.id, document.querySelector("#input").selectionStart, document.querySelector("#citeBtn").hidden, live.lastButton()]), ["Look:\n\n> What I\n\n", "input", 17, true, "sendBtn"]);
+		await select("#i-a3 .md p");
+		assert.notEqual(await below(), null);
+		say("compact"); // the transcript loads again
+		await page.waitForFunction(() => document.querySelector("#citeBtn").hidden);
+		assert.equal(await below(), null);
+	},
+
+	/** A computer offered by another one: the sheet says what you agree to, also when the offer ends while it is open. */
+	async offering({ page, say, box }) {
+		const offered = () => page.waitForFunction(() => live.title() === "Add hetzner-box?");
+		const machines = () => page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-machines")).map((m) => m.name));
+		say("box");
+		await offered();
+		assert.deepEqual(await page.evaluate(() => [live.subtitle(), document.querySelector("#sheetBody .linkbox").textContent, document.querySelector("#sheetBody .note").textContent, document.activeElement.id, live.gone()]), [
+			"From MacBook Pro",
+			box,
+			"Its pi sessions join your list, next to the others. You asked for this on MacBook Pro.",
+			"sheetTitle",
+			null,
+		]);
+		say("box remove");
+		await page.waitForFunction(() => live.gone());
+		assert.deepEqual(await page.evaluate(() => [live.gone(), live.inSheet("Add").disabled]), ["hetzner-box was removed meanwhile, so it can't be added.", true]);
+		await page.evaluate(() => live.inSheet("Close").click());
+		assert.deepEqual(await machines(), ["MacBook Pro"]);
+
+		// Closed without an answer, then "Add" on the notification (Android): no second tap.
+		say("box again");
+		await offered();
+		await page.keyboard.press("Escape");
+		const accept = () =>
+			page.evaluate(() => {
+				const offer = `fx2${window.PiMobile.S.device.d}`;
+				navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "accept", offer } }));
+			});
+		await accept();
+		await page.waitForFunction(() => live.toasts().includes("hetzner-box added") && window.PiMobile.S.agents.has("f-deploy"));
+		assert.deepEqual(await machines(), ["MacBook Pro", "hetzner-box"]);
+		assert.equal(await page.evaluate(() => document.querySelector("#sheet").hidden), true);
+	},
+
+	/** A computer's sheet follows it: away, back, removed on another computer. Then one is removed that doesn't answer. */
+	async computers({ page, say, errors }) {
+		const add = async (cmd) => {
+			say(cmd);
+			await page.waitForFunction(() => live.title() === "Add hetzner-box?");
+			await page.evaluate(() => live.inSheet("Add").click());
+			await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		};
+		const sheet = () => page.evaluate(() => [live.title(), live.subtitle(), [...document.querySelectorAll("#sheetBody .row .title")].map((t) => t.textContent), live.gone(), live.inSheet("Remove").disabled]);
+		await add("box");
+		await page.evaluate(() => live.menu("hetzner-box"));
+		const online = ["hetzner-box", "Online", ["deploy"], null, false];
+		assert.deepEqual(await sheet(), online);
+		say("box off");
+		await page.waitForFunction(() => live.subtitle().startsWith("Offline since"));
+		assert.deepEqual((await sheet()).slice(2), [[], null, false], "no sessions that won't answer");
+		say("box on");
+		await page.waitForFunction(() => live.subtitle() === "Online" && live.inSheet("deploy"));
+		assert.deepEqual(await sheet(), online);
+		say("box remove");
+		await page.waitForFunction(() => live.gone());
+		assert.deepEqual(await sheet(), ["hetzner-box", null, [], "This computer is no longer on this phone.", true]);
+		assert.deepEqual(await page.evaluate(() => live.toasts().filter((t) => t.startsWith("hetzner-box removed"))), ["hetzner-box removed"]);
+		await page.keyboard.press("Escape");
+
+		await add("box again");
+		await page.evaluate(() => live.menu("hetzner-box"));
+		say("box off");
+		await page.waitForFunction(() => live.subtitle().startsWith("Offline since"));
+		page.on("dialog", (d) => d.accept());
+		await page.evaluate(() => live.inSheet("Remove").click());
+		await page.waitForFunction(() => live.toasts().some((t) => t === "hetzner-box removed on this phone only. To revoke its access, run /remote devices there"));
+		assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem("pi-mobile-machines")).length, window.PiMobile.S.device.host, window.PiMobile.S.agents.has("f-deploy")]), [1, "MacBook Pro", false]);
+		assert.ok(errors.splice(0).every((e) => e.includes("ERR_CONNECTION_REFUSED") || e.includes("401") || e.includes("INCOMPLETE")));
+	},
+
+	/** The camera is on only while the scan is open, however late it starts, and it is asked for inside the tap. */
+	async scanning({ page }) {
+		await page.evaluate(() => {
+			window.cameras = [];
+			navigator.mediaDevices.getUserMedia = () =>
+				new Promise((start) => {
+					const canvas = document.createElement("canvas");
+					canvas.getContext("2d").fillRect(0, 0, 9, 9);
+					const stream = canvas.captureStream(10);
+					window.cameras.push({ start: () => start(stream), on: () => stream.getTracks().some((t) => t.readyState === "live") });
+				});
+			window.scan = () => {
+				live.menu("Add a computer");
+				const asked = window.cameras.length;
+				live.inSheet("Scan QR code").click();
+				return window.cameras.length - asked;
+			};
+			window.background = (state) => {
+				Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+				document.dispatchEvent(new Event("visibilitychange"));
+			};
+		});
+		const leave = {
+			closed: () => document.querySelector(".sheet-close").click(),
+			cancelled: () => live.inSheet("Cancel").click(),
+			"replaced by another sheet": () => document.querySelector("#sessionBtn").click(),
+			"in the background": () => window.background("hidden"),
+			pasting: () => live.inSheet("Paste link instead").click(),
+		};
+		for (const [how, go] of Object.entries(leave))
+			for (const late of [true, false]) {
+				assert.equal(await page.evaluate(() => window.scan()), 1, "the camera is asked for before the tap ends");
+				assert.equal(await page.$eval(".scan-view", (v) => v.dataset.state), "starting");
+				if (!late) {
+					await page.evaluate(() => window.cameras.at(-1).start());
+					await page.waitForFunction(() => document.querySelector(".scan-view").dataset.state === "live");
+					assert.equal(await page.evaluate(() => window.cameras.at(-1).on()), true);
+				}
+				await page.evaluate(go);
+				if (how === "pasting") assert.equal(await page.evaluate(() => document.activeElement.type), "url", "the field has the focus");
+				if (late) await page.evaluate(() => window.cameras.at(-1).start());
+				await settled(page);
+				assert.equal(await page.evaluate(() => window.cameras.at(-1).on()), false, `${how}${late ? " while it started" : ""}`);
+				assert.equal(await page.$(".scan-view"), null);
+				await page.evaluate(() => (window.background("visible"), document.querySelector(".sheet-close")?.click()));
+			}
+	},
+
+	/** Every computer notifies this phone; removing one gives the others a new key, which the removed one doesn't have. */
+	async notifying({ page, say }) {
+		// Headless Chrome has no push service, so the subscription is made up.
+		await page.evaluate(() => {
+			window.push = { sub: null, made: 0, asked: 0 };
+			const manager = {
+				getSubscription: async () => push.sub,
+				subscribe: async ({ applicationServerKey: key }) =>
+					(push.sub = {
+						options: { applicationServerKey: new Uint8Array(key).buffer },
+						toJSON: () => ({ endpoint: `https://push.invalid/${push.made}`, keys: { p256dh: "x", auth: "y" } }),
+						unsubscribe: async () => ((push.sub = null), true),
+						key: btoa(String.fromCharCode(...new Uint8Array(key))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""),
+						n: ++push.made,
+					}),
+			};
+			Object.defineProperty(ServiceWorkerRegistration.prototype, "pushManager", { get: () => manager });
+			Notification.requestPermission = async () => (push.asked++, "granted");
+		});
+		say("box");
+		await page.waitForFunction(() => live.title() === "Add hetzner-box?");
+		await page.evaluate(() => live.inSheet("Add").click());
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		const lines = () =>
+			page.evaluate(() => {
+				document.querySelector("#menuBtn").click();
+				const said = [...document.querySelectorAll(".notify-line")].map((l) => l.textContent.trim());
+				document.querySelector(".sheet-close").click();
+				return said;
+			});
+		const mac = () => page.evaluate(async () => (({ pushOn, pushKey }) => ({ pushOn, same: pushKey === push.sub?.key }))(await window.PiMobile.rpc("hub")));
+		assert.equal(await page.evaluate(() => (live.menu("Turn on notifications"), push.asked)), 1, "permission is asked before the tap ends");
+		await page.waitForFunction(() => live.toasts().includes("Notifications on"));
+		assert.deepEqual(await lines(), ["MacBook Pro notifies this phone.", "hetzner-box notifies this phone."]);
+		assert.deepEqual(await mac(), { pushOn: true, same: true });
+
+		const old = await page.evaluate(() => push.sub.key);
+		page.on("dialog", (d) => d.accept());
+		await page.evaluate(() => (live.menu("hetzner-box"), live.inSheet("Remove").click()));
+		await page.waitForFunction((k) => push.sub && push.sub.key !== k, {}, old);
+		await page.waitForFunction(async () => (await window.PiMobile.rpc("hub")).pushKey === push.sub.key);
+		assert.deepEqual(await mac(), { pushOn: true, same: true });
+		assert.deepEqual(await lines(), ["MacBook Pro notifies this phone."]);
+
+		await page.evaluate(() => live.menu("Turn off notifications"));
+		await page.waitForFunction(() => live.toasts().includes("Notifications off"));
+		assert.deepEqual(await lines(), ["MacBook Pro won't notify this phone: notifications are off."]);
+		assert.equal((await mac()).pushOn, false);
+	},
+
+	/** A used link while paired: it says so, and the pairing stays. The code is out of the address before anything runs. */
+	async pairing({ page, link, errors }) {
+		const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-machines")).map(({ lastSeen, ...m }) => m));
+		const before = await stored();
+		await page.evaluateOnNewDocument(() => {
+			const put = history.replaceState.bind(history);
+			window.addresses = [];
+			history.replaceState = (...a) => (put(...a), window.addresses.push([location.href, !!window.PiMobile]));
+		});
+		await page.goto("about:blank");
+		await page.goto(link.replace("/#", "/?agent=f-web#"));
+		await page.waitForFunction(() => window.live.toasts().some((t) => /^Pairing failed: .*already used/.test(t)));
+		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-web" && !window.PiMobile.S.view.loading);
+		assert.deepEqual(await stored(), before);
+		const at = await page.evaluate(() => window.addresses.find(([href]) => !href.includes("p=")));
+		assert.deepEqual(at, [new URL("/", link).href, false], "before anything connects");
+		assert.ok(errors.splice(0).every((e) => e.includes("410")));
+	},
+
+	/** Hold or tap the mic. Your words land in the text field, with a way back. */
+	async dictating({ page, heard }) {
+		await page.evaluate(microphone);
+		const { down, up, now, until, click } = dictation(page);
+		const asked = () => heard().match(/^transcribe /gm)?.length ?? 0;
+		await page.evaluate(() => live.write("My words"));
+
+		await down();
+		await until("rec");
+		assert.deepEqual(await page.evaluate(() => mic.log), ["microphone in pointerdown", "recorder", "sound"], "the microphone inside the tap, before anything else");
+		assert.equal(await page.evaluate(() => mic.hint()), "Release to finish");
+		assert.deepEqual(await now(), { strip: "rec", mic: true, on: 1, text: "My words" });
+		await sleep(TALK_MS);
+		await up();
+		await until("done");
+		assert.deepEqual(await now(), { strip: "done", mic: false, on: 0, text: DISTILLED });
+		assert.equal(asked(), 1);
+		assert.equal(await page.evaluate(() => document.activeElement.id), "input");
+		const chip = (words) => page.evaluate((w) => [...document.querySelectorAll("#dictBar .chip")].find((b) => b.textContent === w).click(), words);
+		await chip("raw");
+		assert.match((await now()).text, /^um so in the report/);
+		assert.equal(await page.evaluate(() => mic.words()), "What you said, word for word.");
+		await chip("distilled");
+		assert.equal((await now()).text, DISTILLED);
+		await chip("undo");
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "My words" });
+
+		// A tap goes on until the next one.
+		await page.tap("#micBtn");
+		await until("rec");
+		await sleep(TALK_MS);
+		assert.equal(await page.evaluate(() => mic.hint()), "Tap ✓ or the mic when done");
+		assert.match(await page.$eval("#dictBar .rec-time", (t) => t.textContent), /^0:0\d$/);
+		await page.tap("#micBtn");
+		await until("done");
+		assert.equal(asked(), 2);
+		await chip("undo");
+
+		// The keyboard's way, and too short to hold words.
+		await page.focus("#micBtn");
+		await page.keyboard.press("Enter");
+		await until("rec");
+		assert.equal(await page.evaluate(() => mic.log.at(-2)), "microphone in click");
+		await page.keyboard.press("Enter");
+		await until("info");
+		assert.match(await page.evaluate(() => mic.words()), /^Too short\./);
+
+		// ✕ throws it away.
+		await page.tap("#micBtn");
+		await until("rec");
+		await sleep(TALK_MS);
+		await click("#dictBar .rec-x");
+		await until(null);
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "My words" });
+
+		// Another app takes the microphone: what was said until then is kept.
+		await page.tap("#micBtn");
+		await until("rec");
+		await sleep(TALK_MS);
+		await page.evaluate(() => mic.take());
+		await sleep(300);
+		await click("#dictBar .rec-done");
+		await until("done");
+		assert.deepEqual([asked(), (await now()).text], [3, DISTILLED]);
+	},
+
+	/** What happens while the phone still asks about the microphone. */
+	async asking({ page }) {
+		await page.evaluate(microphone);
+		const { down, up, now, until, click } = dictation(page);
+		await page.evaluate(() => (mic.asking = true));
+		await down();
+		await sleep(500);
+		await up();
+		await page.tap("#micBtn");
+		assert.equal(await page.evaluate(() => mic.log.length), 1, "a second tap asks for no second microphone");
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "" });
+		await page.evaluate(() => mic.allow());
+		await until("rec");
+		assert.equal(await page.evaluate(() => mic.hint()), "Tap ✓ when done", "it goes on without the finger");
+		await click("#dictBar .rec-x");
+		await until(null);
+
+		// You send what you typed first: the microphone goes off as soon as it comes.
+		await page.type("#input", "Typed instead");
+		await page.tap("#micBtn");
+		await page.tap("#sendBtn");
+		await page.waitForFunction(() => document.querySelector("#input").value === "");
+		await page.evaluate(() => mic.allow());
+		await page.waitForFunction(() => mic.streams.length === 2 && !mic.on());
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "" });
+
+		await page.tap("#micBtn");
+		await page.evaluate(() => mic.refuse());
+		await until("error");
+		assert.match(await page.evaluate(() => mic.words()), /^Microphone access is blocked/);
+	},
+
+	/** Sending turns the mic off. Another session, or voice mode, loses nothing you said. */
+	async interrupting({ page, say, open, heard }) {
+		await page.evaluate(microphone);
+		const { now, until, click } = dictation(page);
+		const record = async () => {
+			await page.tap("#micBtn");
+			await until("rec");
+			await sleep(TALK_MS);
+		};
+		await page.type("#input", "Only this");
+		await record();
+		await page.tap("#sendBtn");
+		await page.waitForFunction(() => document.querySelector("#input").value === "" && !document.querySelector("#sendBtn").classList.contains("sending"));
+		await sleep(500);
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "" });
+		assert.doesNotMatch(heard(), /^transcribe /m);
+		assert.equal(await page.evaluate(() => [...document.querySelectorAll("#transcript .msg.user")].at(-1).textContent), "Only this");
+
+		await record();
+		await open("f-web");
+		await open("f-api");
+		say("renew"); // pi starts a new session under it
+		await page.waitForFunction(() => window.PiMobile.S.leaving.has("f-api"));
+		await page.waitForFunction(() => !window.PiMobile.S.leaving.size && !window.PiMobile.S.view.loading);
+		assert.deepEqual(await now(), { strip: "rec", mic: true, on: 1, text: "" });
+		await click("#dictBar .rec-done");
+		await until("done");
+		assert.equal((await now()).text, DISTILLED);
+
+		// You type on, or send, while the computer finds out what you meant: nothing typed is lost, nothing sent comes back.
+		const RAW = "um so in the report make the totals use add not subtract no wait also round to cents";
+		await page.evaluate(() => live.write(""));
+		await page.type("#input", "First");
+		await record();
+		await click("#dictBar .rec-done");
+		await until("busy");
+		await page.type("#input", " and more");
+		await until("done");
+		assert.equal((await now()).text, `First and more ${RAW}`);
+		await page.evaluate(() => live.write("Goes now"));
+		await record();
+		await click("#dictBar .rec-done");
+		await until("busy");
+		await click("#sendBtn");
+		await page.waitForFunction(() => document.querySelector("#input").value === "");
+		await until("done");
+		assert.equal((await now()).text, RAW);
+
+		await page.evaluate(() => live.write(""));
+		await record();
+		await page.evaluate(() => live.menu("Voice mode"));
+		await page.waitForFunction(() => window.PiVoice.active && !document.querySelector("#voice").hidden);
+		await until("done");
+		assert.deepEqual(await now(), { strip: "done", mic: false, on: 1, text: DISTILLED }, "only voice mode's microphone is on");
+		await click("#vEnd");
+		assert.equal(await page.evaluate(() => mic.on()), 0);
+	},
+
+	/** A long dictation: a draft that changes in place, and is never lost. */
+	async drafting({ page, say, open }) {
+		await page.evaluate(microphone);
+		await page.setViewport({ width: 390, height: 560, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+		await page.evaluate(() => {
+			window.PiDraftDebug = { minMs: 1500, maxMs: 2000 };
+			const $$ = (s) => [...document.querySelectorAll(s)];
+			window.draft = {
+				body: () => document.querySelector("#draftBody"),
+				blocks: () => $$("#draftBody .draft-block"),
+				state: () => (document.querySelector("#draftSheet").hidden ? null : document.querySelector("#draftSheet").dataset.ui),
+				note: () => document.querySelector("#draftNote").textContent,
+			};
+		});
+		const { now, until, click } = dictation(page);
+		const is = (state) => page.waitForFunction((s) => draft.state() === s, {}, state);
+		await page.evaluate(() => live.write("Before"));
+
+		await page.tap("#micBtn");
+		await is("forming");
+		assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#input")).display), "none", "the draft is the composer");
+		await page.waitForFunction(() => draft.blocks().some((b) => b.classList.contains("glow") || b.classList.contains("fade")));
+		await page.evaluate(() => (window.first = draft.blocks()[0]));
+		// You scroll up to read: a change that comes leaves you there.
+		await page.waitForFunction(() => draft.body().scrollHeight > draft.body().clientHeight + 20);
+		const count = await page.evaluate(() => {
+			draft.body().dispatchEvent(new WheelEvent("wheel"));
+			draft.body().scrollTo({ top: 0, behavior: "instant" });
+			// Until the assertion below: not again after four seconds.
+			window.reading = setInterval(() => draft.body().dispatchEvent(new WheelEvent("wheel")), 500);
+			return draft.blocks().length;
+		});
+		await page.waitForFunction((n) => draft.blocks().length > n, {}, count);
+		await sleep(600);
+		assert.equal(await page.evaluate(() => draft.body().scrollTop), 0);
+		assert.equal(await page.evaluate(() => clearInterval(window.reading) ?? (window.first === draft.blocks()[0] && window.first.isConnected)), true, "blocks keep their element");
+
+		// Another session: the draft stays, and goes on.
+		await open("f-web");
+		assert.equal(await page.evaluate(() => draft.state()), "forming");
+		await open("f-api");
+
+		await page.evaluate(() => (window.PiDraftDebug.elapsedMs = 541_000));
+		await page.waitForFunction(() => document.querySelector("#draftNote.warn") && document.querySelector("#dictBar .rec-time.warn"));
+		assert.match(await page.evaluate(() => draft.note()), /^Stops at 10:00, \d+ s left\. Tap ✓ to finish\.$/);
+		assert.match(await page.$eval("#dictBar .rec-time", (t) => t.textContent), /^9:\d\d \/ 10:00$/);
+		await page.evaluate(() => (window.PiDraftDebug.elapsedMs = 0));
+
+		await click("#dictBar .rec-done");
+		await is("checking");
+		await is("ready");
+		assert.equal((await now()).on, 0);
+
+		await page.evaluate(() => {
+			const words = document.querySelector("#i-a3 .md").firstElementChild;
+			words.scrollIntoView({ block: "center", behavior: "instant" });
+			getSelection().selectAllChildren(words);
+		});
+		await page.waitForSelector("#citeBtn:not([hidden])");
+		await click("#citeBtn");
+		await page.waitForFunction(() => live.toasts().includes("Send the draft or keep it as text first, then cite"));
+		// A change by voice: what it drops stays struck through for three seconds.
+		await page.tap("#micBtn");
+		await until("rec");
+		assert.equal(await page.$eval("#sendBtn", (b) => b.classList.contains("ready")), false, "Send waits for the change");
+		await sleep(TALK_MS);
+		await click("#dictBar .rec-done");
+		await is("changing");
+		const struck = await page.evaluate(
+			() =>
+				new Promise((done) => {
+					let from = 0;
+					const look = () => {
+						const on = document.querySelector("#draftBody .draft-block.removed");
+						if (on && !from) from = performance.now();
+						if (!on && from) done(performance.now() - from);
+						else requestAnimationFrame(look);
+					};
+					look();
+				}),
+		);
+		assert.ok(struck > 2700 && struck < 4000, `struck through for ${struck} ms`);
+		await is("ready");
+
+		await page.tap("#draftEdit");
+		assert.deepEqual(await page.evaluate(() => [document.activeElement.id, draft.state()]), ["draftText", "text"], "focused inside the tap");
+		await page.keyboard.type("Typed. ");
+		await page.tap("#draftKeep");
+		await is(null);
+		const { text } = await now();
+		assert.match(text, /^Before\n\n/);
+		assert.match(text, /Typed\. /);
+		assert.ok(await page.evaluate(() => document.querySelector("#input").offsetHeight > 60), "the text field has its height");
+		assert.match(await page.evaluate(() => mic.words()), /^The draft is in the message box\./);
+
+		// Kept as text while you dictate a change to it: the change is a dictation then.
+		await page.evaluate(() => live.write(""));
+		await page.tap("#micBtn");
+		await is("forming");
+		await click("#dictBar .rec-done");
+		await is("ready");
+		await page.tap("#micBtn");
+		await until("rec");
+		await sleep(TALK_MS);
+		assert.equal(await page.evaluate(() => mic.hint()), "Tap ✓ or the mic when done");
+		await page.tap("#draftKeep");
+		await is(null);
+		assert.deepEqual(await page.evaluate(() => [mic.now().strip, mic.now().mic, mic.now().text.includes("## Goal"), document.querySelector(".rec-done").ariaLabel]), ["rec", true, true, "Finish dictation"]);
+		await click("#dictBar .rec-done");
+		await until("done");
+		assert.equal((await now()).text, DISTILLED);
+
+		// ✕ while it forms: it is kept as text, and the strip says where.
+		await page.evaluate(() => live.write(""));
+		await page.tap("#micBtn");
+		await is("forming");
+		await click("#dictBar .rec-x");
+		await is(null);
+		await settled(page);
+		assert.match((await now()).text, /## Goal/);
+		assert.match(await page.evaluate(() => mic.words()), /^The draft is in the message box\./);
+
+		// pi loses the next one while you talk: all of it becomes a dictation.
+		await page.evaluate(() => live.write(""));
+		await page.tap("#micBtn");
+		await is("forming");
+		say("lose");
+		await page.waitForFunction(() => /lost this draft/.test(draft.note()));
+		assert.deepEqual(await page.evaluate(() => [draft.state(), mic.now().mic, document.querySelector("#draftHint").textContent]), ["forming", true, "Still recording"]);
+		await click("#dictBar .rec-done");
+		await until("done");
+		assert.equal((await now()).text, DISTILLED);
+		assert.match(await page.evaluate(() => mic.words()), /^The computer lost the draft/);
+		assert.equal(await page.evaluate(() => draft.state()), null);
+	},
+
+	/** Without motion, or in forced colours, a mark in the margin stands for the glow, until you touch the draft. */
+	async marking({ page }) {
+		await page.evaluate(microphone);
+		await page.evaluate(() => (window.PiDraftDebug = { minMs: 1500, maxMs: 2000 }));
+		const look = () => page.$$eval("#draftBody .draft-block", (l) => ({ marked: l.some((b) => b.classList.contains("marked")), tinted: l.some((b) => /glow|fade/.test(b.className)) }));
+		const cdp = await page.createCDPSession();
+		for (const features of [[{ name: "prefers-reduced-motion", value: "reduce" }], [{ name: "forced-colors", value: "active" }]]) {
+			await cdp.send("Emulation.setEmulatedMedia", { features });
+			await page.tap("#micBtn");
+			await page.waitForSelector("#draftBody .draft-block.marked");
+			assert.deepEqual(await look(), { marked: true, tinted: false }, features[0].name);
+			await page.evaluate(() => document.querySelector("#draftBody").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+			await settled(page);
+			await page.$eval("#dictBar .rec-x", (b) => b.click());
+			await page.waitForFunction(() => document.querySelector("#draftSheet").hidden);
+		}
+	},
+	/** A realtime call: starting inside the tap, talking over pi, its questions, Mute, the circle, Escape. */
+	async talking({ page, say, heard }) {
+		const { is, has, start, talk, card, tool, click } = await voice(page);
+		const until = (f, ...a) => page.waitForFunction(f, {}, ...a);
+		say("call on");
+		say("done");
+		await until(() => window.PiMobile.S.agents.get("f-api").status === "idle");
+		await start();
+		assert.deepEqual(
+			await page.evaluate(() => mic.log),
+			["sound", "speech in click", "microphone in click", "wake lock", "audio element"],
+			"sound, speech and the microphone inside the tap, in this order; then the rest",
+		);
+		assert.deepEqual(await has(), EVERYTHING);
+		assert.equal(await page.evaluate(() => phone.told("Voice mode started. The developer is following the session \"api\".")), 1);
+		assert.match(heard(), /^voiceState f-api true$/m);
+
+		// Your turn, then pi's. The words come as they are said.
+		await page.evaluate(() => phone.hear({ type: "input_audio_buffer.speech_started" }, { type: "conversation.item.input_audio_transcription.delta", delta: "Is it" }));
+		await is("hearing");
+		assert.deepEqual(await page.evaluate(() => [phone.text("vHeard"), document.querySelector("#vHeard").className]), ["Is it", "v-cap you live"]);
+		await sleep(1400);
+		await page.evaluate(() => (phone.hear({ type: "input_audio_buffer.speech_stopped" }), phone.words("Is it done?")));
+		await is("thinking");
+		assert.deepEqual(await page.evaluate(() => [phone.text("vHeard"), document.querySelector("#vHeard").className, phone.count("response.create")]), ["Is it done?", "v-cap you", 1]);
+		await page.evaluate(() => phone.speak("Yes. The totals are"));
+		await is("speaking");
+		assert.equal(await page.evaluate(() => phone.text("vSaid")), "Yes. The totals are");
+		assert.equal(await page.evaluate(() => phone.sent.at(-1).session.audio.input.turn_detection), null, "while pi speaks the phone finds your turns");
+
+		// "Mm-hmm": pi's voice goes down at once, and up again.
+		await talk(300);
+		await until(() => phone.count("input_audio_buffer.commit") === 1);
+		assert.deepEqual(await page.evaluate(() => phone.volumes.map(([v]) => v)), [0.2]);
+		await page.evaluate(() => phone.words("Mm-hmm."));
+		await settled(page);
+		assert.deepEqual(await page.evaluate(() => [phone.volumes.map(([v]) => v), phone.state(), phone.count("output_audio_buffer.clear")]), [[0.2, 1], "speaking", 0]);
+
+		// You talk over it: quiet at once, and it stops after 800 ms of your voice.
+		const from = await page.evaluate(() => (mic.talk(true), performance.now()));
+		await until(() => phone.count("output_audio_buffer.clear") === 1);
+		const { low, cut, cancelled } = await page.evaluate(() => ({ low: phone.volumes[2][1], cut: phone.sent.find((e) => e.type === "output_audio_buffer.clear").at, cancelled: phone.count("response.cancel") }));
+		console.log(`     quiet after ${Math.round(low - from)} ms, stopped ${Math.round(cut - low)} ms later`);
+		assert.ok(low - from < 450, `quiet after ${low - from} ms`);
+		assert.ok(cut - low >= 770 && cut - low < 1300, `stopped after ${cut - low} ms`);
+		assert.equal(cancelled, 1);
+		await is("hearing");
+		await sleep(300);
+		await page.evaluate(() => mic.talk(false));
+		await is("thinking");
+		assert.deepEqual(await page.evaluate(() => [phone.count("input_audio_buffer.commit"), phone.sent.at(-1).session.audio.input.turn_detection, phone.volumes.at(-1)[0]]), [2, { type: "semantic_vad", eagerness: "low" }, 1]);
+		await page.evaluate(() => (phone.words("Wait, round the totals too."), phone.hear({ type: "response.done", response: { status: "cancelled" } }, { type: "output_audio_buffer.cleared" })));
+
+		// "Stop", over pi: the voice stops and says nothing.
+		await page.evaluate(() => phone.speak("One more thing"));
+		await talk(300);
+		await until(() => phone.count("input_audio_buffer.commit") === 3);
+		const asked = await page.evaluate(() => phone.count("response.create"));
+		await page.evaluate(() => (phone.words("Stop."), phone.hear({ type: "output_audio_buffer.cleared" }, { type: "response.done", response: { status: "cancelled" } })));
+		await is("listening");
+		assert.deepEqual(await page.evaluate(() => [phone.count("output_audio_buffer.clear"), phone.count("response.create")]), [2, asked]);
+		assert.doesNotMatch(heard(), /^abort/m, "pi goes on working");
+
+		// A question, answered by voice, then on the card.
+		say("ask");
+		await is("asking");
+		await card("Allow file change?");
+		assert.deepEqual(await page.evaluate(() => [phone.card(), phone.told("[PI] QUESTION (id pa"), phone.text("vState"), phone.text("vHint")]), [
+			["pi asks", "Allow file change?", "edit wants to modify src/report.py (+12 −4)", "Yes", "No"],
+			1,
+			"pi needs you",
+			"Answer out loud, or tap below",
+		]);
+		await tool("answer_question", { answer: "yes" });
+		await card(null);
+		assert.match(heard(), /^answer f-api true$/m);
+		await until(() => phone.sent.some((e) => e.item?.type === "function_call_output" && e.item.output === '{"answered":true}'));
+		await page.evaluate(() => phone.hear({ type: "response.done", response: {} }));
+		await is("working"); // the fixture's pi goes on with it
+		assert.match(await page.evaluate(() => phone.text("vHint")), /^\d+s · ask “what's it doing\?” any time$/);
+		say("ask");
+		await is("asking");
+		await page.evaluate(() => phone.press("No"));
+		await card(null);
+		assert.match(heard(), /^answer f-api false$/m);
+		assert.equal(await page.evaluate(() => phone.told("answered on screen: No.")), 1);
+
+		// Asked for by name: it goes ahead after a while, unless you say stop.
+		await page.evaluate(() => (phone.hear({ type: "response.done", response: {} }), phone.words("Push my commits to main.")));
+		say("push");
+		await card("Going ahead in 4 s, as you asked.");
+		assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#vAsk button")].map((b) => b.textContent)), ["Cancel", "Do it now"]);
+		await page.evaluate(() => phone.words("Stop."));
+		await card(null);
+		assert.equal(heard().match(/^answer f-api false$/gm).length, 2);
+		say("push");
+		await card("Going ahead in 2 s");
+		await card(null);
+		assert.equal(heard().match(/^answer f-api true$/gm).length, 2);
+
+		// Mute, with the button and from the headset. The circle with the keyboard.
+		say("done");
+		await until(() => phone.told("[PI] pi finished.\nSPOKEN BRIEF: Done. The totals now add instead of subtract."));
+		await is("listening");
+		const muted = () => page.evaluate(() => ({ on: phone.calls.at(-1).track.enabled, state: phone.text("vState"), hint: phone.text("vHint"), button: phone.text("vMuteLabel"), pressed: document.querySelector("#vMute").ariaPressed, circle: document.querySelector("#vOrb").ariaLabel }));
+		await click("#vMute");
+		await settled(page);
+		assert.deepEqual(await muted(), { on: false, state: "Mic off", hint: "Tap to unmute", button: "Unmute", pressed: "true", circle: "Unmute" });
+		await page.evaluate(() => phone.buttons.togglemicrophone());
+		await settled(page);
+		assert.deepEqual(await muted(), { on: true, state: "Listening", hint: "Just talk — say “stop” any time", button: "Mute", pressed: "false", circle: "Listening" });
+		await page.evaluate(() => phone.speak("Something long"));
+		await is("speaking");
+		assert.equal((await muted()).circle, "Interrupt");
+		const clears = await page.evaluate(() => phone.count("output_audio_buffer.clear"));
+		await page.focus("#vOrb");
+		await page.keyboard.press("Enter");
+		await is("listening");
+		assert.equal(await page.evaluate(() => phone.count("output_audio_buffer.clear")), clears + 1);
+
+		// Escape: first the sheet over it.
+		await click("#vSettings");
+		assert.equal(await page.evaluate(() => live.title()), "Voice settings");
+		await page.keyboard.press("Escape");
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#sheet").hidden, window.PiVoice.active]), [true, true]);
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING);
+		assert.match(heard(), /^voiceState f-api false$/m);
+	},
+
+	/** Basic voice: requests, a question by voice and by touch, talking over it, push to talk. */
+	async basic({ page, say, heard }) {
+		const { is, has, start, talk, card, click } = await voice(page);
+		const until = (f, ...a) => page.waitForFunction(f, {}, ...a);
+		const said = (words) => until((w) => phone.spoken.some((s) => s.includes(w)), words);
+		say("done");
+		await until(() => window.PiMobile.S.agents.get("f-api").status === "idle");
+		await start();
+		assert.deepEqual(await has(), { ...EVERYTHING, calls: 0 });
+		assert.equal(await page.evaluate(() => phone.text("vNote")), "Using basic voice. Details in voice settings.");
+
+		say("hear round the totals to cents");
+		await talk(700);
+		await until(() => phone.text("vHeard") === "round the totals to cents");
+		await is("listening");
+		assert.match(heard(), /^send f-api round the totals to cents$/m);
+
+		say("ask");
+		await is("asking");
+		await said("Yes or no?");
+		await is("asking");
+		await until(() => !speechSynthesis.speaking);
+		say("hear yes");
+		await talk(700);
+		await said("Okay.");
+		await card(null);
+		assert.match(heard(), /^answer f-api true$/m);
+		await until(() => !speechSynthesis.speaking);
+		say("ask");
+		await card("Allow file change?");
+		await page.evaluate(() => phone.press("No"));
+		await card(null);
+		assert.match(heard(), /^answer f-api false$/m);
+		say("done");
+		await said("Done.");
+		await is("listening");
+
+		// Over a long answer: quiet at once, and it stops after 800 ms of your voice.
+		say("hear help");
+		await talk(700);
+		await said("Just talk to pi like a colleague.");
+		await page.evaluate(() => {
+			window.times = {};
+			const { pause, cancel } = speechSynthesis;
+			speechSynthesis.pause = () => ((times.low ??= performance.now()), pause());
+			speechSynthesis.cancel = () => ((times.cut ??= times.low && performance.now()), cancel());
+			times.from = performance.now();
+			mic.talk(true);
+		});
+		await until(() => times.cut);
+		const { from, low, cut } = await page.evaluate(() => times);
+		console.log(`     basic voice: quiet after ${Math.round(low - from)} ms, stopped ${Math.round(cut - low)} ms later`);
+		assert.ok(low - from < 600, `quiet after ${low - from} ms`);
+		assert.ok(cut - low >= 740 && cut - low < 1300, `stopped after ${cut - low} ms`);
+		await is("hearing");
+		say("hear stop");
+		await page.evaluate(() => mic.talk(false));
+		await is("listening");
+		assert.doesNotMatch(heard(), /^abort/m);
+
+		// Push to talk: hold, and tap.
+		await click("#vSettings");
+		await page.evaluate(() => [...document.querySelectorAll("#sheet .seg button")].find((b) => b.textContent === "Push to talk").click());
+		await click(".sheet-close");
+		await is("paused");
+		const label = () => page.evaluate(() => [phone.text("vState"), phone.text("vHint"), document.querySelector("#vOrb").ariaLabel]);
+		assert.deepEqual(await label(), ["Push to talk", "Hold while you talk, or tap to start and stop", "Talk"]);
+		say("hear the first");
+		const b = await (await page.$("#vOrb")).boundingBox();
+		await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+		await page.mouse.down();
+		await is("hearing");
+		assert.deepEqual(await label(), ["Listening…", "Let go when you're done", "Done talking"]);
+		await sleep(700);
+		await page.mouse.up();
+		await until(() => phone.text("vHeard") === "the first");
+		assert.match(heard(), /^transcribe f-api as "the first"$/m);
+		await page.waitForFunction(() => phone.state() === "paused");
+		say("hear the second");
+		await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+		await is("hearing");
+		assert.deepEqual(await label(), ["Listening…", "Tap when you're done", "Done talking"]);
+		await sleep(600);
+		await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+		await until(() => phone.text("vHeard") === "the second");
+
+		// Open mic during your turn: the turn ends, and it listens again.
+		await is("paused");
+		say("hear the third");
+		await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+		await is("hearing");
+		await sleep(600);
+		await click("#vSettings");
+		await page.evaluate(() => [...document.querySelectorAll("#sheet .seg button")].find((b) => b.textContent === "Open mic").click());
+		await click(".sheet-close");
+		await until(() => phone.text("vHeard") === "the third");
+		say("done");
+		await is("listening");
+		await until(() => !speechSynthesis.speaking);
+
+		// The session changes before you finish the thought: it isn't for the other one.
+		say("hear check the totals and");
+		await talk(700);
+		await until(() => phone.text("vHeard") === "check the totals and");
+		await page.evaluate(() => window.PiMobile.openAgent("f-web"));
+		await said("The session changed, so I didn't pass that on.");
+		assert.doesNotMatch(heard(), /^send \S+ check the totals/m);
+
+		await click("#vEnd");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING);
+	},
+
+	/** However voice mode ends, nothing of the phone stays taken. */
+	async ending({ page, say, heard }) {
+		const { is, has, start, talk, click } = await voice(page);
+		say("call on");
+		await start();
+		await click("#vEnd");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING, "End");
+
+		// The call drops: basic voice goes on.
+		await start();
+		await page.evaluate(() => phone.drop());
+		await page.waitForFunction(() => phone.text("vNote") === "Realtime voice dropped; continuing with basic voice.");
+		await is("listening");
+		assert.deepEqual(await has(), { ...EVERYTHING, calls: 0 });
+		// "Goodbye" ends it.
+		say("hear goodbye");
+		await talk(700);
+		await page.waitForFunction(() => document.querySelector("#voice").hidden);
+		assert.deepEqual(await has(), NOTHING, "said");
+
+		// The session goes: voice mode goes on with the one on screen.
+		await start();
+		say("quit");
+		await page.waitForFunction(() => phone.text("vSessionName") !== "api" && phone.told("Now following the session"));
+		assert.equal(await page.evaluate(() => phone.told("The session the developer was following stopped.")), 1);
+		assert.deepEqual(await has(), EVERYTHING);
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING, "Escape");
+		assert.equal(await page.evaluate(() => mic.streams.length), 3);
+
+		// No microphone: the circle asks for it again.
+		await page.evaluate(() => (mic.asking = true));
+		await page.tap("#voiceBtn");
+		await page.evaluate(() => mic.refuse());
+		await is("paused");
+		assert.match(await page.evaluate(() => phone.text("vNote")), /^Microphone access is blocked.*Tap the circle to try again\.$/);
+		await page.evaluate(() => (mic.asking = false));
+		await page.tap("#vOrb"); // that session has a question
+		await is("asking");
+		assert.equal(await page.evaluate(() => mic.log.filter((l) => l.startsWith("microphone")).at(-1)), "microphone in click");
+		assert.deepEqual(await has(), EVERYTHING);
+		await click("#vEnd");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING);
+		assert.doesNotMatch(heard(), /^send/m);
+	},
+
+	/** The computer you talk with goes away and comes back: said once each. */
+	async away({ page, say, errors, open }) {
+		const { start, click } = await voice(page);
+		say("call on");
+		say("box");
+		await page.waitForFunction(() => live.title() === "Add hetzner-box?");
+		await page.evaluate(() => live.inSheet("Add").click());
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		await open("f-deploy");
+		await start();
+		const told = () => page.evaluate(() => ["went offline; ", "is reachable again"].map((w) => phone.told(`The computer "hetzner-box" ${w}`)));
+		say("box off");
+		await page.waitForFunction(() => phone.told("went offline"));
+		await sleep(4000); // it tries again and again
+		assert.deepEqual(await told(), [1, 0]);
+		say("box on");
+		await page.waitForFunction(() => phone.told("is reachable again"));
+		await sleep(1000);
+		assert.deepEqual(await told(), [1, 1]);
+		await click("#vEnd");
+		errors.splice(0); // the browser's own, about the computer that is away
+	},
+
+	/** It ends while something is still on its way: that is let go of when it comes. */
+	async late({ page, say, heard }) {
+		const { is, has, start, click } = await voice(page);
+		const gone = async (why) => {
+			await sleep(700);
+			assert.deepEqual(await has(), NOTHING, why);
+		};
+		const uses = () => page.evaluate(() => localStorage.getItem("pi-mobile-voice-uses"));
+		say("call slow");
+		// The phone still asks about the microphone.
+		await page.evaluate(() => (mic.asking = true));
+		await page.tap("#voiceBtn");
+		await page.waitForFunction(() => window.PiVoice.active);
+		await click("#vEnd");
+		await page.evaluate(() => ((mic.asking = false), mic.allow()));
+		await page.waitForFunction(() => mic.streams.length === 1);
+		await gone("a late microphone");
+
+		// The computer still makes the call.
+		const calling = async (n) => {
+			await page.tap("#voiceBtn");
+			while ((heard().match(/^voiceSession/gm)?.length ?? 0) < n) await sleep(50);
+		};
+		await calling(1);
+		assert.equal((await has()).calls, 1);
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING, "while it connects");
+		const spoken = await page.evaluate(() => phone.spoken.length);
+		say("call answer");
+		await gone("a late answer");
+		assert.equal(await page.evaluate(() => phone.spoken.length), spoken, "and it says nothing");
+		assert.equal(await uses(), null);
+
+		// The wake lock.
+		await page.evaluate(() => (phone.slowLock = true));
+		await calling(2);
+		await click("#vEnd");
+		await page.evaluate(() => ((phone.slowLock = false), phone.lock()));
+		say("call answer");
+		await gone("a late wake lock");
+
+		// A question comes while it connects, and you tap the circle: it starts anew, once.
+		await calling(3);
+		say("ask");
+		await is("asking");
+		await page.tap("#vOrb");
+		while (heard().match(/^voiceSession/gm).length < 4) await sleep(50);
+		assert.deepEqual([await has(), await page.evaluate(() => mic.streams.length)], [EVERYTHING, 5]);
+		say("call answer");
+		await is("asking");
+		// The button behind it, from the keyboard, starts no second one; nor does the mic a dictation.
+		await page.evaluate(() => (document.querySelector("#voiceBtn").click(), document.querySelector("#micBtn").click()));
+		await sleep(300);
+		assert.deepEqual(await has(), EVERYTHING);
+		// Another session on screen: what this one asked goes with it.
+		await page.evaluate(() => window.PiMobile.openAgent("f-web"));
+		await page.waitForFunction(() => phone.text("vSessionName") === "web" && !phone.card() && phone.state() !== "asking");
+
+		// A dictation that still asks for the microphone gives way.
+		await click("#vEnd");
+		await page.evaluate(() => (mic.asking = true));
+		await page.tap("#micBtn");
+		await page.evaluate(() => (window.first = mic.allow));
+		await page.evaluate(() => ((mic.asking = false), document.querySelector("#voiceBtn").click()));
+		await page.evaluate(() => first());
+		await page.waitForFunction(() => mic.streams.length === 7);
+		await settled(page);
+		assert.equal(await page.evaluate(() => mic.on()), 1);
+		say("call answer");
+		await click("#vEnd");
+		await gone();
+
+		// The computer forgets this phone: nobody is left to talk with.
+		say("call on");
+		await start();
+		await page.evaluate(() => {
+			const { fetch } = window;
+			window.fetch = async (...a) => (String(a[0]).includes("/api") || String(a[0]).includes("/v1") ? new Response("{}", { status: 401 }) : fetch(...a));
+		});
+		await page.evaluate(() => window.PiMobile.rpc("hub").catch(() => {}));
+		await page.waitForFunction(() => !window.PiMobile.S.device);
+		await gone("unpaired");
+	},
+
+	/** The voice sheets stay true, and a sample ends with its sheet. After you talked over it, basic voice speaks again. */
+	async voices({ page, say, heard }) {
+		const { is, start, talk, click } = await voice(page);
+		const row = (words) => page.evaluate((w) => live.inSheet(w).click(), words);
+		say("speech on");
+		await page.evaluate(() => live.menu("Choose a voice"));
+		await page.waitForFunction(() => live.title() === "Voice");
+		await row("Coral");
+		await page.waitForFunction(() => phone.audios.length === 1 && !phone.audios[0].paused);
+		assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#sheetBody .row[aria-pressed=true] .title")].map((t) => t.textContent)), ["Coral"]);
+		await click(".sheet-close");
+		assert.equal(await page.evaluate(() => phone.audios[0].paused), true, "with the sheet");
+		await page.evaluate(() => document.querySelector("#menuBtn").click());
+		assert.equal(await page.evaluate(() => !!live.inSheet("Coral")), true, "the menu knows it");
+		await click(".sheet-close");
+		say("speech off");
+
+		say("call on");
+		await start();
+		assert.match(heard(), /^voiceSession f-api coral$/m);
+		await click("#vSettings");
+		const note = () => page.evaluate(() => document.querySelector("#sheetBody .note").textContent);
+		assert.match(await note(), /^Realtime voice\. You can also say/);
+		await page.evaluate(() => phone.drop());
+		await is("listening");
+		assert.match(await note(), /^Basic voice: recognition on your computer and a spoken brief\. You can also say/);
+		// Said while the sheet is open: it follows.
+		say("hear push to talk");
+		await talk(700);
+		await page.waitForFunction(() => document.querySelector("#sheet .seg button[aria-pressed=true]:last-child")?.textContent === "Push to talk");
+		await page.evaluate(() => [...document.querySelectorAll("#sheet .seg button")].find((b) => b.textContent === "Open mic").click());
+		// Another session, then one whose pi quits: the sheet stays, and works.
+		await page.evaluate(() => window.PiMobile.openAgent("f-web"));
+		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		say("quit");
+		await page.waitForFunction(() => phone.text("vSessionName") !== "api");
+		await row("Coral");
+		await page.waitForFunction(() => live.title() === "Voice");
+		await row("Ash");
+		await page.waitForFunction(() => phone.spoken.some((s) => s.startsWith("This is Ash.")));
+		await click(".sheet-close");
+		assert.equal(await page.evaluate(() => speechSynthesis.speaking), true, "voice mode's own words go on");
+		await is("asking");
+
+		say("hear help");
+		await talk(700);
+		await page.waitForFunction(() => phone.spoken.some((s) => s.startsWith("Just talk to pi")));
+		await page.evaluate(() => mic.talk(true));
+		await page.waitForFunction(() => speechSynthesis.paused);
+		await page.waitForFunction(() => !speechSynthesis.paused && !speechSynthesis.speaking && !speechSynthesis.pending);
+		say("hear stop pi");
+		await page.evaluate(() => mic.talk(false));
+		await page.waitForFunction(() => phone.spoken.includes("Stopped pi."));
+		await is("asking");
+		await click("#vEnd");
 	},
 };
 
