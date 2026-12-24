@@ -12,7 +12,7 @@ import { audioContext } from "../../audio/context.ts";
 import { earcon } from "../../audio/earcons.ts";
 import { analyserFor, levelOf } from "../../audio/levels.ts";
 import { MIC, micError, release } from "../../audio/microphone.ts";
-import type { CommandKind } from "../../core.ts";
+import { CommandKind } from "../../core.ts";
 import { getPref, Pref, setPref } from "../../prefs.ts";
 import { type Persona, sampleLine } from "../../settings/personas.ts";
 import { Cascade } from "./cascade.ts";
@@ -223,10 +223,10 @@ export class Conversation {
 
 	/** "Push to talk", "open mic", "eyes free", "I can glance": settings by voice. */
 	applySetting(kind: CommandKind): void {
-		if (kind === "pushToTalk") this.setTurns(Turns.Tap);
-		if (kind === "openMic") this.setTurns(Turns.Open);
-		if (kind === "eyesFree") this.setAttention(Attention.EyesBusy);
-		if (kind === "glance") this.setAttention(Attention.Glance);
+		if (kind === CommandKind.PushToTalk) this.setTurns(Turns.Tap);
+		if (kind === CommandKind.OpenMic) this.setTurns(Turns.Open);
+		if (kind === CommandKind.EyesFree) this.setAttention(Attention.EyesBusy);
+		if (kind === CommandKind.Glance) this.setAttention(Attention.Glance);
 		this.sound("heard");
 	}
 

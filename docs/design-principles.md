@@ -2,7 +2,7 @@
 
 For anyone, person or agent, changing the phone app in `web/`. Read with [ui.md](ui.md), the design system: **tokens, type, components, patterns, past mistakes and the checks** (`npm run ui`, `npm run shots`). This page explains **why** the app looks and behaves the way it does, how the voice surfaces work, and what "done" means for a UI change. Where the two overlap, `ui.md` wins on tokens and this page on behaviour.
 
-The app is a SvelteKit app (`web/`), built to static files that the hub serves under a strict CSP. Its page is one Svelte component; shared state is in rune stores and logic without UI in typed modules, both in `web/src/lib/`. `web/src/legacy/` only holds what the tests reach. Svelte, SvelteKit and Vite are build tools: the phone gets one script and one stylesheet, and loads nothing from anywhere else. Keep new dependencies out of what the phone downloads.
+The app is a SvelteKit app (`web/`), built to static files that the hub serves under a strict CSP. It is one page made of Svelte components, with shared state in rune stores and logic without UI in typed modules: `web/src/lib/`, one folder per feature. Svelte, SvelteKit and Vite are build tools: the phone gets one script and one stylesheet, and loads nothing from anywhere else. Keep new dependencies out of what the phone downloads.
 
 **The product in one line: pi on your phone, used in glances and by voice, by someone whose attention is mostly elsewhere.** Every rule below follows from that.
 

@@ -30,7 +30,7 @@ export interface Stores {
 	voiceMode: VoiceModeStoreInterface;
 }
 
-/** Call it while the layout initialises. The startup (start.ts) and the old scripts need what it returns. */
+/** Call it while the layout initialises. The startup (start.ts) needs what it returns. */
 export function setStores(): Stores {
 	// In this order: a store gets the ones it needs, which were created before it.
 	const toasts = setToastsStore();

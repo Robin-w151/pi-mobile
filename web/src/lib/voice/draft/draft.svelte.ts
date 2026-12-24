@@ -27,6 +27,10 @@ export const DraftState = {
 } as const;
 export type DraftState = (typeof DraftState)[keyof typeof DraftState];
 
+/** What became of it, as the computer is told. */
+const Closed = { Sent: "sent", Kept: "kept", Discarded: "discard" } as const;
+type Closed = (typeof Closed)[keyof typeof Closed];
+
 /** The draft as the computer sends it (pi-speech phone-drafts.ts `PhoneDraftView`). */
 interface View {
 	id: string;
@@ -120,8 +124,13 @@ export interface DraftStoreInterface extends ComposerDraft {
 /** How long your scrolling stops the draft following its changes. */
 const FOLLOW_AGAIN_MS = 4000;
 
-/** Tests and screenshots shorten the chunks: window.PiDraftDebug = { minMs, maxMs }. */
-const debug = (): { minMs?: number; maxMs?: number } => (window as any).PiDraftDebug || {};
+declare global {
+	interface Window {
+		/** Set by tests (shared/testing.ts), in ms: how long the chunks are, and how far the clock is ahead. */
+		PiDraftDebug?: { minMs?: number; maxMs?: number; elapsedMs?: number };
+	}
+}
+const debug = (): NonNullable<Window["PiDraftDebug"]> => window.PiDraftDebug || {};
 /** Whether an error means the computer lost the draft, or can't do drafts (an older pi-mobile). */
 const isGone = (e: any): boolean => /unknown request|not available|no longer open|no longer connected|can't listen|unavailable/i.test(String(e?.message || e));
 
@@ -344,7 +353,7 @@ class DraftStore implements DraftStoreInterface {
 		const { draft } = this;
 		if (draft.shown) return;
 		this.reset();
-		if (draft.id) this.call(draft, "draftClose", { id: draft.id, how: "discard" }).catch(() => {});
+		if (draft.id) this.call(draft, "draftClose", { id: draft.id, how: Closed.Discarded }).catch(() => {});
 	};
 
 	// ── refining ──
@@ -413,20 +422,20 @@ class DraftStore implements DraftStoreInterface {
 		const sent = attachments.list;
 		if (!(await composer.sendText(draft.markdown, attachments.images, agent, attachments.files))) return;
 		attachments.remove(sent);
-		if (this.draft === draft) this.close("sent");
+		if (this.draft === draft) this.close(Closed.Sent);
 	};
 	keepAsText = (): void => {
 		const { draft, composer } = this;
 		if (!draft.shown) return;
 		const markdown = draft.markdown.trim() ? draft.markdown : draft.raw;
 		const before = composer.value;
-		this.close("kept");
+		this.close(Closed.Kept);
 		// The message box is back before it is measured.
 		flushSync();
 		composer.write(before.trim() ? `${before.replace(/\s+$/, "")}\n\n${markdown}` : markdown);
 		for (const l of [...this.listeners]) l.kept?.();
 	};
-	private close(how: "sent" | "kept"): void {
+	private close(how: Closed): void {
 		const { draft } = this;
 		if (draft.id) this.call(draft, "draftClose", { id: draft.id, how }).catch(() => {});
 		this.reset();

@@ -3,7 +3,6 @@
 	color-scheme: light dark;
 	--bg: #f7f7f5;
 	--surface: #ffffff;
-	--panel: var(--surface);
 	/* The selected segment: lifted off its track in light, a lighter fill in dark. */
 	--seg-on: var(--surface);
 	--panel-2: #efefeb;
@@ -203,7 +202,6 @@ header#top { display: flex; align-items: center; gap: 4px; padding: calc(6px + v
 .session-sub.waiting { color: var(--warn); font-weight: 600; }
 .session-sub.working { color: var(--busy); }
 header#top.bare .chev, header#top.bare .dot { display: none; }
-.others { margin-left: auto; flex: none; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--warn-dot); color: #1b1203; font-size: 12px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
 
 .dot { position: relative; width: 10px; height: 10px; border-radius: 50%; background: var(--fill-2); flex: none; }
 .dot.idle { background: var(--ok); }
@@ -218,7 +216,6 @@ header#top.bare .chev, header#top.bare .dot { display: none; }
 
 .model-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; max-width: 30vw; padding: 0 12px; border-radius: 999px; background: var(--panel-2); font-size: 13px; font-weight: 550; color: var(--text-2); }
 .model-btn .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.model-btn .lvl { color: var(--muted); font-weight: 500; }
 .icon-btn { width: 44px; height: 44px; border-radius: var(--r-m); display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--text-2); }
 .icon-btn:active { background: var(--panel-2); }
 .icon-btn.small { width: 36px; height: 36px; }
@@ -671,11 +668,10 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .onboard, .banner,
 	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
 	.primary, .chips button[aria-pressed="true"], .seg button[aria-pressed="true"] { border-width: 3px; }
-	.dot, .badge, .others { forced-color-adjust: none; }
+	.dot, .badge { forced-color-adjust: none; }
 }
 
 /* ── voice ─────────────────────────────────────────────────────────────────────────────────── */
-.icon-btn svg:not(.i) { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Dictation in the composer. Recording is "you" (blue, like voice mode listening); distilling is pi
    working (violet). The strip replaces itself in place, so the composer never jumps. */

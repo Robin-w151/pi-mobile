@@ -2,6 +2,16 @@
 
 import { wav } from "../../audio/wav.ts";
 
+/** What a headset or the lock screen can ask for. TypeScript doesn't know them all. */
+const Button = {
+	Play: "play",
+	Pause: "pause",
+	Microphone: "togglemicrophone",
+	/** WebKit reports speech while muted with it. */
+	VoiceActivity: "voiceactivity",
+} as const;
+type Button = (typeof Button)[keyof typeof Button];
+
 export interface HeadsetButtons {
 	/** The session's name, for the lock screen. */
 	artist: string;
@@ -46,11 +56,10 @@ export class Phone {
 			this.keep.volume = 0.01;
 			this.keep.play().catch(() => {});
 			navigator.mediaSession.metadata = new MediaMetadata({ title: "pi voice", artist });
-			on("play", toggle);
-			on("pause", toggle);
-			// WebKit reports speech while muted as "voiceactivity".
-			on("togglemicrophone", mute);
-			on("voiceactivity", voice);
+			on(Button.Play, toggle);
+			on(Button.Pause, toggle);
+			on(Button.Microphone, mute);
+			on(Button.VoiceActivity, voice);
 		} catch {}
 		// iOS: a voice session (record and play) rather than media playback that ducks and pauses.
 		audioSession("play-and-record");
@@ -64,15 +73,15 @@ export class Phone {
 			URL.revokeObjectURL(this.keep.src);
 		}
 		audioSession("auto");
-		if (navigator.mediaSession) for (const a of ["play", "pause", "togglemicrophone", "voiceactivity"] as const) on(a, null);
+		if (navigator.mediaSession) for (const b of Object.values(Button)) on(b, null);
 		document.removeEventListener("visibilitychange", this.onVisible);
 	}
 }
 
 /** Browsers throw on buttons they don't know. */
-function on(action: MediaSessionAction | "togglemicrophone" | "voiceactivity", handler: (() => void) | null): void {
+function on(button: Button, handler: (() => void) | null): void {
 	try {
-		navigator.mediaSession.setActionHandler(action as MediaSessionAction, handler);
+		navigator.mediaSession.setActionHandler(button as MediaSessionAction, handler);
 	} catch {}
 }
 function audioSession(type: string): void {

@@ -62,7 +62,7 @@ async function newerBuild() {
 	const out = join(dir, "newer");
 	for (const f of ["package.json", "web/src", "web/static", "web/vite.config.js", "web/tsconfig.json"]) cpSync(join(ROOT, f), join(out, f), { recursive: true });
 	symlinkSync(join(ROOT, "node_modules"), join(out, "node_modules"));
-	appendFileSync(join(out, "web/src/legacy/main.js"), '\nwindow.PiNewerBuild = "yes";\n');
+	appendFileSync(join(out, "web/src/lib/app/start.ts"), '\nwindow.PiNewerBuild = "yes";\n');
 	await promisify(execFile)(process.execPath, [join(ROOT, "node_modules/vite/bin/vite.js"), "build"], { cwd: join(out, "web") });
 	return snapshotWeb(join(out, "web/build"));
 }

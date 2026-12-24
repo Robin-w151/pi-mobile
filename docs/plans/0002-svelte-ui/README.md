@@ -85,7 +85,7 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 | 11 | [Computers, pairing and notifications](11-computers-pairing.md) | Claude | L | 05, 09 | Done |
 | 12 | [Dictation and drafts](12-dictation-drafts.md) | Claude | L | 09 | Done |
 | 13 | [Voice mode](13-voice-mode.md) | Claude | L | 05, 12 | Done |
-| 14 | [Remove old scripts and update docs](14-remove-old-scripts.md) | Claude | M | 10, 11, 13 | Todo |
+| 14 | [Remove old scripts and update docs](14-remove-old-scripts.md) | Claude | M | 10, 11, 13 | In progress |
 | 15 | [Final review and test](15-final-review-and-test.md) | Human | M | 14 | Todo |
 
 **Size overview:** 1×S, 6×M, 8×L. Claude: 5×M, 8×L. Human: 1×S, 1×M. Largest risks: 07 (reading while text streams), 02 (shared by everything), 11 (could cost a pairing) and 13 (real-time audio).

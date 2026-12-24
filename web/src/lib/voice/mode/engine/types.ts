@@ -40,7 +40,7 @@ export type EngineKind = (typeof EngineKind)[keyof typeof EngineKind];
 
 declare global {
 	interface Window {
-		/** Tests and the console: set to [] to record the realtime events with timestamps, and to show any state (`preview`). */
+		/** Set by tests (shared/testing.ts). */
 		PiVoiceDebug?: { type: string; _t: number; [key: string]: unknown }[];
 	}
 }

@@ -76,7 +76,7 @@ interface Result {
 }
 
 /** Screenshots of the warning move the clock on: window.PiDraftDebug = { elapsedMs }. */
-const skippedMs = (): number => (window as any).PiDraftDebug?.elapsedMs || 0;
+const skippedMs = (): number => window.PiDraftDebug?.elapsedMs || 0;
 
 const clock = (ms: number): string => {
 	const s = Math.floor(ms / 1000);

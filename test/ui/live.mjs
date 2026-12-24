@@ -708,7 +708,7 @@ const scenarios = {
 		await kept("a new session");
 	},
 
-	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when old code writes the text. */
+	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when code writes the text. */
 	async swapping({ page }) {
 		const state = () => page.evaluate(() => [live.lastButton(), document.activeElement?.id]);
 		await page.focus("#voiceBtn");
@@ -1205,7 +1205,7 @@ const scenarios = {
 		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-web" && !window.PiMobile.S.view.loading);
 		assert.deepEqual(await stored(), before);
 		const at = await page.evaluate(() => window.addresses.find(([href]) => !href.includes("p=")));
-		assert.deepEqual(at, [new URL("/", link).href, false], "before the old scripts loaded");
+		assert.deepEqual(at, [new URL("/", link).href, false], "before anything connects");
 		assert.ok(errors.splice(0).every((e) => e.includes("410")));
 	},
 

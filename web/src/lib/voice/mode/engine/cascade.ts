@@ -3,7 +3,7 @@
 import { audioContext } from "../../audio/context.ts";
 import { rms } from "../../audio/levels.ts";
 import { blobToBase64, wav } from "../../audio/wav.ts";
-import { answerFor, cancelsGrace, HELP, incomplete, isBackchannel, isEcho, norm, parseCommand, SETTINGS, speakPrompt, SpeechEdge, Vad } from "../../core.ts";
+import { answerFor, cancelsGrace, CommandKind, HELP, incomplete, isBackchannel, isEcho, norm, parseCommand, SETTINGS, speakPrompt, SpeechEdge, Vad } from "../../core.ts";
 import type { Conversation } from "./conversation.ts";
 import { Attention, BARGE_MS, EngineKind, Turns, VoiceState } from "./types.ts";
 
@@ -182,21 +182,21 @@ export class Cascade {
 			const cmd = parseCommand(text);
 			if (questions.grace && cancelsGrace(text)) return questions.cancelGrace();
 			const prompts = questions.all();
-			if (cmd?.kind === "end") return voice.close();
-			if (cmd?.kind === "help") return say(HELP);
+			if (cmd?.kind === CommandKind.End) return voice.close();
+			if (cmd?.kind === CommandKind.Help) return say(HELP);
 			// "Stop" stops the voice (quiet, below); only "stop pi" / "cancel that" stops pi's work.
-			if (cmd?.kind === "stopPi") {
+			if (cmd?.kind === CommandKind.StopPi) {
 				await tools.run("stop_pi", {});
 				return say("Stopped pi.");
 			}
-			if (cmd?.kind === "quiet") return voice.setState(voice.listenState());
-			if (cmd?.kind === "repeat") return say(voice.lastSpoken || "I haven't said anything yet.");
-			if (cmd?.kind === "status") return say((await tools.run("pi_status", {})).speech);
+			if (cmd?.kind === CommandKind.Quiet) return voice.setState(voice.listenState());
+			if (cmd?.kind === CommandKind.Repeat) return say(voice.lastSpoken || "I haven't said anything yet.");
+			if (cmd?.kind === CommandKind.Status) return say((await tools.run("pi_status", {})).speech);
 			if (cmd && SETTINGS.includes(cmd.kind)) {
 				voice.applySetting(cmd.kind);
-				return say(cmd.kind === "pushToTalk" ? "Push to talk. Hold the circle while you talk." : cmd.kind === "openMic" ? "Open mic." : "Okay.");
+				return say(cmd.kind === CommandKind.PushToTalk ? "Push to talk. Hold the circle while you talk." : cmd.kind === CommandKind.OpenMic ? "Open mic." : "Okay.");
 			}
-			if (cmd?.kind === "shorter") {
+			if (cmd?.kind === CommandKind.Shorter) {
 				voice.attention = Attention.EyesBusy;
 				voice.render();
 				return say("Okay, shorter.");
@@ -212,11 +212,11 @@ export class Cascade {
 				}
 				if (p.kind !== "input" && text.split(" ").length < 4) return say(`Sorry. ${speakPrompt(p, questions.optionPage)}`);
 			}
-			if ((cmd?.kind === "more" || /^(yes|yeah|sure|ok|okay)\b/.test(norm(text))) && events.more.length) {
+			if ((cmd?.kind === CommandKind.More || /^(yes|yeah|sure|ok|okay)\b/.test(norm(text))) && events.more.length) {
 				const topic = events.more.shift();
 				return say((await tools.run("pi_details", { topic })).speech);
 			}
-			if (cmd?.kind === "more") return say("That's all I have.");
+			if (cmd?.kind === CommandKind.More) return say("That's all I have.");
 			if (/^(?:switch to|go to|open)\s+(.+)$/.test(norm(text))) {
 				const name = norm(text).replace(SWITCH, "");
 				const r = await tools.run("switch_session", { name });

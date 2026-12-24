@@ -1,0 +1,13 @@
+{
+	// The service worker runs without a page: other globals than the app's, so it is checked by itself.
+	"compilerOptions": {
+		"target": "es2023",
+		"lib": ["es2023", "webworker"],
+		"types": [],
+		"allowJs": true,
+		"checkJs": true,
+		"strict": true,
+		"noEmit": true
+	},
+	"include": ["src/sw.js"]
+}

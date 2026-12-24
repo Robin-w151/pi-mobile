@@ -20,23 +20,39 @@ export const norm = (s: Text): string =>
 /** Drops a leading wake phrase: "pi, stop" / "hey pi stop" / "ok so stop". */
 const stripLead = (s: string) => s.replace(/^(?:(?:hey|ok|okay|so|um|uh|and|alright)\s+)*(?:pi\s+)?/, "").trim();
 
+/** What you can tell voice mode itself. The phone answers it, without the voice model. */
+export const CommandKind = {
+	StopPi: "stopPi",
+	Repeat: "repeat",
+	Status: "status",
+	Shorter: "shorter",
+	More: "more",
+	Quiet: "quiet",
+	End: "end",
+	Help: "help",
+	PushToTalk: "pushToTalk",
+	OpenMic: "openMic",
+	EyesFree: "eyesFree",
+	Glance: "glance",
+} as const;
+export type CommandKind = (typeof CommandKind)[keyof typeof CommandKind];
+
 // Interrupting the voice never stops pi: "stop" is about the voice (quiet); stopping pi's work needs it said
 // ("stop pi", "cancel that"), as in the terminal (packages/pi-speech/src/voice-session.ts).
-const COMMANDS = [
-	["stopPi", /^(?:stop pi|stop the work|stop working|stop everything|cancel that|cancel it|cancel the request|abort|abort that|abort it)$/],
-	["repeat", /^(?:repeat|repeat that|say (?:that|it) again|again|what|sorry what|come again|pardon)$/],
-	["status", /^(?:status|what's (?:it|pi|he) doing|what are you doing|what is it doing|how's it going|progress|where are we|are you done|is it done)$/],
-	["shorter", /^(?:shorter|be (?:brief|briefer|terse|shorter)|too long|less detail)$/],
-	["more", /^(?:more|tell me more|go on|details|more details|what else|continue|and)$/],
-	["quiet", /^(?:stop|stop it|stop that|okay stop|ok stop|cancel|halt|quiet|be quiet|shush|hush|shut up|silence|stop talking|enough)$/],
-	["end", /^(?:end voice(?: mode)?|exit voice(?: mode)?|goodbye|bye|that's all|we're done|end call|hang up)$/],
-	["help", /^(?:help|what can i say|what can you do|how does this work|commands)$/],
-	["pushToTalk", /^(?:push to talk|hold to talk|tap to talk|walkie talkie)$/],
-	["openMic", /^(?:open mic|open microphone|hands free|hands-free)$/],
-	["eyesFree", /^(?:eyes free|eyes-free|i can't look|i cannot look|i'm driving)$/],
-	["glance", /^(?:i can (?:look|glance|see the screen)|can glance|i'm at (?:a|the|my) screen)$/],
-] as const;
-export type CommandKind = (typeof COMMANDS)[number][0];
+const COMMANDS: [CommandKind, RegExp][] = [
+	[CommandKind.StopPi, /^(?:stop pi|stop the work|stop working|stop everything|cancel that|cancel it|cancel the request|abort|abort that|abort it)$/],
+	[CommandKind.Repeat, /^(?:repeat|repeat that|say (?:that|it) again|again|what|sorry what|come again|pardon)$/],
+	[CommandKind.Status, /^(?:status|what's (?:it|pi|he) doing|what are you doing|what is it doing|how's it going|progress|where are we|are you done|is it done)$/],
+	[CommandKind.Shorter, /^(?:shorter|be (?:brief|briefer|terse|shorter)|too long|less detail)$/],
+	[CommandKind.More, /^(?:more|tell me more|go on|details|more details|what else|continue|and)$/],
+	[CommandKind.Quiet, /^(?:stop|stop it|stop that|okay stop|ok stop|cancel|halt|quiet|be quiet|shush|hush|shut up|silence|stop talking|enough)$/],
+	[CommandKind.End, /^(?:end voice(?: mode)?|exit voice(?: mode)?|goodbye|bye|that's all|we're done|end call|hang up)$/],
+	[CommandKind.Help, /^(?:help|what can i say|what can you do|how does this work|commands)$/],
+	[CommandKind.PushToTalk, /^(?:push to talk|hold to talk|tap to talk|walkie talkie)$/],
+	[CommandKind.OpenMic, /^(?:open mic|open microphone|hands free|hands-free)$/],
+	[CommandKind.EyesFree, /^(?:eyes free|eyes-free|i can't look|i cannot look|i'm driving)$/],
+	[CommandKind.Glance, /^(?:i can (?:look|glance|see the screen)|can glance|i'm at (?:a|the|my) screen)$/],
+];
 
 /** What "what can I say?" answers: a few things, spoken, not a manual. */
 export const HELP =
@@ -313,11 +329,11 @@ export function matchSession<T extends SessionRow>(
  */
 export function cancelsGrace(text: Text): boolean {
 	const cmd = parseCommand(text)?.kind;
-	return cmd === "stopPi" || cmd === "quiet" || /^(no|nope|cancel|wait|hold on|don't|do not|abort|stop)\b/.test(norm(text));
+	return cmd === CommandKind.StopPi || cmd === CommandKind.Quiet || /^(no|nope|cancel|wait|hold on|don't|do not|abort|stop)\b/.test(norm(text));
 }
 
 /** Commands that change voice settings, handled on the phone. */
-export const SETTINGS: CommandKind[] = ["pushToTalk", "openMic", "eyesFree", "glance"];
+export const SETTINGS: CommandKind[] = [CommandKind.PushToTalk, CommandKind.OpenMic, CommandKind.EyesFree, CommandKind.Glance];
 
 const clock = (ms: number) => {
 	const s = Math.max(0, Math.floor(ms / 1000));

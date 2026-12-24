@@ -1,7 +1,7 @@
 // The realtime engine: a call with a speech model that hears you and talks as pi's voice (docs/voice.md, "Phone").
 
 import { analyserFor, levelOf } from "../../audio/levels.ts";
-import { cancelsGrace, isBackchannel, isEcho, parseCommand, SETTINGS, SpeechEdge, Vad } from "../../core.ts";
+import { cancelsGrace, CommandKind, isBackchannel, isEcho, parseCommand, SETTINGS, SpeechEdge, Vad } from "../../core.ts";
 import type { Conversation } from "./conversation.ts";
 import { BARGE_MS, EngineKind, SHORT_TURN_MS, Turns, VoiceState } from "./types.ts";
 
@@ -362,7 +362,7 @@ export class Realtime {
 				return;
 			}
 			// "Stop", "shush": the voice stops and says nothing; pi carries on working (rule 7).
-			if (command === "quiet") {
+			if (command === CommandKind.Quiet) {
 				if (voice.state === VoiceState.Speaking) voice.hardInterrupt();
 				voice.unduck();
 				voice.setState(voice.listenState());
@@ -374,8 +374,8 @@ export class Realtime {
 		}
 		// Instant local "stop pi", before the model has even answered; its own stop_pi is then a no-op. A bare
 		// "stop" only stopped the voice (cut above): interrupting the voice never stops pi.
-		if (command === "stopPi" && voice.agent !== null && deps.sessions.agents.get(voice.agent)?.status === "working") deps.connection.call("abort", {}, voice.agent).catch(() => {});
-		if (command === "end") setTimeout(() => voice.close(), 1200);
+		if (command === CommandKind.StopPi && voice.agent !== null && deps.sessions.agents.get(voice.agent)?.status === "working") deps.connection.call("abort", {}, voice.agent).catch(() => {});
+		if (command === CommandKind.End) setTimeout(() => voice.close(), 1200);
 		if (!echo && command && SETTINGS.includes(command)) voice.applySetting(command);
 	}
 

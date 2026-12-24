@@ -1,6 +1,6 @@
 // The orb. It draws in every frame, so what it follows stays out of the page's state.
 
-import type { VoiceState } from "./engine/types.ts";
+import { VoiceState } from "./engine/types.ts";
 
 type Rgb = number[];
 
@@ -77,8 +77,8 @@ export class Orb {
 		this.level += (raw - this.level) * (raw > this.level ? 0.35 : 0.08);
 		for (let k = 0; k < 2; k++) this.colors[k] = this.colors[k].map((v, i) => v + (this.target[k][i] - v) * 0.06);
 		const [a, b] = this.colors.map(([r, gg, bb]) => `${r | 0},${gg | 0},${bb | 0}`);
-		const breathe = still ? 0 : state === "working" ? 0.06 * Math.sin(t * 2.2) : state === "thinking" ? 0.04 * Math.sin(t * 6) : 0.025 * Math.sin(t * 1.3);
-		const dim = state === "paused" || state === "connecting" || state === "offline";
+		const breathe = still ? 0 : state === VoiceState.Working ? 0.06 * Math.sin(t * 2.2) : state === VoiceState.Thinking ? 0.04 * Math.sin(t * 6) : 0.025 * Math.sin(t * 1.3);
+		const dim = state === VoiceState.Paused || state === VoiceState.Connecting || state === VoiceState.Offline;
 		const cx = w / 2;
 		const cy = h * 0.42;
 		const r0 = Math.min(w, h) * 0.24;
@@ -126,7 +126,7 @@ export class Orb {
 			g.stroke();
 		}
 		// Waiting on you: a slow ring.
-		if (state === "asking" && !still) {
+		if (state === VoiceState.Asking && !still) {
 			const p = (t % 1.6) / 1.6;
 			g.beginPath();
 			g.arc(cx, cy, r * (1.1 + p * 0.6), 0, Math.PI * 2);

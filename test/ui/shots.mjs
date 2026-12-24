@@ -1285,6 +1285,18 @@ async function session(theme, width, flow) {
 				if (open.rows !== on || left.rows !== on.replaceAll(" on", " off") || !left.note.includes("no longer shared") || left.retry || back.rows !== on || back.note || old.rows || !old.note.startsWith("Update pi-mobile") || old.retry)
 					throw new Error(JSON.stringify({ open, left, back, old }));
 			});
+			await step("earlier messages", async () => {
+				await say("long");
+				await page.evaluate(() => window.PiMobile.openAgent("f-long"));
+				await page.waitForSelector("#olderBtn:not([hidden])", { timeout: 10000 });
+				await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 0));
+				await shot("20-earlier-messages");
+				const items = () => page.evaluate(() => document.querySelectorAll("#transcript > *").length);
+				const before = await items();
+				await tap("#olderBtn");
+				await page.waitForFunction((n) => document.querySelectorAll("#transcript > *").length > n, { timeout: 10000 }, before);
+				report.checks[`${tag} earlier messages`] = { before, after: await items() };
+			});
 		}
 
 		if (flow === "voice") {
