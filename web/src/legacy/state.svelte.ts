@@ -4,7 +4,7 @@
 
 import type { Stores } from "../lib/app/stores.ts";
 
-function wrap({ connection, sessions, transcript, composer }: Stores) {
+function wrap({ connection, sessions, transcript }: Stores) {
 	return {
 		/** The store's own map: changing it updates components, but only test/ui/shots.mjs may do so. */
 		agents: sessions.agents,
@@ -33,12 +33,6 @@ function wrap({ connection, sessions, transcript, composer }: Stores) {
 		},
 		get online() {
 			return connection.online;
-		},
-		get attachments() {
-			return composer.attachments.list;
-		},
-		get sending() {
-			return composer.sending;
 		},
 	};
 }

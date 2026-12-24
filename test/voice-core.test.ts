@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { markdownBlocks as hostBlocks } from "../packages/pi-speech/src/draft.ts";
 import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../packages/pi-speech/src/drafting.ts";
 import { PhoneDrafts } from "../packages/pi-speech/src/phone-drafts.ts";
+import { Chunker } from "../web/src/lib/voice/audio/chunker.ts";
 import * as V from "../web/src/lib/voice/core.ts";
 
 test("short utterances are instant local commands; longer ones go to pi", () => {
@@ -92,7 +93,7 @@ test("the undo window is still cancelled by stop: 'Deploying to production, say 
 });
 
 test("a long dictation is cut into chunks at pauses, or at the longest chunk", () => {
-	const c = new V.Chunker({ minMs: 10_000, maxMs: 15_000, pauseMs: 300 });
+	const c = new Chunker({ minMs: 10_000, maxMs: 15_000, pauseMs: 300 });
 	const feed = (rms: number, ms: number) => {
 		const cuts: number[] = [];
 		for (let t = 0; t < ms; t += 20) if (c.feed(rms, 20)) cuts.push(t + 20);
@@ -130,7 +131,7 @@ function host() {
 	});
 }
 const METHODS: Record<string, string> = { draftStart: "start", draftChunk: "chunk", draftState: "state", draftFinish: "finish", draftEdit: "edit", draftClose: "close" };
-/** web/src/legacy/draft.js's test for "the computer has no such draft". */
+/** The test of web/src/lib/voice/draft/draft.svelte.ts for "the computer has no such draft". */
 const gone = (e: any) => /unknown request|not available|no longer open|no longer connected|can't listen|unavailable/i.test(String(e?.message || e));
 
 /**

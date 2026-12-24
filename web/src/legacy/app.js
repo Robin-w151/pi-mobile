@@ -1,8 +1,6 @@
-// What voice.js and draft.js need of the app, as `window.PiMobile`, and what the stores tell them.
+// What voice.js needs of the app, as `window.PiMobile`, and what the stores tell it.
 import { openSessions } from "../lib/sessions/list/open.ts";
 import { statusLine as statusOf } from "../lib/sessions/status.ts";
-import { chat } from "../lib/shared/markdown/md.ts";
-import { scrollable } from "../lib/shared/markdown/scrollable.ts";
 import OldSheet from "./OldSheet.svelte";
 import { S, stores } from "./state.svelte.ts";
 
@@ -11,7 +9,7 @@ import { S, stores } from "./state.svelte.ts";
 
 	// ── state ──────────────────────────────────────────────────────────────────────
 	// Shared with Svelte: the stores hold it. `S` reads them under the names used here (state.svelte.ts).
-	const { sheets, connection, sessions, transcript, composer } = stores;
+	const { sheets, connection, sessions, transcript, composer, dictation, draft } = stores;
 	const toast = stores.toasts.show;
 	const { call, rpc, speechCall, machineName, reachable } = connection;
 	const { loadCurrent, openAgent } = transcript;
@@ -32,16 +30,6 @@ import { S, stores } from "./state.svelte.ts";
 		} else if (st === "online" && wasOffline.delete(id)) window.PiVoice?.onMachine?.(id, name, true);
 	}
 
-	composer.setHooks({
-		draft: () => ({ open: !!window.PiDraft?.open(), ready: !!window.PiDraft?.canSend() }),
-		sendDraft: () => window.PiDraft.send(),
-		stopDictation: () => window.PiVoice?.stopDictation?.(),
-		sending(on) {
-			$("micBtn").disabled = on;
-			window.PiDraft?.sending?.(on);
-		},
-	});
-
 	// ── rendering ──────────────────────────────────────────────────────────────────
 	function el(tag, cls, text) {
 		const e = document.createElement(tag);
@@ -60,14 +48,6 @@ import { S, stores } from "./state.svelte.ts";
 		s.appendChild(u);
 		return s;
 	}
-	// Markdown is rendered by lib/shared/markdown/md.ts, which escapes everything first.
-	/** A chat message's Markdown as an element, for old code (Markdown.svelte is the same). */
-	function mdNode(text) {
-		const div = el("div", "md");
-		div.innerHTML = scrollable(chat(String(text || "")));
-		return div;
-	}
-
 	// ── sessions, in words ──────────────────────────────────────────────────
 	/** A session's name, with its computer when there are several ("api on hetzner-box"). */
 	function sessionLabel(agent) {
@@ -117,7 +97,9 @@ import { S, stores } from "./state.svelte.ts";
 		return r;
 	}
 
-	// What voice.js, draft.js and the page's components need from here.
+	// Tests replace `open` (cite with a draft open) and call `keepAsText` (test/e2e/draft.mjs).
+	window.PiDraft = draft;
+	// What voice.js, the tests and the page's components need from here.
 	window.PiMobile = {
 		S,
 		row,
@@ -134,15 +116,11 @@ import { S, stores } from "./state.svelte.ts";
 		voiceMode,
 		reachable,
 		openAgent,
-		// The composer, for draft.js and voice.js (until stories 12 and 13, docs/plans/0002-svelte-ui).
+		// The text field, for the tests.
+		input: () => $("input"),
 		autosize: composer.autosize,
-		updateSend: composer.refresh,
-		sendText: composer.sendText,
-		images: () => composer.attachments.images,
-		files: () => composer.attachments.files,
-		clearAttachments: composer.attachments.remove,
-		attachmentsRead: composer.attachmentsRead,
-		mdNode,
+		/** Voice mode takes the microphone: a dictation ends, with nothing lost. */
+		endDictation: dictation.makeWay,
 		openSheet,
 		sheetNow: () => sheets.current,
 		sessionsSheet: () => openSessions(stores),
@@ -151,6 +129,5 @@ import { S, stores } from "./state.svelte.ts";
 		loadCurrent,
 		statusLine,
 		icon,
-		input: () => $("input"),
 	};
 })();

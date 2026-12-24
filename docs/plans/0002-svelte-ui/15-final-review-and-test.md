@@ -97,6 +97,10 @@ On the iPhone, in the Home Screen app, unless noted.
 | T29 | 10 | Hold on a word in pi's answer to select it | **Cite** shows beside the selection, clear of the iPhone's own menu. A tap quotes it in your message. | |
 | T30 | 10 | Attach an image, tap into the message box, then remove the image | The keyboard stays | |
 | T31 | 11 | **⋯ → Computers → Add a computer → Scan QR code**, then **Paste link instead** | The camera's light goes off, and the keyboard comes up in the field | |
+| T32 | 12 | In the iPhone's settings for the site, set the microphone to **Ask**. Hold the mic, allow the microphone, then talk. | It records. The strip says how to finish. | |
+| T33 | 12 | Dictate for over 30 seconds until the draft shows, finish, then tap **Edit as text** | The keyboard comes up in the draft's text | |
+| T34 | 12 | Dictate, let another app take the microphone (e.g. a call), go back and tap ✓ | What you said until then becomes the message | |
+| T35 | 12 | Dictate, switch session while recording, then tap ✓ | The recording goes on, and the text lands in the message box | |
 
 #### 5. Outcome
 - **Pass:** set this story and the epic's Status to Done, and delete `~/tmp-pi-mobile`.

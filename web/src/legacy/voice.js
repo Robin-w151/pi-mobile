@@ -1,4 +1,5 @@
-// pi mobile voice — voice input in the composer, and voice mode: a hands-free conversation with pi.
+// pi mobile voice mode: a hands-free conversation with pi. Dictation is in lib/voice/dictation/ and lib/voice/draft/; both
+// use the sounds, levels and encoding of lib/voice/audio/.
 //
 // Voice mode prefers a realtime speech model (WebRTC straight to OpenAI; pi on the computer sets up
 // the call with your ChatGPT sign-in or API key) acting as pi's voice: it relays requests to pi and
@@ -9,6 +10,7 @@
 
 (() => {
 	const V = window.PiVoiceCore;
+	const { audioContext, analyserFor, levelOf, earcon, wav, blobToBase64, MIC, micError } = window.PiVoiceAudio;
 	const $ = (id) => document.getElementById(id);
 	const app = () => window.PiMobile;
 	const MODE_KEY = "pi-mobile-voice-attention";
@@ -16,403 +18,9 @@
 	const PERSONA_KEY = "pi-mobile-voice-persona";
 	const PERSONAS_KEY = "pi-mobile-voice-personas"; // the computer's list, kept for the menu
 
-	// ── audio basics ────────────────────────────────────────────────────────────────────────────────
-	let actx = null;
-	function audioCtx() {
-		actx ||= new (window.AudioContext || window.webkitAudioContext)();
-		if (actx.state === "suspended") actx.resume().catch(() => {});
-		return actx;
-	}
-
-	function earcon(name) {
-		const steps = V.EARCONS[name];
-		if (!steps) return;
-		try {
-			const c = audioCtx();
-			let t = c.currentTime + 0.01;
-			for (const [f, ms, g] of steps) {
-				if (f) {
-					const o = c.createOscillator();
-					const gain = c.createGain();
-					o.type = "sine";
-					o.frequency.value = f;
-					gain.gain.setValueAtTime(0, t);
-					gain.gain.linearRampToValueAtTime(g, t + 0.01);
-					gain.gain.linearRampToValueAtTime(0, t + ms / 1000);
-					o.connect(gain).connect(c.destination);
-					o.start(t);
-					o.stop(t + ms / 1000 + 0.02);
-				}
-				t += ms / 1000;
-			}
-		} catch {}
-	}
-
-	function blobToBase64(blob) {
-		return new Promise((resolve, reject) => {
-			const r = new FileReader();
-			r.onload = () => resolve(String(r.result).split(",")[1] || "");
-			r.onerror = () => reject(r.error);
-			r.readAsDataURL(blob);
-		});
-	}
-
 	/** Stores a voice preference on this phone. */
 	function setPref(key, value) {
 		localStorage.setItem(key, value);
-	}
-
-	function recorderMime() {
-		for (const m of ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]) if (window.MediaRecorder?.isTypeSupported?.(m)) return m;
-		return "";
-	}
-
-	const MIC = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 };
-
-	function micError(e) {
-		if (e?.name === "NotAllowedError") return "Microphone access is blocked for this page. Allow it in the browser's site settings.";
-		if (e?.name === "NotFoundError") return "No microphone found.";
-		return `Microphone: ${e?.message || e}`;
-	}
-
-	/** 16-bit mono WAV from Float32 samples. */
-	function wav(samples, rate) {
-		const buf = new ArrayBuffer(44 + samples.length * 2);
-		const v = new DataView(buf);
-		const str = (o, s) => [...s].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
-		str(0, "RIFF");
-		v.setUint32(4, 36 + samples.length * 2, true);
-		str(8, "WAVEfmt ");
-		v.setUint32(16, 16, true);
-		v.setUint16(20, 1, true);
-		v.setUint16(22, 1, true);
-		v.setUint32(24, rate, true);
-		v.setUint32(28, rate * 2, true);
-		v.setUint16(32, 2, true);
-		v.setUint16(34, 16, true);
-		str(36, "data");
-		v.setUint32(40, samples.length * 2, true);
-		for (let i = 0; i < samples.length; i++) v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, samples[i])) * 0x7fff, true);
-		return new Blob([buf], { type: "audio/wav" });
-	}
-
-	// ── voice input in the composer ───────────────────────────────────────────────────────────────
-	// Hold the mic and talk, let go (walkie-talkie); or tap once to start and tap again to finish.
-	// The computer recognises the speech and distils it into the message you meant, which lands in
-	// the composer for review. "raw" shows what was heard, "undo" restores your text. A long dictation
-	// (or one that describes rather than asks) becomes a draft instead, formed while you talk (draft.js).
-	const HOLD_MS = 350;
-	/** A dictation's limit (a draft's too); a change to a draft by voice is short. */
-	const MAX_MS = 10 * 60_000;
-	const EDIT_MAX_MS = 2 * 60_000;
-	const Draft = () => window.PiDraft;
-	// `mode`: "dictate" (a prompt, or a draft once it is long) or "edit" (a change to the draft on screen).
-	const dict = { rec: null, stream: null, chunks: [], started: 0, raf: 0, last: null, busy: false, analyser: null, held: false, levels: [], mode: "dictate" };
-
-	async function startDictation(held) {
-		// While a message is on its way the mic is off (the composer store's `sending`).
-		if (dict.busy || dict.rec || Draft()?.busy() || app().S.sending) return;
-		dict.held = held;
-		dict.mode = Draft()?.refining() ? "edit" : "dictate";
-		try {
-			dict.stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
-		} catch (e) {
-			return showDictMessage(micError(e), "error");
-		}
-		const mime = recorderMime();
-		dict.rec = new MediaRecorder(dict.stream, mime ? { mimeType: mime } : undefined);
-		dict.chunks = [];
-		dict.levels = [];
-		dict.rec.ondataavailable = (e) => e.data.size && dict.chunks.push(e.data);
-		dict.rec.start(250);
-		dict.started = Date.now();
-		try {
-			const c = audioCtx();
-			dict.analyser = c.createAnalyser();
-			dict.analyser.fftSize = 512;
-			c.createMediaStreamSource(dict.stream).connect(dict.analyser);
-			// Also cut into chunks for the computer: a long dictation becomes a draft that forms while you talk.
-			if (dict.mode === "dictate") Draft()?.capture({ stream: dict.stream, ctx: c, agent: app().S.current, started: dict.started });
-		} catch {}
-		$("micBtn").classList.add("rec");
-		$("micBtn").setAttribute("aria-pressed", "true");
-		$("micBtn").setAttribute("aria-label", "Finish dictation");
-		showRecorder();
-		navigator.vibrate?.(15);
-		earcon("listen");
-	}
-
-	function stopStream() {
-		cancelAnimationFrame(dict.raf);
-		dict.stream?.getTracks().forEach((t) => t.stop());
-		dict.stream = null;
-		dict.analyser = null;
-		Draft()?.recording(false);
-		$("micBtn").classList.remove("rec");
-		$("micBtn").setAttribute("aria-pressed", "false");
-		$("micBtn").setAttribute("aria-label", "Dictate: hold to talk, or tap to start and stop");
-	}
-
-	async function finishDictation(keep) {
-		const rec = dict.rec;
-		dict.rec = null;
-		if (!rec) return;
-		const stopped = new Promise((r) => (rec.onstop = r));
-		rec.stop();
-		await stopped;
-		stopStream();
-		const blob = new Blob(dict.chunks, { type: rec.mimeType || "audio/webm" });
-		if (!keep) {
-			hideDictBar();
-			// ✕ while a draft forms: nothing is lost, it goes to the message box as text (the recording, should the computer have lost the draft).
-			if (dict.mode === "dictate" && Draft()?.forming()) return void runDraft(() => Draft().finish({ elapsedMs: Date.now() - dict.started, keep: true }), blob);
-			if (dict.mode === "dictate") Draft()?.discard();
-			return;
-		}
-		navigator.vibrate?.(10);
-		const elapsedMs = Date.now() - dict.started;
-		if (dict.mode === "dictate" && Draft()?.forming()) {
-			hideDictBar();
-			return void runDraft(() => Draft().finish({ elapsedMs }), blob);
-		}
-		if (elapsedMs < 600 || blob.size < 1500) {
-			if (dict.mode === "dictate") Draft()?.discard();
-			return showDictMessage(dict.held ? "Hold the mic while you talk, or tap once to start." : "Too short. Tap the mic, talk, then tap again.");
-		}
-		if (dict.mode === "edit") {
-			hideDictBar();
-			return void Draft().change({ audio: await blobToBase64(blob), mime: blob.type });
-		}
-		showDictMessage("Understanding what you meant…", "busy");
-		// Chunks went to the computer: it says whether this is a draft, or a prompt after all (its words come back).
-		return void runDraft(() => Draft().finish({ elapsedMs }), blob);
-	}
-
-	/**
-	 * A draft (the sheet takes over), a prompt after all (its words are distilled), or no draft: the whole
-	 * recording is. A draft the computer lost is the whole recording too, so nothing said is lost.
-	 */
-	async function runDraft(finish, blob) {
-		dict.busy = true;
-		let d = null;
-		try {
-			d = Draft() ? await finish() : null;
-		} catch {}
-		dict.busy = false;
-		if (d?.draft || d?.closed) {
-			dict.last = null;
-			return hideDictBar();
-		}
-		if (d && "prompt" in d) return distilled(() => app().speechCall("distill", { raw: d.prompt, draft: app().input().value }));
-		const audio = await blobToBase64(blob);
-		const note = d?.lost ? "The computer lost the draft, so this is the whole recording as a dictation. Check it, then send." : undefined;
-		return distilled(() => app().speechCall("transcribe", { audio, mime: blob.type, draft: app().input().value }), note);
-	}
-
-	/** The dictation's prompt lands in the composer for review, with raw and undo. */
-	async function distilled(request, note) {
-		const input = app().input();
-		const before = input.value;
-		dict.busy = true;
-		showDictMessage("Understanding what you meant…", "busy");
-		try {
-			const r = await request();
-			if (!r.raw?.trim())
-				return showDictMessage(
-					r.silent
-						? "The microphone recorded only silence. Check that this browser may use the microphone and that it isn't muted."
-						: "Heard sound but no words. Try again a little closer to the mic.",
-				);
-			input.value = r.editor || r.text;
-			app().autosize();
-			input.focus({ preventScroll: true });
-			dict.last = { raw: r.raw, text: input.value, before };
-			const bar = showDictMessage(note || (r.by === "model" ? "Distilled from your speech — check it, then send." : "Cleaned up locally (no model reachable)."), "done");
-			const label = bar.querySelector(".grow");
-			const distilledLabel = label.textContent;
-			dictChip(bar, "raw", "Show what you said word for word", (b) => {
-				const showRaw = input.value !== dict.last.raw;
-				input.value = showRaw ? dict.last.raw : dict.last.text;
-				b.textContent = showRaw ? "distilled" : "raw";
-				label.textContent = showRaw ? "What you said, word for word." : distilledLabel;
-				app().autosize();
-			});
-			dictChip(bar, "undo", "Put back what you had typed", () => {
-				input.value = dict.last.before;
-				app().autosize();
-				hideDictBar();
-			});
-			clearTimeout(dict.hideTimer);
-			dict.hideTimer = setTimeout(() => bar.dataset.kind === "done" && hideDictBar(), 20000);
-		} catch (e) {
-			showDictMessage(`Voice input failed: ${e.message}`, "error");
-		} finally {
-			dict.busy = false;
-		}
-	}
-
-	function dictChip(bar, label, title, fn) {
-		const b = document.createElement("button");
-		b.className = "chip";
-		b.textContent = label;
-		b.title = title;
-		b.onclick = () => fn(b);
-		bar.appendChild(b);
-		return b;
-	}
-
-	function hideDictBar() {
-		const bar = $("dictBar");
-		bar.classList.remove("drafting");
-		bar.replaceChildren();
-		bar.hidden = true;
-		delete bar.dataset.kind;
-	}
-
-	function showDictMessage(text, kind = "info") {
-		const bar = $("dictBar");
-		bar.classList.remove("drafting");
-		bar.replaceChildren(Object.assign(document.createElement("span"), { className: "grow", textContent: text }));
-		bar.dataset.kind = kind;
-		bar.hidden = false;
-		if (kind === "info" || kind === "error") {
-			clearTimeout(dict.hideTimer);
-			dict.hideTimer = setTimeout(() => bar.dataset.kind === kind && hideDictBar(), 6000);
-		}
-		return bar;
-	}
-
-	/** The recording strip: live waveform, timer, cancel and done. Built once, animated per frame. */
-	function showRecorder() {
-		const bar = $("dictBar");
-		bar.classList.remove("drafting");
-		bar.dataset.kind = "rec";
-		bar.hidden = false;
-		const cancel = Object.assign(document.createElement("button"), { className: "rec-x", title: "Cancel", innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>' });
-		cancel.setAttribute("aria-label", "Cancel dictation");
-		cancel.onclick = () => finishDictation(false);
-		const wave = Object.assign(document.createElement("canvas"), { className: "wave" });
-		wave.setAttribute("aria-hidden", "true");
-		const time = Object.assign(document.createElement("span"), { className: "rec-time", textContent: "0:00" });
-		const editing = dict.mode === "edit";
-		if (editing) Draft()?.recording(true);
-		const hint = Object.assign(document.createElement("span"), { className: "rec-hint", textContent: editing ? "Say the change" : dict.held ? "Release to finish" : "Tap ✓ when done" });
-		const done = Object.assign(document.createElement("button"), { className: "rec-done", title: "Done", innerHTML: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' });
-		done.setAttribute("aria-label", editing ? "Apply the change" : "Finish dictation");
-		done.onclick = () => finishDictation(true);
-		if (editing) cancel.setAttribute("aria-label", "Cancel the change");
-		bar.replaceChildren(cancel, wave, time, hint, done);
-		let drafting = false;
-		const draw = () => {
-			if (!dict.rec) return;
-			// (Screenshots of the warning move the clock on: window.PiDraftDebug = { elapsedMs }.)
-			const ms = Date.now() - dict.started + (editing ? 0 : window.PiDraftDebug?.elapsedMs || 0);
-			const secs = Math.floor(ms / 1000);
-			// Once the draft shows: the time against the 10-minute limit, amber from a minute before it.
-			const c = !editing && Draft() ? Draft().tick(ms) : null;
-			const text = c?.shown ? c.time : `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
-			if (time.textContent !== text) time.textContent = text;
-			time.classList.toggle("warn", !!(c?.shown && c.warn));
-			if (!!c?.shown !== drafting) {
-				drafting = !!c?.shown;
-				bar.classList.toggle("drafting", drafting);
-				cancel.setAttribute("aria-label", drafting ? "Stop and keep the draft as text" : "Cancel dictation");
-				done.setAttribute("aria-label", drafting ? "Finish the draft" : "Finish dictation");
-			}
-			if (ms >= (editing ? EDIT_MAX_MS : MAX_MS)) return void finishDictation(true);
-			dict.levels.push(rmsOf(dict.analyser));
-			drawWave(wave, dict.levels);
-			dict.raf = requestAnimationFrame(draw);
-		};
-		dict.raf = requestAnimationFrame(draw);
-	}
-
-	function rmsOf(analyser) {
-		if (!analyser) return 0;
-		const a = new Float32Array(analyser.fftSize);
-		analyser.getFloatTimeDomainData(a);
-		let s = 0;
-		for (const x of a) s += x * x;
-		return Math.sqrt(s / a.length);
-	}
-
-	/** Scrolling level bars, newest on the right. */
-	function drawWave(canvas, levels) {
-		const dpr = window.devicePixelRatio || 1;
-		const w = canvas.clientWidth;
-		const h = canvas.clientHeight;
-		if (!w || !h) return;
-		if (canvas.width !== Math.round(w * dpr)) {
-			canvas.width = Math.round(w * dpr);
-			canvas.height = Math.round(h * dpr);
-		}
-		const g = canvas.getContext("2d");
-		g.setTransform(dpr, 0, 0, dpr, 0, 0);
-		g.clearRect(0, 0, w, h);
-		g.fillStyle = getComputedStyle(canvas).color;
-		const step = 4;
-		const n = Math.floor(w / step);
-		const start = Math.max(0, levels.length - n);
-		for (let i = start; i < levels.length; i++) {
-			const v = Math.min(1, Math.sqrt(levels[i]) * 2.2);
-			const bh = Math.max(2, v * h);
-			const x = w - (levels.length - i) * step;
-			g.globalAlpha = 0.35 + 0.65 * v;
-			g.beginPath();
-			g.roundRect?.(x, (h - bh) / 2, 2, bh, 1) ?? g.rect(x, (h - bh) / 2, 2, bh);
-			g.fill();
-		}
-		g.globalAlpha = 1;
-	}
-
-	/** When a distilled dictation is sent, what you changed in it teaches the computer for next time. */
-	function wireLearning() {
-		const learn = () => {
-			const sent = app().input().value;
-			const last = dict.last;
-			if (!last || last.learned || !sent.trim() || sent === last.text || sent === last.raw) return;
-			last.learned = true;
-			app().call("learn", { distilled: last.text, sent }).catch(() => {});
-		};
-		$("sendBtn").addEventListener("click", learn, true);
-		app().input().addEventListener("keydown", (e) => e.key === "Enter" && !e.shiftKey && learn(), true);
-	}
-
-	/** Pointer: hold = walkie-talkie, quick tap = toggle. Keyboard: Enter/Space toggles. */
-	function wireMic() {
-		const btn = $("micBtn");
-		let downAt = 0;
-		btn.addEventListener("pointerdown", (e) => {
-			if (e.button !== 0) return;
-			e.preventDefault();
-			btn.setPointerCapture?.(e.pointerId);
-			downAt = Date.now();
-			if (dict.rec) {
-				downAt = 0;
-				return void finishDictation(true);
-			}
-			startDictation(true);
-		});
-		const up = () => {
-			if (!downAt) return;
-			const held = Date.now() - downAt >= HOLD_MS;
-			downAt = 0;
-			if (held && dict.rec) finishDictation(true);
-			else if (dict.rec) {
-				// A quick tap: keep recording until the next tap.
-				dict.held = false;
-				const hint = document.querySelector("#dictBar .rec-hint");
-				if (hint) hint.textContent = "Tap ✓ or the mic when done";
-			} else dict.held = false;
-		};
-		btn.addEventListener("pointerup", up);
-		btn.addEventListener("pointercancel", up);
-		btn.addEventListener("contextmenu", (e) => e.preventDefault());
-		btn.addEventListener("click", (e) => {
-			if (e.detail !== 0) return; // pointer handled above; keyboard activation has detail 0
-			if (dict.rec) finishDictation(true);
-			else startDictation(false);
-		});
 	}
 
 	// ── voice mode ─────────────────────────────────────────────────────────────────────────────────────
@@ -554,18 +162,6 @@
 		}
 	}
 
-	function analyserFor(stream) {
-		try {
-			const c = audioCtx();
-			const an = c.createAnalyser();
-			an.fftSize = 512;
-			c.createMediaStreamSource(stream).connect(an);
-			return an;
-		} catch {
-			return null;
-		}
-	}
-
 	class VoiceMode {
 		constructor() {
 			this.attention = localStorage.getItem(MODE_KEY) === "glance" ? "glance" : "eyes-busy";
@@ -596,9 +192,9 @@
 
 		/** 0..1 for the orb: your voice while listening, pi's while speaking. */
 		level(state) {
-			if (state === "hearing" || state === "listening") return Math.min(1, rmsOf(this.micAn) * 6);
+			if (state === "hearing" || state === "listening") return Math.min(1, levelOf(this.micAn) * 6);
 			if (state === "speaking") {
-				if (this.outAn) return Math.min(1, rmsOf(this.outAn) * 5);
+				if (this.outAn) return Math.min(1, levelOf(this.outAn) * 5);
 				// The phone's own synthesis can't be measured; a gentle speech-like motion instead.
 				const t = performance.now() / 1000;
 				return 0.25 + 0.2 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 2.9));
@@ -613,7 +209,7 @@
 			this.render();
 			this.orb.start();
 			this.renderAsk();
-			audioCtx();
+			audioContext();
 			this.unlockSpeech();
 			try {
 				this.stream = await navigator.mediaDevices.getUserMedia({ audio: MIC });
@@ -1407,7 +1003,7 @@
 		}
 
 		clientVadFrame() {
-			const rms = rmsOf(this.micAn);
+			const rms = levelOf(this.micAn);
 			const speaking = this.state === "speaking";
 			// Echo cancellation is good, not perfect: over pi's voice only clearly louder speech counts.
 			this.cvad.setGain(speaking ? 3 : 1);
@@ -1628,7 +1224,7 @@
 		// ── cascade engine: VAD on the phone, recognition on the computer, speech synthesis here ──
 		async startCascade() {
 			this.engine = "cascade";
-			const c = audioCtx();
+			const c = audioContext();
 			const src = c.createMediaStreamSource(this.stream);
 			const proc = c.createScriptProcessor(2048, 1, 1);
 			const mute = c.createGain();
@@ -2074,17 +1670,13 @@
 		if (!app().voiceMode(app().S.current)) return app().toast("Voice mode is off in this computer's voice config.", "warning");
 		// A dictation in the composer ends first, nothing lost (the voice-mode button hides while you dictate;
 		// this is the menu's Voice mode): its words go to the message box, a forming draft as text.
-		if (dict.rec) void finishDictation(!Draft()?.forming());
-		else if (Draft()?.open()) Draft().keepAsText();
+		app().endDictation();
 		if (!navigator.mediaDevices?.getUserMedia) return app().toast("This browser can't use the microphone.", "warning");
 		mode = new VoiceMode();
 		mode.open();
 	}
 
 	function wire() {
-		wireMic();
-		wireLearning();
-		Draft()?.setHooks({ message: (text) => showDictMessage(text, "info") });
 		$("voiceBtn").onclick = startVoiceMode;
 		$("vEnd").onclick = () => {
 			mode?.close();
@@ -2127,10 +1719,6 @@
 
 	window.PiVoice = {
 		sheet: voiceSheet,
-		/** Send turns the mic off: a recording is thrown away, as ✕ does. */
-		stopDictation() {
-			if (dict.rec) finishDictation(false);
-		},
 		persona: () => currentPersona(),
 		/** Tests only (set window.PiVoiceDebug = [] first): show a state with sample captions. */
 		preview(state, { heard = "", said = "", note = "" } = {}) {

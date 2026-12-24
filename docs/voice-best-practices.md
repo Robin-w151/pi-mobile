@@ -37,7 +37,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: OpenAI GPT-Live prompting guide recommends targeted clarification of just the unclear part ([guide](https://developers.openai.com/api/docs/guides/live-prompting)). *Measured*: a dictation cut off mid-sentence produced "Unclear: What change should be made to `validateToken`?" instead of an invented requirement.
 
 ### 2.4 You stay the editor
-**What:** the result goes to the editor, never straight to the model (opt-in `/dictate send`); raw transcript and undo are one step away (`/dictate raw|undo`, phone chips). `packages/pi-speech/src/dictation.ts`, `web/src/legacy/voice.js`.
+**What:** the result goes to the editor, never straight to the model (opt-in `/dictate send`); raw transcript and undo are one step away (`/dictate raw|undo`, phone chips). `packages/pi-speech/src/dictation.ts`, `web/src/lib/voice/dictation/`.
 **Why:** distillation can be wrong; review costs a glance at a desk.
 **Evidence:** *Source*: Codex CLI `/voice` shows a live transcript you review before running ([report](https://www.chatgptaihub.com/codex-cli-0-155-experimental-voice-live-transcripts-microphone-workspace-files-review/)); Claude Code auto-submits only with 3+ words and optionally ([docs](https://code.claude.com/docs/en/voice-dictation)).
 
@@ -110,7 +110,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: product decision from the user; Codex's prompt allows progress updates only when "brief, grounded, and genuinely useful".
 
 ### 4.5 Sounds for state, words for news
-**What:** short earcons for listening, heard-you, working (a soft tick every 6 s), needs you, done, failed, off. Speech only when something changes what you do next. `EARCONS` in `web/src/lib/voice/core.ts`.
+**What:** short earcons for listening, heard-you, working (a soft tick every 6 s), needs you, done, failed, off. Speech only when something changes what you do next. `EARCONS` in `web/src/lib/voice/audio/earcons.ts`.
 **Evidence:** *Source*: earcons don't interfere with understanding concurrent speech; hierarchical earcons are learnable ([Brewster](https://eprints.gla.ac.uk/3247/1/using22_non_speech.pdf), [CHI](https://dl.acm.org/doi/pdf/10.1145/1518701.1518932), [review](https://www.tandfonline.com/doi/full/10.1080/25742442.2023.2219201)).
 
 ### 4.6 Never announce, just act

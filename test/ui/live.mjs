@@ -1,8 +1,8 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
 // you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite; and the sheets for
-// computers: offers, removing one, the scan, notifications, a pairing that fails. In Chrome, against the scripted hub
-// (fixture.ts). It takes about 45 seconds.
+// computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
+// whatever happens while you talk. In Chrome, against the scripted hub (fixture.ts). It takes about a minute.
 //
 //   npm run build && node test/ui/live.mjs
 //   node test/ui/live.mjs --only older --port 7961
@@ -111,6 +111,76 @@ function helpers() {
 	};
 }
 const HELPERS = `(${helpers})()`;
+
+/** For the pages: a microphone that buzzes, and a log of what is asked of the phone, with the event it is asked in. */
+function microphone() {
+	const Audio = window.AudioContext;
+	const mic = (window.mic = {
+		log: [],
+		/** Each stream handed out. */
+		streams: [],
+		/** While set, the phone still asks whether the app may use the microphone. */
+		asking: false,
+		allow: () => {},
+		on: () => mic.streams.filter((s) => s.getTracks().some((t) => t.readyState === "live")).length,
+		/** The phone gives the microphone to something else. */
+		take: () => mic.streams.at(-1).getTracks().forEach((t) => t.stop()),
+	});
+	navigator.mediaDevices.getUserMedia = async () => {
+		mic.log.push(`microphone in ${window.event?.type}`);
+		if (mic.asking) await new Promise((ok, no) => Object.assign(mic, { allow: ok, refuse: () => no(new DOMException("", "NotAllowedError")) }));
+		const c = new Audio({ sinkId: { type: "none" } });
+		const [out, voice, level, syllables, depth] = [c.createMediaStreamDestination(), c.createOscillator(), c.createGain(), c.createOscillator(), c.createGain()];
+		voice.type = "sawtooth";
+		voice.frequency.value = 140;
+		level.gain.value = depth.gain.value = 0.15;
+		syllables.frequency.value = 4;
+		syllables.connect(depth).connect(level.gain);
+		voice.connect(level).connect(out);
+		voice.start();
+		syllables.start();
+		mic.streams.push(out.stream);
+		return out.stream;
+	};
+	window.AudioContext = class extends Audio {
+		constructor(...a) {
+			super(...a);
+			mic.log.push("sound");
+		}
+	};
+	const { start } = MediaRecorder.prototype;
+	MediaRecorder.prototype.start = function (...a) {
+		mic.log.push("recorder");
+		return start.apply(this, a);
+	};
+	/** What dictation shows. */
+	mic.now = () => ({
+		strip: document.querySelector("#dictBar").hidden ? null : document.querySelector("#dictBar").dataset.kind,
+		mic: document.querySelector("#micBtn").getAttribute("aria-pressed") === "true",
+		on: mic.on(),
+		text: document.querySelector("#input").value,
+	});
+	mic.words = () => document.querySelector("#dictBar .grow")?.textContent;
+	mic.hint = () => document.querySelector("#dictBar .rec-hint")?.textContent;
+}
+/** Dictation on a page: the finger on the mic, and waiting for the strip. */
+function dictation(page) {
+	return {
+		async down() {
+			const b = await (await page.$("#micBtn")).boundingBox();
+			await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+			await page.mouse.down();
+		},
+		up: () => page.mouse.up(),
+		now: () => page.evaluate(() => mic.now()),
+		until: (kind) => page.waitForFunction((k) => mic.now().strip === k, {}, kind),
+		/** Click: the strip moves the button. */
+		click: (selector) => page.$eval(selector, (b) => b.click()),
+	};
+}
+const DISTILLED = "In the report, make the totals use `add` instead of subtract, and round them to cents.";
+/** Long enough to hold words. */
+const TALK_MS = 900;
 
 /** New items come at the end: a document edited (a message with a step, then its result), then a whole turn. */
 async function news({ page, say }) {
@@ -978,6 +1048,287 @@ const scenarios = {
 		const at = await page.evaluate(() => window.addresses.find(([href]) => !href.includes("p=")));
 		assert.deepEqual(at, [new URL("/", link).href, false], "before the old scripts loaded");
 		assert.ok(errors.splice(0).every((e) => e.includes("410")));
+	},
+
+	/** Hold or tap the mic. Your words land in the text field, with a way back. */
+	async dictating({ page, heard }) {
+		await page.evaluate(microphone);
+		const { down, up, now, until, click } = dictation(page);
+		const asked = () => heard().match(/^transcribe /gm)?.length ?? 0;
+		await page.evaluate(() => live.write("My words"));
+
+		await down();
+		await until("rec");
+		assert.deepEqual(await page.evaluate(() => mic.log), ["microphone in pointerdown", "recorder", "sound"], "the microphone inside the tap, before anything else");
+		assert.equal(await page.evaluate(() => mic.hint()), "Release to finish");
+		assert.deepEqual(await now(), { strip: "rec", mic: true, on: 1, text: "My words" });
+		await sleep(TALK_MS);
+		await up();
+		await until("done");
+		assert.deepEqual(await now(), { strip: "done", mic: false, on: 0, text: DISTILLED });
+		assert.equal(asked(), 1);
+		assert.equal(await page.evaluate(() => document.activeElement.id), "input");
+		const chip = (words) => page.evaluate((w) => [...document.querySelectorAll("#dictBar .chip")].find((b) => b.textContent === w).click(), words);
+		await chip("raw");
+		assert.match((await now()).text, /^um so in the report/);
+		assert.equal(await page.evaluate(() => mic.words()), "What you said, word for word.");
+		await chip("distilled");
+		assert.equal((await now()).text, DISTILLED);
+		await chip("undo");
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "My words" });
+
+		// A tap goes on until the next one.
+		await page.tap("#micBtn");
+		await until("rec");
+		await sleep(TALK_MS);
+		assert.equal(await page.evaluate(() => mic.hint()), "Tap ✓ or the mic when done");
+		assert.match(await page.$eval("#dictBar .rec-time", (t) => t.textContent), /^0:0\d$/);
+		await page.tap("#micBtn");
+		await until("done");
+		assert.equal(asked(), 2);
+		await chip("undo");
+
+		// The keyboard's way, and too short to hold words.
+		await page.focus("#micBtn");
+		await page.keyboard.press("Enter");
+		await until("rec");
+		assert.equal(await page.evaluate(() => mic.log.at(-2)), "microphone in click");
+		await page.keyboard.press("Enter");
+		await until("info");
+		assert.match(await page.evaluate(() => mic.words()), /^Too short\./);
+
+		// ✕ throws it away.
+		await page.tap("#micBtn");
+		await until("rec");
+		await sleep(TALK_MS);
+		await click("#dictBar .rec-x");
+		await until(null);
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "My words" });
+
+		// Another app takes the microphone: what was said until then is kept.
+		await page.tap("#micBtn");
+		await until("rec");
+		await sleep(TALK_MS);
+		await page.evaluate(() => mic.take());
+		await sleep(300);
+		await click("#dictBar .rec-done");
+		await until("done");
+		assert.deepEqual([asked(), (await now()).text], [3, DISTILLED]);
+	},
+
+	/** What happens while the phone still asks about the microphone. */
+	async asking({ page }) {
+		await page.evaluate(microphone);
+		const { down, up, now, until, click } = dictation(page);
+		await page.evaluate(() => (mic.asking = true));
+		await down();
+		await sleep(500);
+		await up();
+		await page.tap("#micBtn");
+		assert.equal(await page.evaluate(() => mic.log.length), 1, "a second tap asks for no second microphone");
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "" });
+		await page.evaluate(() => mic.allow());
+		await until("rec");
+		assert.equal(await page.evaluate(() => mic.hint()), "Tap ✓ when done", "it goes on without the finger");
+		await click("#dictBar .rec-x");
+		await until(null);
+
+		// You send what you typed first: the microphone goes off as soon as it comes.
+		await page.type("#input", "Typed instead");
+		await page.tap("#micBtn");
+		await page.tap("#sendBtn");
+		await page.waitForFunction(() => document.querySelector("#input").value === "");
+		await page.evaluate(() => mic.allow());
+		await page.waitForFunction(() => mic.streams.length === 2 && !mic.on());
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "" });
+
+		await page.tap("#micBtn");
+		await page.evaluate(() => mic.refuse());
+		await until("error");
+		assert.match(await page.evaluate(() => mic.words()), /^Microphone access is blocked/);
+	},
+
+	/** Sending turns the mic off. Another session, or voice mode, loses nothing you said. */
+	async interrupting({ page, say, open, heard }) {
+		await page.evaluate(microphone);
+		const { now, until, click } = dictation(page);
+		const record = async () => {
+			await page.tap("#micBtn");
+			await until("rec");
+			await sleep(TALK_MS);
+		};
+		await page.type("#input", "Only this");
+		await record();
+		await page.tap("#sendBtn");
+		await page.waitForFunction(() => document.querySelector("#input").value === "" && !document.querySelector("#sendBtn").classList.contains("sending"));
+		await sleep(500);
+		assert.deepEqual(await now(), { strip: null, mic: false, on: 0, text: "" });
+		assert.doesNotMatch(heard(), /^transcribe /m);
+		assert.equal(await page.evaluate(() => [...document.querySelectorAll("#transcript .msg.user")].at(-1).textContent), "Only this");
+
+		await record();
+		await open("f-web");
+		await open("f-api");
+		say("renew"); // pi starts a new session under it
+		await page.waitForFunction(() => window.PiMobile.S.leaving.has("f-api"));
+		await page.waitForFunction(() => !window.PiMobile.S.leaving.size && !window.PiMobile.S.view.loading);
+		assert.deepEqual(await now(), { strip: "rec", mic: true, on: 1, text: "" });
+		await click("#dictBar .rec-done");
+		await until("done");
+		assert.equal((await now()).text, DISTILLED);
+
+		await page.evaluate(() => live.write(""));
+		await record();
+		await page.evaluate(() => live.menu("Voice mode"));
+		await page.waitForFunction(() => window.PiVoice.active && !document.querySelector("#voice").hidden);
+		await until("done");
+		assert.deepEqual(await now(), { strip: "done", mic: false, on: 1, text: DISTILLED }, "only voice mode's microphone is on");
+		await click("#vEnd");
+		assert.equal(await page.evaluate(() => mic.on()), 0);
+	},
+
+	/** A long dictation: a draft that changes in place, and is never lost. */
+	async drafting({ page, say, open }) {
+		await page.evaluate(microphone);
+		await page.setViewport({ width: 390, height: 560, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+		await page.evaluate(() => {
+			window.PiDraftDebug = { minMs: 1500, maxMs: 2000 };
+			const $$ = (s) => [...document.querySelectorAll(s)];
+			window.draft = {
+				body: () => document.querySelector("#draftBody"),
+				blocks: () => $$("#draftBody .draft-block"),
+				state: () => (document.querySelector("#draftSheet").hidden ? null : document.querySelector("#draftSheet").dataset.ui),
+				note: () => document.querySelector("#draftNote").textContent,
+			};
+		});
+		const { now, until, click } = dictation(page);
+		const is = (state) => page.waitForFunction((s) => draft.state() === s, {}, state);
+		await page.evaluate(() => live.write("Before"));
+
+		await page.tap("#micBtn");
+		await is("forming");
+		assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector("#input")).display), "none", "the draft is the composer");
+		await page.waitForFunction(() => draft.blocks().some((b) => b.classList.contains("glow") || b.classList.contains("fade")));
+		await page.evaluate(() => (window.first = draft.blocks()[0]));
+		// You scroll up to read: a change that comes leaves you there.
+		await page.waitForFunction(() => draft.body().scrollHeight > draft.body().clientHeight + 20);
+		const count = await page.evaluate(() => {
+			draft.body().dispatchEvent(new WheelEvent("wheel"));
+			draft.body().scrollTo({ top: 0, behavior: "instant" });
+			// Until the assertion below: not again after four seconds.
+			window.reading = setInterval(() => draft.body().dispatchEvent(new WheelEvent("wheel")), 500);
+			return draft.blocks().length;
+		});
+		await page.waitForFunction((n) => draft.blocks().length > n, {}, count);
+		await sleep(600);
+		assert.equal(await page.evaluate(() => draft.body().scrollTop), 0);
+		assert.equal(await page.evaluate(() => clearInterval(window.reading) ?? (window.first === draft.blocks()[0] && window.first.isConnected)), true, "blocks keep their element");
+
+		// Another session: the draft stays, and goes on.
+		await open("f-web");
+		assert.equal(await page.evaluate(() => draft.state()), "forming");
+		await open("f-api");
+
+		await page.evaluate(() => (window.PiDraftDebug.elapsedMs = 541_000));
+		await page.waitForFunction(() => document.querySelector("#draftNote.warn") && document.querySelector("#dictBar .rec-time.warn"));
+		assert.match(await page.evaluate(() => draft.note()), /^Stops at 10:00, \d+ s left\. Tap ✓ to finish\.$/);
+		assert.match(await page.$eval("#dictBar .rec-time", (t) => t.textContent), /^9:\d\d \/ 10:00$/);
+		await page.evaluate(() => (window.PiDraftDebug.elapsedMs = 0));
+
+		await click("#dictBar .rec-done");
+		await is("checking");
+		await is("ready");
+		assert.equal((await now()).on, 0);
+
+		await page.evaluate(() => {
+			const words = document.querySelector("#i-a3 .md").firstElementChild;
+			words.scrollIntoView({ block: "center", behavior: "instant" });
+			getSelection().selectAllChildren(words);
+		});
+		await page.waitForSelector("#citeBtn:not([hidden])");
+		await click("#citeBtn");
+		await page.waitForFunction(() => live.toasts().includes("Send the draft or keep it as text first, then cite"));
+		// A change by voice: what it drops stays struck through for three seconds.
+		await page.tap("#micBtn");
+		await until("rec");
+		assert.equal(await page.$eval("#sendBtn", (b) => b.classList.contains("ready")), false, "Send waits for the change");
+		await sleep(TALK_MS);
+		await click("#dictBar .rec-done");
+		await is("changing");
+		const struck = await page.evaluate(
+			() =>
+				new Promise((done) => {
+					let from = 0;
+					const look = () => {
+						const on = document.querySelector("#draftBody .draft-block.removed");
+						if (on && !from) from = performance.now();
+						if (!on && from) done(performance.now() - from);
+						else requestAnimationFrame(look);
+					};
+					look();
+				}),
+		);
+		assert.ok(struck > 2700 && struck < 4000, `struck through for ${struck} ms`);
+		await is("ready");
+
+		await page.tap("#draftEdit");
+		assert.deepEqual(await page.evaluate(() => [document.activeElement.id, draft.state()]), ["draftText", "text"], "focused inside the tap");
+		await page.keyboard.type("Typed. ");
+		await page.tap("#draftKeep");
+		await is(null);
+		const { text } = await now();
+		assert.match(text, /^Before\n\n/);
+		assert.match(text, /Typed\. /);
+		assert.ok(await page.evaluate(() => document.querySelector("#input").offsetHeight > 60), "the text field has its height");
+		assert.match(await page.evaluate(() => mic.words()), /^The draft is in the message box\./);
+
+		// Kept as text while you dictate a change to it: the change is a dictation then.
+		await page.evaluate(() => live.write(""));
+		await page.tap("#micBtn");
+		await is("forming");
+		await click("#dictBar .rec-done");
+		await is("ready");
+		await page.tap("#micBtn");
+		await until("rec");
+		await sleep(TALK_MS);
+		assert.equal(await page.evaluate(() => mic.hint()), "Tap ✓ or the mic when done");
+		await page.tap("#draftKeep");
+		await is(null);
+		assert.deepEqual(await page.evaluate(() => [mic.now().strip, mic.now().mic, mic.now().text.includes("## Goal"), document.querySelector(".rec-done").ariaLabel]), ["rec", true, true, "Finish dictation"]);
+		await click("#dictBar .rec-done");
+		await until("done");
+		assert.equal((await now()).text, DISTILLED);
+
+		// pi loses the next one while you talk: all of it becomes a dictation.
+		await page.evaluate(() => live.write(""));
+		await page.tap("#micBtn");
+		await is("forming");
+		say("lose");
+		await page.waitForFunction(() => /lost this draft/.test(draft.note()));
+		assert.deepEqual(await page.evaluate(() => [draft.state(), mic.now().mic, document.querySelector("#draftHint").textContent]), ["forming", true, "Still recording"]);
+		await click("#dictBar .rec-done");
+		await until("done");
+		assert.equal((await now()).text, DISTILLED);
+		assert.match(await page.evaluate(() => mic.words()), /^The computer lost the draft/);
+		assert.equal(await page.evaluate(() => draft.state()), null);
+	},
+
+	/** Without motion, or in forced colours, a mark in the margin stands for the glow, until you touch the draft. */
+	async marking({ page }) {
+		await page.evaluate(microphone);
+		await page.evaluate(() => (window.PiDraftDebug = { minMs: 1500, maxMs: 2000 }));
+		const look = () => page.$$eval("#draftBody .draft-block", (l) => ({ marked: l.some((b) => b.classList.contains("marked")), tinted: l.some((b) => /glow|fade/.test(b.className)) }));
+		const cdp = await page.createCDPSession();
+		for (const features of [[{ name: "prefers-reduced-motion", value: "reduce" }], [{ name: "forced-colors", value: "active" }]]) {
+			await cdp.send("Emulation.setEmulatedMedia", { features });
+			await page.tap("#micBtn");
+			await page.waitForSelector("#draftBody .draft-block.marked");
+			assert.deepEqual(await look(), { marked: true, tinted: false }, features[0].name);
+			await page.evaluate(() => document.querySelector("#draftBody").dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })));
+			await settled(page);
+			await page.$eval("#dictBar .rec-x", (b) => b.click());
+			await page.waitForFunction(() => document.querySelector("#draftSheet").hidden);
+		}
 	},
 };
 

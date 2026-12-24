@@ -10,6 +10,8 @@ import { setSheetStore, type SheetStoreInterface } from "../shared/sheet/sheet.s
 import { setToastsStore, type ToastsStoreInterface } from "../shared/toasts/toasts.svelte.ts";
 import { setImagesStore, type ImagesStoreInterface } from "../transcript/images/images.svelte.ts";
 import { setTranscriptStore, type TranscriptStoreInterface } from "../transcript/transcript.svelte.ts";
+import { setDictationStore, type DictationStoreInterface } from "../voice/dictation/dictation.svelte.ts";
+import { setDraftStore, type DraftStoreInterface } from "../voice/draft/draft.svelte.ts";
 
 export interface Stores {
 	toasts: ToastsStoreInterface;
@@ -21,6 +23,8 @@ export interface Stores {
 	notifications: NotificationsStoreInterface;
 	offers: OffersStoreInterface;
 	composer: ComposerStoreInterface;
+	draft: DraftStoreInterface;
+	dictation: DictationStoreInterface;
 }
 
 /** Call it while the layout initialises. The startup (start.ts) and the old scripts need what it returns. */
@@ -36,5 +40,7 @@ export function setStores(): Stores {
 	const notifications = setNotificationsStore();
 	const offers = setOffersStore();
 	const composer = setComposerStore();
-	return { toasts, sheets, connection, sessions, transcript, images, notifications, offers, composer };
+	const draft = setDraftStore();
+	const dictation = setDictationStore();
+	return { toasts, sheets, connection, sessions, transcript, images, notifications, offers, composer, draft, dictation };
 }

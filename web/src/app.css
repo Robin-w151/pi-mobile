@@ -708,7 +708,7 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 /* While a draft forms, the sheet and the composer say what is going on; the time needs the room. */
 .dict-bar.drafting .rec-hint { display: none; }
 
-/* The draft sheet: a long dictation forming in the composer (draft.js). It rests on the page like the
+/* The draft sheet: a long dictation forming in the composer (lib/voice/draft/). It rests on the page like the
    composer; what dictation just changed takes the "you" tint and fades over ~3 s. Without motion (or in
    forced colours) a changed block gets a mark in its left margin instead, until you touch the draft. */
 .draft { margin: 0 0 8px; padding: 12px 16px 12px; border-radius: var(--r-xl); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-1); animation: rise .25s var(--ease); }
