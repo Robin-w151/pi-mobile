@@ -69,7 +69,7 @@ On the iPhone, in the Home Screen app, unless noted.
 | T1 | G4, 03, 06–08 | Open a session, send a message, watch the reply, answer a question, send another | Works and looks as before | |
 | T2 | G5, 11 | Check the computers, session sort, and voice settings | Nothing was lost, no new pairing | |
 | T3 | 07 | Select text and open a tool step while pi writes | Both stay | |
-| T4 | 08 | Type, attach a photo and a file, use a slash command | Works, no jump around the keyboard | |
+| T4 | 08 | Type, attach a photo and a file, use a slash command | Works, no jump around the keyboard. That the header moves off the screen is accepted (story 09) | |
 | T5 | G3, 05 | Keep the session list open while a session starts, works and ends | The list follows by itself | |
 | T6 | G3, 10 | Open Edit and redo on a message, run `/new` in the terminal | The sheet says it's no longer possible and keeps your text | |
 | T7 | 10 | Redo a message, quote selected text, open a document and its Contents | As before | |
