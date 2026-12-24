@@ -2,7 +2,7 @@
 
 **Epic:** [0002 Move the UI to Svelte](README.md)
 **Owner:** Claude
-**Status:** In progress
+**Status:** Done
 **Depends on:** 10, 11, 13
 **Size:** M — mostly deletion and documentation, but the last bridges between old and new go here
 
@@ -27,8 +27,8 @@ As the maintainer, I want no old script left and documents that match the code, 
 - [x] Given `npm run check`, when run, then all of `web/src/` is checked in strict mode without errors or warnings.
 - [x] Given every file path in the documents above, when checked, then it exists.
 - [x] Given a full run of all flows, themes and widths, plus `--forced` and `--reduced`, when compared with the epic's starting point, then nothing changed beyond the listed exceptions.
-- [ ] Given the packed file, when compared with the epic's starting point, then its size is noted in the pull request, and any growth over 20 % is explained.
-- [ ] The result of this comparison is in the pull request, because story 15 reads it.
+- [x] Given the packed file, when compared with the epic's starting point, then its size is noted in the pull request, and any growth over 20 % is explained.
+- [x] The result of this comparison is in the pull request, because story 15 reads it.
 - [x] A changeset for the stories since 09 exists.
 
 ## Technical notes
@@ -55,7 +55,7 @@ As the maintainer, I want no old script left and documents that match the code, 
 - `plans/multi-machine.md` still names the files from before epic 0001. It is a finished plan, so it stays.
 
 ## Result of the comparison
-For the pull request:
+As in the pull request (#34):
 
 > **Screenshots.** All seven flows, in dark and light at 390 and 320 px, plus `--forced` and `--reduced` in both themes at 390 px: the epic's starting point (`4062a83`) against the finished work, with the same steps on both sides. Only listed exceptions changed:
 >
