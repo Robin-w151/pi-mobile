@@ -2,7 +2,7 @@
 
 **Epic:** [0002 Move the UI to Svelte](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** In progress
 **Depends on:** 14
 **Size:** M — every area of the app on a real iPhone, voice included
 
@@ -15,16 +15,16 @@ Final gate of the epic. The app must feel the same as before, on the real phone.
 ### Runbook
 
 #### Prerequisites
-- [ ] All other stories of this epic are Done
-- [ ] `<BASE>`: the last commit on `main` before story 01
-- [ ] A release with story 14 runs in the sandbox, installed as in [story 09](09-iphone-check.md), steps 1 to 3
+- [x] All other stories of this epic are Done
+- [x] The last commit on `main` before story 01: `4062a83`
+- [ ] Version 0.5.2, the release with story 14, runs in the sandbox, installed as in [story 09](09-iphone-check.md), steps 1 to 3
 - [ ] The iPhone with the existing Home Screen app
 - [ ] A Mac with Node 22 or newer, and Chrome
 - [ ] A second computer with pi and the same pi-mobile version, installed as in [epic 0001, story 11](../0001-sveltekit-package/11-switch-sandbox.md). `TODO: confirm` that the iPhone can reach it over HTTPS, through Tailscale or its own address.
 
 #### 1. Review the changes
 ```zsh
-git fetch && git diff <BASE>...origin/main --stat
+git fetch && git diff 4062a83...origin/main --stat
 ```
 
 Paths are in `web/src/lib/`, unless they start with another folder of the repo.
@@ -105,6 +105,8 @@ On the iPhone, in the Home Screen app, unless noted.
 | T37 | 13 | Repeat T36 with the basic engine (T23) | It stops, and its next answer is spoken again | |
 | T38 | 13 | In voice mode, press play/pause on a headset. Then leave the phone alone for two minutes. | The headset works like a tap on the circle, and the screen stays on | |
 | T39 | 13 | Tap **Voice mode** and end it at once, while it says it is connecting | The iPhone's microphone sign goes off, and nothing speaks afterwards | |
+| T40 | 12 | Type a few words, dictate, tap ✓, and type on while it says "Understanding what you meant…" | What you typed is still there, together with what you said | |
+| T41 | 13 | With the basic engine (T23) and **Push to talk**: tap the circle, talk, then choose **Open mic** in the voice settings | Your words go to pi, and it listens again | |
 
 #### 5. Outcome
 - **Pass:** set this story and the epic's Status to Done, and delete `~/tmp-pi-mobile`.
