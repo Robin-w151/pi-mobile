@@ -452,7 +452,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				return drafts.edit(p).finally(() => (changing = false));
 			}
 			if (m === "draftClose") return drafts.close(p);
-			if (m === "distill") return { raw: p.raw, text: p.raw, editor: p.raw, unclear: [], by: "fixture" };
+			if (m === "distill") return { raw: p.raw, text: p.raw, editor: [p.draft, p.raw].filter(Boolean).join(" "), unclear: [], by: "fixture" };
 			if (m === "voiceSession") {
 				console.log(`voiceSession ${f.info.agent} ${p?.persona ?? ""}`.trim());
 				if (!calls) throw new Error("realtime voice is not set up");

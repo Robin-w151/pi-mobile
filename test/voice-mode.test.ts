@@ -124,6 +124,18 @@ test("what you asked for by name goes ahead after the undo window", async (t: Te
 	assert.equal(questions.shown, null);
 });
 
+test("the undo window goes on when the voice model asks for it too", (t: TestContext) => {
+	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
+	const { questions, answers } = conversation(push);
+	questions.rememberHeard("Push my commits to main.");
+	questions.ask(push);
+	t.mock.timers.tick(1000);
+	questions.startGrace(push);
+	assert.deepEqual([answers, questions.shown], [[], { id: "q1", until: GRACE_MS }]);
+	t.mock.timers.tick(GRACE_MS);
+	assert.deepEqual(answers, [{ id: "q1", value: true }]);
+});
+
 test("the undo window: cancelled, it says no; dropped, it says nothing", (t: TestContext) => {
 	t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
 	for (const [end, expected] of [

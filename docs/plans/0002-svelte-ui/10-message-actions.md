@@ -37,13 +37,13 @@ These sheets read the stores directly, so `liveSheet` can go once no old sheet u
 ### As built (for stories 11 to 14)
 - **Opening:** `openMessage`, `openEdit` (`transcript/actions/open.ts`), `openDocuments`, `openDocument`, `hasDocuments` (`documents/open.ts`). `old.ts` and `window.PiMobile` no longer have the three old functions.
 - **Rules with unit tests:** `transcript/actions/message.ts` (finding a message again: `presence`), `documents/reading.ts` (what an answer changes while you read), `transcript/cite/position.ts`.
-- **`followSession(agent, load)`** in `documents/` replaces `loadedSheet`: it loads again when the session or its computer moves on, one at a time and at most once a second. `whyNotRedo` in `transcript/actions/` is `sessions.unavailable` plus "no longer in the session".
+- **`followSession(agent, load)`** in `documents/` replaces `loadedSheet`: it loads again when the session or its computer moves on, one at a time, and a second after a load during which something happened. `whyNotRedo` in `transcript/actions/` is `sessions.unavailable` plus "no longer in the session".
 - **Cite** follows `transcript.scroll.listen`. `composer.cite(text)` quotes, because the composer store owns the field.
 - **Gone:** `liveSheet`, the hooks of the transcript and sheet stores, `setSubtitle`, the `changed` of `AttachmentList`, and the globals `PiCite` and `PiMd`. An old sheet that must stay true has to be moved, not refreshed. `mdNode` stays for `draft.js`, `openSheet`, `group` and `row` for stories 11 and 13.
 - `Attachments.svelte` has the prop `next`: what gets the focus after the last one. It moves the focus only if a remove button had it: on an iPhone a tap leaves it in the text, with the keyboard.
 - `Row.svelte` has no spaces between its parts any more, so its `textContent` is exactly its words. `shared/clipboard.ts` copies text and says how it went.
 - **Tests:** the scenarios `message`, `document` and `citing` in `test/ui/live.mjs`, and the fixture's command `saved` (your sent messages get their final IDs).
-- **Changed on purpose:** both message sheets also say "Reconnecting…" and that a computer can't be reached. A file still being read goes with an edit. Open on a tool step also needs the hub's `documents` feature. After removing the last attachment with a mouse or in Chrome, + has the focus, so the message box shows its focus ring (shots `13b-attachment-file`, `13c-composer-voice`).
+- **Changed on purpose:** both message sheets also say "Reconnecting…" and that a computer can't be reached. A file still being read goes with an edit, unless you close the sheet meanwhile. Citing while a message is on its way leaves only the quote in the message box. Open on a tool step also needs the hub's `documents` feature. After removing the last attachment with a mouse or in Chrome, + has the focus, so the message box shows its focus ring (shots `13b-attachment-file`, `13c-composer-voice`).
 - **The `documents` step at width 280** failed because "Deleted · …" gives the sheet's head a second line, which moved the text by 19 px. The text is now kept in place for that too.
 
 ## Testing

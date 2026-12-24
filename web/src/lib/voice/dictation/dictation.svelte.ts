@@ -115,8 +115,8 @@ class DictationStore implements DictationStoreInterface {
 		this.composer.listen({
 			send: (text) => {
 				this.learn(text);
-				// Send turns the mic off: what is in the box is what goes, and a dictation finishing later would fold the
-				// sent words into the box again.
+				// Send turns the mic off: what is in the box is what goes. What you said before and the computer still
+				// works on comes into the box afterwards (`distil`).
 				this.drop();
 			},
 		});
@@ -286,7 +286,8 @@ class DictationStore implements DictationStoreInterface {
 			const end = await finishing.catch((): Finished => ({ kind: "none" }));
 			if (end.kind === "draft" || end.kind === "closed") {
 				this.last = undefined;
-				this.show(null);
+				// Kept as text, the strip says where it went.
+				if (this.draft.open()) this.show(null);
 			} else if (end.kind === "prompt") await this.distil("distill", { raw: end.raw });
 			else {
 				const note = end.kind === "lost" ? "The computer lost the draft, so this is the whole recording as a dictation. Check it, then send." : undefined;
@@ -301,9 +302,14 @@ class DictationStore implements DictationStoreInterface {
 	/** The message you meant lands in the text field, for you to check. */
 	private async distil(method: string, p: Record<string, unknown>, note?: string): Promise<void> {
 		const { composer } = this;
-		const before = composer.value;
+		let before = composer.value;
 		this.say("Understanding what you meant…", StripKind.Busy);
-		const r = await this.connection.speechCall(method, { ...p, draft: before });
+		let r = await this.connection.speechCall(method, { ...p, draft: before });
+		// You sent the text meanwhile, or typed on: your words go with what is there now.
+		for (await composer.sent(); r.raw?.trim() && composer.value !== before; await composer.sent()) {
+			before = composer.value;
+			r = await this.connection.speechCall("distill", { raw: r.raw, draft: before });
+		}
 		if (!r.raw?.trim())
 			return this.say(
 				r.silent

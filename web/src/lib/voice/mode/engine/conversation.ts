@@ -311,12 +311,15 @@ export class Conversation {
 	setTurns(turns: Turns): void {
 		if (turns === this.turns) return;
 		this.turns = turns;
+		// Basic voice hears nothing else until the turn you started has ended.
+		const ending = this.talking && this.engine === EngineKind.Cascade;
+		if (ending) this.cascade.manualTurn();
 		this.talking = false;
 		if (turns === Turns.Tap) this.realtime.clientTurns(false);
 		setPref(Pref.Turns, this.turns);
 		const t = this.stream?.getAudioTracks()[0];
 		if (this.engine === EngineKind.Realtime && t) t.enabled = !this.muted && this.turns === Turns.Open;
-		this.setState(this.muted ? VoiceState.Paused : this.listenState());
+		if (!ending) this.setState(this.muted ? VoiceState.Paused : this.listenState());
 	}
 
 	/** A new voice. A realtime call keeps its voice once it has spoken, so it is redialled; basic voice just uses it. */

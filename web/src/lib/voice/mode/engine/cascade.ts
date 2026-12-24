@@ -20,8 +20,8 @@ export class Cascade {
 	private pre: Float32Array[] = [];
 	/** What you say in this turn; null between turns. */
 	capture: Float32Array[] | null = null;
-	/** Words that trailed off: the rest of the thought may follow. */
-	private pendingText = "";
+	/** Words that trailed off, and the session they are for: the rest of the thought may follow. */
+	private pending: { text: string; agent: string | null } | null = null;
 	private continueTimer: ReturnType<typeof setTimeout> | undefined;
 	/** Push to talk: your turn. */
 	private manual = false;
@@ -50,7 +50,7 @@ export class Cascade {
 		this.vad = new Vad({ hangMs: voice.attention === Attention.EyesBusy ? 1100 : 900 });
 		this.pre = [];
 		this.capture = null;
-		this.pendingText = "";
+		this.pending = null;
 		proc.onaudioprocess = (e) => this.onFrame(e.inputBuffer.getChannelData(0));
 		voice.setState(voice.listenState());
 		voice.questions.askOpen();
@@ -114,6 +114,8 @@ export class Cascade {
 	private async endTurn(): Promise<void> {
 		const { voice } = this;
 		const { questions, deps } = voice;
+		// The session you talk to. Another one may be on screen by the time your words are known.
+		const agent = this.pending ? this.pending.agent : voice.agent;
 		const frames = this.capture || [];
 		this.capture = null;
 		const n = frames.reduce((s, f) => s + f.length, 0);
@@ -138,7 +140,7 @@ export class Cascade {
 		for (let i = 0; i < out.length; i++) out[i] = all[Math.floor(i * ratio)];
 		let text = "";
 		try {
-			const r = await deps.connection.speechCall("transcribe", { audio: await blobToBase64(wav(out, 16000)), mime: "audio/wav", distill: false }, voice.agent);
+			const r = await deps.connection.speechCall("transcribe", { audio: await blobToBase64(wav(out, 16000)), mime: "audio/wav", distill: false }, agent);
 			text = String(r.raw || "").trim();
 		} catch (e: any) {
 			voice.note(`Recognition failed: ${e.message}`);
@@ -146,7 +148,7 @@ export class Cascade {
 			return voice.setState(voice.listenState());
 		}
 		if (!text) return voice.setState(voice.listenState());
-		text = `${this.pendingText} ${text}`.trim();
+		text = `${this.pending?.text ?? ""} ${text}`.trim();
 		// Over pi's voice: a listening noise, a cough or pi's own echo is not a turn; pi carries on.
 		if (voice.ducked) {
 			if (isEcho(text, voice.lastSpoken) || isBackchannel(text, questions.any())) {
@@ -158,34 +160,37 @@ export class Cascade {
 		voice.heard(text);
 		// Trailing "and…" / "um": wait a moment for the rest of the thought.
 		if (incomplete(text) && !this.manual && voice.turns === Turns.Open) {
-			this.pendingText = text;
+			this.pending = { text, agent };
 			voice.setState(VoiceState.Listening);
 			this.continueTimer = setTimeout(() => {
-				const t = this.pendingText;
-				this.pendingText = "";
-				if (t) void this.handleUtterance(t);
+				const { pending } = this;
+				this.pending = null;
+				if (pending) void this.handleUtterance(pending.text, pending.agent);
 			}, 2200);
 			return;
 		}
-		this.pendingText = "";
-		await this.handleUtterance(text);
+		this.pending = null;
+		await this.handleUtterance(text, agent);
 	}
 
 	/** The cascade's own conversation logic: commands, answers to dialogs, then requests to pi. */
-	private async handleUtterance(text: string): Promise<void> {
+	private async handleUtterance(text: string, agent: string | null): Promise<void> {
 		const { voice } = this;
 		const { questions, tools, events } = voice;
 		const { connection } = voice.deps;
 		const say = (words: string) => voice.speech.speak(words);
+		/** The session changed since you said it: nothing of it is for the one on screen now. */
+		const moved = () => voice.agent !== agent;
+		const notSent = () => say("The session changed, so I didn't pass that on.");
 		questions.rememberHeard(text);
 		try {
 			const cmd = parseCommand(text);
 			if (questions.grace && cancelsGrace(text)) return questions.cancelGrace();
-			const prompts = questions.all();
 			if (cmd?.kind === CommandKind.End) return voice.close();
 			if (cmd?.kind === CommandKind.Help) return say(HELP);
 			// "Stop" stops the voice (quiet, below); only "stop pi" / "cancel that" stops pi's work.
 			if (cmd?.kind === CommandKind.StopPi) {
+				if (moved()) return notSent();
 				await tools.run("stop_pi", {});
 				return say("Stopped pi.");
 			}
@@ -201,13 +206,16 @@ export class Cascade {
 				voice.render();
 				return say("Okay, shorter.");
 			}
+			const switching = SWITCH.test(norm(text));
+			if (moved() && !switching) return notSent();
+			const prompts = moved() ? [] : questions.all();
 			if (prompts.length) {
 				const p = prompts[0];
 				if (/more options/.test(norm(text)) && p.kind === "select") return say(speakPrompt(p, ++questions.optionPage));
 				const r = answerFor(p, text);
 				if (r.needConfirm !== undefined) return say(`To be safe: say "yes, ${r.needConfirm}" to go ahead, or no.`);
 				if (!r.unclear) {
-					await connection.call("answer", { id: p.id, value: r.value }, voice.agent);
+					await connection.call("answer", { id: p.id, value: r.value }, agent);
 					return say(r.value === false ? "Okay, no." : r.value === undefined ? "Cancelled." : "Okay.");
 				}
 				if (p.kind !== "input" && text.split(" ").length < 4) return say(`Sorry. ${speakPrompt(p, questions.optionPage)}`);
@@ -217,7 +225,7 @@ export class Cascade {
 				return say((await tools.run("pi_details", { topic })).speech);
 			}
 			if (cmd?.kind === CommandKind.More) return say("That's all I have.");
-			if (/^(?:switch to|go to|open)\s+(.+)$/.test(norm(text))) {
+			if (switching) {
 				const name = norm(text).replace(SWITCH, "");
 				const r = await tools.run("switch_session", { name });
 				if (r.ambiguous) return say(`On which computer? ${r.ambiguous.map((x: { machine?: string }) => x.machine).join(", or ")}.`);
@@ -226,9 +234,10 @@ export class Cascade {
 			// A request for pi: distil it into what was meant (names grounded in the repo), then send.
 			let request = text;
 			try {
-				const d = await connection.call("distill", { raw: text }, voice.agent);
+				const d = await connection.call("distill", { raw: text }, agent);
 				if (d.text) request = d.editor || d.text;
 			} catch {}
+			if (moved()) return notSent();
 			const r = await tools.run("ask_pi", { request });
 			if (r.error) return say(`I couldn't send that: ${r.error}`);
 			events.more = [];

@@ -46,6 +46,8 @@ Split `draft.js` and the dictation part of `voice.js` into engine and screen, in
   - Keep as text while you dictate a change: the change becomes a dictation. Before, the strip vanished while the microphone stayed on, and the words were lost.
   - While the phone still asks for the microphone, a second tap does nothing (before: a second microphone), and sending or voice mode cancels the dictation (before: it started afterwards).
   - What you change in a dictation is learned from the message you send, not from the next one, nor after Undo, nor when Enter makes a new line.
+  - What you type or send while a dictation is being recognised: the recognised words are distilled again with what is in the box then. Before, they replaced what you typed, and brought back what you had sent. `sent` of the composer store waits for a message on its way.
+  - ✕ on a draft that forms: the strip says the draft is in the message box. Before, it was hidden before it showed.
 - **Differs in Chrome at width 320** (shots `dr8`, `dr10`, by 20 px of scrolling): when a struck-through point goes while the draft is scrolled to its end, Chrome's scroll anchoring now keeps the text below it in place. Before, it let the text jump. Safari has no such anchoring, or decides for itself.
 - **As before, and worth a story:** when recognising fails (the computer is offline, the session is just leaving), the strip says so and the recording is gone. Nothing offers to try again.
 - **Tests:** `test/dictation.test.ts`; the scenarios `dictating`, `asking`, `interrupting`, `drafting` and `marking` in `test/ui/live.mjs`.

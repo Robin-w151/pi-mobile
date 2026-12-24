@@ -778,6 +778,25 @@ const scenarios = {
 		assert.equal(await sent("late.bin"), 0);
 		await open("f-api");
 		assert.equal(await sent("late.bin"), 1);
+
+		// Cited while a message is on its way: only the quote stays.
+		await page.evaluate(() => {
+			live.write("Look at this");
+			live.attach("notes.bin", 10);
+		});
+		await page.waitForSelector("#attachments .file-chip");
+		await page.evaluate(() => {
+			getSelection().selectAllChildren(document.querySelector("#i-a3 .md strong"));
+			document.querySelector("#i-a3").scrollIntoView();
+		});
+		await page.waitForSelector("#citeBtn:not([hidden])");
+		await page.evaluate(() => document.querySelector("#sendBtn").click());
+		await page.waitForFunction(() => document.querySelector("#sendBtn").classList.contains("sending"));
+		await page.evaluate(() => document.querySelector("#citeBtn").click());
+		assert.match((await box())[0], /^Look at this\n\n> /);
+		await page.waitForFunction(() => !document.querySelector("#sendBtn").classList.contains("sending"));
+		await settled(page);
+		assert.match((await box())[0], /^> /);
 	},
 
 	/** `/` shows pi's commands, for a finger and for the keyboard. */
@@ -870,6 +889,7 @@ const scenarios = {
 		await page.waitForFunction(() => document.querySelector("#sheet").hidden);
 		assert.match(heard(), /^redo f-api "Check the rounding"/m);
 		say("done");
+		const redos = () => heard().match(/^redo /gm).length;
 
 		// The words have the focus before the tap ends, or the phone wouldn't bring up its keyboard.
 		const edit = async () => {
@@ -900,6 +920,27 @@ const scenarios = {
 		await page.keyboard.press("Enter");
 		assert.equal(await focus(), "Add image or file");
 		await page.tap(".sheet-close");
+
+		// Closed while a file you added is still being read: pi doesn't go back.
+		await edit();
+		await page.evaluate(() => {
+			const { readAsDataURL } = FileReader.prototype;
+			const read = new Promise((r) => (window.finishReading = r));
+			FileReader.prototype.readAsDataURL = function (file) {
+				read.then(() => readAsDataURL.call(this, file));
+			};
+			const files = new DataTransfer();
+			files.items.add(new File([new Uint8Array(10)], "c.bin"));
+			const input = document.querySelector("#sheetBody input[type=file]");
+			input.files = files.files;
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+			document.querySelector("#sheetBody .btn.primary").click();
+		});
+		await page.waitForSelector("#sheetBody .btn.primary.going");
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		await page.evaluate(() => finishReading());
+		await sleep(500);
+		assert.equal(redos(), 1);
 
 		await edit();
 		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, false]);
@@ -999,7 +1040,8 @@ const scenarios = {
 		const gap = await below();
 		assert.ok(gap >= 28 && gap <= 32, `${gap} px`);
 		await page.evaluate(() => (live.scroller().scrollTop -= 60));
-		assert.equal(await below(), gap, "scrolled a little");
+		// The pill sits on whole pixels, the text may not.
+		assert.ok(Math.abs((await below()) - gap) <= 1, "scrolled a little");
 		await page.evaluate(() => getSelection().setBaseAndExtent(document.querySelector("#i-a3 .md strong").firstChild, 0, document.querySelector("#i-a3 .md strong").firstChild, 6));
 		assert.notEqual(await below(), null, "another selection");
 		// Clicks: where the browser takes the selection away on a tap, there is nothing to come back for.
@@ -1336,6 +1378,25 @@ const scenarios = {
 		await until("done");
 		assert.equal((await now()).text, DISTILLED);
 
+		// You type on, or send, while the computer finds out what you meant: nothing typed is lost, nothing sent comes back.
+		const RAW = "um so in the report make the totals use add not subtract no wait also round to cents";
+		await page.evaluate(() => live.write(""));
+		await page.type("#input", "First");
+		await record();
+		await click("#dictBar .rec-done");
+		await until("busy");
+		await page.type("#input", " and more");
+		await until("done");
+		assert.equal((await now()).text, `First and more ${RAW}`);
+		await page.evaluate(() => live.write("Goes now"));
+		await record();
+		await click("#dictBar .rec-done");
+		await until("busy");
+		await click("#sendBtn");
+		await page.waitForFunction(() => document.querySelector("#input").value === "");
+		await until("done");
+		assert.equal((await now()).text, RAW);
+
 		await page.evaluate(() => live.write(""));
 		await record();
 		await page.evaluate(() => live.menu("Voice mode"));
@@ -1457,6 +1518,16 @@ const scenarios = {
 		await click("#dictBar .rec-done");
 		await until("done");
 		assert.equal((await now()).text, DISTILLED);
+
+		// ✕ while it forms: it is kept as text, and the strip says where.
+		await page.evaluate(() => live.write(""));
+		await page.tap("#micBtn");
+		await is("forming");
+		await click("#dictBar .rec-x");
+		await is(null);
+		await settled(page);
+		assert.match((await now()).text, /## Goal/);
+		assert.match(await page.evaluate(() => mic.words()), /^The draft is in the message box\./);
 
 		// pi loses the next one while you talk: all of it becomes a dictation.
 		await page.evaluate(() => live.write(""));
@@ -1705,6 +1776,28 @@ const scenarios = {
 		await sleep(600);
 		await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 		await until(() => phone.text("vHeard") === "the second");
+
+		// Open mic during your turn: the turn ends, and it listens again.
+		await is("paused");
+		say("hear the third");
+		await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+		await is("hearing");
+		await sleep(600);
+		await click("#vSettings");
+		await page.evaluate(() => [...document.querySelectorAll("#sheet .seg button")].find((b) => b.textContent === "Open mic").click());
+		await click(".sheet-close");
+		await until(() => phone.text("vHeard") === "the third");
+		say("done");
+		await is("listening");
+		await until(() => !speechSynthesis.speaking);
+
+		// The session changes before you finish the thought: it isn't for the other one.
+		say("hear check the totals and");
+		await talk(700);
+		await until(() => phone.text("vHeard") === "check the totals and");
+		await page.evaluate(() => window.PiMobile.openAgent("f-web"));
+		await said("The session changed, so I didn't pass that on.");
+		assert.doesNotMatch(heard(), /^send \S+ check the totals/m);
 
 		await click("#vEnd");
 		await settled(page);

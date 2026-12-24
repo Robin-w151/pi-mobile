@@ -47,6 +47,9 @@ The store listens to the connection and transcript stores for pi's events and pa
   - Basic voice speaks again after you talked over it; its speech stayed paused.
   - Changing the session ends the undo window (before, its answer went to the new session) and "pi needs you", if the new one asks nothing.
   - A sample ends with the voices sheet. The settings sheet follows the engine, and what you set by voice. The card and the session's name follow the stores.
+  - The undo window goes on when the voice model answers the same question too. Before, that answered no.
+  - Open mic chosen during your turn ends the turn in basic voice, which heard nothing after it before.
+  - Basic voice keeps the session you talked to: your words, and answers, don't go to one opened meanwhile.
   - Unpaired ends voice mode. The words of the last time no longer show when it opens.
 - **As before, and worth a story:** when the microphone ends by itself, the note says "Tap the circle to restart", but a tap only makes a sound. A voice picked while the call connects is ignored until the next call. The focus doesn't move into voice mode, and the page behind it stays reachable. With forced colours the page behind shows through it.
 - **Left in `web/src/legacy/` for story 14:** `main.js` (which `test/ui/sw.mjs` appends to), `app.js` (only the tests' hooks) and `state.svelte.ts`. With them go `share()` and the import in `routes/+layout.svelte`, and `loadScripts` in `lib/app/start.ts`: no listener depends on it any more. `old.ts`, `OldSheet.svelte`, `globals.js` and `.sheet-old` are gone already.

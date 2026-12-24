@@ -92,6 +92,8 @@ export class Questions {
 	 * tap cancel.
 	 */
 	startGrace(prompt: Prompt): void {
+		// The phone started it, and the voice model asks for it too: cancelling it would answer no.
+		if (this.grace?.prompt.id === prompt.id) return;
 		this.cancelGrace(true);
 		this.grace = { prompt, until: Date.now() + GRACE_MS, timer: setTimeout(() => this.finishGrace(true), GRACE_MS) };
 		this.voice.sound("attention");

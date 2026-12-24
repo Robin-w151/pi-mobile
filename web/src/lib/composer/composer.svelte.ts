@@ -74,6 +74,8 @@ export interface ComposerStoreInterface {
 	cite: (text: string) => void;
 	/** Sends what is in the composer to the session on screen. */
 	send: () => Promise<void>;
+	/** Waits for the message on its way, if there is one: whether it got there or not, the field is as you left it. */
+	sent: () => Promise<void>;
 	/** Sends a message (the composer's, or a draft); true once pi has it. An error is told in a toast. */
 	sendText: (text: string, images?: SentImage[], agent?: string | null, files?: SentFile[]) => Promise<boolean>;
 	/** Waits, showing Send's spinner, for files still being read. */
@@ -103,6 +105,8 @@ class ComposerStore implements ComposerStoreInterface {
 	private commands = $state.raw<{ view: TranscriptView | null; list: readonly Command[] }>({ view: null, list: [] });
 	mode = $state<Mode>(store.get(MODE_KEY) === Mode.FollowUp ? Mode.FollowUp : Mode.Steer);
 	sending = $state(false);
+	/** The message on its way, until the field is clear of it. */
+	private delivery: Promise<void> | null = null;
 	readonly attachments = new AttachmentList((why) => this.toasts.show(why, ToastLevel.Error));
 	something = $derived(!!this.draft?.open() || !!this.text.trim() || this.attachments.list.length > 0);
 	ready = $derived(this.draft?.open() ? this.draft.ready() : this.something);
@@ -183,14 +187,25 @@ class ComposerStore implements ComposerStoreInterface {
 	};
 
 	send = async (): Promise<void> => {
+		if (this.sending || this.delivery) return;
+		this.delivery = this.deliver();
+		try {
+			await this.delivery;
+		} finally {
+			this.delivery = null;
+		}
+	};
+	sent = async (): Promise<void> => {
+		await this.delivery?.catch(() => {});
+	};
+	private async deliver(): Promise<void> {
 		const { field, attachments, draft } = this;
-		if (this.sending || !field) return;
+		if (!field) return;
 		if (draft?.open()) return draft.send();
 		if (!field.value.trim() && !attachments.list.length && !attachments.isReading) return;
 		// Where you tapped Send: you may open another session while it waits below.
 		const agent = this.sessions.current;
-		// Send turns the mic off: what is in the box is what goes, and a dictation finishing later would fold the sent
-		// words into the box again.
+		// Send turns the mic off: what is in the box is what goes.
 		for (const l of [...this.listeners]) l.send?.(field.value);
 		// A file picked a moment ago may still be reading: it goes with the message, not after it.
 		await this.attachmentsRead();
@@ -199,9 +214,10 @@ class ComposerStore implements ComposerStoreInterface {
 		if (!text.trim() && !sent.length) return;
 		if (!(await this.sendText(text, attachments.images, agent, attachments.files))) return;
 		attachments.remove(sent);
-		if (field.value === text) this.write("");
+		// A quote cited meanwhile stays.
+		if (field.value.startsWith(text)) this.write(field.value.slice(text.length).trimStart());
 		else this.autosize();
-	};
+	}
 
 	sendText = async (text: string, images: SentImage[] = [], agent: string | null = this.sessions.current, files: SentFile[] = []): Promise<boolean> => {
 		const { connection, toasts } = this;

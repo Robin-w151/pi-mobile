@@ -53,7 +53,8 @@
 		going = true;
 		// A file picked a moment ago may still be read: it goes with the message.
 		await attachments.settled();
-		if (await redo({ connection, toasts }, item, agent, editOf(text, attachments))) sheet.close();
+		// Meanwhile you may have closed the sheet, the message may have left, or its only file was refused.
+		if (sheet.isOpen && !empty && !whyNot() && (await redo({ connection, toasts }, item, agent, editOf(text, attachments)))) sheet.close();
 		going = false;
 	}
 </script>

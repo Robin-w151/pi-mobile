@@ -7,8 +7,8 @@ import { getTranscriptStore } from "../transcript/transcript.svelte.ts";
 
 /**
  * Runs `load` now, and again whenever the session moves on (it does something, leaves, comes back) or its computer
- * does: one at a time, and at most once a second. Returns how to run it for another reason, e.g. Try again. Call it
- * while the component initialises; it ends with it.
+ * does: one at a time, and what happens during a load runs it again a second after it. Returns how to run it for
+ * another reason, e.g. Try again. Call it while the component initialises; it ends with it.
  */
 export function followSession(agent: string, load: () => Promise<void>): () => void {
 	const connection = getConnectionStore();

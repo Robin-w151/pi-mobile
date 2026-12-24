@@ -292,7 +292,7 @@ main#scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit
 .viewer-note { margin: 0; color: var(--d-text-2); font-size: 15px; }
 .viewer-btn { position: fixed; width: 44px; height: 44px; border-radius: 50%; background: var(--d-panel-2); color: var(--d-text); display: inline-flex; align-items: center; justify-content: center; box-shadow: var(--shadow-1); }
 .viewer-btn .i { width: 20px; height: 20px; stroke-width: 2.2; }
-.viewer-btn.close { top: calc(12px + var(--safe-t)); right: calc(12px + var(--safe-r, 0px)); }
+.viewer-btn.close { top: calc(12px + var(--safe-t)); right: 12px; }
 .viewer-btn.prev, .viewer-btn.next { bottom: calc(20px + var(--safe-b)); }
 .viewer-btn.prev { left: calc(50% - 56px); }
 .viewer-btn.prev .i { transform: scaleX(-1); }
