@@ -1,6 +1,6 @@
 # Epic 0002: Move the UI to Svelte
 
-**Status:** In progress
+**Status:** Done
 **Created:** 2026-12-23
 
 ## Summary
@@ -86,7 +86,7 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 | 12 | [Dictation and drafts](12-dictation-drafts.md) | Claude | L | 09 | Done |
 | 13 | [Voice mode](13-voice-mode.md) | Claude | L | 05, 12 | Done |
 | 14 | [Remove old scripts and update docs](14-remove-old-scripts.md) | Claude | M | 10, 11, 13 | Done |
-| 15 | [Final review and test](15-final-review-and-test.md) | Human | M | 14 | Todo |
+| 15 | [Final review and test](15-final-review-and-test.md) | Human | M | 14 | Done |
 
 **Size overview:** 1×S, 6×M, 8×L. Claude: 5×M, 8×L. Human: 1×S, 1×M. Largest risks: 07 (reading while text streams), 02 (shared by everything), 11 (could cost a pairing) and 13 (real-time audio).
 
@@ -128,11 +128,11 @@ flowchart TD
 - **Old and new side by side.** Two owners of one element would cause bugs that are hard to find, hence the ownership rule.
 - **iOS only.** Keyboard, permission prompts and audio need a real tap. They can only be tested on the phone (stories 09 and 15).
 - **Offers from other computers.** `/remote add` needs Tailscale, which the sandbox doesn't use. The final test pairs the second computer with a link instead, so offers are only covered by the `machines` shots.
-- **Realtime voice** isn't covered by the shots. It needs `test/e2e/` with a real account, or the phone.
+- **Realtime voice** isn't covered by the shots. It needs `test/e2e/` with a real account, or the phone. Story 15 finished without it: untested with a real call since the move.
 - Open question: components could get their own styles later. Decide after this epic.
 
 ## Assumptions
-- The user has a second computer to test with (confirmed). `TODO: confirm` that the iPhone can reach it over HTTPS (story 15).
+- The user has a second computer to test with (confirmed), and the iPhone can reach it over HTTPS (story 15).
 - Line numbers and sizes are from `3031b96` and will have moved.
 - Releases can happen after any story. The only one planned is before story 09.
 
