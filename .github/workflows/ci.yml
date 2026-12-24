@@ -62,7 +62,7 @@ jobs:
           name: shots
           path: shots/
           retention-days: 14
-      - name: Transcript while it changes
+      - name: What you read and write while it changes
         if: ${{ !cancelled() && steps.shots.outcome != 'skipped' }}
         run: node test/ui/live.mjs
       - name: Service worker

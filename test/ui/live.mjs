@@ -1,6 +1,6 @@
-// Checks what you read in the transcript while it changes: opened steps, selected text, the message pi is writing,
-// tools that run, the scroll position, sessions that come and go. In Chrome, against the scripted hub (fixture.ts). It
-// takes about 25 seconds.
+// Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
+// is writing, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
+// you attached, the commands, pi's questions. In Chrome, against the scripted hub (fixture.ts). It takes about 30 seconds.
 //
 //   npm run build && node test/ui/live.mjs
 //   node test/ui/live.mjs --only older --port 7961
@@ -24,9 +24,11 @@ if (!CHROME) throw new Error("no Chrome found: set CHROME=/path/to/chrome");
 const FIXTURE = fileURLToPath(new URL("./fixture.ts", import.meta.url));
 const PARALLEL = 3;
 
-/** A phone that shows the first session ("api"), and `say` for the fixture's commands. */
+/** A phone that shows the first session ("api"), `say` for the fixture's commands, and `heard` for what it printed. */
 async function start(port) {
 	const fx = spawn(process.execPath, ["--experimental-strip-types", "--no-warnings", FIXTURE, String(port)], { stdio: ["pipe", "pipe", "inherit"] });
+	let printed = "";
+	fx.stdout.on("data", (d) => (printed += d));
 	let browser;
 	const stop = async () => {
 		await browser?.close();
@@ -35,10 +37,9 @@ async function start(port) {
 	};
 	try {
 		const link = await new Promise((done, fail) => {
-			let out = "";
 			fx.on("exit", (c) => fail(new Error(`fixture exited (${c}); is port ${port} in use?`)));
-			fx.stdout.on("data", (d) => {
-				const m = /this computer: (\S+)/.exec((out += d));
+			fx.stdout.on("data", () => {
+				const m = /this computer: (\S+)/.exec(printed);
 				if (m) done(m[1]);
 			});
 		});
@@ -60,7 +61,7 @@ async function start(port) {
 			await settled(page);
 		};
 		await open("f-api");
-		return { page, errors, say, open, stop };
+		return { page, errors, say, open, stop, heard: () => printed };
 	} catch (e) {
 		await stop();
 		throw e;
@@ -82,6 +83,21 @@ function helpers() {
 		},
 		/** Where an element is on screen. */
 		top: (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top),
+		/** Text put in the message box by code, as dictation does it. */
+		write: (text) => {
+			window.PiMobile.input().value = text;
+			window.PiMobile.autosize();
+		},
+		/** Of Voice mode and Send, the ones that show. */
+		lastButton: () => ["voiceBtn", "sendBtn"].filter((id) => !document.getElementById(id).hidden).join(),
+		attach: (name, bytes) => {
+			const files = new DataTransfer();
+			files.items.add(new File([new Uint8Array(bytes)], name, { type: "application/octet-stream" }));
+			const input = document.querySelector("#fileInput");
+			input.files = files.files;
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		},
+		toasts: () => [...document.querySelectorAll(".toast")].map((t) => t.textContent),
 	};
 }
 const HELPERS = `(${helpers})()`;
@@ -364,6 +380,178 @@ const scenarios = {
 		say("renew");
 		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Nothing here yet"));
 		assert.equal(await page.$$eval("#transcript > *, #liveTools > *", (l) => l.length), 0);
+	},
+
+	/** Whatever a session does, and in another session, your text, its cursor and the focus stay. */
+	async typing({ page, say, open }) {
+		await page.type("#input", "Round the totals to cents");
+		const height = await page.evaluate(() => {
+			window.field = document.querySelector("#input");
+			field.setSelectionRange(10, 16);
+			return field.offsetHeight;
+		});
+		const kept = async (when) => {
+			const now = await page.evaluate(() => [field.isConnected, field.value, field.selectionStart, field.selectionEnd, document.activeElement?.id, field.readOnly, field.offsetHeight, live.lastButton()]);
+			assert.deepEqual(now, [true, "Round the totals to cents", 10, 16, "input", false, height, "sendBtn"], when);
+		};
+		const hint = () => page.$eval("#input", (i) => i.placeholder);
+		await kept("typed");
+		assert.equal(await hint(), "Message api");
+		say("work");
+		await page.waitForFunction(() => !document.querySelector("#workBar").hidden && document.querySelector("#workText").textContent.startsWith("Running"));
+		await kept("pi works");
+		assert.equal(await hint(), "Steer pi");
+		const seconds = await page.$eval("#workText", (t) => t.textContent);
+		await page.waitForFunction((t) => document.querySelector("#workText").textContent !== t, {}, seconds);
+		await kept("the seconds count");
+		say("ask");
+		await page.waitForSelector("#prompts .prompt");
+		await kept("pi asks");
+		assert.equal(await page.$eval("#workBar", (b) => b.hidden), true);
+		say("answer");
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+		say("done");
+		await page.waitForSelector("#t-t9 .result");
+		await kept("pi is done");
+		say("compact");
+		await page.waitForFunction(() => document.querySelector("#workBar").classList.contains("only"));
+		await kept("pi compacts");
+		await page.waitForFunction(() => document.querySelector("#workBar").hidden);
+		await kept("the transcript loaded again");
+		await open("f-web");
+		await kept("another session");
+		await open("f-api");
+		say("renew");
+		await page.waitForFunction(() => document.querySelector("#sendBtn").disabled);
+		await kept("pi is away for a moment");
+		await page.waitForFunction(() => !document.querySelector("#sendBtn").disabled && document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		await kept("a new session");
+	},
+
+	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when old code writes the text. */
+	async swapping({ page }) {
+		const state = () => page.evaluate(() => [live.lastButton(), document.activeElement?.id]);
+		await page.focus("#voiceBtn");
+		assert.deepEqual(await state(), ["voiceBtn", "voiceBtn"]);
+		const written = await page.evaluate(() => {
+			live.write("One\ntwo\nthree");
+			return [live.lastButton(), document.activeElement.id, document.querySelector("#input").offsetHeight > 80];
+		});
+		assert.deepEqual(written, ["sendBtn", "sendBtn", true], "before the call returns");
+		assert.deepEqual(await page.evaluate(() => (live.write(" "), [live.lastButton(), document.activeElement.id])), ["voiceBtn", "voiceBtn"]);
+		await page.evaluate(() => live.attach("a.bin", 10));
+		await page.waitForFunction(() => live.lastButton() === "sendBtn");
+		await page.tap("#attachments .att-x");
+		assert.equal((await state())[0], "voiceBtn");
+		await page.focus("#input");
+		await page.keyboard.type("Go on");
+		assert.deepEqual(await state(), ["sendBtn", "input"]);
+		await page.focus("#sendBtn");
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => document.querySelector("#input").value === "");
+		assert.equal((await state())[0], "voiceBtn", "sent");
+	},
+
+	/** Sending: what doesn't arrive stays, and what you sent goes where you sent it. */
+	async sending({ page, say, open }) {
+		const sent = (text) => page.evaluate((t) => [...document.querySelectorAll("#transcript .msg.user")].filter((m) => m.textContent.includes(t)).length, text);
+		const box = () => page.evaluate(() => [document.querySelector("#input").value, document.querySelectorAll("#attachments .att").length, document.querySelector("#input").readOnly, document.querySelector("#sendBtn").getAttribute("aria-label")]);
+		await page.type("#input", "Plot these");
+		await page.evaluate(() => live.attach("fail.csv", 10));
+		await page.waitForSelector("#attachments .file-chip");
+
+		// A computer whose pi-mobile knows no files.
+		await page.evaluate(() => {
+			const { features } = window.PiMobile.S;
+			for (const [id, all] of features) (window.all ??= []).push([id, all]), features.set(id, new Set([...all].filter((f) => f !== "files")));
+		});
+		await page.tap("#sendBtn");
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("runs an older pi-mobile; update it to send files")));
+		assert.deepEqual(await box(), ["Plot these", 1, false, "Send"]);
+		await page.evaluate(() => all.forEach(([id, f]) => window.PiMobile.S.features.set(id, f)));
+		assert.equal(await sent("Plot these"), 0);
+
+		await page.tap("#sendBtn");
+		await page.waitForFunction(() => document.querySelector("#sendBtn").classList.contains("sending"));
+		say("doc"); // the session goes on meanwhile
+		await page.waitForFunction(() => document.querySelectorAll(".tool-open").length > 1);
+		assert.deepEqual(await box(), ["Plot these", 1, true, "Sending…"]);
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("couldn't save fail.csv")));
+		assert.deepEqual(await box(), ["Plot these", 1, false, "Send"], "after an error");
+		await page.tap("#attachments .att-x");
+
+		// Another session is opened while a file is still being read: the message goes where you tapped Send.
+		await page.evaluate(() => {
+			live.attach("late.bin", 6 * 1024 * 1024);
+			document.querySelector("#sendBtn").click();
+			window.PiMobile.openAgent("f-web");
+		});
+		await page.waitForFunction(() => document.querySelector("#input").value === "" && !document.querySelector("#sendBtn").classList.contains("sending"));
+		await settled(page);
+		assert.equal(await sent("late.bin"), 0);
+		await open("f-api");
+		assert.equal(await sent("late.bin"), 1);
+	},
+
+	/** `/` shows pi's commands, for a finger and for the keyboard. */
+	async commands({ page, open }) {
+		const shown = () => page.$$eval("#suggest:not([hidden]) button .cmd", (l) => l.map((n) => n.textContent));
+		const state = () => page.evaluate(() => [document.querySelector("#input").value, document.activeElement?.id, document.querySelector("#suggest").hidden]);
+		await page.type("#input", "/");
+		await page.waitForSelector("#suggest:not([hidden])");
+		assert.deepEqual(await shown(), ["/review", "/compact"]);
+		await page.keyboard.type("RE");
+		assert.deepEqual(await shown(), ["/review"]);
+		await page.tap("#suggest button");
+		assert.deepEqual(await state(), ["/review ", "input", true]);
+		await page.evaluate(() => live.write(""));
+		await page.keyboard.type("/c");
+		assert.deepEqual(await shown(), ["/compact"]);
+		await open("f-web"); // asked again there
+		await page.waitForSelector("#suggest:not([hidden])");
+		for (let i = 0; i < 2; i++) {
+			await page.keyboard.down("Shift");
+			await page.keyboard.press("Tab");
+			await page.keyboard.up("Shift");
+		}
+		assert.equal(await page.evaluate(() => document.activeElement.textContent.startsWith("/compact")), true);
+		await page.keyboard.press("Enter");
+		assert.deepEqual(await state(), ["/compact ", "input", true]);
+		await page.keyboard.type("now");
+		assert.deepEqual(await state(), ["/compact now", "input", true]);
+	},
+
+	/** Several questions: one goes, here or in the terminal, and what you typed into another stays. */
+	async questions({ page, say, heard }) {
+		const cards = () => page.$$eval("#prompts .prompt .ptitle", (l) => l.map((n) => n.textContent));
+		const count = (n) => page.waitForFunction((n) => document.querySelectorAll("#prompts .prompt").length === n, {}, n);
+		const news = () => page.evaluate(() => live.toasts().filter((t) => !t.startsWith("Paired")));
+		say("ask");
+		await count(1);
+		say("type");
+		await count(2);
+		await page.type("#prompts input", "fix/cents");
+		await page.evaluate(() => {
+			window.field = document.querySelector("#prompts input");
+			field.setSelectionRange(4, 9);
+		});
+		const kept = async (when) => assert.deepEqual(await page.evaluate(() => [field.isConnected, field.value, field.selectionStart, field.selectionEnd, document.activeElement === field, field.disabled]), [true, "fix/cents", 4, 9, true, false], when);
+		say("pick");
+		await count(3);
+		await kept("another question came");
+		say("answer");
+		await count(2);
+		await kept("one was answered in the terminal");
+		assert.deepEqual(await cards(), ["What should the branch be called?", "Which branch should the PR target?"]);
+		assert.deepEqual(await news(), ["Answered in the terminal"]);
+		await page.tap("#prompts .pact.col button");
+		await count(1);
+		assert.deepEqual(await page.evaluate(() => [field.isConnected, field.value]), [true, "fix/cents"], "one was answered here");
+		await page.focus("#prompts input");
+		await page.keyboard.press("Enter");
+		await count(0);
+		assert.deepEqual(heard().match(/^answer .*/gm), ['answer f-api "main"', 'answer f-api "fix/cents"']);
+		assert.ok((await news()).length <= 1, "an answer from here is no news");
 	},
 };
 

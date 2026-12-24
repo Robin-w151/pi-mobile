@@ -78,7 +78,7 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 | 05 | [Session, model and menu sheets](05-session-sheets.md) | Claude | M | 04 | Done |
 | 06 | [Transcript](06-transcript.md) | Claude | L | 03 | Done |
 | 07 | [Streaming and running tools](07-streaming.md) | Claude | L | 06 | Done |
-| 08 | [Composer and questions](08-composer.md) | Claude | L | 04, 06 | Todo |
+| 08 | [Composer and questions](08-composer.md) | Claude | L | 04, 06 | Done |
 | 09 | [iPhone check of transcript and composer](09-iphone-check.md) | Human | S | 05, 07, 08 | Todo |
 | 10 | [Message actions, documents and Cite](10-message-actions.md) | Claude | L | 05, 09 | Todo |
 | 11 | [Computers, pairing and notifications](11-computers-pairing.md) | Claude | L | 05, 09 | Todo |

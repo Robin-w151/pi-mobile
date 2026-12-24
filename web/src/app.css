@@ -185,7 +185,7 @@ button:disabled { opacity: .45; cursor: default; }
 .i.md { width: 18px; height: 18px; }
 
 #app { display: flex; flex-direction: column; height: 100dvh; }
-/* The on-screen keyboard is up (app.js `keyboard`): the app fits above it, so the header stays and the composer
+/* The on-screen keyboard is up (lib/composer/keyboard/keyboard.ts): the app fits above it, so the header stays and the composer
    sits on the keyboard; the bottom safe-area inset belongs to the screen's edge, which the keyboard covers. */
 html.kb #app { height: calc(100dvh - var(--kb, 0px)); }
 /* The empty session's greeting gives the room to what you're typing (and pi's question, if any). */

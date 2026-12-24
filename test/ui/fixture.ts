@@ -7,7 +7,7 @@
 // dialog, `think` streams a long thinking block (as a reasoning model does) and then an answer,
 // `write` streams a long answer (Markdown, for test/ui/perf.mjs),
 // `turn` streams a message with several blocks, then runs its tool, whose output grows until `turn end` (`turn fail`),
-// `pick` a select, `done` finishes the turn, `quiet` empties the second session.
+// `pick` a select, `type` a text field; questions add up. `answer` answers the oldest in the terminal. `done` finishes the turn, `quiet` empties the second session.
 // Composer dictation longer than a chunk becomes a draft through the real drafting engine with a
 // scripted recogniser and models (set `window.PiDraftDebug = { minMs: 1500, maxMs: 2500 }` in the
 // page for short chunks). `renew` starts a new session in the first pi (as /new does), `quit` ends it.
@@ -29,7 +29,7 @@ import { createInterface } from "node:readline";
 import { Hub } from "../../src/hub.ts";
 import { HubLink } from "../../src/link.ts";
 import { listDocuments, readDocument } from "../../src/documents.ts";
-import type { AgentInfo, Item } from "../../src/protocol.ts";
+import type { AgentInfo, Item, Prompt } from "../../src/protocol.ts";
 import { DeviceStore, OfferStore, PushStore } from "../../src/store.ts";
 import { personaList } from "../../packages/pi-speech/src/personas.ts";
 import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../../packages/pi-speech/src/drafting.ts";
@@ -402,6 +402,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			}
 			if (m === "commands") return [{ name: "review", description: "Review the current diff" }, { name: "compact", description: "Compact the conversation context" }];
 			if (m === "answer") {
+				console.log(`answer ${f.info.agent} ${JSON.stringify(p.value)}`);
 				prompts.set(f.info.agent, (prompts.get(f.info.agent) ?? []).filter((x) => x.id !== p.id));
 				emit(f, { type: "prompt_end", id: p.id, by: "remote" });
 				f.info = { ...f.info, status: "working" };
@@ -680,6 +681,11 @@ async function turn(): Promise<void> {
 	emit(api, { type: "info", info: api.info });
 }
 
+/** Asks in the first session, after what it already asks. */
+function ask(p: Prompt): void {
+	prompts.set("f-api", [...(prompts.get("f-api") ?? []), p]);
+	emit(api, { type: "prompt", prompt: p });
+}
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const cmd = line.trim();
 	if (cmd === "slow") held ??= [];
@@ -694,16 +700,16 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "turn") await turn();
 	if (cmd === "turn end" || cmd === "turn fail") ending?.(cmd === "turn fail");
 	if (cmd === "ask") {
-		const p = { id: `pa${Date.now()}`, kind: "confirm", title: "Allow file change?", message: "edit wants to modify src/report.py (+12 −4)" };
-		prompts.set("f-api", [p]);
 		api.info = { ...api.info, status: "waiting" };
 		emit(api, { type: "info", info: api.info });
-		emit(api, { type: "prompt", prompt: p });
+		ask({ id: `pa${Date.now()}`, kind: "confirm", title: "Allow file change?", message: "edit wants to modify src/report.py (+12 −4)" });
 	}
-	if (cmd === "pick") {
-		const p = { id: `pp${Date.now()}`, kind: "select", title: "Which branch should the PR target?", options: ["main", "release/2026.10", "develop"] };
-		prompts.set("f-api", [p]);
-		emit(api, { type: "prompt", prompt: p });
+	if (cmd === "pick") ask({ id: `pp${Date.now()}`, kind: "select", title: "Which branch should the PR target?", options: ["main", "release/2026.10", "develop"] });
+	if (cmd === "type") ask({ id: `pt${Date.now()}`, kind: "input", title: "What should the branch be called?", placeholder: "fix/rounding" });
+	if (cmd === "answer") {
+		const [first, ...rest] = prompts.get("f-api") ?? [];
+		prompts.set("f-api", rest);
+		if (first) emit(api, { type: "prompt_end", id: first.id, by: "terminal" });
 	}
 	if (cmd === "doc") {
 		writeFileSync(docFile, PLAN.replace("- [ ] Round once", "- [x] Round once"));
@@ -772,4 +778,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | ask | pick | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off | long");
+console.log("stdin: work | think | write | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off | long");

@@ -2,6 +2,9 @@
 	import { onMount } from "svelte";
 	import "../app.css";
 	import { share } from "../legacy/state.svelte.ts";
+	import Composer from "../lib/composer/Composer.svelte";
+	import { setComposerStore } from "../lib/composer/composer.svelte.ts";
+	import Questions from "../lib/composer/questions/Questions.svelte";
 	import Banner from "../lib/connection/Banner.svelte";
 	import { setConnectionStore } from "../lib/connection/connection.svelte.ts";
 	import { setNotificationsStore } from "../lib/notifications/notifications.svelte.ts";
@@ -28,10 +31,11 @@
 	const transcript = setTranscriptStore();
 	const images = setImagesStore();
 	const notifications = setNotificationsStore();
+	const composer = setComposerStore();
 
 	// The scripts look up the elements below by ID as they load, so they start once the page is mounted.
 	onMount(() => {
-		share({ toasts, sheets, connection, sessions, transcript, images, notifications });
+		share({ toasts, sheets, connection, sessions, transcript, images, notifications, composer });
 		import("../legacy/main.js");
 	});
 </script>
@@ -85,31 +89,8 @@
 	<Transcript>
 		<button id="citeBtn" class="cite-btn" type="button" hidden aria-label="Cite: quote the selected text in your message"><svg class="i md" aria-hidden="true"><use href="#i-quote"/></svg>Cite</button>
 	</Transcript>
-	<section id="prompts" aria-live="assertive"></section>
-	<footer id="composer" hidden>
-		<div id="workBar" class="work-bar" hidden>
-			<svg class="i sparkle" aria-hidden="true"><use href="#i-sparkle"/></svg>
-			<span id="workText" class="work-text" role="status">Working</span>
-			<div class="seg" role="group" aria-label="Your next message">
-				<button id="modeSteer" aria-pressed="true" title="Interrupt after the current step">Steer</button>
-				<button id="modeQueue" aria-pressed="false" title="Wait until pi finishes">Queue</button>
-			</div>
-			<button id="stopBtn" class="stop-btn" aria-label="Stop pi"><svg class="i" aria-hidden="true"><use href="#i-stop"/></svg><span class="label">Stop</span></button>
-		</div>
-		<div id="suggest" class="suggest" hidden role="listbox" aria-label="Commands"></div>
-		<div id="attachments" class="attachments" hidden></div>
-		<section id="draftSheet" class="draft" hidden aria-labelledby="draftTitle"></section>
-		<div id="dictBar" class="dict-bar" hidden aria-live="polite"></div>
-		<div class="compose-box">
-			<button id="attachBtn" class="icon-btn attach" aria-label="Attach image or file" title="Attach image or file"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg></button>
-			<input id="fileInput" type="file" multiple hidden>
-			<textarea id="input" rows="1" placeholder="Message pi" enterkeyhint="send" autocomplete="off" aria-label="Message"></textarea>
-			<span id="draftHint" class="draft-hint" hidden></span>
-			<button id="micBtn" class="icon-btn mic" aria-label="Dictate: hold to talk, or tap to start and stop" aria-pressed="false" title="Speak instead of typing: hold to talk, or tap to start and stop"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg></button>
-			<button id="voiceBtn" class="send voice-go" aria-label="Voice mode" title="Voice mode: talk with pi hands-free" hidden><svg class="i" aria-hidden="true"><use href="#i-wave"/></svg></button>
-			<button id="sendBtn" class="send" aria-label="Send" hidden><svg class="i" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
-		</div>
-	</footer>
+	<Questions />
+	<Composer />
 </div>
 <Sheet />
 <div id="voice" class="voice" hidden role="dialog" aria-modal="true" aria-label="Voice mode">

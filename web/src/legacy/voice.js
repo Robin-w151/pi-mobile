@@ -110,7 +110,7 @@
 	const dict = { rec: null, stream: null, chunks: [], started: 0, raf: 0, last: null, busy: false, analyser: null, held: false, levels: [], mode: "dictate" };
 
 	async function startDictation(held) {
-		// While a message is on its way the mic is off (app.js sending()).
+		// While a message is on its way the mic is off (the composer store's `sending`).
 		if (dict.busy || dict.rec || Draft()?.busy() || app().S.sending) return;
 		dict.held = held;
 		dict.mode = Draft()?.refining() ? "edit" : "dictate";

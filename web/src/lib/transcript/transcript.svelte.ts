@@ -55,14 +55,14 @@ export type Empty =
 	/** The session has no messages yet. */
 	| { kind: "new" };
 
-/** What the old scripts do for the store. Each hook goes when its part of the page moves to Svelte. */
+/** What the old scripts do for the store: Cite and the sheets about a session. Story 10 removes them (docs/plans/0002-svelte-ui). */
 export interface TranscriptHooks {
 	/** The transcript was emptied, to load `agent` or because there is no session to show. */
 	cleared(agent: string | null): void;
 	/** All is drawn. */
 	loaded(): void;
-	/** An event was drawn. Without `ev`: more of the message pi is writing. */
-	event(ev?: DrawnEvent): void;
+	/** An event was drawn. */
+	event(ev: DrawnEvent): void;
 	/** What is on screen may have moved: the Cite pill follows. */
 	moved(): void;
 	/** A session's info or questions changed, or it left (`gone`). Without `ev`, any of them may have. */
@@ -447,7 +447,6 @@ class TranscriptStore implements TranscriptStoreInterface {
 		if (!live) return;
 		live.draw();
 		flushSync(); // what follows measures the page
-		this.hooks.event?.();
 		this.scroll.follow();
 	};
 }

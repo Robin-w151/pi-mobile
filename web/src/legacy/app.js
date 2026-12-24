@@ -1,17 +1,20 @@
 // pi mobile — phone client. Every API payload is sealed with NaCl secretbox under a per-device key
 // that arrived in the pairing QR's URL fragment (never sent to any server in clear).
+import { mount, unmount } from "svelte";
 import { awayLine } from "../lib/connection/away.ts";
 import { b64u, open, seal, unb64u } from "../lib/connection/crypto.ts";
 import { pushSupported } from "../lib/notifications/notifications.svelte.ts";
-import { everySecond } from "../lib/sessions/clock.ts";
 import { openSessions } from "../lib/sessions/list/open.ts";
 import { ago } from "../lib/sessions/list/sorting.ts";
-import { dotState, statusLine as statusOf, workLine } from "../lib/sessions/status.ts";
+import { dotState, statusLine as statusOf } from "../lib/sessions/status.ts";
+import { AttachmentList } from "../lib/shared/attachments/attachments.svelte.ts";
+import Attachments from "../lib/shared/attachments/Attachments.svelte";
+import { isNew } from "../lib/shared/attachments/files.ts";
 import { scrollable } from "../lib/shared/markdown/scrollable.ts";
 import { store } from "../lib/shared/storage.ts";
 import { canRedo as redoable } from "../lib/transcript/actions/redo.ts";
 import OldSheet from "./OldSheet.svelte";
-import { MODE_KEY, S, stores } from "./state.svelte.ts";
+import { S, stores } from "./state.svelte.ts";
 
 (() => {
 	const $ = (id) => document.getElementById(id);
@@ -19,7 +22,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	// ── state ──────────────────────────────────────────────────────────────────────
 	// Shared with Svelte: the stores hold it. `S` reads them under the names used here (state.svelte.ts).
-	const { sheets, connection, sessions, transcript, images, notifications } = stores;
+	const { sheets, connection, sessions, transcript, images, notifications, composer } = stores;
 	const toast = stores.toasts.show;
 	const { call, rpc, speechCall, machineName, reachable } = connection;
 	const { loadCurrent, openAgent } = transcript;
@@ -70,8 +73,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		// The app can pair again without a reload (Connect to pi): nothing of this pairing may linger.
 		transcript.clear();
 		store.set(DEVICE_KEY, null);
-		$("composer").hidden = true;
-		$("prompts").replaceChildren();
 		transcript.setEmpty({ kind: "unpaired", reason });
 	}
 
@@ -95,7 +96,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			else if (ev.type === "machine_removed") machineRemovedElsewhere(id, ev.offer);
 		},
 		state: machineStateChanged,
-		hub: () => updateSend(),
 		revoked: machineRevoked,
 	});
 	transcript.listen({
@@ -116,7 +116,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			wasOffline.add(id);
 			window.PiVoice?.onMachine?.(id, name, false);
 		} else if (st === "online" && wasOffline.delete(id)) window.PiVoice?.onMachine?.(id, name, true);
-		updateComposer();
 		// An open sheet about a session follows its computer going away and coming back.
 		sheetLive?.();
 	}
@@ -133,43 +132,27 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	// ── what follows the transcript store ──────────────────────────────────────────
 	transcript.setHooks({
-		cleared(agent) {
-			S.commands = null;
-			hideCite();
-			refreshSession();
-			renderPrompts();
-			if (!S.agents.has(agent)) updateComposer();
-		},
-		loaded() {
-			refreshSession();
-			renderPrompts();
-			updateComposer();
-			sheetLive?.();
-		},
+		cleared: hideCite,
+		loaded: () => sheetLive?.(),
 		event(ev) {
-			if (ev?.type === "item" && ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
-			refreshWork();
+			if (ev.type === "item" && ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
 		},
 		moved: placeCite,
 		sessionsChanged(ev) {
-			const here = !ev || ev.agent === S.current;
-			if (ev?.type === "gone") {
-				// Its pi may come back in a moment: nothing can be sent until then.
-				if (S.leaving.has(ev.agent)) return refreshSession();
-				sheetLive?.();
-				return;
-			}
-			if (ev?.type === "prompt") navigator.vibrate?.(200);
-			if (here && (ev?.type === "prompt" || ev?.type === "prompt_end")) renderPrompts(ev.type === "prompt_end" ? ev : undefined);
-			if (here) refreshSession();
+			// A session that left may come back in a moment (`leaving`).
+			if (ev?.type === "gone") return void (S.leaving.has(ev.agent) || sheetLive?.());
 			if (!ev || ev.type === "info") sheetLive?.(ev?.agent);
 		},
 	});
-
-	function refreshWork() {
-		const info = S.agents.get(S.current);
-		if (info && !$("workBar").hidden) $("workText").textContent = workLine(info, transcript.phase);
-	}
+	composer.setHooks({
+		draft: () => ({ open: !!window.PiDraft?.open(), ready: !!window.PiDraft?.canSend() }),
+		sendDraft: () => window.PiDraft.send(),
+		stopDictation: () => window.PiVoice?.stopDictation?.(),
+		sending(on) {
+			$("micBtn").disabled = on;
+			window.PiDraft?.sending?.(on);
+		},
+	});
 
 	// ── rendering ──────────────────────────────────────────────────────────────────
 	function el(tag, cls, text) {
@@ -202,7 +185,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		return div;
 	}
 
-	// ── header, prompts, composer ──────────────────────────────────────────────────
+	// ── sessions, in words ──────────────────────────────────────────────────
 	/** A session's name, with its computer when there are several ("api on hetzner-box"). */
 	function sessionLabel(agent) {
 		const name = agentName(agent);
@@ -216,410 +199,9 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	/** A session's status line, as everywhere (lib/sessions/status.ts). */
 	const statusLine = (info) => statusOf(info, S.prompts.get(info.agent)?.values().next().value);
 
-	/** The session on screen changed: what isn't Svelte's yet follows. */
-	function refreshSession() {
-		if (!S.agents.has(S.current)) return;
-		updateComposer();
-	}
-
-	// Elapsed times tick while something runs; the header counts its own.
-	everySecond(() => {
-		const info = S.agents.get(S.current);
-		if ((info?.status === "working" || info?.compacting) && !S.leaving.has(S.current)) $("workText").textContent = workLine(info, transcript.phase);
-	});
-
-	const answered = new Map();
-	function renderPrompts(endEv) {
-		const box = $("prompts");
-		const map = S.prompts.get(S.current) || new Map();
-		if (endEv && answered.has(endEv.id)) answered.delete(endEv.id);
-		else if (endEv && endEv.by === "terminal") toast("Answered in the terminal");
-		box.replaceChildren(...[...map.values()].map(promptNode));
-		updateComposer();
-	}
-
-	function promptNode(p) {
-		const card = el("div", "prompt");
-		card.setAttribute("role", "group");
-		card.setAttribute("aria-label", `pi asks: ${p.title}`);
-		const eyebrow = el("div", "eyebrow");
-		eyebrow.append(icon("alert"), "pi asks");
-		card.append(eyebrow, el("div", "ptitle", p.title));
-		if (p.message) card.appendChild(el("div", "pmsg", p.message));
-		const answer = async (value, btn) => {
-			card.querySelectorAll("button,input").forEach((b) => (b.disabled = true));
-			answered.set(p.id, true);
-			try {
-				await call("answer", { id: p.id, value });
-			} catch (e) {
-				answered.delete(p.id);
-				toast(e.message, "error");
-				card.querySelectorAll("button,input").forEach((b) => (b.disabled = false));
-			}
-		};
-		const act = el("div", "pact");
-		if (p.kind === "confirm") {
-			// Irreversible actions are red and say so, the same as in voice mode.
-			const destructive = !!window.PiVoiceCore?.isDestructive?.(p);
-			const yes = el("button", destructive ? "danger" : "primary", destructive ? "Yes, do it" : "Yes");
-			const no = el("button", "", "No");
-			yes.onclick = () => answer(true);
-			no.onclick = () => answer(false);
-			act.append(yes, no);
-		} else if (p.kind === "select") {
-			act.classList.add("col");
-			for (const o of p.options || []) {
-				const b = el("button");
-				b.append(el("span", "", o), icon("chev-right"));
-				b.onclick = () => answer(o);
-				act.appendChild(b);
-			}
-			const cancel = el("button", "ghost", "Cancel");
-			cancel.onclick = () => answer(undefined);
-			act.appendChild(cancel);
-		} else {
-			const input = el("input");
-			input.placeholder = p.placeholder || "";
-			input.enterKeyHint = "send";
-			card.appendChild(input);
-			const ok = el("button", "primary", "Submit");
-			const cancel = el("button", "", "Cancel");
-			ok.onclick = () => answer(input.value);
-			cancel.onclick = () => answer(undefined);
-			input.onkeydown = (e) => {
-				if (e.key === "Enter") ok.click();
-			};
-			act.append(ok, cancel);
-		}
-		card.appendChild(act);
-		const foot = el("div", "pfoot");
-		const footText = el("span", "", "Also open in the terminal · first answer wins");
-		foot.append(icon("terminal"), footText);
-		if (p.expiresAt) {
-			const tick = () => {
-				const s = Math.max(0, Math.round((p.expiresAt - Date.now()) / 1000));
-				footText.textContent = `First answer wins · times out in ${s}s`;
-				if (s > 0 && card.isConnected) setTimeout(tick, 1000);
-			};
-			tick();
-		}
-		card.appendChild(foot);
-		return card;
-	}
-
-	function updateComposer() {
-		const info = S.agents.get(S.current);
-		$("composer").hidden = !S.device || !info;
-		placeCite(); // nowhere to cite into without a composer
-		const free = !S.leaving.has(S.current) && !(S.prompts.get(S.current)?.size > 0);
-		const working = free && info?.status === "working";
-		const busy = working || (free && !!info?.compacting);
-		$("workBar").hidden = !busy;
-		// Compacting between runs: nothing to stop or steer, only what is happening.
-		$("workBar").classList.toggle("only", busy && !working);
-		if (busy) $("workText").textContent = workLine(info, transcript.phase);
-		$("modeSteer").setAttribute("aria-pressed", String(S.mode !== "followUp"));
-		$("modeQueue").setAttribute("aria-pressed", String(S.mode === "followUp"));
-		$("input").placeholder = working ? (S.mode === "followUp" ? "Queue a follow-up" : "Steer pi") : info ? `Message ${info.name}` : "Message pi";
-		$("sendBtn").disabled = S.sending || !S.online || S.leaving.has(S.current);
-		updateSend();
-	}
-
-	/**
-	 * While a message travels (large attachments take a while), Send turns into a spinner that says
-	 * "Sending…", and what is being sent holds still: the text, the attachments, + and the mic wait until
-	 * pi has it (a draft's pills and text too), so nothing typed, said or attached meanwhile is lost or sent twice.
-	 */
-	function sending(on) {
-		S.sending = on;
-		const btn = $("sendBtn");
-		btn.classList.toggle("sending", on);
-		btn.setAttribute("aria-label", on ? "Sending…" : "Send");
-		if (on) btn.setAttribute("aria-busy", "true");
-		else btn.removeAttribute("aria-busy");
-		$("input").readOnly = on;
-		$("attachBtn").disabled = on;
-		$("micBtn").disabled = on;
-		for (const x of $("attachments").querySelectorAll(".att-x")) x.disabled = on;
-		window.PiDraft?.sending?.(on);
-		updateComposer();
-	}
-
-	/**
-	 * The composer's last button: voice mode while there's nothing to send, Send once there is (text,
-	 * an image, a draft), in the same spot, so the two never show together and each is the one primary.
-	 */
-	function updateSend() {
-		const send = $("sendBtn");
-		const voice = $("voiceBtn");
-		const draft = !!window.PiDraft?.open();
-		const something = draft || !!($("input").value.trim() || S.attachments.length);
-		// While a draft is open in the composer, Send sends the draft (draft.js).
-		send.classList.toggle("ready", draft ? window.PiDraft.canSend() : something);
-		const had = document.activeElement;
-		send.hidden = !something;
-		voice.hidden = something || !S.device || !S.agents.get(S.current) || !voiceMode(S.current);
-		// Keyboard focus follows the swap instead of falling back to the page.
-		if (had === send && send.hidden) (voice.hidden ? $("input") : voice).focus({ preventScroll: true });
-		else if (had === voice && voice.hidden) send.focus({ preventScroll: true });
-	}
-
 	/** Whether voice mode can talk with this session: its computer's voice config may turn it off. */
 	function voiceMode(agent) {
 		return !S.voiceOff.has(connection.machineOf(agent));
-	}
-
-	/** After any change to the composer text, including dictation filling it in. */
-	function autosize() {
-		const t = $("input");
-		t.style.height = "auto";
-		t.style.height = `${Math.min(t.scrollHeight, window.innerHeight * 0.4)}px`;
-		updateSend();
-	}
-
-	async function send() {
-		if (S.sending) return;
-		if (window.PiDraft?.open()) return window.PiDraft.send();
-		const input = $("input");
-		if (!input.value.trim() && !S.attachments.length && !reading.size) return;
-		// Send turns the mic off: what is in the box is what goes, and a dictation finishing later would
-		// fold the sent words into the box again.
-		window.PiVoice?.stopDictation?.();
-		// A file picked a moment ago may still be reading: it goes with the message, not after it.
-		await attachmentsRead();
-		const text = input.value;
-		if (!text.trim() && !S.attachments.length) return;
-		const sent = S.attachments.slice();
-		if (!(await sendText(text, composerImages(), S.current, composerFiles()))) return;
-		if (input.value === text) input.value = "";
-		clearAttachments(sent);
-		autosize();
-		hideSuggest();
-	}
-
-	/** The images attached in the composer, as pi takes them (a draft sends them too). */
-	const composerImages = () => S.attachments.filter((a) => a.kind === "image").map((a) => ({ data: a.data, mimeType: a.mimeType }));
-	/** The other files attached in the composer; pi's computer saves them and pi reads them from there. */
-	const composerFiles = () =>
-		S.attachments.filter((a) => a.kind === "file").map((a) => ({ name: a.name, mimeType: a.mimeType, data: a.data }));
-	/** Removes the composer's attachments once sent: `sent` only, when given (others came in meanwhile). */
-	function clearAttachments(sent) {
-		// In place: a file still being read holds this list and adds itself to it.
-		const kept = sent ? S.attachments.filter((a) => !sent.includes(a)) : [];
-		S.attachments.splice(0, S.attachments.length, ...kept);
-		renderAttachments();
-		updateSend();
-	}
-
-	/** The composer's files still being read (`addFiles` with the composer's list). */
-	const reading = new Set();
-	/** Waits, showing Send's spinner, for files still being read into the composer. */
-	async function attachmentsRead() {
-		if (!reading.size) return;
-		sending(true);
-		try {
-			while (reading.size) await Promise.allSettled([...reading]);
-		} finally {
-			sending(false);
-		}
-	}
-
-	/** Sends a message to pi (the composer's text, or a draft); true once pi has it, else an error toast. */
-	async function sendText(text, images = [], agent = S.current, files = []) {
-		// An older pi-mobile ignores files: say so rather than send the message without them.
-		const machine = connection.machineOf(agent);
-		if (files.length && machine && !S.features.get(machine)?.has("files")) {
-			toast(`${connection.get(machine)?.name || "That computer"} runs an older pi-mobile; update it to send files`, "error");
-			return false;
-		}
-		sending(true);
-		try {
-			const r = await call("send", { text, images, files, mode: S.mode }, agent);
-			if (r.delivered === "steer") toast("Steering message queued");
-			else if (r.delivered === "followUp") toast("Follow-up queued");
-			else if (r.delivered === "command") toast("Command sent");
-			return true;
-		} catch (e) {
-			toast(e.message, "error");
-			return false;
-		} finally {
-			sending(false);
-		}
-	}
-
-	// ── attachments ────────────────────────────────────────────────────────────────
-	// Images are downscaled to a small JPEG; any other file goes as it is, up to these sizes (bytes).
-	// Keep them in step with ATTACHED_FILE_MAX / ATTACHED_TOTAL_MAX in src/protocol.ts: the total, images
-	// included, is what fits the hub's request limit once base64'd and sealed (×16/9).
-	const FILE_MAX = 10 * 1024 * 1024;
-	const FILES_TOTAL_MAX = 20 * 1024 * 1024;
-	// What travels: a message's own attachments in an edit (`orig`) are on pi's computer already.
-	const attachedBytes = (list) => list.reduce((n, a) => n + (a.orig !== undefined ? 0 : (a.size ?? Math.ceil((a.data.length * 3) / 4))), 0);
-	const tooMuch = (f, size, list) => {
-		if (attachedBytes(list) + size <= FILES_TOTAL_MAX) return false;
-		toast(`${f.name} doesn't fit: attachments can be 20 MB together`, "error");
-		return true;
-	};
-
-	/** Attaches picked or pasted files to `list` (the composer's, or an edit's), then `render`s it. */
-	function addFiles(files, list = S.attachments, render = renderAttachments) {
-		const done = readFiles(files, list, render);
-		if (list === S.attachments) {
-			reading.add(done);
-			done.finally(() => reading.delete(done));
-		}
-		return done;
-	}
-
-	async function readFiles(files, list, render) {
-		for (const f of files) {
-			if (f.type.startsWith("image/")) {
-				try {
-					const img = await downscale(f);
-					// Checked after the await, against what is attached by then (another pick may have added some).
-					if (!tooMuch(f, Math.ceil((img.data.length * 3) / 4), list)) list.push(img);
-					continue;
-				} catch {
-					// An image this browser can't draw (HEIC, say) goes as a file; pi's computer may read it.
-				}
-			}
-			if (f.size > FILE_MAX) {
-				toast(`${f.name} is larger than 10 MB`, "error");
-				continue;
-			}
-			if (tooMuch(f, f.size, list)) continue;
-			try {
-				const data = await base64(f);
-				if (!tooMuch(f, f.size, list)) {
-					list.push({ kind: "file", name: f.name || "file", mimeType: f.type || "application/octet-stream", size: f.size, data });
-				}
-			} catch (e) {
-				toast(`Could not read ${f.name}: ${e.message}`, "error");
-			}
-		}
-		render();
-	}
-
-	function base64(file) {
-		return new Promise((resolve, reject) => {
-			const r = new FileReader();
-			r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
-			r.onerror = () => reject(r.error || new Error("unreadable file"));
-			r.readAsDataURL(file);
-		});
-	}
-
-	function fileSize(n) {
-		if (n < 1024) return `${n} B`;
-		if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
-		return `${(n / 1024 / 1024).toFixed(1)} MB`;
-	}
-
-	/** A file's chip: icon, name and (in the composer) its size. */
-	function fileChip(name, size) {
-		const c = el("div", "file-chip");
-		const t = el("span", "file-chip-text");
-		t.appendChild(el("span", "file-chip-name", name));
-		if (size !== undefined) t.appendChild(el("span", "file-chip-size", fileSize(size)));
-		c.append(icon("file"), t);
-		return c;
-	}
-
-	function downscale(file, max = 1600) {
-		return new Promise((resolve, reject) => {
-			const url = URL.createObjectURL(file);
-			const img = new Image();
-			img.onload = () => {
-				const scale = Math.min(1, max / Math.max(img.width, img.height));
-				const c = document.createElement("canvas");
-				c.width = Math.round(img.width * scale);
-				c.height = Math.round(img.height * scale);
-				c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-				URL.revokeObjectURL(url);
-				const dataUrl = c.toDataURL("image/jpeg", 0.85);
-				resolve({ kind: "image", preview: dataUrl, data: dataUrl.split(",")[1], mimeType: "image/jpeg" });
-			};
-			img.onerror = () => reject(new Error("unsupported image"));
-			img.src = url;
-		});
-	}
-
-	/**
-	 * The strip of attachments with their remove buttons: the composer's, or an edit's (`list`, shown in
-	 * `box`, `after` called on each change). An image still loading from pi's computer has `load`.
-	 */
-	function renderAttachments(box = $("attachments"), list = S.attachments, after = updateSend) {
-		box.replaceChildren(
-			...list.map((a, i) => {
-				const w = el("div", "att");
-				const n = list.filter((b) => b.kind === a.kind).indexOf(a) + 1;
-				const several = list.filter((b) => b.kind === a.kind).length > 1;
-				let thumb;
-				if (a.kind === "file") {
-					thumb = fileChip(a.name, a.size);
-				} else {
-					thumb = el("img");
-					if (a.preview) thumb.src = a.preview;
-					else
-						a.load?.then(
-							(src) => (thumb.src = src),
-							() => thumb.classList.add("missing"),
-						);
-					thumb.alt = several ? `Attached image ${n}` : "Attached image";
-				}
-				// A 44 px target over the thumbnail's corner; the visible 24 px disc sits in its top-right.
-				const x = el("button", "att-x");
-				x.disabled = list === S.attachments && !!S.sending;
-				const face = el("span", "att-x-face");
-				face.appendChild(icon("x"));
-				x.appendChild(face);
-				x.setAttribute("aria-label", a.kind === "file" ? `Remove ${a.name}` : several ? `Remove image ${n}` : "Remove image");
-				x.onclick = () => {
-					list.splice(i, 1);
-					renderAttachments(box, list, after);
-					// The button is gone with its attachment: keep focus in the strip, or on what follows it.
-					(box.querySelectorAll(".att-x")[Math.min(i, list.length - 1)] || box.nextElementSibling)?.focus({ preventScroll: true });
-				};
-				w.append(thumb, x);
-				return w;
-			}),
-		);
-		box.hidden = !list.length;
-		after();
-	}
-
-	// ── slash command suggestions ──────────────────────────────────────────────────
-	async function suggest() {
-		const v = $("input").value;
-		const m = /^\/(\S*)$/.exec(v);
-		if (!m) return hideSuggest();
-		if (!S.commands) {
-			S.commands = [];
-			try {
-				S.commands = await call("commands");
-			} catch {}
-		}
-		const q = m[1].toLowerCase();
-		const hits = S.commands.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 30);
-		const box = $("suggest");
-		if (!hits.length) return hideSuggest();
-		box.replaceChildren(
-			...hits.map((c) => {
-				const b = el("button");
-				b.setAttribute("role", "option");
-				b.append(el("span", "cmd", `/${c.name}`), el("span", "desc", c.description));
-				b.onclick = () => {
-					$("input").value = `/${c.name} `;
-					hideSuggest();
-					$("input").focus();
-				};
-				return b;
-			}),
-		);
-		box.hidden = false;
-	}
-	function hideSuggest() {
-		$("suggest").hidden = true;
 	}
 
 	// ── sheets ─────────────────────────────────────────────────────────────────────
@@ -1119,7 +701,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		if (next === input.value) return;
 		input.value = next;
 		getSelection()?.removeAllRanges();
-		autosize();
+		composer.autosize();
 		input.focus({ preventScroll: true });
 		input.setSelectionRange(next.length, next.length);
 		input.scrollTop = input.scrollHeight;
@@ -1196,27 +778,23 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	/** An edit's attachments as pi takes them: which of the message's own it keeps, and the new ones. */
 	function editedAttachments(tray) {
-		const own = (kind) => tray.filter((a) => a.kind === kind && a.orig !== undefined).map((a) => a.orig);
-		const added = tray.filter((a) => a.orig === undefined);
-		return {
-			keepImages: own("image"),
-			keepFiles: own("file"),
-			images: added.filter((a) => a.kind === "image").map((a) => ({ data: a.data, mimeType: a.mimeType })),
-			files: added.filter((a) => a.kind === "file").map((a) => ({ name: a.name, mimeType: a.mimeType, data: a.data })),
-		};
+		const own = (kind) => tray.list.filter((a) => a.kind === kind && !isNew(a)).map((a) => a.orig);
+		return { keepImages: own("image"), keepFiles: own("file"), images: tray.images, files: tray.files };
 	}
 
 	/** Edit one of your messages (its words and attachments), then send it from where it was. */
 	function editMessageSheet(item, agent = S.current) {
 		const a = S.agents.get(agent);
 		if (!a) return;
-		let refresh;
+		let refresh = () => {};
+		let strip;
 		// The message's own files and images (they stay on pi's computer unless removed), then any added here.
-		const tray = [
+		const own = [
 			...(item.files || []).map((name, i) => ({ kind: "file", orig: i, name })),
 			...Array.from({ length: item.images || 0 }, (_, i) => ({ kind: "image", orig: i, load: images.load({ agent, id: item.id, ts: item.ts }, i) })),
 		];
-		openSheet(
+		const tray = new AttachmentList((why) => toast(why, "error"), own, () => refresh());
+		const sheet = openSheet(
 			(body) => {
 				const text = el("textarea");
 				text.value = item.text;
@@ -1226,7 +804,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 				const go = el("button", "btn primary");
 				const gone = el("p", "note sheet-gone");
 				gone.setAttribute("role", "status");
-				const empty = () => !text.value.trim() && !tray.length;
+				const empty = () => !text.value.trim() && !tray.list.length;
 				// Live: the label follows pi's state; a message that is gone can't be sent from there (the edit stays, to copy).
 				refresh = () => {
 					if (go.classList.contains("going")) return;
@@ -1239,25 +817,24 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 				go.onclick = () => (empty() ? text.focus() : redoMessage(item, text.value, agent, go, editedAttachments(tray)));
 				text.oninput = refresh;
 
-				const strip = el("div", "attachments edit-atts");
-				const draw = () => renderAttachments(strip, tray, refresh);
 				const pick = el("input");
 				pick.type = "file";
 				pick.multiple = true;
 				pick.hidden = true;
 				pick.onchange = () => {
-					addFiles([...pick.files], tray, draw);
+					tray.add([...pick.files]);
 					pick.value = "";
 				};
 				const add = el("button", "pill att-add");
 				add.type = "button";
 				add.append(icon("plus", "sm"), "Add image or file");
 				add.onclick = () => pick.click();
-				body.append(f, strip, add, pick, gone, go, el("p", "note", REDO_NOTE));
-				draw();
+				body.append(f, add, pick, gone, go, el("p", "note", REDO_NOTE));
+				strip = mount(Attachments, { target: body, anchor: add, props: { attachments: tray, class: "edit-atts" } });
 			},
 			{ title: "Edit and redo", subtitle: a.name },
 		);
+		sheet.onGone(() => unmount(strip));
 		liveSheet(refresh);
 		// Straight to the words, cursor at the end: editing is what this sheet is for.
 		const text = $("sheetBody").querySelector("textarea");
@@ -1753,111 +1330,9 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		return out.host;
 	}
 
-	// ── misc ───────────────────────────────────────────────────────────────────────
-	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-	// ── wiring ─────────────────────────────────────────────────────────────────────
-	function wire() {
-		// The composer grows and shrinks (working bar, dictation, attachments); floating controls follow it.
-		const composer = $("composer");
-		new ResizeObserver(() => document.documentElement.style.setProperty("--composer-h", `${composer.offsetHeight || 0}px`)).observe(composer);
-		wireCite();
-		$("sendBtn").onclick = send;
-		$("stopBtn").onclick = async () => {
-			try {
-				await call("abort");
-			} catch (e) {
-				toast(e.message, "error");
-			}
-		};
-		for (const [id, mode] of [
-			["modeSteer", "steer"],
-			["modeQueue", "followUp"],
-		]) {
-			$(id).onclick = () => {
-				S.mode = mode;
-				store.set(MODE_KEY, S.mode);
-				updateComposer();
-			};
-		}
-		const input = $("input");
-		input.addEventListener("input", () => {
-			autosize();
-			updateSend();
-			suggest();
-		});
-		input.addEventListener("keydown", (e) => {
-			// Enter sends on a hardware keyboard; on touch keyboards Enter inserts a newline.
-			const touch = matchMedia("(pointer: coarse)").matches;
-			if (e.key === "Enter" && !e.shiftKey && !e.isComposing && (!touch || e.metaKey || e.ctrlKey)) {
-				e.preventDefault();
-				send();
-			}
-		});
-		input.addEventListener("paste", (e) => {
-			const files = [...(e.clipboardData?.files || [])];
-			if (files.length) {
-				e.preventDefault();
-				if (!S.sending) addFiles(files);
-			}
-		});
-		$("attachBtn").onclick = () => $("fileInput").click();
-		$("fileInput").onchange = (e) => {
-			addFiles([...e.target.files]);
-			e.target.value = "";
-		};
-	}
-
-	// ── the on-screen keyboard ─────────────────────────────────────────────────────
-	// iOS doesn't shrink the layout viewport for the keyboard and keeps env(safe-area-inset-bottom) at 34 px
-	// while it is up, so the composer's bottom padding left a gap above the keyboard (its accessory bar) and
-	// the page scrolled the header away. While the keyboard is open the app takes the visible height and the
-	// composer drops the inset (`html.kb`, `--kb`). The height comes from visualViewport.
-	function keyboard(height) {
-		const open = height > 80;
-		const root = document.documentElement;
-		if (open === root.classList.contains("kb") && (!open || root.style.getPropertyValue("--kb") === `${Math.round(height)}px`)) return;
-		root.style.setProperty("--kb", `${open ? Math.round(height) : 0}px`);
-		root.classList.toggle("kb", open);
-		// iOS scrolled the page to show the field; the app now fits above the keyboard, so put it back.
-		if (open) {
-			requestAnimationFrame(() => window.scrollTo(0, 0));
-			// WebKit may reveal the field again once the keyboard has settled.
-			setTimeout(() => document.documentElement.classList.contains("kb") && window.scrollTo(0, 0), 60);
-		}
-	}
-	function watchKeyboard() {
-		// Putting the keyboard away without the accessory bar's Done: a swipe down on the transcript, as in
-		// Messages. The page fits above the keyboard and doesn't scroll as a whole, so the
-		// web view's own swipe-to-dismiss never fires; the transcript's scroller does it instead.
-		let startY = null;
-		const scroller = $("scroller");
-		scroller.addEventListener("touchstart", (e) => (startY = e.touches.length === 1 ? e.touches[0].clientY : null), { passive: true });
-		scroller.addEventListener(
-			"touchmove",
-			(e) => {
-				if (startY === null || !document.documentElement.classList.contains("kb")) return;
-				if (e.touches[0].clientY - startY > 24) {
-					startY = null;
-					document.activeElement?.blur?.();
-				}
-			},
-			{ passive: true },
-		);
-		const vv = window.visualViewport;
-		if (!vv) return;
-		const editing = () => document.activeElement?.matches?.("input, textarea, [contenteditable]") ?? false;
-		const update = () => {
-			// Pinch zoom also shrinks the visual viewport: only a keyboard over a field counts.
-			const covered = vv.scale > 1.01 || !editing() ? 0 : window.innerHeight - vv.height;
-			keyboard(covered);
-		};
-		vv.addEventListener("resize", update);
-		document.addEventListener("focusout", () => setTimeout(update, 50));
-	}
-
+	// ── start ─────────────────────────────────────────────────────────────────────
 	async function main() {
-		wire();
-		watchKeyboard();
+		wireCite();
 		// Opened from a notification: jump to that session.
 		const query = new URLSearchParams(location.search);
 		const fromPush = query.get("agent");
@@ -1905,13 +1380,14 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		voiceMode,
 		reachable,
 		openAgent,
-		autosize,
-		updateSend,
-		sendText,
-		images: composerImages,
-		files: composerFiles,
-		clearAttachments,
-		attachmentsRead,
+		// The composer, for draft.js and voice.js (until stories 12 and 13, docs/plans/0002-svelte-ui).
+		autosize: composer.autosize,
+		updateSend: composer.refresh,
+		sendText: composer.sendText,
+		images: () => composer.attachments.images,
+		files: () => composer.attachments.files,
+		clearAttachments: composer.attachments.remove,
+		attachmentsRead: composer.attachmentsRead,
 		mdNode,
 		openSheet,
 		sheetNow: () => sheets.current,
