@@ -177,9 +177,13 @@ export function incomplete(text: Text): boolean {
 	return /\b(?:and|but|or|so|because|then|also|the|a|an|to|of|in|with|for|um|uh|er|like|wait|hold on|let me think|which|that|if|when)$/.test(t);
 }
 
+/** Where speech starts or ends, as `Vad` hears it. */
+export const SpeechEdge = { Start: "start", End: "end" } as const;
+export type SpeechEdge = (typeof SpeechEdge)[keyof typeof SpeechEdge];
+
 /**
  * Energy VAD with an adaptive noise floor and hangover. Feed frame RMS values (0..1) with
- * timestamps; it reports "start" after `minSpeechMs` above threshold and "end" after `hangMs`
+ * timestamps; it reports the start after `minSpeechMs` above threshold and the end after `hangMs`
  * below. `extend(ms)` lengthens the current hangover (used when the words so far trail off).
  */
 export class Vad {
@@ -216,7 +220,7 @@ export class Vad {
 	extend(ms: number): void {
 		this.extra = ms;
 	}
-	feed(rms: number, now: number): "start" | "end" | null {
+	feed(rms: number, now: number): SpeechEdge | null {
 		const above = rms > this.threshold();
 		if (!above && !this.speaking) this.floor = this.floor * 0.95 + rms * 0.05;
 		if (above) {
@@ -225,7 +229,7 @@ export class Vad {
 			if (!this.speaking && now - this.aboveSince >= this.minSpeechMs) {
 				this.speaking = true;
 				this.extra = 0;
-				return "start";
+				return SpeechEdge.Start;
 			}
 		} else {
 			this.aboveSince = 0;
@@ -234,7 +238,7 @@ export class Vad {
 				if (now - this.belowSince >= this.hangMs + this.extra) {
 					this.speaking = false;
 					this.belowSince = 0;
-					return "end";
+					return SpeechEdge.End;
 				}
 			}
 		}
@@ -258,7 +262,7 @@ export function chunks(text: Text, max = 180): string[] {
 }
 
 /** Earcons: short, distinct, learnable. [frequency Hz, duration ms, gain] steps. */
-export const EARCONS: Record<"listen" | "heard" | "working" | "attention" | "done" | "failed" | "off", [hz: number, ms: number, gain: number][]> = {
+export const EARCONS = {
 	listen: [[880, 70, 0.18]],
 	heard: [[660, 60, 0.15], [990, 80, 0.15]],
 	working: [[523, 45, 0.05]],
@@ -266,7 +270,7 @@ export const EARCONS: Record<"listen" | "heard" | "working" | "attention" | "don
 	done: [[523, 90, 0.16], [659, 90, 0.16], [784, 140, 0.16]],
 	failed: [[440, 140, 0.18], [349, 220, 0.18]],
 	off: [[660, 70, 0.14], [440, 110, 0.14]],
-};
+} as const satisfies Record<string, readonly (readonly [hz: number, ms: number, gain: number])[]>;
 
 /**
  * Tool activity worth a listener's attention (same rule as src/voice/speech.ts SIGNIFICANT):
@@ -547,9 +551,12 @@ export class DraftUplink {
 	}
 }
 
+export const BlockKind = { Heading: "heading", Item: "item", Paragraph: "para" } as const;
+export type BlockKind = (typeof BlockKind)[keyof typeof BlockKind];
+
 /** One block of a draft. `gap`: a blank line came before it. */
 export interface MarkdownBlock {
-	kind: "heading" | "item" | "para";
+	kind: BlockKind;
 	src: string;
 	gap: boolean;
 }
@@ -561,7 +568,7 @@ export interface MarkdownBlock {
  * code block runs to its closing fence, blank lines and all. `gap`: a blank line came before it.
  */
 export function markdownBlocks(text: Text): MarkdownBlock[] {
-	const kindOf = (l: string): MarkdownBlock["kind"] => (/^#{1,6}\s/.test(l) ? "heading" : /^\s*([-*+]|\d+[.)])\s/.test(l) ? "item" : "para");
+	const kindOf = (l: string): BlockKind => (/^#{1,6}\s/.test(l) ? BlockKind.Heading : /^\s*([-*+]|\d+[.)])\s/.test(l) ? BlockKind.Item : BlockKind.Paragraph);
 	const fenceOf = (l: string) => /^\s*(`{3,}|~{3,})/.exec(l)?.[1];
 	const closes = (fence: string, l: string) => {
 		const m = /^\s*(`{3,}|~{3,})\s*$/.exec(l);
@@ -598,10 +605,10 @@ export function markdownBlocks(text: Text): MarkdownBlock[] {
 		if (f) {
 			begin(line);
 			fence = f;
-		} else if (kindOf(line) === "heading") {
+		} else if (kindOf(line) === BlockKind.Heading) {
 			begin(line);
 			flush();
-		} else if (kindOf(line) === "item" || !lines.length) begin(line);
+		} else if (kindOf(line) === BlockKind.Item || !lines.length) begin(line);
 		else lines.push(line);
 	}
 	flush();

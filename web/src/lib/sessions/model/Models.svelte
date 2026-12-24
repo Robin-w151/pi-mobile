@@ -6,7 +6,7 @@
 	import Row from "../../shared/sheet/Row.svelte";
 	import Section from "../../shared/sheet/Section.svelte";
 	import type { OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
-	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
+	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { getModelsStore, type Model } from "./models.svelte.ts";
 
@@ -37,7 +37,7 @@
 			sheet.close();
 			if (done) toasts.show(done);
 		} catch (e: any) {
-			toasts.show(e.message, "error");
+			toasts.show(e.message, ToastLevel.Error);
 		}
 	}
 	const pick = (m: Model) => choose(models.setModel(agent, m), `Switched to ${m.name}`);

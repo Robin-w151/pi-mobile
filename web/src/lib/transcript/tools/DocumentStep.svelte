@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
 	import { old } from "../../../legacy/old.ts";
-	import type { Step } from "./step.svelte.ts";
+	import { type Step, StepState } from "./step.svelte.ts";
 	import ToolStep from "./ToolStep.svelte";
 
 	/** `docs`: how many documents it changed. */
@@ -16,5 +16,5 @@
 
 <div class="tool-wrap">
 	<ToolStep {step} id="t-{step.id}" {agent} />
-	<button class="tool-open" type="button" hidden={step.state !== "ok"} aria-haspopup="dialog" aria-label={docs > 1 ? `Open documents: ${step.title}` : `Open ${step.title}`} {onclick}>Open</button>
+	<button class="tool-open" type="button" hidden={step.state !== StepState.Done} aria-haspopup="dialog" aria-label={docs > 1 ? `Open documents: ${step.title}` : `Open ${step.title}`} {onclick}>Open</button>
 </div>

@@ -1,6 +1,7 @@
 // Closing a session (`/close` in its pi): what it does there, in words, and doing it. No runes, so tests can import it.
 
 import type { AgentInfo } from "../../../../../src/protocol.ts";
+import { ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 import type { Questions } from "../rules.ts";
 
 export interface CloseText {
@@ -81,7 +82,7 @@ export async function closeSession(agent: string, stores: CloseStores, sheet: { 
 		return true;
 	} catch (e: any) {
 		sessions.stopClosing(agent);
-		toasts.show(e.message, "error");
+		toasts.show(e.message, ToastLevel.Error);
 		return false;
 	} finally {
 		sending.delete(agent);

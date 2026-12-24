@@ -2,7 +2,7 @@
 
 import type { ConnectionStoreInterface } from "../../connection/connection.svelte.ts";
 import type { SheetStoreInterface } from "../../shared/sheet/sheet.svelte.ts";
-import type { ToastsStoreInterface } from "../../shared/toasts/toasts.svelte.ts";
+import { ToastLevel, type ToastsStoreInterface } from "../../shared/toasts/toasts.svelte.ts";
 import Devices, { type PairedDevice } from "./Devices.svelte";
 import PairDevice from "./PairDevice.svelte";
 
@@ -21,10 +21,10 @@ export async function openPairing({ toasts, sheets, connection }: Stores): Promi
 		// Only a secure link: the page's own origin first, else any https one, never a plain-http loopback fallback.
 		const secure = links.map((l) => l.url).filter((url) => url.startsWith("https://"));
 		const url = secure.find((u) => u.startsWith(`${location.origin}/`)) ?? secure[0];
-		if (!url) return toasts.show("This computer has no secure address yet. Run /remote on it to set one up.", "error");
+		if (!url) return toasts.show("This computer has no secure address yet. Run /remote on it to set one up.", ToastLevel.Error);
 		sheets.open(PairDevice, { url }, { title: "Pair another device" });
 	} catch (e: any) {
-		toasts.show(e.message, "error");
+		toasts.show(e.message, ToastLevel.Error);
 	}
 }
 
@@ -36,6 +36,6 @@ export async function openDevices({ toasts, sheets, connection }: Stores): Promi
 		if (sheets.current !== from) return;
 		sheets.open(Devices, { devices }, { title: "Devices", subtitle: () => `Paired with ${connection.device?.host || "your computer"}` });
 	} catch (e: any) {
-		toasts.show(e.message, "error");
+		toasts.show(e.message, ToastLevel.Error);
 	}
 }

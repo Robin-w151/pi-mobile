@@ -5,7 +5,7 @@
 <script lang="ts">
 	import type { Snippet } from "svelte";
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
-	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
+	import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
 	import { canRedo } from "./actions/redo.ts";
 	import Empty from "./Empty.svelte";
 	import Compacting from "./live/Compacting.svelte";
@@ -36,7 +36,7 @@
 		try {
 			await transcript.loadOlder();
 		} catch (e: any) {
-			toasts.show(e.message, "error");
+			toasts.show(e.message, ToastLevel.Error);
 		} finally {
 			loadingOlder = false;
 		}

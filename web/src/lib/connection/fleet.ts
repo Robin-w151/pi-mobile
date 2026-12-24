@@ -29,7 +29,8 @@ export interface Machine {
 	lastSeen: number;
 }
 
-export type MachineState = "connecting" | "online" | "offline" | "revoked";
+export const MachineState = { Connecting: "connecting", Online: "online", Offline: "offline", Revoked: "revoked" } as const;
+export type MachineState = (typeof MachineState)[keyof typeof MachineState];
 export type MachineWithState = Machine & { state: MachineState; error: string };
 
 /** What a pairing gives: the entry for `add`. */
@@ -53,8 +54,10 @@ export interface HelloEvent {
 	client: string;
 }
 /** A hub's word about another computer: one to add, or one removed. */
+export const OfferType = { Offer: "machine_offer", Removed: "machine_removed" } as const;
+export type OfferType = (typeof OfferType)[keyof typeof OfferType];
 export interface OfferEvent {
-	type: "machine_offer" | "machine_removed";
+	type: OfferType;
 	offer: unknown;
 	agent?: undefined;
 	seq?: undefined;
@@ -122,7 +125,7 @@ export function createFleet(deps: FleetDeps) {
 	function conn(id: string): Conn {
 		let c = conns.get(id);
 		if (!c) {
-			c = { state: "connecting", hubId: null, seq: 0, clientId: null, focus: "", abort: null, backoff: 500, lastData: 0, stopped: false, error: "" };
+			c = { state: MachineState.Connecting, hubId: null, seq: 0, clientId: null, focus: "", abort: null, backoff: 500, lastData: 0, stopped: false, error: "" };
 			conns.set(id, c);
 		}
 		return c;
@@ -132,7 +135,7 @@ export function createFleet(deps: FleetDeps) {
 		if (c.state === state && c.error === error) return;
 		c.state = state;
 		c.error = error;
-		if (state === "online") {
+		if (state === MachineState.Online) {
 			const m = byId(id);
 			if (m) {
 				m.lastSeen = Date.now();
@@ -184,7 +187,7 @@ export function createFleet(deps: FleetDeps) {
 	async function call(agent: string | null, m: string, p?: unknown): Promise<any> {
 		const id = machineOf(agent);
 		if (!id) throw new Error("that pi session is no longer connected");
-		if (conn(id).state === "offline") throw new Error(`${byId(id)?.name || "That computer"} is offline`);
+		if (conn(id).state === MachineState.Offline) throw new Error(`${byId(id)?.name || "That computer"} is offline`);
 		if (!ACTIONS.has(m)) return rpc(id, "agent", { agent, m, p: p || {} });
 		// An action whose reply was lost may have reached pi: repeating it with the same params reuses its key,
 		// so pi performs it once and answers with the first result. Changed params (an edited composer) are a new action.
@@ -266,7 +269,7 @@ export function createFleet(deps: FleetDeps) {
 			}
 			if (!running || c.stopped) return;
 			c.clientId = null;
-			setState(id, "offline");
+			setState(id, MachineState.Offline);
 			await new Promise((r) => setTimeout(r, c.backoff));
 			c.backoff = Math.min(c.backoff * 2, 5000);
 		}
@@ -281,7 +284,7 @@ export function createFleet(deps: FleetDeps) {
 				c.seq = ev.seq;
 				c.clientId = ev.client;
 				c.focus = "";
-				setState(id, "online");
+				setState(id, MachineState.Online);
 				await deps.onHello?.(id, ev);
 				continue;
 			}
@@ -300,7 +303,7 @@ export function createFleet(deps: FleetDeps) {
 		const c = conn(id);
 		c.stopped = true;
 		c.abort?.abort();
-		setState(id, "revoked", reason);
+		setState(id, MachineState.Revoked, reason);
 		deps.onRevoked?.(id, reason);
 	}
 
@@ -374,7 +377,7 @@ export function createFleet(deps: FleetDeps) {
 	function watch(now = Date.now(), foreground = false): void {
 		for (const c of conns.values()) {
 			if (!c.abort) continue;
-			if (c.state === "online" && now - c.lastData > STALL_MS) c.abort.abort();
+			if (c.state === MachineState.Online && now - c.lastData > STALL_MS) c.abort.abort();
 			else if (foreground && now - c.lastData > 20_000) {
 				c.backoff = 200;
 				c.abort.abort();
@@ -391,7 +394,7 @@ export function createFleet(deps: FleetDeps) {
 		get: byId,
 		byMachine,
 		state: (id: string) => conn(id).state,
-		anyOnline: () => machines.some((m) => conn(m.id).state === "online"),
+		anyOnline: () => machines.some((m) => conn(m.id).state === MachineState.Online),
 		rpc,
 		rpcTo,
 		call,

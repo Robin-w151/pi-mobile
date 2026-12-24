@@ -6,7 +6,7 @@ import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { AgentInfo } from "../../../../src/protocol.ts";
 import { store } from "../shared/storage.ts";
 import { open, seal, unb64u } from "./crypto.ts";
-import { createFleet, Unauthorized, type Machine, type MachineEvent, type MachineState, type MachineWithState, type NewMachine } from "./fleet.ts";
+import { createFleet, Unauthorized, type Machine, type MachineEvent, MachineState, type MachineWithState, type NewMachine } from "./fleet.ts";
 
 /** The computer that serves this app (the first one paired). */
 export interface Device {
@@ -127,7 +127,7 @@ class ConnectionStore implements ConnectionStoreInterface {
 	});
 	online = $derived.by(() => {
 		const id = this.onScreen ? this.machineOf(this.onScreen) : undefined;
-		return id ? this.state(id) === "online" : this.live().anyOnline();
+		return id ? this.state(id) === MachineState.Online : this.live().anyOnline();
 	});
 
 	/** The fleet, for reading: a component or `$derived` that does runs again when the fleet changes. */
@@ -148,7 +148,7 @@ class ConnectionStore implements ConnectionStoreInterface {
 	agentsOf = (id: string) => this.live().agentsOf(id);
 	reachable = (agent: string): boolean => {
 		const id = this.machineOf(agent);
-		return !id || this.state(id) === "online" || this.state(id) === "connecting";
+		return !id || this.state(id) === MachineState.Online || this.state(id) === MachineState.Connecting;
 	};
 
 	call = (m: string, p?: unknown, agent: string | null = this.onScreen): Promise<any> => this.fleet.call(agent, m, p || {});
@@ -167,7 +167,7 @@ class ConnectionStore implements ConnectionStoreInterface {
 	 */
 	speechCall = async (m: string, p?: unknown, agent: string | null = this.onScreen): Promise<any> => {
 		const home = this.machineOf(agent);
-		const others = this.machines.filter((x) => x.id !== home && x.state === "online").map((x) => this.agentsOf(x.id)[0]);
+		const others = this.machines.filter((x) => x.id !== home && x.state === MachineState.Online).map((x) => this.agentsOf(x.id)[0]);
 		const tries = [agent, ...others].filter(Boolean) as string[];
 		let last: unknown;
 		for (const a of tries) {

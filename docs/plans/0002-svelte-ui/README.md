@@ -50,7 +50,7 @@ Replace the old scripts in the SvelteKit app with Svelte 5 components and typed 
 | `shared/` | Only what several features use: `sheet/`, `toasts/`, `icon/`, `markdown/`, `attachments/`, `storage.ts` | 01, 03, 04, 06, 08 |
 
 **Stores** follow the pattern in `AGENTS.md`, "Svelte stores":
-- The page creates every store once with `set…Store()`. Components get them with `get…Store()`.
+- The layout creates every store once with `set…Store()` (`web/src/lib/app/stores.ts`). Components get them with `get…Store()`.
 - A store that needs another one gets it in a field, like `private connection = getConnectionStore()`. The page therefore creates them in this order: first the stores that need no other (toasts, sheet), then connection, sessions, transcript, then the other features.
 - A store only calls stores created before it. Later stores, such as notifications, offers and voice mode, listen to the events of the connection and transcript stores instead.
 - The story whose components first need a store creates it. Fields that no component needs yet stay plain values in `S`.

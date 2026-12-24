@@ -5,6 +5,7 @@
 	import { openDevices, openPairing } from "../computers/pairing/open.ts";
 	import { awayLine } from "../connection/away.ts";
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
+	import { MachineState } from "../connection/fleet.ts";
 	import { getNotificationsStore, pushSupported } from "../notifications/notifications.svelte.ts";
 	import NotifyLines from "../notifications/NotifyLines.svelte";
 	import { closeSession, closeText } from "../sessions/list/close.ts";
@@ -18,7 +19,7 @@
 	import Row from "../shared/sheet/Row.svelte";
 	import Section from "../shared/sheet/Section.svelte";
 	import { getSheetStore, type OpenSheet } from "../shared/sheet/sheet.svelte.ts";
-	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
+	import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
 	import { getTranscriptStore } from "../transcript/transcript.svelte.ts";
 	import { openMenu } from "./open.ts";
 
@@ -51,7 +52,7 @@
 			// A pi that reports compaction shows it in the header and transcript; an older one only here.
 			if (!r?.reports) toasts.show("Compacting…");
 		} catch (e: any) {
-			toasts.show(e.message, "error");
+			toasts.show(e.message, ToastLevel.Error);
 		}
 	}
 	function reload() {
@@ -120,7 +121,7 @@
 <Group>
 	{#each connection.machines as m (m.id)}
 		{const count = $derived(connection.agentsOf(m.id).length)}
-		<Row title={m.name || "Computer"} sub={m.state === "online" ? `${count} session${count === 1 ? "" : "s"}` : awayLine(m)} onclick={() => old("machineSheet", m.id)}>
+		<Row title={m.name || "Computer"} sub={m.state === MachineState.Online ? `${count} session${count === 1 ? "" : "s"}` : awayLine(m)} onclick={() => old("machineSheet", m.id)}>
 			{#snippet lead()}<span class="lead dot {m.state === 'online' ? 'idle' : 'gone'}"></span>{/snippet}
 			{#snippet trail()}<Icon name="chev-right" class="trail" />{/snippet}
 		</Row>

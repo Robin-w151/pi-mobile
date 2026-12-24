@@ -3,19 +3,24 @@
 
 import type { AgentInfo } from "../../../../../src/protocol.ts";
 
-/** "status": Needs you → Working → Idle. */
-export type Sort = "status" | "recent" | "name";
+export const Sort = {
+	/** Needs you → Working → Idle. */
+	Status: "status",
+	Recent: "recent",
+	Name: "name",
+} as const;
+export type Sort = (typeof Sort)[keyof typeof Sort];
 export const SORTS: ReadonlyArray<readonly [Sort, string]> = [
-	["status", "Status"],
-	["recent", "Recent"],
-	["name", "Name"],
+	[Sort.Status, "Status"],
+	[Sort.Recent, "Recent"],
+	[Sort.Name, "Name"],
 ];
 /** The words for each `urgency`. */
 export const STATUS_WORDS = ["Needs you", "Working", "Idle"] as const;
 
 /** The sort this phone remembers, or the default. */
 export function sessionSort(saved: unknown): Sort {
-	return SORTS.find(([key]) => key === saved)?.[0] ?? "status";
+	return SORTS.find(([key]) => key === saved)?.[0] ?? Sort.Status;
 }
 
 export interface SessionGroup {
@@ -29,9 +34,9 @@ const byName = (a: AgentInfo, b: AgentInfo) => a.name.localeCompare(b.name, unde
 /** The sessions as the list shows them, without empty groups. */
 export function sessionGroups(infos: readonly AgentInfo[], sort: Sort, urgency: (info: AgentInfo) => 0 | 1 | 2): SessionGroup[] {
 	const groups =
-		sort === "status"
+		sort === Sort.Status
 			? STATUS_WORDS.map((name, u) => ({ name, sessions: infos.filter((a) => urgency(a) === u) }))
-			: [{ name: "", sessions: [...infos].sort(sort === "name" ? byName : (a, b) => (b.active || 0) - (a.active || 0) || byName(a, b)) }];
+			: [{ name: "", sessions: [...infos].sort(sort === Sort.Name ? byName : (a, b) => (b.active || 0) - (a.active || 0) || byName(a, b)) }];
 	return groups.filter((g) => g.sessions.length);
 }
 

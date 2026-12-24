@@ -1,7 +1,7 @@
 <!-- The start of a long output, which is all pi sends at first, and a button for the rest. -->
 <script lang="ts">
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
-	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
+	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 	import type { ToolResult } from "./step.svelte.ts";
 
 	const { result, agent }: { result: ToolResult; agent: string } = $props();
@@ -18,7 +18,7 @@
 		try {
 			full = (await connection.call("toolOutput", { id: result.id }, agent)).output;
 		} catch (e: any) {
-			toasts.show(e.message, "error");
+			toasts.show(e.message, ToastLevel.Error);
 		} finally {
 			loading = false;
 		}

@@ -4,6 +4,7 @@
 	import { old } from "../../../legacy/old.ts";
 	import { awayLine } from "../../connection/away.ts";
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
+	import { MachineState } from "../../connection/fleet.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
 	import Group from "../../shared/sheet/Group.svelte";
 	import Row from "../../shared/sheet/Row.svelte";
@@ -15,7 +16,7 @@
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { openNewSession, openSession, openSessions } from "./open.ts";
 	import SessionRow from "./SessionRow.svelte";
-	import { ago, sessionGroups, sessionMatches, sessionSort, SORTS, type Sort } from "./sorting.ts";
+	import { ago, sessionGroups, sessionMatches, sessionSort, SORTS, Sort } from "./sorting.ts";
 
 	const SORT_KEY = "pi-mobile-session-sort";
 
@@ -41,7 +42,7 @@
 	const shown = $derived(all.filter((a) => sessionMatches(a, query, connection.several ? connection.machineName(a.agent) : "")));
 	const groups = $derived(sessionGroups(shown, sort, sessions.urgency));
 	/** A computer that can't be reached says so, instead of its sessions silently vanishing. */
-	const away = $derived(query ? [] : connection.machines.filter((m) => m.state !== "online" && m.state !== "connecting"));
+	const away = $derived(query ? [] : connection.machines.filter((m) => m.state !== MachineState.Online && m.state !== MachineState.Connecting));
 	/** What a search found, for screen readers: the list changes without moving the focus. */
 	const found = $derived(!query ? "" : !shown.length ? "No session matches" : shown.length === 1 ? "1 session" : `${shown.length} sessions`);
 
@@ -118,7 +119,7 @@
 			{#each group.sessions as info (info.agent)}
 				<SessionRow
 					{info}
-					when={sort === "recent" && info.active ? ago(info.active, now) : ""}
+					when={sort === Sort.Recent && info.active ? ago(info.active, now) : ""}
 					onopen={() => {
 						sheet.close();
 						transcript.openAgent(info.agent);

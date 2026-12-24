@@ -2,6 +2,7 @@
 <script lang="ts">
 	import type { Item } from "../../../../../src/protocol.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
+	import { StepState } from "./step.svelte.ts";
 
 	const { item }: { item: Extract<Item, { k: "bash" }> } = $props();
 
@@ -13,7 +14,7 @@
 		<span class="ticon"><Icon name="terminal" /></span>
 		<span class="tname">You ran</span>
 		<span class="ttitle">{item.command}</span>
-		<span class={["tstate", ok ? "ok" : "err"]} aria-label={ok ? "done" : "failed"}><Icon name={ok ? "check" : "x"} /></span>
+		<span class={["tstate", ok ? StepState.Done : StepState.Failed]} aria-label={ok ? "done" : "failed"}><Icon name={ok ? "check" : "x"} /></span>
 	</summary>
 	<div class="tbody">
 		<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so it must be reachable by keyboard) -->

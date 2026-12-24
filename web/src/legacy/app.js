@@ -1363,7 +1363,7 @@ import { S, stores } from "./state.svelte.ts";
 		connect();
 	}
 
-	// What voice.js, draft.js and the page's components (+page.svelte) need from here.
+	// What voice.js, draft.js and the page's components need from here.
 	window.PiMobile = {
 		S,
 		row,

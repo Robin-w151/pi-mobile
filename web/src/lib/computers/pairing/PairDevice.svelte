@@ -1,7 +1,7 @@
 <!-- A pairing link for another device. -->
 <script lang="ts">
 	import Icon from "../../shared/icon/Icon.svelte";
-	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
+	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 
 	const { url }: { url: string } = $props();
 
@@ -11,7 +11,7 @@
 	const copy = () =>
 		navigator.clipboard.writeText(url).then(
 			() => toasts.show("Link copied"),
-			() => toasts.show("Couldn't copy: this browser didn't allow it", "error"),
+			() => toasts.show("Couldn't copy: this browser didn't allow it", ToastLevel.Error),
 		);
 </script>
 

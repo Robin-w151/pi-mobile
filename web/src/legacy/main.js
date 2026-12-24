@@ -9,5 +9,5 @@ import "./voice.js";
 // components update in place.
 if (import.meta.hot)
 	import.meta.hot.on("vite:beforeUpdate", ({ updates }) => {
-		if (updates.some((u) => u.path.endsWith("/+page.svelte"))) location.reload();
+		if (updates.some((u) => /\/(routes|lib\/app)\/|\/VoiceMode\.svelte$/.test(u.path))) location.reload();
 	});

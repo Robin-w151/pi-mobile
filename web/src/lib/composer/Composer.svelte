@@ -11,7 +11,7 @@
 	import Attachments from "../shared/attachments/Attachments.svelte";
 	import Icon from "../shared/icon/Icon.svelte";
 	import Commands from "./commands/Commands.svelte";
-	import { getComposerStore } from "./composer.svelte.ts";
+	import { getComposerStore, Mode } from "./composer.svelte.ts";
 	import { watchKeyboard } from "./keyboard/keyboard.ts";
 	import WorkBar from "./WorkBar.svelte";
 
@@ -28,7 +28,7 @@
 	const leaving = $derived(!!info && sessions.leaving.has(info.agent));
 	/** Whether pi works on something you can steer. */
 	const working = $derived(!leaving && !sessions.questions.length && info?.status === "working");
-	const placeholder = $derived(working ? (composer.mode === "followUp" ? "Queue a follow-up" : "Steer pi") : `Message ${info?.name ?? "pi"}`);
+	const placeholder = $derived(working ? (composer.mode === Mode.FollowUp ? "Queue a follow-up" : "Steer pi") : `Message ${info?.name ?? "pi"}`);
 
 	// The last button: voice mode while there's nothing to send, Send once there is, in the same spot, so the two never
 	// show together and each is the one primary. A computer's voice config may turn voice mode off.

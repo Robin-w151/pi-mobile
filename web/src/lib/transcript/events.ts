@@ -25,16 +25,25 @@ export interface Snapshot {
 /** Events that change what is known about a session, not its transcript. They apply to every session, at once. */
 export const isSessionEvent = (ev: HubEvent): boolean => ev.type === "info" || ev.type === "prompt" || ev.type === "prompt_end";
 
-/**
- * What to do with a transcript event: it belongs to a session that isn't on screen ("other"), waits for the
- * snapshot ("queue"), is in the snapshot already ("drop"), or is news ("apply").
- */
-export function route(ev: HubEvent, current: string | null, view: { agent: string; loading: boolean; n: number } | null): "other" | "queue" | "drop" | "apply" {
-	if (!view || ev.agent !== current || ev.agent !== view.agent) return "other";
+/** What to do with a transcript event. */
+export const Route = {
+	/** It belongs to a session that isn't on screen. */
+	Other: "other",
+	/** It waits for the snapshot. */
+	Queue: "queue",
+	/** It is in the snapshot already. */
+	Drop: "drop",
+	/** It is news. */
+	Apply: "apply",
+} as const;
+export type Route = (typeof Route)[keyof typeof Route];
+
+export function route(ev: HubEvent, current: string | null, view: { agent: string; loading: boolean; n: number } | null): Route {
+	if (!view || ev.agent !== current || ev.agent !== view.agent) return Route.Other;
 	// No snapshot contains notices, so none is dropped for being older than it.
-	if (ev.type === "notice") return "apply";
-	if (view.loading) return "queue";
-	return ev.n !== undefined && ev.n <= view.n ? "drop" : "apply";
+	if (ev.type === "notice") return Route.Apply;
+	if (view.loading) return Route.Queue;
+	return ev.n !== undefined && ev.n <= view.n ? Route.Drop : Route.Apply;
 }
 
 /**

@@ -5,7 +5,7 @@
 	import Icon from "../../shared/icon/Icon.svelte";
 	import Field from "../../shared/sheet/Field.svelte";
 	import type { OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
-	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
+	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { closeSession, closeText, type CloseText } from "./close.ts";
 
@@ -50,7 +50,7 @@
 			toasts.show(value ? "Renamed" : "Named after its folder again");
 			if (sheet.isOpen) onback();
 		} catch (e: any) {
-			toasts.show(e.message, "error");
+			toasts.show(e.message, ToastLevel.Error);
 		} finally {
 			saving = false;
 		}

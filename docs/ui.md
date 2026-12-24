@@ -1,6 +1,6 @@
 # Phone UI: the design system
 
-The phone app is a SvelteKit app in `web/`, built to static files with `npm run build`: the markup is in `web/src/routes/+page.svelte`, the styles in `web/src/app.css`, the stores, components and logic in `web/src/lib/`, the other scripts (plain JavaScript for now) in `web/src/legacy/`. This page is the source of truth for **how it looks and how to change it**: foundations, components, patterns, the mistakes already made once, and the checks. [design-principles.md](design-principles.md) explains **why** (who holds the phone, the voice surfaces, motion, copy) and what "done" means. Read both before changing anything in `web/`.
+The phone app is a SvelteKit app in `web/`, built to static files with `npm run build`: the page is `web/src/lib/app/SessionPage.svelte`, what lies around and over it `AppLayout.svelte` beside it, the styles in `web/src/app.css`, the stores, components and logic in `web/src/lib/`, the other scripts (plain JavaScript for now) in `web/src/legacy/`. This page is the source of truth for **how it looks and how to change it**: foundations, components, patterns, the mistakes already made once, and the checks. [design-principles.md](design-principles.md) explains **why** (who holds the phone, the voice surfaces, motion, copy) and what "done" means. Read both before changing anything in `web/`.
 
 The bar is a first-party iOS app: calm, legible at a glance, one obvious action per state, identical in light and dark, fully usable by keyboard and screen reader. A change that is correct but looks bolted on is not done.
 
@@ -85,7 +85,7 @@ Flat fills (`--panel-2`) group things; shadows are for what floats. Never use bo
 
 ### 2.5 Icons
 
-The sprite lives in `web/src/routes/+page.svelte` as `<symbol id="i-…">`. Each icon is drawn on a 24 px grid with round 1.9 px strokes and no fills. Use `<Icon name class />` (`web/src/lib/shared/icon/Icon.svelte`) in components, `icon(name, cls)` in `app.js`.
+The sprite lives in `web/src/lib/shared/icon/Sprite.svelte` as `<symbol id="i-…">`. Each icon is drawn on a 24 px grid with round 1.9 px strokes and no fills. Use `<Icon name class />` (`web/src/lib/shared/icon/Icon.svelte`) in components, `icon(name, cls)` in `app.js`.
 
 | Class | Size |
 |---|---|

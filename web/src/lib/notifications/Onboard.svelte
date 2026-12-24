@@ -4,13 +4,13 @@
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 	import Icon from "../shared/icon/Icon.svelte";
 	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
-	import { getNotificationsStore } from "./notifications.svelte.ts";
+	import { getNotificationsStore, Offer } from "./notifications.svelte.ts";
 
 	const toasts = getToastsStore();
 	const sessions = getSessionsStore();
 	const notifications = getNotificationsStore();
 
-	const homescreen = $derived(notifications.offer === "homescreen");
+	const homescreen = $derived(notifications.offer === Offer.HomeScreen);
 
 	function yes(): void {
 		const web = !homescreen;

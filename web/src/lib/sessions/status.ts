@@ -3,10 +3,13 @@
 
 import type { AgentInfo, Prompt } from "../../../../src/protocol.ts";
 
+/** The colour of the line. */
+export const StatusClass = { Waiting: "waiting", Working: "working", Idle: "" } as const;
+export type StatusClass = (typeof StatusClass)[keyof typeof StatusClass];
+
 export interface StatusLine {
 	text: string;
-	/** Its colour; "" while the session is idle. */
-	cls: "waiting" | "working" | "";
+	cls: StatusClass;
 }
 
 /** Its status dot (`.dot`): compacting between runs counts as working. */
@@ -39,14 +42,14 @@ function running(what: string, since: number | undefined, queued: boolean | unde
 
 /** One line under the session name that says what is going on. `question`: the oldest one it asks. */
 export function statusLine(info: AgentInfo, question?: Prompt, now = Date.now()): StatusLine {
-	if (question) return { text: `Needs you · ${question.title}`, cls: "waiting" };
-	if (info.status === "waiting") return { text: "Needs you in the terminal", cls: "waiting" };
-	if (info.compacting) return { text: running("Compacting context", info.compacting.since, info.queued, now), cls: "working" };
-	if (info.status === "working") return { text: running("Working", info.since, info.queued, now), cls: "working" };
+	if (question) return { text: `Needs you · ${question.title}`, cls: StatusClass.Waiting };
+	if (info.status === "waiting") return { text: "Needs you in the terminal", cls: StatusClass.Waiting };
+	if (info.compacting) return { text: running("Compacting context", info.compacting.since, info.queued, now), cls: StatusClass.Working };
+	if (info.status === "working") return { text: running("Working", info.since, info.queued, now), cls: StatusClass.Working };
 	const bits = [info.task || shortPath(info.cwd)];
 	if (info.context?.percent != null) bits.push(`${Math.round(info.context.percent)}% context`);
 	if (info.cost) bits.push(`$${info.cost.toFixed(2)}`);
-	return { text: bits.filter(Boolean).join(" · "), cls: "" };
+	return { text: bits.filter(Boolean).join(" · "), cls: StatusClass.Idle };
 }
 
 /** The work bar's line. `phase`: what pi does right now (the transcript store's). */

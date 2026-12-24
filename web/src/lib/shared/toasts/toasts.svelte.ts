@@ -2,7 +2,8 @@
 
 import { getContext, setContext } from "svelte";
 
-export type ToastLevel = "info" | "warning" | "error";
+export const ToastLevel = { Info: "info", Warning: "warning", Error: "error" } as const;
+export type ToastLevel = (typeof ToastLevel)[keyof typeof ToastLevel];
 export interface Toast {
 	readonly id: number;
 	readonly text: string;
@@ -24,10 +25,10 @@ class ToastsStore implements ToastsStoreInterface {
 
 	items = $state.raw<ReadonlyArray<Toast>>([]);
 
-	show = (text: string, level: ToastLevel = "info"): void => {
+	show = (text: string, level: ToastLevel = ToastLevel.Info): void => {
 		const toast: Toast = { id: this.nextId++, text, level };
 		this.items = [...this.items, toast];
-		setTimeout(() => this.hide(toast), level === "error" ? ERROR_SHOWN_MS : SHOWN_MS);
+		setTimeout(() => this.hide(toast), level === ToastLevel.Error ? ERROR_SHOWN_MS : SHOWN_MS);
 	};
 	private hide(toast: Toast): void {
 		this.items = this.items.filter((t) => t !== toast);

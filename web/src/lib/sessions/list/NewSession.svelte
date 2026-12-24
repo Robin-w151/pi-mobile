@@ -5,7 +5,7 @@
 	import Section from "../../shared/sheet/Section.svelte";
 	import Segmented from "../../shared/sheet/Segmented.svelte";
 	import { getSheetStore, type OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
-	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
+	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { openNewSession } from "./open.ts";
 
@@ -56,7 +56,7 @@
 			toasts.show("Starting pi…");
 		} catch (e: any) {
 			if (sessions.spawning === spawnId) sessions.setSpawning(null);
-			toasts.show(e.message, "error");
+			toasts.show(e.message, ToastLevel.Error);
 		}
 		starting = false;
 	}

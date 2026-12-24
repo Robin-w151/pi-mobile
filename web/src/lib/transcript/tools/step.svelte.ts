@@ -13,9 +13,18 @@ export interface Call {
 	args: string;
 }
 
+/** How a call goes; the names are its classes. */
+export const StepState = {
+	/** It hasn't started, as far as the phone knows. */
+	Unknown: "",
+	Running: "run",
+	Done: "ok",
+	Failed: "err",
+} as const;
+export type StepState = (typeof StepState)[keyof typeof StepState];
+
 export class Step {
-	/** Empty: it hasn't started, as far as the phone knows. */
-	state: "" | "run" | "ok" | "err";
+	state: StepState;
 	/** What it says while it runs; null before the first word and once it ended. */
 	output = $state.raw<string | null>(null);
 	result: ToolResult | null;
@@ -32,7 +41,7 @@ export class Step {
 
 	/** With `result` it is finished. Loading makes hundreds: they start as they are, because changing state costs time. */
 	constructor({ id, name, title, args }: Call, result: ToolResult | null = null) {
-		this.state = $state(result ? (result.isError ? "err" : "ok") : "");
+		this.state = $state(result ? (result.isError ? StepState.Failed : StepState.Done) : StepState.Unknown);
 		this.result = $state.raw(result);
 		this.open = $state(!!result?.isError);
 		this.id = id;
@@ -61,7 +70,7 @@ export class Step {
 	}
 
 	start(): void {
-		this.state = "run";
+		this.state = StepState.Running;
 	}
 	/** Its output so far. The first words open it. */
 	say(output: string): void {
@@ -70,13 +79,13 @@ export class Step {
 	}
 	/** It ended; what came out follows with `finish`. What it said while it ran closes, unless the reader opened it. */
 	end(failed: boolean): void {
-		this.state = failed ? "err" : "ok";
+		this.state = failed ? StepState.Failed : StepState.Done;
 		this.output = null;
 		this.open = failed || (this.open && this.kept);
 	}
 	/** What came out. A failure opens it. */
 	finish(result: ToolResult): void {
-		this.state = result.isError ? "err" : "ok";
+		this.state = result.isError ? StepState.Failed : StepState.Done;
 		this.output = null;
 		this.result = result;
 		if (result.isError) this.open = true;

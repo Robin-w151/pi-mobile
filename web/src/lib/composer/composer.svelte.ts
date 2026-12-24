@@ -11,13 +11,14 @@ import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 import { AttachmentList, type SentFile, type SentImage } from "../shared/attachments/attachments.svelte.ts";
 import type { Attachment } from "../shared/attachments/files.ts";
 import { store } from "../shared/storage.ts";
-import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
+import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
 import { getTranscriptStore, type SessionEvent, type TranscriptView } from "../transcript/transcript.svelte.ts";
 
 const MODE_KEY = "pi-mobile-mode";
 
 /** While pi works, a message interrupts it after the current step or waits until it finishes. */
-export type Mode = "steer" | "followUp";
+export const Mode = { Steer: "steer", FollowUp: "followUp" } as const;
+export type Mode = (typeof Mode)[keyof typeof Mode];
 export interface Command {
 	name: string;
 	description: string;
@@ -86,9 +87,9 @@ class ComposerStore implements ComposerStoreInterface {
 	private text = $state("");
 	private draft = $state.raw({ open: false, ready: false });
 	private commands = $state.raw<{ view: TranscriptView | null; list: readonly Command[] }>({ view: null, list: [] });
-	mode = $state<Mode>(store.get(MODE_KEY) === "followUp" ? "followUp" : "steer");
+	mode = $state<Mode>(store.get(MODE_KEY) === Mode.FollowUp ? Mode.FollowUp : Mode.Steer);
 	sending = $state(false);
-	readonly attachments = new AttachmentList((why) => this.toasts.show(why, "error"));
+	readonly attachments = new AttachmentList((why) => this.toasts.show(why, ToastLevel.Error));
 	something = $derived(this.draft.open || !!this.text.trim() || this.attachments.list.length > 0);
 	ready = $derived(this.draft.open ? this.draft.ready : this.something);
 	suggestions = $derived.by((): readonly Command[] => {
@@ -176,18 +177,18 @@ class ComposerStore implements ComposerStoreInterface {
 		// An older pi-mobile ignores files: say so rather than send the message without them.
 		const machine = connection.machineOf(agent);
 		if (files.length && machine && !connection.features.get(machine)?.has("files")) {
-			toasts.show(`${connection.get(machine)?.name || "That computer"} runs an older pi-mobile; update it to send files`, "error");
+			toasts.show(`${connection.get(machine)?.name || "That computer"} runs an older pi-mobile; update it to send files`, ToastLevel.Error);
 			return false;
 		}
 		this.setSending(true);
 		try {
 			const r = await connection.call("send", { text, images, files, mode: this.mode }, agent);
-			if (r.delivered === "steer") toasts.show("Steering message queued");
-			else if (r.delivered === "followUp") toasts.show("Follow-up queued");
+			if (r.delivered === Mode.Steer) toasts.show("Steering message queued");
+			else if (r.delivered === Mode.FollowUp) toasts.show("Follow-up queued");
 			else if (r.delivered === "command") toasts.show("Command sent");
 			return true;
 		} catch (e: any) {
-			toasts.show(e.message, "error");
+			toasts.show(e.message, ToastLevel.Error);
 			return false;
 		} finally {
 			this.setSending(false);
@@ -214,7 +215,7 @@ class ComposerStore implements ComposerStoreInterface {
 			return true;
 		} catch (e: any) {
 			this.answered.delete(id);
-			this.toasts.show(e.message, "error");
+			this.toasts.show(e.message, ToastLevel.Error);
 			return false;
 		}
 	};

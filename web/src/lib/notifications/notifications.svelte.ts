@@ -19,7 +19,8 @@ export interface Push {
 }
 
 /** What the offer says: turn notifications on, or first add the app to the Home Screen (iPhone Safari). */
-export type Offer = "web" | "homescreen";
+export const Offer = { Web: "web", HomeScreen: "homescreen" } as const;
+export type Offer = (typeof Offer)[keyof typeof Offer];
 
 export interface NotificationsStoreInterface {
 	readonly push: Readonly<Push>;
@@ -76,9 +77,9 @@ class NotificationsStore implements NotificationsStoreInterface {
 	/** Only where notifications can work, or how to get there. */
 	private offerNow(): Offer | null {
 		if (store.get(OFFERED_KEY)) return null;
-		if (pushSupported()) return !this.on && Notification.permission !== "denied" ? "web" : null;
+		if (pushSupported()) return !this.on && Notification.permission !== "denied" ? Offer.Web : null;
 		// iPhone Safari offers Web Push only to Home Screen apps: lead the user there.
-		return /iP(hone|ad|od)/.test(navigator.userAgent) && !("standalone" in navigator && navigator.standalone) ? "homescreen" : null;
+		return /iP(hone|ad|od)/.test(navigator.userAgent) && !("standalone" in navigator && navigator.standalone) ? Offer.HomeScreen : null;
 	}
 
 	setPush = (change: Partial<Push>): void => {

@@ -6,8 +6,8 @@ import type { CompactReason, HubEvent } from "../../../../src/protocol.ts";
 import { getConnectionStore, type HubReply } from "../connection/connection.svelte.ts";
 import { Unauthorized } from "../connection/fleet.ts";
 import { getSessionsStore } from "../sessions/sessions.svelte.ts";
-import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
-import { afterSnapshot, answerFor, grow, isSessionEvent, route, streamOf, toolEnded, toolStarted, writing, type RunningTool, type Snapshot } from "./events.ts";
+import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
+import { afterSnapshot, answerFor, grow, isSessionEvent, route, Route, type RunningTool, type Snapshot, streamOf, toolEnded, toolStarted, writing } from "./events.ts";
 import { ItemList, type Page } from "./items.svelte.ts";
 import type { LiveMessage } from "./live/live.svelte.ts";
 import { tokenCount } from "./messages/words.ts";
@@ -294,7 +294,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 		try {
 			const hub = await connection.askHub(id);
 			if (hub.protocol !== undefined && hub.protocol !== PROTOCOL) {
-				this.toasts.show(`${hub.host} runs a different pi-mobile version; update it to use it here`, "warning");
+				this.toasts.show(`${hub.host} runs a different pi-mobile version; update it to use it here`, ToastLevel.Warning);
 				return;
 			}
 			const mine = new Set(hub.agents.map((a) => a.agent));
@@ -315,7 +315,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 			this.hooks.sessionsChanged?.();
 		} catch (e: any) {
 			if (e instanceof Unauthorized) return;
-			this.toasts.show(`Sync failed: ${e.message}`, "error");
+			this.toasts.show(`Sync failed: ${e.message}`, ToastLevel.Error);
 		}
 	};
 
@@ -325,7 +325,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 		this.sessions.remove(agent);
 		const closed = this.sessions.stopClosing(agent);
 		if (agent === this.sessions.current) {
-			if (!closed) this.toasts.show("That pi session stopped sharing", "warning");
+			if (!closed) this.toasts.show("That pi session stopped sharing", ToastLevel.Warning);
 			this.leaveMissing();
 		}
 		this.hooks.sessionsChanged?.({ type: "gone", agent });
@@ -357,13 +357,13 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (sessions.stopClosing(agent)) this.toasts.show(`${sessions.agents.get(agent)?.name || "pi"} started a new session: it's the last pi there`);
 		}
 		switch (route(ev, sessions.current, this.view)) {
-			case "other":
-				if (ev.type === "notice" && ev.level !== "info") this.toasts.show(`${sessions.agents.get(agent)?.name || "pi"}: ${ev.text}`, ev.level);
+			case Route.Other:
+				if (ev.type === "notice" && ev.level !== ToastLevel.Info) this.toasts.show(`${sessions.agents.get(agent)?.name || "pi"}: ${ev.text}`, ev.level);
 				return;
-			case "queue":
+			case Route.Queue:
 				this.view?.pending.push(ev);
 				return;
-			case "apply":
+			case Route.Apply:
 				this.applyAgentEvent(ev);
 		}
 	}

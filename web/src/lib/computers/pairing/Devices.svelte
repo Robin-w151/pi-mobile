@@ -14,7 +14,7 @@
 	import Group from "../../shared/sheet/Group.svelte";
 	import Row from "../../shared/sheet/Row.svelte";
 	import { getSheetStore, type OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
-	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
+	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 	import { openDevices } from "./open.ts";
 
 	const { devices, sheet }: { devices: PairedDevice[]; sheet: OpenSheet } = $props();
@@ -29,7 +29,7 @@
 	async function revoke(device: PairedDevice) {
 		if (!confirm(`Revoke ${device.name}? It loses access immediately.`)) return;
 		const mine = device.id === here;
-		await connection.rpc("revoke", { ids: [device.id] }).catch((e) => toasts.show(e.message, "error"));
+		await connection.rpc("revoke", { ids: [device.id] }).catch((e) => toasts.show(e.message, ToastLevel.Error));
 		if (mine) {
 			sheet.close();
 			return old("unpaired", "You revoked this device");

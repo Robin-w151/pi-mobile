@@ -10,7 +10,7 @@
 	import { getModelsStore } from "../model/models.svelte.ts";
 	import { openModels } from "../model/open.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
-	import { shortModel, statusLine, type StatusLine } from "../status.ts";
+	import { shortModel, StatusClass, statusLine, type StatusLine } from "../status.ts";
 
 	const toasts = getToastsStore();
 	const sheets = getSheetStore();
@@ -23,15 +23,15 @@
 	/** Its pi may be starting a new session: the last status is no longer true. */
 	const leaving = $derived(!!info && sessions.leaving.has(info.agent));
 	const line = $derived.by((): StatusLine => {
-		if (!info) return { text: connection.several ? `${connection.machines.length} computers` : connection.device?.host || "", cls: "" };
-		return leaving ? { text: "Reconnecting…", cls: "" } : statusLine(info, sessions.questions[0]);
+		if (!info) return { text: connection.several ? `${connection.machines.length} computers` : connection.device?.host || "", cls: StatusClass.Idle };
+		return leaving ? { text: "Reconnecting…", cls: StatusClass.Idle } : statusLine(info, sessions.questions[0]);
 	});
 	/** With several computers, the one this session runs on. */
 	const where = $derived(info && connection.several ? connection.machineName(info.agent) : "");
 
 	// Only the visible line counts the seconds: a screen reader would read a changing button name again and again.
 	let seconds = $state(0);
-	const counting = $derived(!leaving && line.cls === "working");
+	const counting = $derived(!leaving && line.cls === StatusClass.Working);
 	const shown = $derived.by(() => {
 		void seconds;
 		const text = info && counting ? statusLine(info).text : line.text;
