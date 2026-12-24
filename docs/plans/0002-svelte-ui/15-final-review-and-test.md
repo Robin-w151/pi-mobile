@@ -101,6 +101,10 @@ On the iPhone, in the Home Screen app, unless noted.
 | T33 | 12 | Dictate for over 30 seconds until the draft shows, finish, then tap **Edit as text** | The keyboard comes up in the draft's text | |
 | T34 | 12 | Dictate, let another app take the microphone (e.g. a call), go back and tap ✓ | What you said until then becomes the message | |
 | T35 | 12 | Dictate, switch session while recording, then tap ✓ | The recording goes on, and the text lands in the message box | |
+| T36 | 13 | Start voice mode. While pi speaks, talk over it, then say "mm-hmm" over its next answer. | Your words make it quiet at once, and it stops. After "mm-hmm" it goes on. | |
+| T37 | 13 | Repeat T36 with the basic engine (T23) | It stops, and its next answer is spoken again | |
+| T38 | 13 | In voice mode, press play/pause on a headset. Then leave the phone alone for two minutes. | The headset works like a tap on the circle, and the screen stays on | |
+| T39 | 13 | Tap **Voice mode** and end it at once, while it says it is connecting | The iPhone's microphone sign goes off, and nothing speaks afterwards | |
 
 #### 5. Outcome
 - **Pass:** set this story and the epic's Status to Done, and delete `~/tmp-pi-mobile`.

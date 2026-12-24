@@ -1,7 +1,6 @@
 <!-- The menu: the session on screen, notifications, voice, computers and devices. -->
 <script lang="ts">
 	import { MediaQuery } from "svelte/reactivity";
-	import { old, oldPersona } from "../../legacy/old.ts";
 	import { getOffersStore } from "../computers/offers/offers.svelte.ts";
 	import { openAddComputer, openComputer } from "../computers/open.ts";
 	import { unpaired } from "../computers/pairing/connect.ts";
@@ -25,6 +24,9 @@
 	import { getSheetStore, type OpenSheet } from "../shared/sheet/sheet.svelte.ts";
 	import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
 	import { getTranscriptStore } from "../transcript/transcript.svelte.ts";
+	import { getVoiceModeStore } from "../voice/mode/voice-mode.svelte.ts";
+	import { openVoices } from "../voice/settings/open.ts";
+	import { getVoicesStore } from "../voice/settings/voices.svelte.ts";
 	import { openMenu } from "./open.ts";
 
 	const { sheet }: { sheet: OpenSheet } = $props();
@@ -37,15 +39,17 @@
 	const transcript = getTranscriptStore();
 	const notifications = getNotificationsStore();
 	const offers = getOffersStore();
+	const voiceMode = getVoiceModeStore();
+	const voices = getVoicesStore();
 	const stores = { toasts, sheets, connection, sessions, models };
 
 	const info = $derived(sessions.session);
 	const machine = $derived(connection.machineOf(sessions.current));
 	const documents = $derived(hasDocuments(connection, sessions.current));
 	/** Its computer's voice config allows voice mode. */
-	const voiceMode = $derived(!!info && !!machine && !connection.voiceOff.has(machine));
+	const canTalk = $derived(!!info && !!machine && !connection.voiceOff.has(machine));
 	const closing = $derived(info && closeText(info, { connection }));
-	const persona = oldPersona();
+	const persona = $derived(voices.current);
 	/** Narrow screens hide the header's model chip (`.model-btn` in app.css), so the menu offers it. */
 	const narrow = new MediaQuery("(max-width: 300px)");
 
@@ -70,7 +74,7 @@
 	}
 	function startVoiceMode() {
 		sheet.close();
-		old("startVoiceMode");
+		voiceMode.start();
 	}
 	async function unpair() {
 		sheet.close();
@@ -121,12 +125,12 @@
 <Section text="Voice" />
 <Group>
 	<!-- The same as the composer's voice button, for when there's text in the composer. -->
-	{#if voiceMode}<Row lead="wave" title="Voice mode" sub="Talk with {info?.name} hands-free" onclick={startVoiceMode} />{/if}
+	{#if canTalk}<Row lead="wave" title="Voice mode" sub="Talk with {info?.name} hands-free" onclick={startVoiceMode} />{/if}
 	<Row
 		lead="voice"
 		title={persona ? persona.name : "Choose a voice"}
 		sub={persona ? `${persona.blurb} · how pi sounds in voice mode` : "How pi sounds in voice mode"}
-		onclick={() => old("voiceSheet")}
+		onclick={() => openVoices({ sheets, toasts, voices })}
 	/>
 </Group>
 

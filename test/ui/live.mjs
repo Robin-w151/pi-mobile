@@ -2,7 +2,8 @@
 // is writing, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
 // you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
-// whatever happens while you talk. In Chrome, against the scripted hub (fixture.ts). It takes about a minute.
+// whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
+// against the scripted hub (fixture.ts). It takes about a minute and a half.
 //
 //   npm run build && node test/ui/live.mjs
 //   node test/ui/live.mjs --only older --port 7961
@@ -123,6 +124,10 @@ function microphone() {
 		asking: false,
 		allow: () => {},
 		on: () => mic.streams.filter((s) => s.getTracks().some((t) => t.readyState === "live")).length,
+		/** Voice mode's scenarios: silence, until you talk. */
+		quiet: false,
+		mouths: [],
+		talk: (on) => mic.mouths.forEach((m) => (m.gain.value = on ? 1 : 0)),
 		/** The phone gives the microphone to something else. */
 		take: () => mic.streams.at(-1).getTracks().forEach((t) => t.stop()),
 	});
@@ -136,7 +141,10 @@ function microphone() {
 		level.gain.value = depth.gain.value = 0.15;
 		syllables.frequency.value = 4;
 		syllables.connect(depth).connect(level.gain);
-		voice.connect(level).connect(out);
+		const mouth = c.createGain();
+		if (mic.quiet) mouth.gain.value = depth.gain.value = 0;
+		mic.mouths.push(mouth);
+		voice.connect(level).connect(mouth).connect(out);
 		voice.start();
 		syllables.start();
 		mic.streams.push(out.stream);
@@ -175,6 +183,157 @@ function dictation(page) {
 		now: () => page.evaluate(() => mic.now()),
 		until: (kind) => page.waitForFunction((k) => mic.now().strip === k, {}, kind),
 		/** Click: the strip moves the button. */
+		click: (selector) => page.$eval(selector, (b) => b.click()),
+	};
+}
+/** For the pages, after `microphone`: the rest of what voice mode uses, and a realtime call the scenarios play the other end of. */
+function headset() {
+	const { log } = mic;
+	mic.quiet = true;
+	const phone = (window.phone = {
+		/** Wake locks held. While `slowLock` is set, the next one comes with `lock`. */
+		locks: 0,
+		slowLock: false,
+		lock: () => {},
+		/** Every audio element, and what the headset's buttons do. */
+		audios: [],
+		buttons: {},
+		/** What the phone's own voice was given to say. */
+		spoken: [],
+		calls: [],
+		/** How loud pi's voice was set, and when. */
+		volumes: [],
+		/** What was sent to the realtime model, and when. */
+		sent: [],
+		/** The realtime model says something. */
+		hear: (...events) => events.forEach((e) => phone.calls.at(-1).channel.onmessage?.({ data: JSON.stringify(e) })),
+		/** pi's voice starts, and goes on. */
+		speak: (words) => phone.hear({ type: "response.created" }, { type: "output_audio_buffer.started" }, { type: "response.output_audio_transcript.delta", delta: words }),
+		/** ...and ends. */
+		finish: (words) => phone.hear({ type: "response.output_audio_transcript.done", transcript: words }, { type: "response.done", response: { status: "completed" } }, { type: "output_audio_buffer.stopped" }),
+		/** The words of your last turn. */
+		words: (transcript) => phone.hear({ type: "conversation.item.input_audio_transcription.completed", transcript }),
+		drop: () => {
+			const call = phone.calls.at(-1);
+			call.connectionState = "failed";
+			call.onconnectionstatechange?.();
+		},
+		count: (type) => phone.sent.filter((e) => e.type === type).length,
+		/** What voice mode was told about pi, by words in it. */
+		told: (words) => phone.sent.filter((e) => e.item?.content?.[0].text.includes(words)).length,
+		state: () => document.querySelector("#voice").dataset.state,
+		text: (id) => document.getElementById(id).textContent,
+		card: () => (document.querySelector("#vAsk").hidden ? null : document.querySelector("#vAsk").innerText.split("\n").filter(Boolean)),
+		press: (words) => [...document.querySelectorAll("#vAsk button")].find((b) => b.textContent === words).click(),
+		/** What of the phone voice mode still has. */
+		has: () => ({
+			open: !document.querySelector("#voice").hidden || document.body.classList.contains("voice-on"),
+			microphones: mic.on(),
+			locks: phone.locks,
+			calls: phone.calls.filter((c) => c.connectionState !== "closed").length,
+			audio: phone.audios.filter((a) => !a.paused).length,
+			buttons: Object.keys(phone.buttons).filter((a) => phone.buttons[a] && a !== "voiceactivity").sort().join(),
+			session: navigator.audioSession.type,
+		}),
+	});
+	Object.defineProperty(navigator, "wakeLock", {
+		value: {
+			request: async () => {
+				log.push("wake lock");
+				if (phone.slowLock) await new Promise((r) => (phone.lock = r));
+				phone.locks++;
+				return { release: async () => void phone.locks-- };
+			},
+		},
+	});
+	Object.defineProperty(navigator, "audioSession", { value: { type: "auto" } });
+	navigator.mediaSession.setActionHandler = (action, handler) => void (phone.buttons[action] = handler);
+	window.Audio = new Proxy(window.Audio, {
+		construct(T, args) {
+			log.push("audio element");
+			phone.audios.push(Reflect.construct(T, args));
+			return phone.audios.at(-1);
+		},
+	});
+	const { speak } = speechSynthesis;
+	speechSynthesis.speak = (u) => {
+		log.push(`speech in ${window.event?.type}`);
+		if (u.text) phone.spoken.push(u.text);
+		speak(u);
+	};
+	const remote = document.querySelector("#vRemote");
+	let volume = 1;
+	Object.defineProperty(remote, "volume", { get: () => volume, set: (v) => phone.volumes.push([(volume = v), performance.now()]) });
+	window.RTCPeerConnection = class {
+		connectionState = "new";
+		constructor() {
+			phone.calls.push(this);
+		}
+		check() {
+			if (this.connectionState === "closed") throw new DOMException("The call is closed", "InvalidStateError");
+		}
+		addTrack(track) {
+			this.track = track;
+		}
+		createDataChannel() {
+			return (this.channel = {
+				readyState: "connecting",
+				send: (d) => phone.sent.push({ ...JSON.parse(d), at: performance.now() }),
+				close() {
+					this.readyState = "closed";
+				},
+			});
+		}
+		async createOffer() {
+			this.check();
+			return { type: "offer", sdp: "offer" };
+		}
+		async setLocalDescription() {
+			this.check();
+		}
+		async setRemoteDescription() {
+			this.check();
+			this.connectionState = "connected";
+			this.ontrack?.({ streams: [new MediaStream([this.track.clone()])] });
+			setTimeout(() => {
+				if (this.connectionState === "closed") return;
+				this.channel.readyState = "open";
+				this.channel.onopen?.(new Event("open"));
+				phone.hear({ type: "session.created", session: { audio: { input: { turn_detection: { type: "semantic_vad", eagerness: "low" } } } } });
+			});
+		}
+		close() {
+			this.connectionState = "closed";
+		}
+	};
+}
+const NOTHING = { open: false, microphones: 0, locks: 0, calls: 0, audio: 0, buttons: "", session: "auto" };
+const EVERYTHING = { open: true, microphones: 1, locks: 1, calls: 1, audio: 1, buttons: "pause,play,togglemicrophone", session: "play-and-record" };
+/** Voice mode on a page. */
+async function voice(page) {
+	await page.evaluate(microphone);
+	await page.evaluate(headset);
+	// Not the first time: no introduction.
+	await page.evaluate(() => localStorage.setItem("pi-mobile-voice-intro", "1"));
+	const is = (state) => page.waitForFunction((s) => phone.state() === s, {}, state);
+	return {
+		is,
+		has: () => page.evaluate(() => phone.has()),
+		/** From the composer's button, until it listens. */
+		async start() {
+			await page.tap("#voiceBtn");
+			await is("listening");
+			await page.waitForFunction(() => phone.locks);
+		},
+		/** You talk for so long, then stop. */
+		async talk(ms) {
+			await page.evaluate(() => mic.talk(true));
+			await sleep(ms);
+			await page.evaluate(() => mic.talk(false));
+		},
+		card: (words) => page.waitForFunction((w) => (w === null ? !phone.card() : phone.card()?.join(" ").includes(w)), {}, words),
+		/** The API's answer_question, as the model calls it. */
+		tool: (name, args) => page.evaluate((name, args) => phone.hear({ type: "response.function_call_arguments.done", call_id: `c${Math.random()}`, name, arguments: JSON.stringify(args) }), name, args),
 		click: (selector) => page.$eval(selector, (b) => b.click()),
 	};
 }
@@ -1329,6 +1488,441 @@ const scenarios = {
 			await page.$eval("#dictBar .rec-x", (b) => b.click());
 			await page.waitForFunction(() => document.querySelector("#draftSheet").hidden);
 		}
+	},
+	/** A realtime call: starting inside the tap, talking over pi, its questions, Mute, the circle, Escape. */
+	async talking({ page, say, heard }) {
+		const { is, has, start, talk, card, tool, click } = await voice(page);
+		const until = (f, ...a) => page.waitForFunction(f, {}, ...a);
+		say("call on");
+		say("done");
+		await until(() => window.PiMobile.S.agents.get("f-api").status === "idle");
+		await start();
+		assert.deepEqual(
+			await page.evaluate(() => mic.log),
+			["sound", "speech in click", "microphone in click", "wake lock", "audio element"],
+			"sound, speech and the microphone inside the tap, in this order; then the rest",
+		);
+		assert.deepEqual(await has(), EVERYTHING);
+		assert.equal(await page.evaluate(() => phone.told("Voice mode started. The developer is following the session \"api\".")), 1);
+		assert.match(heard(), /^voiceState f-api true$/m);
+
+		// Your turn, then pi's. The words come as they are said.
+		await page.evaluate(() => phone.hear({ type: "input_audio_buffer.speech_started" }, { type: "conversation.item.input_audio_transcription.delta", delta: "Is it" }));
+		await is("hearing");
+		assert.deepEqual(await page.evaluate(() => [phone.text("vHeard"), document.querySelector("#vHeard").className]), ["Is it", "v-cap you live"]);
+		await sleep(1400);
+		await page.evaluate(() => (phone.hear({ type: "input_audio_buffer.speech_stopped" }), phone.words("Is it done?")));
+		await is("thinking");
+		assert.deepEqual(await page.evaluate(() => [phone.text("vHeard"), document.querySelector("#vHeard").className, phone.count("response.create")]), ["Is it done?", "v-cap you", 1]);
+		await page.evaluate(() => phone.speak("Yes. The totals are"));
+		await is("speaking");
+		assert.equal(await page.evaluate(() => phone.text("vSaid")), "Yes. The totals are");
+		assert.equal(await page.evaluate(() => phone.sent.at(-1).session.audio.input.turn_detection), null, "while pi speaks the phone finds your turns");
+
+		// "Mm-hmm": pi's voice goes down at once, and up again.
+		await talk(300);
+		await until(() => phone.count("input_audio_buffer.commit") === 1);
+		assert.deepEqual(await page.evaluate(() => phone.volumes.map(([v]) => v)), [0.2]);
+		await page.evaluate(() => phone.words("Mm-hmm."));
+		await settled(page);
+		assert.deepEqual(await page.evaluate(() => [phone.volumes.map(([v]) => v), phone.state(), phone.count("output_audio_buffer.clear")]), [[0.2, 1], "speaking", 0]);
+
+		// You talk over it: quiet at once, and it stops after 800 ms of your voice.
+		const from = await page.evaluate(() => (mic.talk(true), performance.now()));
+		await until(() => phone.count("output_audio_buffer.clear") === 1);
+		const { low, cut, cancelled } = await page.evaluate(() => ({ low: phone.volumes[2][1], cut: phone.sent.find((e) => e.type === "output_audio_buffer.clear").at, cancelled: phone.count("response.cancel") }));
+		console.log(`     quiet after ${Math.round(low - from)} ms, stopped ${Math.round(cut - low)} ms later`);
+		assert.ok(low - from < 450, `quiet after ${low - from} ms`);
+		assert.ok(cut - low >= 770 && cut - low < 1300, `stopped after ${cut - low} ms`);
+		assert.equal(cancelled, 1);
+		await is("hearing");
+		await sleep(300);
+		await page.evaluate(() => mic.talk(false));
+		await is("thinking");
+		assert.deepEqual(await page.evaluate(() => [phone.count("input_audio_buffer.commit"), phone.sent.at(-1).session.audio.input.turn_detection, phone.volumes.at(-1)[0]]), [2, { type: "semantic_vad", eagerness: "low" }, 1]);
+		await page.evaluate(() => (phone.words("Wait, round the totals too."), phone.hear({ type: "response.done", response: { status: "cancelled" } }, { type: "output_audio_buffer.cleared" })));
+
+		// "Stop", over pi: the voice stops and says nothing.
+		await page.evaluate(() => phone.speak("One more thing"));
+		await talk(300);
+		await until(() => phone.count("input_audio_buffer.commit") === 3);
+		const asked = await page.evaluate(() => phone.count("response.create"));
+		await page.evaluate(() => (phone.words("Stop."), phone.hear({ type: "output_audio_buffer.cleared" }, { type: "response.done", response: { status: "cancelled" } })));
+		await is("listening");
+		assert.deepEqual(await page.evaluate(() => [phone.count("output_audio_buffer.clear"), phone.count("response.create")]), [2, asked]);
+		assert.doesNotMatch(heard(), /^abort/m, "pi goes on working");
+
+		// A question, answered by voice, then on the card.
+		say("ask");
+		await is("asking");
+		await card("Allow file change?");
+		assert.deepEqual(await page.evaluate(() => [phone.card(), phone.told("[PI] QUESTION (id pa"), phone.text("vState"), phone.text("vHint")]), [
+			["pi asks", "Allow file change?", "edit wants to modify src/report.py (+12 −4)", "Yes", "No"],
+			1,
+			"pi needs you",
+			"Answer out loud, or tap below",
+		]);
+		await tool("answer_question", { answer: "yes" });
+		await card(null);
+		assert.match(heard(), /^answer f-api true$/m);
+		await until(() => phone.sent.some((e) => e.item?.type === "function_call_output" && e.item.output === '{"answered":true}'));
+		await page.evaluate(() => phone.hear({ type: "response.done", response: {} }));
+		await is("working"); // the fixture's pi goes on with it
+		assert.match(await page.evaluate(() => phone.text("vHint")), /^\d+s · ask “what's it doing\?” any time$/);
+		say("ask");
+		await is("asking");
+		await page.evaluate(() => phone.press("No"));
+		await card(null);
+		assert.match(heard(), /^answer f-api false$/m);
+		assert.equal(await page.evaluate(() => phone.told("answered on screen: No.")), 1);
+
+		// Asked for by name: it goes ahead after a while, unless you say stop.
+		await page.evaluate(() => (phone.hear({ type: "response.done", response: {} }), phone.words("Push my commits to main.")));
+		say("push");
+		await card("Going ahead in 4 s, as you asked.");
+		assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#vAsk button")].map((b) => b.textContent)), ["Cancel", "Do it now"]);
+		await page.evaluate(() => phone.words("Stop."));
+		await card(null);
+		assert.equal(heard().match(/^answer f-api false$/gm).length, 2);
+		say("push");
+		await card("Going ahead in 2 s");
+		await card(null);
+		assert.equal(heard().match(/^answer f-api true$/gm).length, 2);
+
+		// Mute, with the button and from the headset. The circle with the keyboard.
+		say("done");
+		await until(() => phone.told("[PI] pi finished.\nSPOKEN BRIEF: Done. The totals now add instead of subtract."));
+		await is("listening");
+		const muted = () => page.evaluate(() => ({ on: phone.calls.at(-1).track.enabled, state: phone.text("vState"), hint: phone.text("vHint"), button: phone.text("vMuteLabel"), pressed: document.querySelector("#vMute").ariaPressed, circle: document.querySelector("#vOrb").ariaLabel }));
+		await click("#vMute");
+		await settled(page);
+		assert.deepEqual(await muted(), { on: false, state: "Mic off", hint: "Tap to unmute", button: "Unmute", pressed: "true", circle: "Unmute" });
+		await page.evaluate(() => phone.buttons.togglemicrophone());
+		await settled(page);
+		assert.deepEqual(await muted(), { on: true, state: "Listening", hint: "Just talk — say “stop” any time", button: "Mute", pressed: "false", circle: "Listening" });
+		await page.evaluate(() => phone.speak("Something long"));
+		await is("speaking");
+		assert.equal((await muted()).circle, "Interrupt");
+		const clears = await page.evaluate(() => phone.count("output_audio_buffer.clear"));
+		await page.focus("#vOrb");
+		await page.keyboard.press("Enter");
+		await is("listening");
+		assert.equal(await page.evaluate(() => phone.count("output_audio_buffer.clear")), clears + 1);
+
+		// Escape: first the sheet over it.
+		await click("#vSettings");
+		assert.equal(await page.evaluate(() => live.title()), "Voice settings");
+		await page.keyboard.press("Escape");
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#sheet").hidden, window.PiVoice.active]), [true, true]);
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING);
+		assert.match(heard(), /^voiceState f-api false$/m);
+	},
+
+	/** Basic voice: requests, a question by voice and by touch, talking over it, push to talk. */
+	async basic({ page, say, heard }) {
+		const { is, has, start, talk, card, click } = await voice(page);
+		const until = (f, ...a) => page.waitForFunction(f, {}, ...a);
+		const said = (words) => until((w) => phone.spoken.some((s) => s.includes(w)), words);
+		say("done");
+		await until(() => window.PiMobile.S.agents.get("f-api").status === "idle");
+		await start();
+		assert.deepEqual(await has(), { ...EVERYTHING, calls: 0 });
+		assert.equal(await page.evaluate(() => phone.text("vNote")), "Using basic voice. Details in voice settings.");
+
+		say("hear round the totals to cents");
+		await talk(700);
+		await until(() => phone.text("vHeard") === "round the totals to cents");
+		await is("listening");
+		assert.match(heard(), /^send f-api round the totals to cents$/m);
+
+		say("ask");
+		await is("asking");
+		await said("Yes or no?");
+		await is("asking");
+		await until(() => !speechSynthesis.speaking);
+		say("hear yes");
+		await talk(700);
+		await said("Okay.");
+		await card(null);
+		assert.match(heard(), /^answer f-api true$/m);
+		await until(() => !speechSynthesis.speaking);
+		say("ask");
+		await card("Allow file change?");
+		await page.evaluate(() => phone.press("No"));
+		await card(null);
+		assert.match(heard(), /^answer f-api false$/m);
+		say("done");
+		await said("Done.");
+		await is("listening");
+
+		// Over a long answer: quiet at once, and it stops after 800 ms of your voice.
+		say("hear help");
+		await talk(700);
+		await said("Just talk to pi like a colleague.");
+		await page.evaluate(() => {
+			window.times = {};
+			const { pause, cancel } = speechSynthesis;
+			speechSynthesis.pause = () => ((times.low ??= performance.now()), pause());
+			speechSynthesis.cancel = () => ((times.cut ??= times.low && performance.now()), cancel());
+			times.from = performance.now();
+			mic.talk(true);
+		});
+		await until(() => times.cut);
+		const { from, low, cut } = await page.evaluate(() => times);
+		console.log(`     basic voice: quiet after ${Math.round(low - from)} ms, stopped ${Math.round(cut - low)} ms later`);
+		assert.ok(low - from < 600, `quiet after ${low - from} ms`);
+		assert.ok(cut - low >= 740 && cut - low < 1300, `stopped after ${cut - low} ms`);
+		await is("hearing");
+		say("hear stop");
+		await page.evaluate(() => mic.talk(false));
+		await is("listening");
+		assert.doesNotMatch(heard(), /^abort/m);
+
+		// Push to talk: hold, and tap.
+		await click("#vSettings");
+		await page.evaluate(() => [...document.querySelectorAll("#sheet .seg button")].find((b) => b.textContent === "Push to talk").click());
+		await click(".sheet-close");
+		await is("paused");
+		const label = () => page.evaluate(() => [phone.text("vState"), phone.text("vHint"), document.querySelector("#vOrb").ariaLabel]);
+		assert.deepEqual(await label(), ["Push to talk", "Hold while you talk, or tap to start and stop", "Talk"]);
+		say("hear the first");
+		const b = await (await page.$("#vOrb")).boundingBox();
+		await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+		await page.mouse.down();
+		await is("hearing");
+		assert.deepEqual(await label(), ["Listening…", "Let go when you're done", "Done talking"]);
+		await sleep(700);
+		await page.mouse.up();
+		await until(() => phone.text("vHeard") === "the first");
+		assert.match(heard(), /^transcribe f-api as "the first"$/m);
+		await page.waitForFunction(() => phone.state() === "paused");
+		say("hear the second");
+		await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+		await is("hearing");
+		assert.deepEqual(await label(), ["Listening…", "Tap when you're done", "Done talking"]);
+		await sleep(600);
+		await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+		await until(() => phone.text("vHeard") === "the second");
+
+		await click("#vEnd");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING);
+	},
+
+	/** However voice mode ends, nothing of the phone stays taken. */
+	async ending({ page, say, heard }) {
+		const { is, has, start, talk, click } = await voice(page);
+		say("call on");
+		await start();
+		await click("#vEnd");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING, "End");
+
+		// The call drops: basic voice goes on.
+		await start();
+		await page.evaluate(() => phone.drop());
+		await page.waitForFunction(() => phone.text("vNote") === "Realtime voice dropped; continuing with basic voice.");
+		await is("listening");
+		assert.deepEqual(await has(), { ...EVERYTHING, calls: 0 });
+		// "Goodbye" ends it.
+		say("hear goodbye");
+		await talk(700);
+		await page.waitForFunction(() => document.querySelector("#voice").hidden);
+		assert.deepEqual(await has(), NOTHING, "said");
+
+		// The session goes: voice mode goes on with the one on screen.
+		await start();
+		say("quit");
+		await page.waitForFunction(() => phone.text("vSessionName") !== "api" && phone.told("Now following the session"));
+		assert.equal(await page.evaluate(() => phone.told("The session the developer was following stopped.")), 1);
+		assert.deepEqual(await has(), EVERYTHING);
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING, "Escape");
+		assert.equal(await page.evaluate(() => mic.streams.length), 3);
+
+		// No microphone: the circle asks for it again.
+		await page.evaluate(() => (mic.asking = true));
+		await page.tap("#voiceBtn");
+		await page.evaluate(() => mic.refuse());
+		await is("paused");
+		assert.match(await page.evaluate(() => phone.text("vNote")), /^Microphone access is blocked.*Tap the circle to try again\.$/);
+		await page.evaluate(() => (mic.asking = false));
+		await page.tap("#vOrb"); // that session has a question
+		await is("asking");
+		assert.equal(await page.evaluate(() => mic.log.filter((l) => l.startsWith("microphone")).at(-1)), "microphone in click");
+		assert.deepEqual(await has(), EVERYTHING);
+		await click("#vEnd");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING);
+		assert.doesNotMatch(heard(), /^send/m);
+	},
+
+	/** The computer you talk with goes away and comes back: said once each. */
+	async away({ page, say, errors, open }) {
+		const { start, click } = await voice(page);
+		say("call on");
+		say("box");
+		await page.waitForFunction(() => live.title() === "Add hetzner-box?");
+		await page.evaluate(() => live.inSheet("Add").click());
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		await open("f-deploy");
+		await start();
+		const told = () => page.evaluate(() => ["went offline; ", "is reachable again"].map((w) => phone.told(`The computer "hetzner-box" ${w}`)));
+		say("box off");
+		await page.waitForFunction(() => phone.told("went offline"));
+		await sleep(4000); // it tries again and again
+		assert.deepEqual(await told(), [1, 0]);
+		say("box on");
+		await page.waitForFunction(() => phone.told("is reachable again"));
+		await sleep(1000);
+		assert.deepEqual(await told(), [1, 1]);
+		await click("#vEnd");
+		errors.splice(0); // the browser's own, about the computer that is away
+	},
+
+	/** It ends while something is still on its way: that is let go of when it comes. */
+	async late({ page, say, heard }) {
+		const { is, has, start, click } = await voice(page);
+		const gone = async (why) => {
+			await sleep(700);
+			assert.deepEqual(await has(), NOTHING, why);
+		};
+		const uses = () => page.evaluate(() => localStorage.getItem("pi-mobile-voice-uses"));
+		say("call slow");
+		// The phone still asks about the microphone.
+		await page.evaluate(() => (mic.asking = true));
+		await page.tap("#voiceBtn");
+		await page.waitForFunction(() => window.PiVoice.active);
+		await click("#vEnd");
+		await page.evaluate(() => ((mic.asking = false), mic.allow()));
+		await page.waitForFunction(() => mic.streams.length === 1);
+		await gone("a late microphone");
+
+		// The computer still makes the call.
+		const calling = async (n) => {
+			await page.tap("#voiceBtn");
+			while ((heard().match(/^voiceSession/gm)?.length ?? 0) < n) await sleep(50);
+		};
+		await calling(1);
+		assert.equal((await has()).calls, 1);
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.deepEqual(await has(), NOTHING, "while it connects");
+		const spoken = await page.evaluate(() => phone.spoken.length);
+		say("call answer");
+		await gone("a late answer");
+		assert.equal(await page.evaluate(() => phone.spoken.length), spoken, "and it says nothing");
+		assert.equal(await uses(), null);
+
+		// The wake lock.
+		await page.evaluate(() => (phone.slowLock = true));
+		await calling(2);
+		await click("#vEnd");
+		await page.evaluate(() => ((phone.slowLock = false), phone.lock()));
+		say("call answer");
+		await gone("a late wake lock");
+
+		// A question comes while it connects, and you tap the circle: it starts anew, once.
+		await calling(3);
+		say("ask");
+		await is("asking");
+		await page.tap("#vOrb");
+		while (heard().match(/^voiceSession/gm).length < 4) await sleep(50);
+		assert.deepEqual([await has(), await page.evaluate(() => mic.streams.length)], [EVERYTHING, 5]);
+		say("call answer");
+		await is("asking");
+		// The button behind it, from the keyboard, starts no second one; nor does the mic a dictation.
+		await page.evaluate(() => (document.querySelector("#voiceBtn").click(), document.querySelector("#micBtn").click()));
+		await sleep(300);
+		assert.deepEqual(await has(), EVERYTHING);
+		// Another session on screen: what this one asked goes with it.
+		await page.evaluate(() => window.PiMobile.openAgent("f-web"));
+		await page.waitForFunction(() => phone.text("vSessionName") === "web" && !phone.card() && phone.state() !== "asking");
+
+		// A dictation that still asks for the microphone gives way.
+		await click("#vEnd");
+		await page.evaluate(() => (mic.asking = true));
+		await page.tap("#micBtn");
+		await page.evaluate(() => (window.first = mic.allow));
+		await page.evaluate(() => ((mic.asking = false), document.querySelector("#voiceBtn").click()));
+		await page.evaluate(() => first());
+		await page.waitForFunction(() => mic.streams.length === 7);
+		await settled(page);
+		assert.equal(await page.evaluate(() => mic.on()), 1);
+		say("call answer");
+		await click("#vEnd");
+		await gone();
+
+		// The computer forgets this phone: nobody is left to talk with.
+		say("call on");
+		await start();
+		await page.evaluate(() => {
+			const { fetch } = window;
+			window.fetch = async (...a) => (String(a[0]).includes("/api") || String(a[0]).includes("/v1") ? new Response("{}", { status: 401 }) : fetch(...a));
+		});
+		await page.evaluate(() => window.PiMobile.rpc("hub").catch(() => {}));
+		await page.waitForFunction(() => !window.PiMobile.S.device);
+		await gone("unpaired");
+	},
+
+	/** The voice sheets stay true, and a sample ends with its sheet. After you talked over it, basic voice speaks again. */
+	async voices({ page, say, heard }) {
+		const { is, start, talk, click } = await voice(page);
+		const row = (words) => page.evaluate((w) => live.inSheet(w).click(), words);
+		say("speech on");
+		await page.evaluate(() => live.menu("Choose a voice"));
+		await page.waitForFunction(() => live.title() === "Voice");
+		await row("Coral");
+		await page.waitForFunction(() => phone.audios.length === 1 && !phone.audios[0].paused);
+		assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#sheetBody .row[aria-pressed=true] .title")].map((t) => t.textContent)), ["Coral"]);
+		await click(".sheet-close");
+		assert.equal(await page.evaluate(() => phone.audios[0].paused), true, "with the sheet");
+		await page.evaluate(() => document.querySelector("#menuBtn").click());
+		assert.equal(await page.evaluate(() => !!live.inSheet("Coral")), true, "the menu knows it");
+		await click(".sheet-close");
+		say("speech off");
+
+		say("call on");
+		await start();
+		assert.match(heard(), /^voiceSession f-api coral$/m);
+		await click("#vSettings");
+		const note = () => page.evaluate(() => document.querySelector("#sheetBody .note").textContent);
+		assert.match(await note(), /^Realtime voice\. You can also say/);
+		await page.evaluate(() => phone.drop());
+		await is("listening");
+		assert.match(await note(), /^Basic voice: recognition on your computer and a spoken brief\. You can also say/);
+		// Said while the sheet is open: it follows.
+		say("hear push to talk");
+		await talk(700);
+		await page.waitForFunction(() => document.querySelector("#sheet .seg button[aria-pressed=true]:last-child")?.textContent === "Push to talk");
+		await page.evaluate(() => [...document.querySelectorAll("#sheet .seg button")].find((b) => b.textContent === "Open mic").click());
+		// Another session, then one whose pi quits: the sheet stays, and works.
+		await page.evaluate(() => window.PiMobile.openAgent("f-web"));
+		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		say("quit");
+		await page.waitForFunction(() => phone.text("vSessionName") !== "api");
+		await row("Coral");
+		await page.waitForFunction(() => live.title() === "Voice");
+		await row("Ash");
+		await page.waitForFunction(() => phone.spoken.some((s) => s.startsWith("This is Ash.")));
+		await click(".sheet-close");
+		assert.equal(await page.evaluate(() => speechSynthesis.speaking), true, "voice mode's own words go on");
+		await is("asking");
+
+		say("hear help");
+		await talk(700);
+		await page.waitForFunction(() => phone.spoken.some((s) => s.startsWith("Just talk to pi")));
+		await page.evaluate(() => mic.talk(true));
+		await page.waitForFunction(() => speechSynthesis.paused);
+		await page.waitForFunction(() => !speechSynthesis.paused && !speechSynthesis.speaking && !speechSynthesis.pending);
+		say("hear stop pi");
+		await page.evaluate(() => mic.talk(false));
+		await page.waitForFunction(() => phone.spoken.includes("Stopped pi."));
+		await is("asking");
+		await click("#vEnd");
 	},
 };
 

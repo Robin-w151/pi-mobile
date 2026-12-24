@@ -45,7 +45,7 @@ if (mode === "dictate") {
 	await page.click("#voiceBtn");
 	const last = {};
 	while (Date.now() - t0 < Number(secs) * 1000) {
-		const s = await page.evaluate(() => Object.fromEntries(["vState", "vHeard", "vSaid", "vNote", "vEngine"].map((id) => [id, document.getElementById(id).textContent])));
+		const s = await page.evaluate(() => Object.fromEntries(["vState", "vHeard", "vSaid", "vNote"].map((id) => [id, document.getElementById(id).textContent])));
 		for (const [k, v] of Object.entries(s)) if (v !== last[k] && v) console.log(at(), k.slice(1).toUpperCase(), v);
 		Object.assign(last, s);
 		await page.waitForTimeout(250);

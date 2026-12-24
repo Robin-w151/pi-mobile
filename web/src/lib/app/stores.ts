@@ -12,6 +12,8 @@ import { setImagesStore, type ImagesStoreInterface } from "../transcript/images/
 import { setTranscriptStore, type TranscriptStoreInterface } from "../transcript/transcript.svelte.ts";
 import { setDictationStore, type DictationStoreInterface } from "../voice/dictation/dictation.svelte.ts";
 import { setDraftStore, type DraftStoreInterface } from "../voice/draft/draft.svelte.ts";
+import { setVoiceModeStore, type VoiceModeStoreInterface } from "../voice/mode/voice-mode.svelte.ts";
+import { setVoicesStore } from "../voice/settings/voices.svelte.ts";
 
 export interface Stores {
 	toasts: ToastsStoreInterface;
@@ -25,6 +27,7 @@ export interface Stores {
 	composer: ComposerStoreInterface;
 	draft: DraftStoreInterface;
 	dictation: DictationStoreInterface;
+	voiceMode: VoiceModeStoreInterface;
 }
 
 /** Call it while the layout initialises. The startup (start.ts) and the old scripts need what it returns. */
@@ -42,5 +45,7 @@ export function setStores(): Stores {
 	const composer = setComposerStore();
 	const draft = setDraftStore();
 	const dictation = setDictationStore();
-	return { toasts, sheets, connection, sessions, transcript, images, notifications, offers, composer, draft, dictation };
+	setVoicesStore();
+	const voiceMode = setVoiceModeStore();
+	return { toasts, sheets, connection, sessions, transcript, images, notifications, offers, composer, draft, dictation, voiceMode };
 }

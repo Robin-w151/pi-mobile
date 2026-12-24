@@ -84,7 +84,7 @@ Alternative considered: rewriting the app in one step beside the old one. Reject
 | 10 | [Message actions, documents and Cite](10-message-actions.md) | Claude | L | 05, 09 | Done |
 | 11 | [Computers, pairing and notifications](11-computers-pairing.md) | Claude | L | 05, 09 | Done |
 | 12 | [Dictation and drafts](12-dictation-drafts.md) | Claude | L | 09 | Done |
-| 13 | [Voice mode](13-voice-mode.md) | Claude | L | 05, 12 | Todo |
+| 13 | [Voice mode](13-voice-mode.md) | Claude | L | 05, 12 | Done |
 | 14 | [Remove old scripts and update docs](14-remove-old-scripts.md) | Claude | M | 10, 11, 13 | Todo |
 | 15 | [Final review and test](15-final-review-and-test.md) | Human | M | 14 | Todo |
 

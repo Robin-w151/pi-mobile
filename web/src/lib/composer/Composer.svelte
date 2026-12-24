@@ -1,7 +1,6 @@
 <!--
 	What you write to the session on screen, under its transcript: the text, attachments, Send or voice mode in one spot,
-	and over them pi's work, the commands, a draft and the dictation's strip. A tap on `#voiceBtn` is still voice.js's, so
-	nothing here may handle it.
+	and over them pi's work, the commands, a draft and the dictation's strip.
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
@@ -14,6 +13,7 @@
 	import { getDraftStore } from "../voice/draft/draft.svelte.ts";
 	import DraftHint from "../voice/draft/DraftHint.svelte";
 	import DraftSheet from "../voice/draft/DraftSheet.svelte";
+	import { getVoiceModeStore } from "../voice/mode/voice-mode.svelte.ts";
 	import Commands from "./commands/Commands.svelte";
 	import { getComposerStore, Mode } from "./composer.svelte.ts";
 	import { watchKeyboard } from "./keyboard/keyboard.ts";
@@ -23,6 +23,7 @@
 	const sessions = getSessionsStore();
 	const composer = getComposerStore();
 	const draft = getDraftStore();
+	const voiceMode = getVoiceModeStore();
 
 	let field: HTMLTextAreaElement;
 	let files: HTMLInputElement;
@@ -97,7 +98,7 @@
 		<textarea bind:this={field} id="input" rows="1" {placeholder} enterkeyhint="send" autocomplete="off" aria-label="Message" readonly={composer.sending} {@attach composer.attach} {onkeydown} {onpaste}></textarea>
 		<DraftHint />
 		<Mic />
-		<button bind:this={voiceBtn} id="voiceBtn" class="send voice-go" aria-label="Voice mode" title="Voice mode: talk with pi hands-free" hidden={!voice}><Icon name="wave" /></button>
+		<button bind:this={voiceBtn} id="voiceBtn" class="send voice-go" aria-label="Voice mode" title="Voice mode: talk with pi hands-free" hidden={!voice} onclick={voiceMode.start}><Icon name="wave" /></button>
 		<button
 			bind:this={sendBtn}
 			id="sendBtn"

@@ -6,7 +6,7 @@
 	import Toasts from "../shared/toasts/Toasts.svelte";
 	import { getImagesStore } from "../transcript/images/images.svelte.ts";
 	import Viewer from "../transcript/images/Viewer.svelte";
-	import VoiceMode from "../voice/VoiceMode.svelte";
+	import VoiceMode from "../voice/mode/VoiceMode.svelte";
 
 	const { children }: { children: Snippet } = $props();
 

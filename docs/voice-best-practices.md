@@ -80,7 +80,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: Codex call creation `POST /backend-api/codex/realtime/calls` with `{sdp, session}` (`codex-api/src/endpoint/realtime_call.rs`); public API `/v1/realtime/calls` ([docs](https://developers.openai.com/api/docs/guides/realtime-conversations)). *Measured*: calls created for `gpt-realtime-2`, `gpt-realtime-1.5` and transcription sessions with a ChatGPT sign-in. *Unverified*: the ChatGPT endpoint is undocumented and may change.
 
 ### 3.3 Always have a fallback
-**What:** without realtime, "basic voice": phone VAD → recognition on the computer → distil → pi → spoken brief → speech from the computer (any OpenAI-compatible `/v1/audio/speech`, e.g. Voicebox or Kokoro) or the phone's own synthesis. `web/src/legacy/voice.js` cascade, `packages/pi-speech/src/tts.ts`.
+**What:** without realtime, "basic voice": phone VAD → recognition on the computer → distil → pi → spoken brief → speech from the computer (any OpenAI-compatible `/v1/audio/speech`, e.g. Voicebox or Kokoro) or the phone's own synthesis. `web/src/lib/voice/mode/engine/cascade.ts`, `packages/pi-speech/src/tts.ts`.
 **Evidence:** *Measured*: same question answered in ~5 s through the cascade, with and without server speech.
 
 ### 3.4 Tell the agent its user is listening
@@ -125,7 +125,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: Codex's voice prompt keeps stated preferences for the task; automatic hints help first use while regular users prefer help on request ([CUI 2020 study](https://www.porcheron.uk/assets/pubs/2020/kirschthaler2020what.pdf)).
 
 ### 4.9 The voice is a persona; the conversation is not
-**What:** four personas (Marin, Coral, Cedar, Ash) set the voice, its delivery and its pace, matched across the realtime model, the computer's speech (OpenAI or Kokoro voice names) and, by name and pitch, the phone's own voice. What is said, and how much, is the same for every persona: the rules in this section apply unchanged. Picked per phone, with a sample; in a realtime call the voice is fixed once it has spoken, so a change redials. `packages/pi-speech/src/personas.ts`, `voiceSheet` in `web/src/legacy/voice.js`.
+**What:** four personas (Marin, Coral, Cedar, Ash) set the voice, its delivery and its pace, matched across the realtime model, the computer's speech (OpenAI or Kokoro voice names) and, by name and pitch, the phone's own voice. What is said, and how much, is the same for every persona: the rules in this section apply unchanged. Picked per phone, with a sample; in a realtime call the voice is fixed once it has spoken, so a change redials. `packages/pi-speech/src/personas.ts`, `web/src/lib/voice/settings/`.
 **Evidence:** *Pattern*: ChatGPT and Gemini offer a handful of named voices rather than separate gender or style settings. *Product decision*: conversation style follows this document and the minimum-sufficient-output policy; only how it sounds is tunable.
 
 ---
@@ -141,7 +141,7 @@ The practices the voice features are built on, where each lives in the code, why
 **Evidence:** *Source*: OpenAI VAD guide ([docs](https://developers.openai.com/api/docs/guides/realtime-vad)); end-of-turn is judged on latency versus false cut-offs ([LiveKit](https://livekit.com/blog/solving-end-of-turn-detection)). *Observed*: eagerness `low` never closed a turn on our test audio.
 
 ### 5.3 Soft barge-in: duck, then decide
-**What:** when you make a sound over pi, its voice drops to 20% at once; it stops after ~800 ms of voiced speech, or when your words turn out to mean something. "Mm-hmm", coughs and pi's own echo leave it talking. `clientTurns`, `clientVadFrame`, `duck`, `hardInterrupt` in `web/src/legacy/voice.js`; `isBackchannel` in `web/src/lib/voice/core.ts`.
+**What:** when you make a sound over pi, its voice drops to 20% at once; it stops after ~800 ms of voiced speech, or when your words turn out to mean something. "Mm-hmm", coughs and pi's own echo leave it talking. `clientTurns`, `clientVadFrame` in `realtime.ts` and `duck`, `hardInterrupt` in `conversation.ts` (`web/src/lib/voice/mode/engine/`); `isBackchannel` in `web/src/lib/voice/core.ts`.
 **Why:** about half the sounds that trip a voice detector while an assistant talks are backchannels, coughs or noise; listeners backchannel ~7× more often than they interrupt.
 **Evidence:** *Source*: [Deepgram on backchannels vs interruptions](https://deepgram.com/learn/backchannels-vs-interruptions-voice-agents) (45% false triggers); [LiveKit adaptive interruption](https://livekit.com/blog/adaptive-interruption-handling) (rejects 51% of VAD barge-ins); Hume `min_interruption_ms` default 800 ([docs](https://dev.hume.ai/docs/speech-to-speech-evi/configuration/interruption.mdx)). *Measured*: "mm-hmm" ignored (0 cancels); ducking 177 ms after you start; interruption committed and answered.
 **Note:** the realtime server clears the assistant's audio on any detected speech regardless of `interrupt_response` ([community bug report](https://community.openai.com/t/issues-with-realtime-turn-taking/1369161)). So while pi speaks, server VAD is switched off and the phone does turn-taking; it hands back when pi is silent.
@@ -187,7 +187,7 @@ The practices the voice features are built on, where each lives in the code, why
 ## 7. Voice mode: screen and platform
 
 ### 7.1 A few states, each with a label, a colour and a sound; an element that shows it hears you; captions
-**What:** connecting, listening, thinking, working, speaking, needs you, off; an audio-reactive orb (your voice while listening, pi's while speaking); live captions. `Orb`, `render` in `voice.js`; `.voice[data-state]` in `app.css`.
+**What:** connecting, listening, thinking, working, speaking, needs you, off; an audio-reactive orb (your voice while listening, pi's while speaking); live captions. `web/src/lib/voice/mode/`; `.voice[data-state]` in `app.css`.
 **Evidence:** *Source*: voice agent UI guidance: a handful of states, never animation alone ([orb-ui guide](https://orb-ui.com/docs/guides/voice-agent-ui)); ChatGPT moved voice into the chat with a live transcript ([Engadget](https://www.engadget.com/ai/now-you-can-use-chatgpt-voice-without-leaving-your-chat-195000538.html)).
 
 ### 7.2 Hit it without looking

@@ -568,17 +568,15 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-head h2 { margin: 6px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
 .sheet-head h2:focus { outline: none; }
 .sheet-head .subtitle { font-size: 13px; color: var(--muted); margin-top: 2px; }
-/* The old scripts fill this element of a sheet; what they put in it lies in the sheet itself. */
-.sheet-old { display: contents; }
 /* A sheet whose middle scrolls by itself (the session list), so what's above and below it stays in reach.
    The middle keeps two rows' room; on a shorter screen the whole sheet scrolls again. */
 .sheet-panel.col { display: flex; flex-direction: column; }
 .sheet-panel.col > #sheetBody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.sheet-panel.col :is(#sheetBody, .sheet-old) > * { flex: none; }
+.sheet-panel.col #sheetBody > * { flex: none; }
 .sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
 .sheet-panel.doc { height: 92dvh; max-height: 92dvh; }
-.sheet-panel.col :is(#sheetBody, .sheet-old) > .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 -16px; }
+.sheet-panel.col #sheetBody > .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 -16px; }
 .doc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
 .doc-body:focus-visible { outline-offset: -2px; }
 .sheet-panel .doc-note { margin: 0 0 10px; }

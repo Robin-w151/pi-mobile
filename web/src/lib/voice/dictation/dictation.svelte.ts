@@ -56,6 +56,8 @@ export interface DictationStoreInterface {
 	finish: (keep: boolean) => Promise<void>;
 	/** Voice mode needs the microphone: ends dictation with nothing lost. Its words go to the message box, a draft as text. */
 	makeWay: () => void;
+	/** No dictation starts while `taken` says that something else, voice mode, has the microphone. */
+	yieldTo: (taken: () => boolean) => void;
 	/** On the canvas for the waveform, which is drawn in every frame. */
 	wave: (canvas: HTMLCanvasElement) => () => void;
 	/** Shows your words as recognised instead of distilled, or back. */
@@ -107,6 +109,7 @@ class DictationStore implements DictationStoreInterface {
 	private canvas?: HTMLCanvasElement;
 	private hiding: ReturnType<typeof setTimeout> | undefined;
 	private last?: Result;
+	private taken = () => false;
 
 	constructor() {
 		this.composer.listen({
@@ -161,7 +164,7 @@ class DictationStore implements DictationStoreInterface {
 	private async start(held: boolean): Promise<void> {
 		const { composer, draft } = this;
 		// While a message is on its way the mic is off.
-		if (draft.busy || composer.sending || !this.step(Step.Start)) return;
+		if (this.taken() || draft.busy || composer.sending || !this.step(Step.Start)) return;
 		const start = ++this.starts;
 		this.held = held;
 		let stream: MediaStream;
@@ -269,6 +272,10 @@ class DictationStore implements DictationStoreInterface {
 		if (this.phase === Phase.Recording) return void this.finish(!this.draft.forming);
 		this.drop();
 		if (this.draft.open()) this.draft.keepAsText();
+	};
+
+	yieldTo = (taken: () => boolean): void => {
+		this.taken = taken;
 	};
 
 	// ── what you meant ──

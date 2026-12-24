@@ -21,6 +21,9 @@
 // `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents (until `old pi off`).
 // `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
+// Voice mode is basic voice (`hear <words>`: what the microphone hears next). `call on`: the computer sets up realtime calls,
+// with nobody at the other end (test/ui/live.mjs plays it); `call slow`: only once told `call answer`; `call off`: none again.
+// `speech on` / `speech off`: the computer speaks itself. `push` asks something that can't be undone.
 // `realtime off` / `realtime on` set `realtime` in the laptop's voice config (the phone sees it on its next resync, e.g. a reload).
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -410,7 +413,12 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				emit(f, { type: "info", info: f.info });
 				return { ok: true };
 			}
-			// Voice: dictation is "transcribed" after a beat; realtime is unavailable so voice mode runs basic.
+			// Voice: dictation is "transcribed" after a beat; realtime is unavailable so voice mode runs basic, until `call on`.
+			if (["voiceState", "abort", "brief"].includes(m)) console.log(`${m} ${f.info.agent} ${p?.on ?? ""}`.trim());
+			if (m === "transcribe" && spoken.length) {
+				console.log(`transcribe ${f.info.agent} as "${spoken[0]}"`);
+				return { raw: spoken.shift() };
+			}
 			if (m === "transcribe") {
 				// Logged so whoever runs the fixture can see the call.
 				console.log(`transcribe ${f.info.agent} ${String(p?.audio ?? "").length} chars ${p?.mime ?? ""}`);
@@ -445,9 +453,18 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			}
 			if (m === "draftClose") return drafts.close(p);
 			if (m === "distill") return { raw: p.raw, text: p.raw, editor: p.raw, unclear: [], by: "fixture" };
-			if (m === "voiceSession") throw new Error("realtime voice is not set up");
-			if (m === "speak") throw new Error("tts unavailable");
-			if (m === "voices") return { personas: personaList(), sample: false };
+			if (m === "voiceSession") {
+				console.log(`voiceSession ${f.info.agent} ${p?.persona ?? ""}`.trim());
+				if (!calls) throw new Error("realtime voice is not set up");
+				const answered = { sdp: "answer", model: "fixture", provider: "fixture" };
+				return calls === "slow" ? new Promise((r) => (answerCall = () => r(answered))) : answered;
+			}
+			if (m === "speak") {
+				if (!speaks) throw new Error("tts unavailable");
+				console.log(`speak ${f.info.agent} ${p?.text}`);
+				return { audio: silence(4), mime: "audio/wav" };
+			}
+			if (m === "voices") return { personas: personaList(), sample: speaks };
 			if (m === "voiceStatus") return { speech: "pi is idle.", status: f.info.status, elapsedMs: 0, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
 			if (m === "brief") return { speech: "Done. The totals now add instead of subtract.", more: [], report: "", by: "fixture" };
 			if (oldPi && m.startsWith("document")) throw new Error(`unknown request ${m}`);
@@ -459,6 +476,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				return img;
 			}
 			if (m === "send") {
+				console.log(`send ${f.info.agent} ${p.text}`);
 				// A file named fail.csv makes the send fail (the screenshots check the composer keeps it all).
 				const fails = (p.files ?? []).some((x: { name: string }) => x.name === "fail.csv");
 				const sent = () => {
@@ -688,6 +706,31 @@ async function turn(): Promise<void> {
 	emit(api, { type: "info", info: api.info });
 }
 
+/** What the microphone hears next, instead of the usual dictation (`hear`). */
+const spoken: string[] = [];
+/** Whether the computer can make a realtime call (there is nobody at the other end); `slow`: once told `call answer`. */
+let calls: "" | "on" | "slow" = "";
+let answerCall = (): void => {};
+/** The computer has speech of its own. */
+let speaks = false;
+/** So many seconds of it: WAV in base64. */
+function silence(seconds: number): string {
+	const wav = Buffer.alloc(44 + seconds * 16_000);
+	wav.write("RIFF");
+	wav.writeUInt32LE(wav.length - 8, 4);
+	wav.write("WAVEfmt ", 8);
+	wav.writeUInt32LE(16, 16);
+	wav.writeUInt16LE(1, 20);
+	wav.writeUInt16LE(1, 22);
+	wav.writeUInt32LE(8000, 24);
+	wav.writeUInt32LE(16_000, 28);
+	wav.writeUInt16LE(2, 32);
+	wav.writeUInt16LE(16, 34);
+	wav.write("data", 36);
+	wav.writeUInt32LE(wav.length - 44, 40);
+	return wav.toString("base64");
+}
+
 /** Asks in the first session, after what it already asks. */
 function ask(p: Prompt): void {
 	prompts.set("f-api", [...(prompts.get("f-api") ?? []), p]);
@@ -712,6 +755,12 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		ask({ id: `pa${Date.now()}`, kind: "confirm", title: "Allow file change?", message: "edit wants to modify src/report.py (+12 −4)" });
 	}
 	if (cmd === "pick") ask({ id: `pp${Date.now()}`, kind: "select", title: "Which branch should the PR target?", options: ["main", "release/2026.10", "develop"] });
+	if (cmd === "push") ask({ id: `pu${Date.now()}`, kind: "confirm", title: "Push 3 commits to main?" });
+	if (cmd.startsWith("hear ")) spoken.push(cmd.slice(5));
+	if (cmd === "call on" || cmd === "call slow") calls = cmd === "call on" ? "on" : "slow";
+	if (cmd === "call off") calls = "";
+	if (cmd === "call answer") answerCall();
+	if (cmd === "speech on" || cmd === "speech off") speaks = cmd === "speech on";
 	if (cmd === "type") ask({ id: `pt${Date.now()}`, kind: "input", title: "What should the branch be called?", placeholder: "fix/rounding" });
 	if (cmd === "answer") {
 		const [first, ...rest] = prompts.get("f-api") ?? [];
@@ -791,4 +840,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | renew | quit | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | many | many off | long");
+console.log("stdin: work | think | write | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | renew | quit | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

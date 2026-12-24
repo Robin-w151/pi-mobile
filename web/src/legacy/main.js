@@ -1,12 +1,9 @@
-// Starts the app's scripts. They share window.Pi* globals and read each other's as they load, so the
-// order matters.
-import "./globals.js";
+// Gives the tests their hooks, once the app's stores are there.
 import "./app.js";
-import "./voice.js";
 
-// `npm run dev`: these scripts set up the page once, so when they or the page's markup change, start over. Other
+// `npm run dev`: the hooks hold the stores of the first page, so when it or the layout change, start over. Other
 // components update in place.
 if (import.meta.hot)
 	import.meta.hot.on("vite:beforeUpdate", ({ updates }) => {
-		if (updates.some((u) => /\/(routes|lib\/app)\/|\/VoiceMode\.svelte$/.test(u.path))) location.reload();
+		if (updates.some((u) => /\/(routes|lib\/app)\//.test(u.path))) location.reload();
 	});

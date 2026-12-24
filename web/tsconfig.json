@@ -1,7 +1,7 @@
 {
 	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		// The scripts in src/legacy are plain JavaScript and stay unchecked (epic 0002 moves them to Svelte).
+		// What is left in src/legacy is plain JavaScript and stays unchecked.
 		"checkJs": false,
 		"strict": true
 	},
