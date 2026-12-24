@@ -99,7 +99,7 @@
 	<Row lead="refresh" title="Reload transcript" onclick={reload} />
 	{#if info && closing}
 		<Row lead="pencil" title="Rename session" sub={info.name} onclick={() => openSession(stores, info.agent, () => openMenu(stores))} />
-		<Row lead={closing.icon} title={closing.label} sub={closing.short} cls="danger" onclick={() => closeSession(info.agent, stores, sheet)} />
+		<Row lead={closing.icon} title={closing.label} sub={closing.short} cls="danger" disabled={sessions.closing.has(info.agent)} onclick={() => closeSession(info.agent, stores, sheet)} />
 	{/if}
 </Group>
 
