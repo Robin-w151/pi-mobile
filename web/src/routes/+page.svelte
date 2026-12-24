@@ -2,18 +2,30 @@
 	import { onMount } from "svelte";
 	import "../app.css";
 	import { share } from "../legacy/state.svelte.ts";
+	import Banner from "../lib/connection/Banner.svelte";
 	import { setConnectionStore } from "../lib/connection/connection.svelte.ts";
+	import { setNotificationsStore } from "../lib/notifications/notifications.svelte.ts";
+	import Onboard from "../lib/notifications/Onboard.svelte";
+	import Attention from "../lib/sessions/attention/Attention.svelte";
+	import Header from "../lib/sessions/header/Header.svelte";
 	import { setSessionsStore } from "../lib/sessions/sessions.svelte.ts";
+	import { setToastsStore } from "../lib/shared/toasts/toasts.svelte.ts";
+	import Toasts from "../lib/shared/toasts/Toasts.svelte";
 	import { setTranscriptStore } from "../lib/transcript/transcript.svelte.ts";
 
 	// In this order: a store gets the ones it needs, which were created before it.
+	const toasts = setToastsStore();
 	const connection = setConnectionStore();
 	const sessions = setSessionsStore();
 	const transcript = setTranscriptStore();
+	const notifications = setNotificationsStore();
+
+	/** What the components below still need from the old scripts, which start with the page. */
+	const old = (name, ...args) => window.PiMobile?.[name](...args);
 
 	// The scripts look up the elements below by ID as they load, so they start once the page is mounted.
 	onMount(() => {
-		share({ connection, sessions, transcript });
+		share({ toasts, connection, sessions, transcript, notifications });
 		import("../legacy/main.js");
 	});
 </script>
@@ -60,29 +72,10 @@
 	<symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v6h-4M14 18v2"/></symbol>
 </svg>
 <div id="app">
-	<header id="top">
-		<button id="sessionBtn" class="session-btn" aria-haspopup="dialog">
-			<span id="statusDot" class="dot" aria-hidden="true"></span>
-			<span class="session-text">
-				<span class="session-line"><span id="sessionName" class="session-name">pi mobile</span><svg class="i chev" aria-hidden="true"><use href="#i-chev-down"/></svg></span>
-				<span id="sessionSub" class="session-sub"></span>
-			</span>
-			<span id="othersBadge" class="others" hidden></span>
-		</button>
-		<!-- svelte-ignore a11y_consider_explicit_label (hidden until app.js fills it) -->
-		<button id="modelBtn" class="model-btn" hidden></button>
-		<button id="menuBtn" class="icon-btn" aria-label="Menu" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button>
-	</header>
-	<div id="banner" class="banner" hidden role="status"></div>
-	<!-- svelte-ignore a11y_consider_explicit_label (hidden until app.js fills it) -->
-	<button id="attention" class="attention" hidden></button>
-	<div id="onboard" class="onboard" hidden>
-		<button id="onboardYes" class="onboard-main">
-			<span class="onboard-icon"><svg class="i" aria-hidden="true"><use href="#i-bell"/></svg></span>
-			<span class="onboard-text"><b>Turn on notifications</b><span>When pi finishes or needs you</span></span>
-		</button>
-		<button id="onboardNo" class="icon-btn small" aria-label="Not now"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
-	</div>
+	<Header onsessions={() => old("sessionsSheet")} onmodel={() => old("modelSheet")} onmenu={() => old("menuSheet")} />
+	<Banner onshow={(shown) => old("underChip", shown)} />
+	<Attention onsessions={() => old("sessionsSheet")} />
+	<Onboard onturnon={() => old("setPush", true)} />
 	<main id="scroller">
 		<div id="empty" class="empty" hidden></div>
 		<button id="olderBtn" class="older" hidden>Load earlier messages</button>
@@ -161,4 +154,4 @@
 	<!-- svelte-ignore a11y_autoplay (pi's voice, started by a tap on voice mode) -->
 	<audio id="vRemote" autoplay playsinline></audio>
 </div>
-<div id="toasts" class="toasts" aria-live="polite"></div>
+<Toasts />

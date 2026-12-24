@@ -1,6 +1,9 @@
 // pi mobile — phone client. Every API payload is sealed with NaCl secretbox under a per-device key
 // that arrived in the pairing QR's URL fragment (never sent to any server in clear).
 import { b64u, open, seal, unb64u } from "../lib/connection/crypto.ts";
+import { pushSupported } from "../lib/notifications/notifications.svelte.ts";
+import { everySecond } from "../lib/sessions/clock.ts";
+import { shortModel, shortPath, statusLine as statusOf, workLine } from "../lib/sessions/status.ts";
 import { store } from "../lib/shared/storage.ts";
 import { toolLook } from "../lib/transcript/tools/look.ts";
 import { MODE_KEY, S, stores } from "./state.svelte.ts";
@@ -12,7 +15,8 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	// ── state ──────────────────────────────────────────────────────────────────────
 	// Shared with Svelte: the stores hold it. `S` reads them under the names used here (state.svelte.ts).
-	const { connection, sessions, transcript } = stores;
+	const { connection, sessions, transcript, notifications } = stores;
+	const toast = stores.toasts.show;
 	const { call, rpc, speechCall, machineName, reachable } = connection;
 	const { urgency } = sessions;
 	const { loadCurrent, openAgent } = transcript;
@@ -65,12 +69,10 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		transcript.clear();
 		store.set(DEVICE_KEY, null);
 		$("composer").hidden = true;
-		$("modelBtn").hidden = true;
 		$("transcript").replaceChildren();
 		$("prompts").replaceChildren();
 		$("olderBtn").hidden = true;
 		updateNav();
-		setHeader();
 		showEmpty(
 			`<img class="logo" src="icon.svg" alt=""><h2>Connect to pi</h2>${reason ? `<p>${esc(reason)}.</p>` : "<p>Use your pi sessions from this phone.</p>"}<ol><li><span>On iPhone, add this page to your Home Screen and open it from there</span></li><li><span>In pi on your computer, run <code>/remote pair</code></span></li><li><span>Tap Connect to pi, then scan its QR code or paste its link</span></li></ol>`,
 		);
@@ -84,7 +86,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	function connect() {
 		showEmpty(`<span class="spinner" aria-hidden="true"></span><p>Connecting to ${esc(several() ? "your computers" : S.device.host || "your computer")}…</p>`);
 		sessions.restore();
-		setHeader();
 		connection.start();
 	}
 
@@ -128,14 +129,9 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	transcript.listen({
 		event: (ev) => window.PiVoice?.onEvent(ev),
 		synced: (id, hub) => {
-			// The subscription's own key wins; without one, the computer serving the app decides.
-			if (!S.push.fromSub && (connection.get(id)?.primary || !S.push.key)) S.push.key = hub.pushKey;
-			S.push.on = S.push.on || !!hub.pushOn;
-			S.notifyOn.set(id, !!hub.pushOn);
 			// Every machine notifies on its own: give one that doesn't know this phone's subscription.
-			S.pushKeys.set(id, hub.pushKey);
-			if (S.push.on && (!hub.pushOn || hub.pushKey !== S.push.key)) shareSubscription(id);
-			maybeOnboard();
+			const { push } = notifications;
+			if (push.on && (!hub.pushOn || hub.pushKey !== push.key)) shareSubscription(id);
 		},
 	});
 
@@ -148,28 +144,24 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			wasOffline.add(id);
 			window.PiVoice?.onMachine?.(id, name, false);
 		} else if (st === "online" && wasOffline.delete(id)) window.PiVoice?.onMachine?.(id, name, true);
-		const b = $("banner");
-		if (S.online || !S.device) b.hidden = true;
-		else {
-			const name = connection.get(connection.machineOf(S.current) || id)?.name;
-			b.innerHTML = `<span class="spinner" aria-hidden="true"></span><span>${several() && name ? `Reconnecting to ${esc(name)}…` : "Reconnecting…"}</span>`;
-			b.className = "banner";
-			b.hidden = false;
-		}
-		// The transcript makes room at its top for the chip; what you're reading doesn't move (unless you're at the
-		// very top, where the room is the point).
-		const sc = $("scroller");
-		if (sc.classList.contains("under-chip") === b.hidden) {
-			const pad = () => parseFloat(getComputedStyle(sc).paddingTop);
-			const before = pad();
-			const top = sc.scrollTop;
-			sc.classList.toggle("under-chip", !b.hidden);
-			if (top > 0) sc.scrollTop = top + pad() - before;
-		}
-		placeCite(); // the Cite pill keeps clear of the chip
 		updateComposer();
 		// An open sheet that shows sessions (the session list) follows a computer going away and coming back.
 		sheetLive?.();
+	}
+
+	/**
+	 * The transcript makes room at its top for the connection chip; what you're reading doesn't move (unless you're
+	 * at the very top, where the room is the point). The chip (Banner.svelte) calls it as it comes and goes; where
+	 * the chip floats is `--scroller-top`, see `wire()`.
+	 */
+	function underChip(shown) {
+		const sc = $("scroller");
+		const pad = () => parseFloat(getComputedStyle(sc).paddingTop);
+		const before = pad();
+		const top = sc.scrollTop;
+		sc.classList.toggle("under-chip", shown);
+		if (top > 0) sc.scrollTop = top + pad() - before;
+		placeCite(); // the Cite pill keeps clear of the chip
 	}
 
 	function machineRevoked(id, reason) {
@@ -178,7 +170,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		for (const a of connection.remove(id)) sessions.remove(a);
 		if (!connection.machines.length) return unpaired(reason);
 		toast(`${m.name || "A computer"} removed this phone`, "warning");
-		if (!transcript.leaveMissing()) setHeader();
+		transcript.leaveMissing();
 		sheetLive?.();
 	}
 
@@ -192,9 +184,8 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			$("liveTools").replaceChildren();
 			$("olderBtn").hidden = true;
 			updateNav();
-			setHeader();
+			refreshSession();
 			renderPrompts();
-			renderAttention();
 			if (!agent) {
 				showEmpty(`<img class="logo" src="icon.svg" alt=""><h2>No sessions yet</h2><p>Run <code>/remote</code> in pi on your computer and its sessions appear here.</p>`);
 				updateComposer();
@@ -214,7 +205,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			$("olderBtn").hidden = snap.start === 0;
 		},
 		loaded(snap, compacted) {
-			setHeader();
+			refreshSession();
 			renderPrompts();
 			updateComposer();
 			scrollToBottom(true);
@@ -238,20 +229,16 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		sessionsChanged(ev) {
 			const here = !ev || ev.agent === S.current;
 			if (ev?.type === "gone") {
-				// Its pi may come back in a moment: only the header says so.
-				if (S.leaving.has(ev.agent)) return setHeader();
-				updateTitle();
+				// Its pi may come back in a moment: nothing can be sent until then.
+				if (S.leaving.has(ev.agent)) return refreshSession();
 				sheetLive?.();
 				return;
 			}
 			if (ev?.type === "prompt") navigator.vibrate?.(200);
 			if (here && (ev?.type === "prompt" || ev?.type === "prompt_end")) renderPrompts(ev.type === "prompt_end" ? ev : undefined);
-			if (here) setHeader();
-			updateTitle();
-			renderAttention();
+			if (here) refreshSession();
 			if (!ev || ev.type === "info") sheetLive?.(ev?.agent);
 		},
-		notice: toast,
 	});
 
 	async function loadOlder() {
@@ -311,7 +298,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	function refreshWork() {
 		const info = S.agents.get(S.current);
-		if (info && !$("workBar").hidden) $("workText").textContent = workLine(info);
+		if (info && !$("workBar").hidden) $("workText").textContent = workLine(info, transcript.phase);
 	}
 
 	// ── rendering ──────────────────────────────────────────────────────────────────
@@ -342,13 +329,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	}
 	function iconHTML(name, cls = "") {
 		return `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
-	}
-	function elapsed(ms) {
-		const s = Math.max(0, Math.floor(ms / 1000));
-		const h = Math.floor(s / 3600);
-		const m = Math.floor((s % 3600) / 60);
-		const ss = String(s % 60).padStart(2, "0");
-		return h ? `${h}:${String(m).padStart(2, "0")}:${ss}` : `${m}:${ss}`;
 	}
 
 	function renderItem(item) {
@@ -953,87 +933,21 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		return S.agents.get(agent)?.name || "pi";
 	}
 
-	function shortPath(p) {
-		const parts = String(p || "").split("/").filter(Boolean);
-		return parts.length > 2 ? `…/${parts.slice(-2).join("/")}` : p || "";
-	}
+	/** A session's status line, as everywhere (lib/sessions/status.ts). */
+	const statusLine = (info) => statusOf(info, S.prompts.get(info.agent)?.values().next().value);
 
-	/** One line under the session name that says what is going on. */
-	function statusLine(info) {
-		const ask = [...(S.prompts.get(info.agent)?.values() || [])][0];
-		if (ask) return { text: `Needs you · ${ask.title}`, cls: "waiting" };
-		if (info.status === "waiting") return { text: "Needs you in the terminal", cls: "waiting" };
-		if (info.compacting) return { text: `Compacting context · ${elapsed(Date.now() - info.compacting.since)}${info.queued ? " · message queued" : ""}`, cls: "working" };
-		if (info.status === "working") return { text: `Working${info.since ? ` · ${elapsed(Date.now() - info.since)}` : ""}${info.queued ? " · message queued" : ""}`, cls: "working" };
-		const bits = [info.task || shortPath(info.cwd)];
-		if (info.context?.percent != null) bits.push(`${Math.round(info.context.percent)}% context`);
-		if (info.cost) bits.push(`$${info.cost.toFixed(2)}`);
-		return { text: bits.filter(Boolean).join(" · "), cls: "" };
-	}
-
-	function workLine(info) {
-		if (info.compacting) return `Compacting context · ${elapsed(Date.now() - info.compacting.since)}${info.queued ? " · message queued" : ""}`;
-		return `${transcript.phase}${info.since ? ` · ${elapsed(Date.now() - info.since)}` : ""}${info.queued ? " · message queued" : ""}`;
-	}
-
-	function setHeader() {
-		const info = S.agents.get(S.current);
-		const dot = $("statusDot");
-		$("menuBtn").hidden = !S.device;
-		const others = sortedAgents().filter((a) => a.agent !== S.current && urgency(a) === 0).length;
-		$("top").classList.toggle("bare", !S.device);
-		if (!info) {
-			$("sessionName").textContent = S.device ? (S.agents.size ? "Choose a session" : "pi mobile") : "pi mobile";
-			const sub = $("sessionSub");
-			sub.textContent = several() ? `${connection.machines.length} computers` : S.device?.host || "";
-			sub.className = "session-sub";
-			dot.className = "dot gone";
-			$("modelBtn").hidden = true;
-			$("sessionBtn").setAttribute("aria-label", "Sessions");
-			updateTitle();
-			return;
-		}
-		$("sessionName").textContent = info.name;
-		// While its pi may be starting a new session, the last status is no longer true.
-		const line = S.leaving.has(S.current) ? { text: "Reconnecting…", cls: "" } : statusLine(info);
-		const sub = $("sessionSub");
-		// With several computers, say which one this session runs on.
-		const where = several() ? machineName(S.current) : "";
-		sub.textContent = where ? `${where} · ${line.text}` : line.text;
-		sub.className = `session-sub ${line.cls}`;
-		dot.className = `dot ${S.leaving.has(S.current) ? "gone" : line.cls || info.status}`;
-		$("sessionBtn").setAttribute("aria-label", `${info.name}${where ? ` on ${where}` : ""}: ${line.text}. Switch session${others ? `, ${others} other${others > 1 ? "s" : ""} need you` : ""}`);
-		const mb = $("modelBtn");
-		if (info.model) {
-			mb.innerHTML = `<span class="label">${esc(shortModel(info.model.name || info.model.id))}</span>`;
-			mb.setAttribute("aria-label", `Model ${info.model.name || info.model.id}${info.thinking ? `, thinking ${info.thinking}` : ""}. Change`);
-			mb.hidden = false;
-		} else mb.hidden = true;
+	/** The session on screen changed: what isn't Svelte's yet follows. */
+	function refreshSession() {
+		if (!S.agents.has(S.current)) return;
 		updateComposer();
-		updateTitle();
 		renderCompacting();
 	}
 
-	function shortModel(name) {
-		return String(name).replace(/\s*\(.*\)\s*$/, "").replace(/^Claude\s+/, "");
-	}
-
-	// Elapsed times tick while something runs.
-	setInterval(() => {
+	// Elapsed times tick while something runs; the header counts its own.
+	everySecond(() => {
 		const info = S.agents.get(S.current);
-		if ((info?.status === "working" || info?.compacting) && !S.leaving.has(S.current)) {
-			const line = statusLine(info);
-			$("sessionSub").textContent = line.text;
-			$("workText").textContent = workLine(info);
-		}
-	}, 1000);
-
-	function updateTitle() {
-		let waiting = 0;
-		for (const m of S.prompts.values()) waiting += m.size;
-		const info = S.agents.get(S.current);
-		document.title = `${waiting ? `(${waiting}) ` : ""}${info ? info.name : "pi mobile"}`;
-	}
+		if ((info?.status === "working" || info?.compacting) && !S.leaving.has(S.current)) $("workText").textContent = workLine(info, transcript.phase);
+	});
 
 	const answered = new Map();
 	function renderPrompts(endEv) {
@@ -1124,7 +1038,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		$("workBar").hidden = !busy;
 		// Compacting between runs: nothing to stop or steer, only what is happening.
 		$("workBar").classList.toggle("only", busy && !working);
-		if (busy) $("workText").textContent = workLine(info);
+		if (busy) $("workText").textContent = workLine(info, transcript.phase);
 		$("modeSteer").setAttribute("aria-pressed", String(S.mode !== "followUp"));
 		$("modeQueue").setAttribute("aria-pressed", String(S.mode === "followUp"));
 		$("input").placeholder = working ? (S.mode === "followUp" ? "Queue a follow-up" : "Steer pi") : info ? `Message ${info.name}` : "Message pi";
@@ -2453,9 +2367,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 					const cur = S.agents.get(agent);
 					if (cur) {
 						sessions.setAgent({ ...cur, name: (r && typeof r.name === "string" ? r.name : value) || folder });
-						if (agent === S.current) setHeader();
-						updateTitle();
-						renderAttention();
+						if (agent === S.current) refreshSession();
 					}
 					toast(value ? "Renamed" : `Named after its folder again`);
 					back();
@@ -2644,7 +2556,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 				body.appendChild(el("p", "note", "On iPhone, add this page to your Home Screen (Share → Add to Home Screen) and open pi from there to get lock-screen notifications."));
 			} else {
 				g = group(body);
-				if (pushOn()) add("Turn off notifications", () => setPush(false), "", "bell", "You get one when pi finishes or asks");
+				if (notifications.on) add("Turn off notifications", () => setPush(false), "", "bell", "You get one when pi finishes or asks");
 				else add("Turn on notifications", () => setPush(true), "", "bell", Notification.permission === "denied" ? "Allow notifications for this site in the browser settings first" : "When pi finishes or needs you");
 				notifyLines(body);
 			}
@@ -2773,80 +2685,20 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	function dotState(a) {
 		return a.status === "idle" && a.compacting ? "working" : a.status;
 	}
-	/** A pill for other sessions that are waiting on you; tap to go there. */
-	function renderAttention() {
-		const others = sortedAgents().filter((a) => a.agent !== S.current && urgency(a) === 0);
-		const pill = $("attention");
-		$("onboard").classList.toggle("deferred", others.length > 0);
-		if (!others.length) {
-			pill.hidden = true;
-			return;
-		}
-		const first = others[0];
-		const ask = [...(S.prompts.get(first.agent)?.values() || [])][0];
-		const what = ask ? `asks: ${ask.title}` : "needs you";
-		const text = el("span", "grow");
-		const b = el("b", "", first.name);
-		const where = several() ? `${machineName(first.agent)} · ` : "";
-		text.append(others.length > 1 ? `${others.length} sessions need you · ` : where, b, ` ${what}`);
-		pill.replaceChildren(icon("alert"), text, icon("chev-right", "chev"));
-		pill.setAttribute("aria-label", others.length === 1 ? `${first.name} ${what}. Open` : `${others.length} sessions need you. Show them`);
-		pill.onclick = () => (others.length === 1 ? openAgent(first.agent) : sessionsSheet());
-		pill.hidden = false;
-	}
-
-	/** Notifications reach this phone from at least one computer (never "on" with nothing registered). */
-	function pushOn() {
-		return S.push.on && [...S.notifyOn.values()].some(Boolean);
-	}
-
 	/** Per computer: will it notify this phone, and if not, why (issue #4). */
 	function notifyLines(body) {
 		if (!connection.machines.length) return;
 		for (const m of connection.machines) {
 			const name = m.name || "Your computer";
 			let line;
-			if (!S.push.on) line = `${name} won't notify this phone: notifications are off.`;
-			else if (S.notifyOn.get(m.id)) line = `${name} notifies this phone.`;
-			else line = `${name} won't notify this phone: ${m.state !== "online" ? "it isn't reachable right now" : S.notifyWhy.get(m.id) || "it doesn't have this phone's subscription yet"}.`;
+			if (!notifications.push.on) line = `${name} won't notify this phone: notifications are off.`;
+			else if (notifications.notifyOn.get(m.id)) line = `${name} notifies this phone.`;
+			else line = `${name} won't notify this phone: ${m.state !== "online" ? "it isn't reachable right now" : notifications.notifyWhy.get(m.id) || "it doesn't have this phone's subscription yet"}.`;
 			body.appendChild(el("p", "note notify-line", line));
 		}
 	}
 
-	/** What the one-time offer should say, or null: only where notifications can work, or how to get there. */
-	function onboardKind() {
-		if (store.get("pi-mobile-onboarded") || !S.device) return null;
-		if (pushSupported()) return !pushOn() && Notification.permission !== "denied" ? "web" : null;
-		// iPhone Safari offers Web Push only to Home Screen apps: lead the user there.
-		return /iP(hone|ad|od)/.test(navigator.userAgent) && !navigator.standalone ? "homescreen" : null;
-	}
-
-	/** One-time offer, only where notifications can actually work (or the step that makes them work). */
-	function maybeOnboard() {
-		const box = $("onboard");
-		const kind = onboardKind();
-		box.hidden = !kind;
-		if (!kind) return;
-		const text = box.querySelector(".onboard-text");
-		if (kind === "homescreen") text.replaceChildren(el("b", "", "Get notified on this iPhone"), el("span", "", "Add pi to your Home Screen first"));
-		else text.replaceChildren(el("b", "", "Turn on notifications"), el("span", "", "When pi finishes or needs you"));
-		$("onboardYes").onclick = () => {
-			store.set("pi-mobile-onboarded", true);
-			box.hidden = true;
-			if (kind === "web") setPush(true);
-			else toast("In Safari tap Share → Add to Home Screen, open pi from there, then turn notifications on.");
-		};
-		$("onboardNo").onclick = () => {
-			store.set("pi-mobile-onboarded", true);
-			box.hidden = true;
-		};
-	}
-
 	// ── lock-screen notifications ─────────────────────────────────────────────────
-	function pushSupported() {
-		return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-	}
-
 	async function setPush(on) {
 		closeSheet();
 		try {
@@ -2855,25 +2707,24 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			let sub = await reg.pushManager.getSubscription();
 			if (on) {
 				if ((await Notification.requestPermission()) !== "granted") throw new Error("notifications are blocked for this site");
-				sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(S.push.key) });
-				S.push.key = b64u(new Uint8Array(sub.options.applicationServerKey));
-				S.push.fromSub = true;
+				sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64u(notifications.push.key) });
+				notifications.setPush({ key: b64u(new Uint8Array(sub.options.applicationServerKey)), fromSub: true });
 				const ok = await Promise.all(connection.machines.map((m) => shareSubscription(m.id, sub)));
 				// Never "on" with nothing registered: say which computer refused and why.
 				if (!ok.some(Boolean)) {
 					await sub.unsubscribe().catch(() => {});
-					S.push.on = false;
-					const why = connection.machines.map((m) => `${m.name || "your computer"}: ${m.state !== "online" ? "not reachable" : S.notifyWhy.get(m.id) || "no answer"}`);
+					notifications.setPush({ on: false });
+					const why = connection.machines.map((m) => `${m.name || "your computer"}: ${m.state !== "online" ? "not reachable" : notifications.notifyWhy.get(m.id) || "no answer"}`);
 					throw new Error(`no computer accepted this phone (${why.join("; ")}). Try again when it is online.`);
 				}
-				S.push.on = true;
+				notifications.setPush({ on: true });
 				const missed = ok.filter((x) => !x).length;
 				toast(missed ? `Notifications on (${missed} computer${missed === 1 ? "" : "s"} not yet: see the menu)` : "Notifications on");
 			} else {
 				await Promise.all(connection.machines.map((m) => connection.rpcOn(m.id, "push", { subscription: null }).catch(() => {})));
 				await sub?.unsubscribe();
-				S.push.on = false;
-				for (const m of connection.machines) S.notifyOn.set(m.id, false);
+				notifications.setPush({ on: false });
+				for (const m of connection.machines) notifications.setNotifies(m.id, false);
 				toast("Notifications off");
 			}
 		} catch (e) {
@@ -2890,30 +2741,27 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			sub ||= await (await navigator.serviceWorker.ready).pushManager.getSubscription();
 			if (!sub) return false;
 			const hub = await connection.rpcOn(id, "push", { subscription: sub.toJSON() });
-			if (hub?.pushKey && S.push.key && hub.pushKey !== S.push.key) {
-				const source = connection.machines.find((m) => m.id !== id && m.state === "online" && S.pushKeys.get(m.id) === S.push.key);
+			if (hub?.pushKey && notifications.push.key && hub.pushKey !== notifications.push.key) {
+				const source = connection.machines.find((m) => m.id !== id && m.state === "online" && notifications.pushKeys.get(m.id) === notifications.push.key);
 				if (!source) {
-					S.notifyWhy.set(id, "it signs notifications with another key; turn notifications off and on again");
-					S.notifyOn.set(id, false);
+					notifications.setNotifies(id, false, "it signs notifications with another key; turn notifications off and on again");
 					return false;
 				}
 				const vapid = await connection.rpcOn(source.id, "vapid", {});
 				await connection.rpcOn(id, "push", { subscription: sub.toJSON(), vapid });
 			}
-			S.pushKeys.set(id, S.push.key);
-			S.notifyOn.set(id, true);
-			S.notifyWhy.delete(id);
+			notifications.setKey(id, notifications.push.key);
+			notifications.setNotifies(id, true);
 			return true;
 		} catch (e) {
-			S.notifyOn.set(id, false);
-			S.notifyWhy.set(id, e.message || "it refused the subscription");
+			notifications.setNotifies(id, false, e.message || "it refused the subscription");
 			return false;
 		}
 	}
 
 	/** Moves every machine to a new signing key, so a removed one can no longer notify this phone. */
 	async function rotatePushKey() {
-		if (!pushSupported() || !S.push.on) return;
+		if (!pushSupported() || !notifications.push.on) return;
 		try {
 			const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
 			const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
@@ -2922,12 +2770,11 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			const reg = await navigator.serviceWorker.ready;
 			await (await reg.pushManager.getSubscription())?.unsubscribe();
 			const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
-			S.push.key = vapid.publicKey;
-			S.push.fromSub = true;
+			notifications.setPush({ key: vapid.publicKey, fromSub: true });
 			await Promise.all(
 				connection.machines.map((m) =>
 					connection.rpcOn(m.id, "push", { subscription: sub.toJSON(), vapid })
-						.then(() => S.pushKeys.set(m.id, vapid.publicKey))
+						.then(() => notifications.setKey(m.id, vapid.publicKey))
 						.catch(() => {}),
 				),
 			);
@@ -2946,8 +2793,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	function forgetMachine(id) {
 		for (const a of connection.remove(id)) sessions.remove(a);
 		if (!connection.machines.length) return unpaired("You removed every computer");
-		if (!transcript.leaveMissing()) setHeader();
-		renderAttention();
+		transcript.leaveMissing();
 		sheetLive?.();
 		void rotatePushKey();
 	}
@@ -3315,14 +3161,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	}
 
 	// ── misc ───────────────────────────────────────────────────────────────────────
-	function toast(text, level = "info") {
-		const t = el("div", `toast ${level}`);
-		if (level !== "info") t.appendChild(icon(level === "error" ? "alert" : "alert"));
-		t.appendChild(el("span", "", text));
-		t.setAttribute("role", level === "error" ? "alert" : "status");
-		$("toasts").appendChild(t);
-		setTimeout(() => t.remove(), level === "error" ? 6000 : 3000);
-	}
 	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 	function nearBottom() {
 		const s = $("scroller");
@@ -3409,9 +3247,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		const composer = $("composer");
 		new ResizeObserver(() => document.documentElement.style.setProperty("--composer-h", `${composer.offsetHeight || 0}px`)).observe(composer);
 		wireCite();
-		$("sessionBtn").onclick = () => S.device && sessionsSheet();
-		$("modelBtn").onclick = modelSheet;
-		$("menuBtn").onclick = () => S.device && menuSheet();
 		$("olderBtn").onclick = loadOlder;
 		$("jumpBtn").onclick = () => scrollToBottom(true);
 		$("prevBtn").onclick = scrollToPrevious;
@@ -3599,9 +3434,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 				.then((sub) => {
 					const k = sub?.options?.applicationServerKey;
 					if (!k) return;
-					S.push.key = b64u(new Uint8Array(k));
-					S.push.fromSub = true;
-					S.push.on = true;
+					notifications.setPush({ key: b64u(new Uint8Array(k)), fromSub: true, on: true });
 				})
 				.catch(() => {});
 			navigator.serviceWorker.addEventListener("message", (e) => {
@@ -3615,7 +3448,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		connect();
 	}
 
-	// What voice.js needs from the app.
+	// What voice.js, draft.js and the page's components (+page.svelte) need from here.
 	window.PiMobile = {
 		S,
 		row,
@@ -3642,6 +3475,10 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		mdNode,
 		openSheet,
 		sessionsSheet,
+		modelSheet,
+		menuSheet,
+		setPush,
+		underChip,
 		loadCurrent,
 		statusLine,
 		icon,

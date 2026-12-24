@@ -3,14 +3,18 @@
 // this. It goes when the old scripts do (docs/plans/0002-svelte-ui, story 14).
 
 import type { ConnectionStoreInterface } from "../lib/connection/connection.svelte.ts";
+import type { NotificationsStoreInterface } from "../lib/notifications/notifications.svelte.ts";
 import { store } from "../lib/shared/storage.ts";
+import type { ToastsStoreInterface } from "../lib/shared/toasts/toasts.svelte.ts";
 import type { SessionsStoreInterface } from "../lib/sessions/sessions.svelte.ts";
 import type { TranscriptStoreInterface } from "../lib/transcript/transcript.svelte.ts";
 
 export interface Stores {
+	toasts: ToastsStoreInterface;
 	connection: ConnectionStoreInterface;
 	sessions: SessionsStoreInterface;
 	transcript: TranscriptStoreInterface;
+	notifications: NotificationsStoreInterface;
 }
 
 export const MODE_KEY = "pi-mobile-mode";
@@ -58,17 +62,10 @@ function wrap({ connection, sessions, transcript }: Stores) {
 		/** A message from the composer is on its way (`sending()`). */
 		sending: false,
 		models: null as unknown,
-		push: { key: null, on: false } as { key: string | null; on: boolean; fromSub?: boolean },
 		/** Computers offered by another of yours, waiting for "Add". */
 		offers: [] as unknown[],
 		/** An offer already accepted from its notification. */
 		accepted: undefined as string | undefined,
-		/** The push key each computer signs with. */
-		pushKeys: new Map<string, string>(),
-		/** Computers that hold this browser's push subscription (hub `pushOn`). */
-		notifyOn: new Map<string, boolean>(),
-		/** Why sharing the subscription with a computer failed. */
-		notifyWhy: new Map<string, string>(),
 	};
 }
 

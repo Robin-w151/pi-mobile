@@ -1626,7 +1626,7 @@ async function session(theme, width, flow) {
 			};
 			const toastSays = async (text) => {
 				await page.waitForFunction((t) => [...document.querySelectorAll(".toast.error")].some((x) => x.textContent.includes(t)), { timeout: 10000 }, text);
-				await page.evaluate(() => document.querySelector("#toasts").replaceChildren());
+				await page.evaluate(() => document.querySelectorAll(".toast").forEach((t) => t.remove()));
 			};
 			const submit = async (text) => {
 				await page.evaluate((t) => {

@@ -34,6 +34,8 @@ export interface SessionsStoreInterface {
 	readonly questions: ReadonlyArray<Prompt>;
 	/** The sessions on computers that can be reached, those that need you first. */
 	readonly sorted: ReadonlyArray<Readonly<AgentInfo>>;
+	/** Those of them that need you and aren't on screen. */
+	readonly elsewhere: ReadonlyArray<Readonly<AgentInfo>>;
 
 	/** 0: it needs you, 1: it works, 2: it is idle. */
 	urgency: (info: AgentInfo) => 0 | 1 | 2;
@@ -79,6 +81,7 @@ class SessionsStore implements SessionsStoreInterface {
 	questions = $derived([...((this.current !== null && this.prompts.get(this.current)?.values()) || [])]);
 	// A computer that can't be reached is one "Offline" row, not a list of sessions that won't answer.
 	sorted = $derived(byUrgency([...this.agents.values()].filter((a) => this.connection.reachable(a.agent)), this.prompts));
+	elsewhere = $derived(this.sorted.filter((a) => a.agent !== this.current && this.urgency(a) === 0));
 
 	urgency = (info: AgentInfo) => urgency(info, this.prompts.get(info.agent));
 

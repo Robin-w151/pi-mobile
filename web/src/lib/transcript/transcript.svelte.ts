@@ -6,6 +6,7 @@ import type { CompactReason, HubEvent } from "../../../../src/protocol.ts";
 import { getConnectionStore, type HubReply } from "../connection/connection.svelte.ts";
 import { Unauthorized } from "../connection/fleet.ts";
 import { getSessionsStore } from "../sessions/sessions.svelte.ts";
+import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
 import { afterSnapshot, answerFor, isSessionEvent, route, streamed, streamOf, toolEnded, toolStarted, writing, type RunningTool, type Snapshot, type Stream } from "./events.ts";
 import { toolLook } from "./tools/look.ts";
 
@@ -13,7 +14,6 @@ const PROTOCOL = 1; // src/protocol.ts
 /** How many items load at once. */
 const PAGE = 120;
 
-export type NoticeLevel = "info" | "warning" | "error";
 /** The events that change a session on screen, as they are drawn. */
 export type DrawnEvent = Extract<HubEvent, { type: "stream_start" | "stream" | "item" | "tool_start" | "tool_update" | "tool_end" }>;
 /** A compaction that just finished. */
@@ -50,7 +50,6 @@ export interface TranscriptHooks {
 	event(ev: DrawnEvent): void;
 	/** A session's info or questions changed, or it left (`gone`). Without `ev`, any of them may have. */
 	sessionsChanged(ev?: HubEvent | { type: "gone"; agent: string }): void;
-	notice(text: string, level?: NoticeLevel): void;
 }
 
 export interface TranscriptView {
@@ -106,6 +105,7 @@ class View implements TranscriptView {
 }
 
 class TranscriptStore implements TranscriptStoreInterface {
+	private readonly toasts = getToastsStore();
 	private readonly connection = getConnectionStore();
 	private readonly sessions = getSessionsStore();
 	private readonly listeners = new Set<TranscriptListener>();
@@ -208,7 +208,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 		try {
 			const hub = await connection.askHub(id);
 			if (hub.protocol !== undefined && hub.protocol !== PROTOCOL) {
-				this.hooks.notice?.(`${hub.host} runs a different pi-mobile version; update it to use it here`, "warning");
+				this.toasts.show(`${hub.host} runs a different pi-mobile version; update it to use it here`, "warning");
 				return;
 			}
 			const mine = new Set(hub.agents.map((a) => a.agent));
@@ -229,7 +229,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 			this.hooks.sessionsChanged?.();
 		} catch (e: any) {
 			if (e instanceof Unauthorized) return;
-			this.hooks.notice?.(`Sync failed: ${e.message}`, "error");
+			this.toasts.show(`Sync failed: ${e.message}`, "error");
 		}
 	};
 
@@ -239,7 +239,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 		this.sessions.remove(agent);
 		const closed = this.sessions.stopClosing(agent);
 		if (agent === this.sessions.current) {
-			if (!closed) this.hooks.notice?.("That pi session stopped sharing", "warning");
+			if (!closed) this.toasts.show("That pi session stopped sharing", "warning");
 			this.leaveMissing();
 		}
 		this.hooks.sessionsChanged?.({ type: "gone", agent });
@@ -268,11 +268,11 @@ class TranscriptStore implements TranscriptStoreInterface {
 		if (ev.type === "reset") {
 			if (ev.compacted && agent === sessions.current) this.compacted = { agent, ...ev.compacted };
 			// A session this phone closed that starts afresh instead: pi found it was the last one on its computer.
-			if (sessions.stopClosing(agent)) this.hooks.notice?.(`${sessions.agents.get(agent)?.name || "pi"} started a new session: it's the last pi there`);
+			if (sessions.stopClosing(agent)) this.toasts.show(`${sessions.agents.get(agent)?.name || "pi"} started a new session: it's the last pi there`);
 		}
 		switch (route(ev, sessions.current, this.view)) {
 			case "other":
-				if (ev.type === "notice" && ev.level !== "info") this.hooks.notice?.(`${sessions.agents.get(agent)?.name || "pi"}: ${ev.text}`, ev.level);
+				if (ev.type === "notice" && ev.level !== "info") this.toasts.show(`${sessions.agents.get(agent)?.name || "pi"}: ${ev.text}`, ev.level);
 				return;
 			case "queue":
 				this.view?.pending.push(ev);
@@ -313,7 +313,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 				void this.loadCurrent();
 				return;
 			case "notice":
-				this.hooks.notice?.(ev.text, ev.level);
+				this.toasts.show(ev.text, ev.level);
 				return;
 			case "stream_start":
 				this.setStream(view, { key: ev.key, blocks: [] });
