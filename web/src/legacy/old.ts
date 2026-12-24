@@ -1,10 +1,14 @@
 // What Svelte still needs from the old scripts, which start with the page. A story that moves one of these removes it
-// here (docs/plans/0002-svelte-ui): documents in 10, computers, pairing and notifications in 11, voice in 13.
+// here (docs/plans/0002-svelte-ui): a message's actions and documents in 10, computers, pairing and notifications in 11, voice in 13.
+
+import type { Item } from "../../../src/protocol.ts";
 
 interface Old {
-	/** Makes room at the transcript's top for the connection chip. */
-	underChip: (shown: boolean) => void;
-	documentsSheet: () => void;
+	/** What you can do with one of your messages. */
+	messageSheet: (item: Extract<Item, { k: "user" }>) => void;
+	documentsSheet: (agent?: string) => void;
+	/** One document: `id` and `i` name the tool call that changed it, and which of its files. */
+	documentSheet: (doc: { id: string; i: number; name: string }, agent: string) => void;
 	machineSheet: (id: string) => void;
 	addComputerSheet: () => void;
 	/** Forgets every computer and shows how to pair, with this reason. */

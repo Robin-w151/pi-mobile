@@ -15,7 +15,7 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`. To run the same checks locally, build once, then start the rest directly, so nothing rebuilds `web/build/` under them:
 
 - Job `check`: `npm ci`, `npm run build`, `npm run typecheck`, `npm run check`, `npm test --ignore-scripts` (skips the build in `pretest`).
-- Job `shots`: `npm ci`, `npm run build`, `node test/ui/shots.mjs --only app,pairing --theme dark --width 390`, `node --experimental-strip-types --no-warnings test/ui/sw.mjs`. The PNGs and `report.json` are the run's `shots` download, also when it fails.
+- Job `shots`: `npm ci`, `npm run build`, `node test/ui/shots.mjs --only app,pairing --theme dark --width 390`, `node test/ui/live.mjs`, `node --experimental-strip-types --no-warnings test/ui/sw.mjs`. The PNGs and `report.json` are the run's `shots` download, also when it fails.
 - Pin every action to a full commit SHA with its version in a comment: the repository rejects tags.
 
 ## Testing
@@ -29,7 +29,8 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 - A build replaces `web/build/`: don't start one (or `npm test`) while tests or shots are reading it. For shots side by side, build once and call `node test/ui/shots.mjs` directly.
 - `npm run shots:compare -- <before> <after>` names the shots whose pixels changed; `docs/ui.md` §7 says how to make the "before" shots.
 - Under `--forced`, axe flags the contrast of toast text (`.toast > span`) and, in dark, of primary buttons; that predates current work.
-- `node test/ui/perf.mjs <before> <after>` compares the time two builds spend in scripts, for `--scenario write` (a long answer streams), `think` or `open` (loading sessions). A change to loading or streaming may cost at most 10 % more. Run nothing else meanwhile.
+- `node test/ui/live.mjs` checks the transcript in Chrome while it changes, in about 15 seconds: opened steps and selected text as new items arrive, the scroll position, Load earlier messages, changing sessions. Run it after a change to `web/src/lib/transcript/`; `--only older` runs one scenario. It needs a build and `CHROME=`.
+- `node test/ui/perf.mjs <before> <after>` compares the time two builds spend in scripts, for `--scenario write` (a long answer streams), `think`, `open` (loading sessions) or `long` (a session of 500 items, in parts). A change to loading or streaming may cost at most 10 % more. Run nothing else meanwhile.
 - A state that only lasts while waiting (a spinner, "Going back…") won't show up in the screenshots unless the fixture's handler takes a moment (`test/ui/fixture.ts`, e.g. `redo` waits 1.5 s).
 
 ## Releases
@@ -89,10 +90,10 @@ export function setQueueStore(key: symbol = DEFAULT_KEY): QueueStoreInterface {
 
 The phone's state changes under an open view: info events (status, name), a reset (`loadCurrent()` in `web/src/lib/transcript/transcript.svelte.ts` rebuilds the transcript after `/tree`, `/new`, a redo), a session leaving, a resync with new hub `features`. Review each change for these:
 
-- **Only Svelte updates by itself.** Old code draws a change of the stores in the hooks it gives the transcript store (`transcript.setHooks` in `web/src/legacy/app.js`) and in its listeners.
+- **Only Svelte updates by itself.** Old code draws a change of the stores in the hooks it gives the transcript store (`transcript.setHooks` in `web/src/legacy/app.js`) and in its listeners. In the transcript that is only the message pi is writing, and tools that run without a step in it.
 - **Built once, shown for a while.** A sheet, label or closure computed from `S.agents`, `S.view` or the transcript when it opened goes stale. Keep it true while visible: `liveSheet(refresh)` in `web/src/legacy/app.js` reruns `refresh` on info events, after a transcript reload and when a session leaves (see `messageSheet`, `editMessageSheet`), or rebuild it. A Svelte sheet (`web/src/lib/shared/sheet/`) reads the stores and needs none of this. Say in the view what stopped being possible ("This message is no longer in the session"), keep what the user typed, and disable what would fail.
 - **After every `await`.** Check that what you touch next is still current: `S.view === view` (as `loadCurrent` does through `answerFor`), the sheet still open before you leave it: `sheet.close()` or `sheet.isOpen` of the one that asked, not `closeSheet()` (you may have closed it or opened another meanwhile), `S.current === agent` before drawing into the transcript. Older code doesn't always do this: fix it when you touch it.
-- **Transcript identity.** Live items carry temporary ids until a reload; find a message by `ts` too (`findUserMessage`, `messageHere`, `data-ts` on user bubbles). Never keep DOM nodes across events: a reset replaces them all.
+- **Transcript identity.** Live items carry temporary ids until a reload; find a message by `ts` too (`findUserMessage`, `messageHere`, `data-ts` on user bubbles). Never keep DOM nodes across events: a reset replaces them all. Between resets a finished item keeps its entry (`items.svelte.ts`), the key in the list, so it is never drawn again.
 - **What decides rendering** (feature flags, the session on screen) must be re-read when it changes; a resync reloads the transcript, so render-time checks like `canRedo()` follow.
 - **Test it.** Open the view in `npm run ui` or `test/ui/shots.mjs`, then change the session under it with the fixture's stdin commands (`work`, `ask`, `done`, `renew`, `quit`, `box off`), and check the view (as the redo step does with `renew`).
 

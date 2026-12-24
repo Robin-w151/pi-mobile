@@ -1,7 +1,6 @@
 <script>
 	import { onMount } from "svelte";
 	import "../app.css";
-	import { old } from "../legacy/old.ts";
 	import { share } from "../legacy/state.svelte.ts";
 	import Banner from "../lib/connection/Banner.svelte";
 	import { setConnectionStore } from "../lib/connection/connection.svelte.ts";
@@ -15,6 +14,9 @@
 	import { setSheetStore } from "../lib/shared/sheet/sheet.svelte.ts";
 	import { setToastsStore } from "../lib/shared/toasts/toasts.svelte.ts";
 	import Toasts from "../lib/shared/toasts/Toasts.svelte";
+	import { setImagesStore } from "../lib/transcript/images/images.svelte.ts";
+	import Viewer from "../lib/transcript/images/Viewer.svelte";
+	import Transcript from "../lib/transcript/Transcript.svelte";
 	import { setTranscriptStore } from "../lib/transcript/transcript.svelte.ts";
 
 	// In this order: a store gets the ones it needs, which were created before it.
@@ -24,11 +26,12 @@
 	const sessions = setSessionsStore();
 	setModelsStore();
 	const transcript = setTranscriptStore();
+	const images = setImagesStore();
 	const notifications = setNotificationsStore();
 
 	// The scripts look up the elements below by ID as they load, so they start once the page is mounted.
 	onMount(() => {
-		share({ toasts, sheets, connection, sessions, transcript, notifications });
+		share({ toasts, sheets, connection, sessions, transcript, images, notifications });
 		import("../legacy/main.js");
 	});
 </script>
@@ -76,18 +79,12 @@
 </svg>
 <div id="app">
 	<Header />
-	<Banner onshow={(shown) => old("underChip", shown)} />
+	<Banner onshow={transcript.scroll.underChip} />
 	<Attention />
 	<Onboard />
-	<main id="scroller">
-		<div id="empty" class="empty" hidden></div>
-		<button id="olderBtn" class="older" hidden>Load earlier messages</button>
-		<div id="transcript" aria-live="polite"></div>
-		<div id="liveTools"></div>
-	</main>
-	<button id="prevBtn" class="jump prev" hidden aria-label="Go to your previous message"><svg class="i" aria-hidden="true"><use href="#i-arrow-up"/></svg></button>
-	<button id="citeBtn" class="cite-btn" type="button" hidden aria-label="Cite: quote the selected text in your message"><svg class="i md" aria-hidden="true"><use href="#i-quote"/></svg>Cite</button>
-	<button id="jumpBtn" class="jump" hidden aria-label="Go to the end"><svg class="i" aria-hidden="true"><use href="#i-arrow-down"/></svg></button>
+	<Transcript>
+		<button id="citeBtn" class="cite-btn" type="button" hidden aria-label="Cite: quote the selected text in your message"><svg class="i md" aria-hidden="true"><use href="#i-quote"/></svg>Cite</button>
+	</Transcript>
 	<section id="prompts" aria-live="assertive"></section>
 	<footer id="composer" hidden>
 		<div id="workBar" class="work-bar" hidden>
@@ -152,3 +149,4 @@
 	<audio id="vRemote" autoplay playsinline></audio>
 </div>
 <Toasts />
+{#key images.viewing}{#if images.viewing}<Viewer viewing={images.viewing} />{/if}{/key}

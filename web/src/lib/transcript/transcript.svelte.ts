@@ -1,13 +1,16 @@
 // The transcript of the session on screen: loading it, and keeping it, the list of sessions and the session on
 // screen true as pi's events arrive. Which event waits, is dropped or applied is decided in events.ts.
 
-import { getContext, setContext } from "svelte";
+import { flushSync, getContext, setContext } from "svelte";
 import type { CompactReason, HubEvent } from "../../../../src/protocol.ts";
 import { getConnectionStore, type HubReply } from "../connection/connection.svelte.ts";
 import { Unauthorized } from "../connection/fleet.ts";
 import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
 import { afterSnapshot, answerFor, isSessionEvent, route, streamed, streamOf, toolEnded, toolStarted, writing, type RunningTool, type Snapshot, type Stream } from "./events.ts";
+import { ItemList, type Page } from "./items.svelte.ts";
+import { tokenCount } from "./messages/words.ts";
+import { Scroll, type ScrollInterface } from "./scroll/scroll.svelte.ts";
 import { toolLook } from "./tools/look.ts";
 
 const PROTOCOL = 1; // src/protocol.ts
@@ -35,19 +38,33 @@ export interface TranscriptListener {
 	synced?(id: string, hub: HubReply): void;
 }
 
-/** The drawing the old scripts do for the store. Each hook goes when its part of the page moves to Svelte. */
+/** What stands in the transcript's place. */
+export type Empty =
+	| { kind: "pairing" }
+	/** Not paired: how to do it. `reason`: why it isn't any more, or why pairing failed. */
+	| { kind: "unpaired"; reason?: string }
+	| { kind: "connecting" }
+	/** No computer shares a session. */
+	| { kind: "none" }
+	| { kind: "loading" }
+	| { kind: "failed"; message: string }
+	/** The session has no messages yet. */
+	| { kind: "new" };
+
+/** What the old scripts draw for the store. Each hook goes when its part of the page moves to Svelte. */
 export interface TranscriptHooks {
-	/** The transcript is about to load: empty it. Without `agent` there is no session to show. */
+	/** The transcript was emptied, to load `agent` or because there is no session to show. */
 	cleared(agent: string | null): void;
-	/** Draw what loaded. Events that arrived meanwhile follow as `event`. */
-	drawn(snap: Snapshot): void;
-	/** All is drawn. `compacted`: it was loaded because of this compaction. */
-	loaded(snap: Snapshot, compacted: Compacted | null): void;
-	failed(message: string): void;
-	/** Draw older messages before the others. */
-	older(snap: Snapshot): void;
-	/** Draw one event; the store's state has it already. */
-	event(ev: DrawnEvent): void;
+	/** The items that loaded are drawn. `tools`: those that run without a step among them. Events that arrived meanwhile follow as `event`. */
+	drawn(tools: Snapshot["tools"]): void;
+	/** All is drawn. */
+	loaded(): void;
+	/** One event; the items and the store's state have it already. `stepless`: a tool without a step among the items. */
+	event(ev: DrawnEvent, stepless: boolean): void;
+	/** Which thinking blocks of the message pi is writing the reader has open: it is about to be replaced. */
+	opened(key: string): boolean[];
+	/** What is on screen may have moved: the Cite pill follows. */
+	moved(): void;
 	/** A session's info or questions changed, or it left (`gone`). Without `ev`, any of them may have. */
 	sessionsChanged(ev?: HubEvent | { type: "gone"; agent: string }): void;
 }
@@ -65,6 +82,13 @@ export interface TranscriptView {
 export interface TranscriptStoreInterface {
 	/** The transcript on screen. A new object for every load, so compare it after an `await`. */
 	readonly view: TranscriptView | null;
+	/** What is in it, oldest first. */
+	readonly pages: ReadonlyArray<Page>;
+	/** What stands in its place, if anything. */
+	readonly empty: Empty | null;
+	/** The id of the compaction whose line was just drawn, for a moment. */
+	readonly fresh: string | null;
+	readonly scroll: ScrollInterface;
 	/** A compaction that just finished, until the transcript has loaded again. */
 	readonly compacted: Compacted | null;
 	/** What pi is doing right now, in one word: the running tool, else what it writes. */
@@ -72,9 +96,11 @@ export interface TranscriptStoreInterface {
 
 	/** Loads the session on screen (again). */
 	loadCurrent: () => Promise<void>;
-	/** Loads the messages before those on screen. */
+	/** Loads the messages before those on screen, which stay where they are. */
 	loadOlder: () => Promise<void>;
 	openAgent: (agent: string | null | undefined) => void;
+	/** For what happens before there are sessions: pairing and connecting. */
+	setEmpty: (empty: Empty) => void;
 	/** Opens another session when the one on screen is no longer shared; true if it did. */
 	leaveMissing: () => boolean;
 	/** Forgets all sessions and the transcript (unpaired). */
@@ -111,7 +137,12 @@ class TranscriptStore implements TranscriptStoreInterface {
 	private readonly listeners = new Set<TranscriptListener>();
 	private hooks: Partial<TranscriptHooks> = {};
 
+	private readonly list = new ItemList();
+
 	view = $state.raw<View | null>(null);
+	empty = $state.raw<Empty | null>(null);
+	fresh = $state<string | null>(null);
+	readonly scroll: ScrollInterface = new Scroll(() => !!this.view, () => this.hooks.moved?.());
 	compacted = $state.raw<Compacted | null>(null);
 	phase = $derived.by(() => {
 		const tool = this.view?.running[0];
@@ -125,6 +156,10 @@ class TranscriptStore implements TranscriptStoreInterface {
 				if (!("offer" in ev)) this.handleEvent(ev);
 			},
 		});
+	}
+
+	get pages(): readonly Page[] {
+		return this.list.pages;
 	}
 
 	setHooks = (hooks: Partial<TranscriptHooks>): void => {
@@ -141,10 +176,9 @@ class TranscriptStore implements TranscriptStoreInterface {
 	loadCurrent = async (): Promise<void> => {
 		const agent = this.sessions.current;
 		if (this.compacted && this.compacted.agent !== agent) this.compacted = null; // you moved on: not news here
-		this.hooks.cleared?.(agent);
-		if (!agent) return;
-		const view = new View(agent);
-		this.view = view;
+		const view = agent ? new View(agent) : null;
+		this.clean(view, { kind: agent ? "loading" : "none" });
+		if (!agent || !view) return;
 		try {
 			await this.connection.focus(agent);
 			const snap = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: PAGE }, agent));
@@ -159,34 +193,74 @@ class TranscriptStore implements TranscriptStoreInterface {
 			this.sessions.setAgent(snap.info);
 			this.sessions.setPrompts(agent, snap.prompts);
 			for (const ev of session) this.applySessionEvent(ev);
-			this.hooks.drawn?.(snap);
+			this.list.reset(snap.items);
+			if (view.stream) this.list.stream(view.stream.key);
+			const stepless = snap.tools.filter((t) => {
+				const placed = this.list.start({ ...t, args: "" });
+				if (placed && t.output) this.list.say(t.id, t.output);
+				return !placed;
+			});
+			this.empty = null;
 			view.loading = false;
 			view.pending = [];
+			flushSync(); // what follows measures the page
+			this.hooks.drawn?.(stepless);
 			for (const ev of apply) this.applyAgentEvent(ev);
 			// A reset among them is loading the transcript again.
 			if (this.view !== view) return void this.view?.pending.push(...again);
 			const compacted = this.compacted;
 			this.compacted = null;
-			this.hooks.loaded?.(snap, compacted);
+			this.hooks.loaded?.();
+			this.scroll.toEnd();
+			if (compacted) this.showCompacted(compacted);
+			if (this.list.isEmpty) this.empty = { kind: "new" };
 		} catch (e: any) {
 			if (e instanceof Unauthorized) return; // the connection's `revoked` handles it
-			if (this.view === view) this.hooks.failed?.(e.message);
+			if (this.view === view) this.empty = { kind: "failed", message: e.message };
 		}
 	};
+
+	/** Leaves nothing of the transcript on screen, for `view` to load. */
+	private clean(view: View | null, empty: Empty): void {
+		this.view = view;
+		this.list.clear();
+		this.empty = empty;
+		this.hooks.cleared?.(this.sessions.current);
+	}
+
+	/**
+	 * A compaction of the session on screen just finished and the transcript loaded again: says so and lights up the new
+	 * line. Only one you asked for moves the view there: pi compacts by itself right after a run, while you read its
+	 * answer, or in the middle of one, which it goes straight on with.
+	 */
+	private showCompacted({ id, tokensBefore, reason }: Compacted): void {
+		this.toasts.show(tokensBefore ? `Context compacted · was ${tokenCount(tokensBefore)} tokens` : "Context compacted");
+		this.fresh = id;
+		setTimeout(() => this.fresh === id && (this.fresh = null), 1200);
+		if (reason === "manual") this.scroll.holdOn(`i-${id}`);
+	}
 
 	loadOlder = async (): Promise<void> => {
 		const view = this.view;
 		if (!view || view.start === 0) return;
 		const snap = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: PAGE, before: view.start }));
 		if (!snap) return;
-		view.start = snap.start;
-		this.hooks.older?.(snap);
+		this.scroll.keepPlace(() => {
+			view.start = snap.start;
+			this.list.prepend(snap.items);
+			flushSync();
+		});
 	};
 
 	openAgent = (agent: string | null | undefined): void => {
 		if (!agent || agent === this.sessions.current) return;
 		this.sessions.show(agent);
 		if (this.sessions.agents.has(agent)) void this.loadCurrent();
+		else this.clean(null, { kind: "loading" }); // e.g. from a notification: `arrived` loads it
+	};
+
+	setEmpty = (empty: Empty): void => {
+		this.empty = empty;
 	};
 
 	leaveMissing = (): boolean => {
@@ -200,6 +274,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 	clear = (): void => {
 		this.sessions.clear();
 		this.view = null;
+		this.list.clear();
 	};
 
 	/** A computer said hello (first connect, or after a gap it couldn't replay): take its sessions fresh. */
@@ -302,12 +377,13 @@ class TranscriptStore implements TranscriptStoreInterface {
 		} else if (sessions.returned(agent)) {
 			sessions.clearPrompts(agent); // questions of the session it left
 			if (agent === sessions.current) void this.loadCurrent();
-		}
+		} else if (agent === sessions.current && !this.view) void this.loadCurrent(); // it was opened before it was known
 	}
 
 	private applyAgentEvent(ev: HubEvent): void {
 		const view = this.view;
 		if (!view) return;
+		let placed = true;
 		switch (ev.type) {
 			case "reset":
 				void this.loadCurrent();
@@ -317,29 +393,40 @@ class TranscriptStore implements TranscriptStoreInterface {
 				return;
 			case "stream_start":
 				this.setStream(view, { key: ev.key, blocks: [] });
+				this.empty = null;
 				break;
 			case "stream":
 				this.setStream(view, streamed(view.stream, ev));
-				break;
+				// Text comes every 60 ms. It is drawn at the next render tick, so no layout is read or forced per event.
+				this.hooks.event?.(ev, false);
+				return;
 			case "item":
 				if (ev.replaces && view.stream?.key === ev.replaces) this.setStream(view, null);
 				if (ev.item.k === "tool") view.running = toolEnded(view.running, ev.item.id);
+				this.list.add(ev.item, ev.replaces, ev.replaces === undefined ? undefined : this.hooks.opened?.(ev.replaces));
+				this.empty = null;
 				break;
 			case "tool_start":
 				view.running = toolStarted(view.running, ev.id, ev.name);
+				placed = this.list.start({ id: ev.id, name: ev.name, title: ev.title, args: "" });
+				break;
+			case "tool_update":
+				placed = this.list.say(ev.id, ev.output);
 				break;
 			case "tool_end":
 				view.running = toolEnded(view.running, ev.id);
-				break;
-			case "tool_update":
+				placed = this.list.end(ev.id, ev.isError);
 				break;
 			default:
 				return;
 		}
-		this.hooks.event?.(ev);
+		flushSync(); // what follows measures the page
+		this.hooks.event?.(ev, !placed);
+		this.scroll.follow();
 	}
 
 	private setStream(view: View, stream: Stream | null): void {
+		if (stream && stream !== view.stream) this.list.stream(stream.key);
 		view.stream = stream;
 		view.writing = writing(stream);
 	}

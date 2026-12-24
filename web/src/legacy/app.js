@@ -7,7 +7,9 @@ import { everySecond } from "../lib/sessions/clock.ts";
 import { openSessions } from "../lib/sessions/list/open.ts";
 import { ago } from "../lib/sessions/list/sorting.ts";
 import { dotState, statusLine as statusOf, workLine } from "../lib/sessions/status.ts";
+import { scrollable } from "../lib/shared/markdown/scrollable.ts";
 import { store } from "../lib/shared/storage.ts";
+import { canRedo as redoable } from "../lib/transcript/actions/redo.ts";
 import { toolLook } from "../lib/transcript/tools/look.ts";
 import OldSheet from "./OldSheet.svelte";
 import { MODE_KEY, S, stores } from "./state.svelte.ts";
@@ -18,7 +20,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	// ── state ──────────────────────────────────────────────────────────────────────
 	// Shared with Svelte: the stores hold it. `S` reads them under the names used here (state.svelte.ts).
-	const { sheets, connection, sessions, transcript, notifications } = stores;
+	const { sheets, connection, sessions, transcript, images, notifications } = stores;
 	const toast = stores.toasts.show;
 	const { call, rpc, speechCall, machineName, reachable } = connection;
 	const { loadCurrent, openAgent } = transcript;
@@ -36,7 +38,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		const m = /[#&]p=([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)/.exec(location.hash);
 		if (!m) return false;
 		history.replaceState(null, "", location.pathname + location.search);
-		showEmpty("<h2>Pairing…</h2>");
+		transcript.setEmpty({ kind: "pairing" });
 		const key = unb64u(m[2]);
 		try {
 			const res = await fetch("api/pair", {
@@ -70,45 +72,16 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		transcript.clear();
 		store.set(DEVICE_KEY, null);
 		$("composer").hidden = true;
-		$("transcript").replaceChildren();
+		$("liveTools").replaceChildren();
 		$("prompts").replaceChildren();
-		$("olderBtn").hidden = true;
-		updateNav();
-		showEmpty(
-			`<img class="logo" src="icon.svg" alt=""><h2>Connect to pi</h2>${reason ? `<p>${esc(reason)}.</p>` : "<p>Use your pi sessions from this phone.</p>"}<ol><li><span>On iPhone, add this page to your Home Screen and open it from there</span></li><li><span>In pi on your computer, run <code>/remote pair</code></span></li><li><span>Tap Connect to pi, then scan its QR code or paste its link</span></li></ol>`,
-		);
-		// A Home Screen app on iPhone has none of Safari's storage and no address bar: it pairs here.
-		const go = el("button", "btn primary", "Connect to pi");
-		go.onclick = () => addComputerSheet();
-		$("empty").appendChild(go);
+		transcript.setEmpty({ kind: "unpaired", reason });
 	}
 
 	/** Starts the connections to this phone's computers (at launch, and right after the first pairing). */
 	function connect() {
-		showEmpty(`<span class="spinner" aria-hidden="true"></span><p>Connecting to ${esc(several() ? "your computers" : S.device.host || "your computer")}…</p>`);
+		transcript.setEmpty({ kind: "connecting" });
 		sessions.restore();
 		connection.start();
-	}
-
-	let emptySeq = 0;
-	function showEmpty(html, kind) {
-		const el = $("empty");
-		const seq = ++emptySeq;
-		el.classList.toggle("loading", kind === "loading");
-		if (kind === "loading") {
-			// A live region announces what changes in it, not what it starts with: the words go in a frame
-			// after the role, unless something else was shown meanwhile.
-			el.setAttribute("role", "status");
-			el.replaceChildren();
-			el.hidden = false;
-			requestAnimationFrame(() => seq === emptySeq && (el.innerHTML = html));
-			return;
-		}
-		el.removeAttribute("role");
-		if (html) {
-			el.innerHTML = html;
-			el.hidden = false;
-		} else el.hidden = true;
 	}
 
 	// ── machines and their events ──────────────────────────────────────────────────
@@ -150,21 +123,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		sheetLive?.();
 	}
 
-	/**
-	 * The transcript makes room at its top for the connection chip; what you're reading doesn't move (unless you're
-	 * at the very top, where the room is the point). The chip (Banner.svelte) calls it as it comes and goes; where
-	 * the chip floats is `--scroller-top`, see `wire()`.
-	 */
-	function underChip(shown) {
-		const sc = $("scroller");
-		const pad = () => parseFloat(getComputedStyle(sc).paddingTop);
-		const before = pad();
-		const top = sc.scrollTop;
-		sc.classList.toggle("under-chip", shown);
-		if (top > 0) sc.scrollTop = top + pad() - before;
-		placeCite(); // the Cite pill keeps clear of the chip
-	}
-
 	function machineRevoked(id, reason) {
 		const m = connection.get(id);
 		if (!m) return;
@@ -180,52 +138,24 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		cleared(agent) {
 			S.commands = null;
 			hideCite();
-			$("transcript").replaceChildren();
 			$("liveTools").replaceChildren();
-			$("olderBtn").hidden = true;
-			updateNav();
 			refreshSession();
 			renderPrompts();
-			if (!agent) {
-				showEmpty(`<img class="logo" src="icon.svg" alt=""><h2>No sessions yet</h2><p>Run <code>/remote</code> in pi on your computer and its sessions appear here.</p>`);
-				updateComposer();
-				return;
-			}
-			// Fades in after a moment (.empty.loading), so a quick load doesn't flash it.
-			showEmpty(`<span class="spinner" aria-hidden="true"></span><p>Loading the conversation…</p>`, "loading");
+			if (!S.agents.has(agent)) updateComposer();
 		},
-		drawn(snap) {
-			showEmpty("");
-			const frag = document.createDocumentFragment();
-			for (const item of snap.items) frag.appendChild(renderItem(item));
-			$("transcript").replaceChildren(frag);
-			linkToolResults();
+		drawn(tools) {
 			renderStream();
-			for (const t of snap.tools) toolStart(t.id, t.name, t.title, t.output);
-			$("olderBtn").hidden = snap.start === 0;
+			for (const t of tools) toolStart(t.id, t.name, t.title, t.output);
 		},
-		loaded(snap, compacted) {
+		loaded() {
 			refreshSession();
 			renderPrompts();
 			updateComposer();
-			scrollToBottom(true);
 			sheetLive?.();
-			if (compacted) showCompacted(compacted);
-			if (!snap.items.length && !snap.streaming) showEmpty(`<h2>Nothing here yet</h2><p>Tell pi what to do in ${esc(snap.info?.name || "this session")}.</p>`);
-		},
-		failed: (message) => showEmpty(`<p>Could not load the session: ${esc(message)}</p>`),
-		older(snap) {
-			const sc = $("scroller");
-			const fromBottom = sc.scrollHeight - sc.scrollTop;
-			const frag = document.createDocumentFragment();
-			for (const item of snap.items) frag.appendChild(renderItem(item));
-			$("transcript").prepend(frag);
-			linkToolResults();
-			$("olderBtn").hidden = snap.start === 0;
-			sc.scrollTop = sc.scrollHeight - fromBottom;
-			updateNav();
 		},
 		event: drawEvent,
+		opened: (key) => [...document.querySelectorAll(`#i-${CSS.escape(key)} details.thinking`)].map((d) => d.open),
+		moved: placeCite,
 		sessionsChanged(ev) {
 			const here = !ev || ev.agent === S.current;
 			if (ev?.type === "gone") {
@@ -241,59 +171,24 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		},
 	});
 
-	async function loadOlder() {
-		$("olderBtn").disabled = true;
-		try {
-			await transcript.loadOlder();
-		} catch (e) {
-			toast(e.message, "error");
-		} finally {
-			$("olderBtn").disabled = false;
+	/** Items are Svelte's; this draws the message pi is writing, and tools that run without a step (`stepless`). */
+	function drawEvent(ev, stepless) {
+		if (ev.type === "stream") {
+			scheduleStreamRender();
+			return;
 		}
-	}
-
-	function drawEvent(ev) {
-		switch (ev.type) {
-			case "stream_start":
-				showEmpty("");
-				renderStream();
-				break;
-			case "stream":
-				// Deltas come every 60 ms: the next render tick draws them, scrolls and updates the work bar,
-				// so no layout is read or forced per event.
-				scheduleStreamRender();
-				return;
-			case "item": {
-				showEmpty("");
-				const el = renderItem(ev.item);
-				const old = ev.replaces && document.getElementById(`i-${ev.replaces}`);
-				if (old) {
-					// Thinking the reader opened while it streamed stays open in the finished message.
-					const opened = [...old.querySelectorAll("details.thinking")].map((d) => d.open);
-					el.querySelectorAll("details.thinking").forEach((d, i) => {
-						if (opened[i]) d.open = true;
-					});
-					old.replaceWith(el);
-				} else if (ev.item.k === "tool" && attachToolResult(ev.item)) {
-					/* merged into its call card */
-				} else $("transcript").appendChild(el);
-				if (ev.item.k === "assistant") linkToolResults();
-				if (ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
-				break;
-			}
-			case "tool_start":
-				toolStart(ev.id, ev.name, ev.title, "");
-				break;
-			case "tool_update":
-				toolUpdate(ev.id, ev.output);
-				break;
-			case "tool_end":
-				toolEnd(ev.id, ev.isError);
-				break;
+		if (ev.type === "stream_start") renderStream();
+		else if (ev.type === "item") {
+			// A tool that ran without a step has one now.
+			const ids = ev.item.k === "tool" ? [ev.item.id] : (ev.item.blocks ?? []).filter((b) => b.t === "tool").map((b) => b.id);
+			for (const id of ids) liveTool(id)?.remove();
+			if (ev.item.k === "tool") sheetLive?.(ev.agent); // a document that is open may have changed
+		} else if (stepless) {
+			if (ev.type === "tool_start") toolStart(ev.id, ev.name, ev.title, "");
+			else if (ev.type === "tool_update") toolUpdate(ev.id, ev.output);
+			else liveTool(ev.id)?.remove(); // it ended: from now on it is an item
 		}
 		refreshWork();
-		if (following()) scrollToBottom();
-		else updateNav();
 	}
 
 	function refreshWork() {
@@ -302,9 +197,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	}
 
 	// ── rendering ──────────────────────────────────────────────────────────────────
-	function esc(s) {
-		return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-	}
 	function el(tag, cls, text) {
 		const e = document.createElement(tag);
 		if (cls) e.className = cls;
@@ -327,148 +219,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		node.tabIndex = 0;
 		return node;
 	}
-	function iconHTML(name, cls = "") {
-		return `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
-	}
-
-	function renderItem(item) {
-		let node;
-		switch (item.k) {
-			case "user": {
-				node = el("div", "msg user");
-				// A live item's id is temporary; its timestamp still finds it after a reload (`messageHere`).
-				node.dataset.ts = String(item.ts);
-				if (item.text && canRedo()) {
-					// Your words open what you can do with them: redo from here, edit and redo, copy.
-					const words = el("button", "utext", item.text);
-					words.type = "button";
-					words.setAttribute("aria-haspopup", "dialog");
-					words.onclick = () => messageSheet(item);
-					node.appendChild(words);
-				} else node.textContent = item.text;
-				if (item.files?.length) {
-					const strip = el("div", "file-chips");
-					if (item.text) strip.classList.add("after-text");
-					for (const f of item.files) strip.appendChild(fileChip(f));
-					node.appendChild(strip);
-				}
-				if (item.images) {
-					const strip = thumbs({ id: item.id, ts: item.ts }, item.images);
-					if (item.text) strip.classList.add("after-text");
-					node.appendChild(strip);
-				}
-				// Only attachments: no words to tap, so a ⋯ at the end of the last strip opens the same sheet.
-				if (!item.text && (item.images || item.files?.length) && canRedo()) {
-					const more = el("button", "umore");
-					more.type = "button";
-					more.setAttribute("aria-label", "Redo or edit this message");
-					more.setAttribute("aria-haspopup", "dialog");
-					more.appendChild(icon("more"));
-					more.onclick = () => messageSheet(item);
-					node.lastElementChild.appendChild(more);
-				}
-				break;
-			}
-			case "assistant":
-				node = el("div", "msg assistant");
-				for (const b of item.blocks) node.appendChild(renderBlock(b));
-				if (item.error && item.stop !== "aborted") {
-					const e = el("div", "err-line");
-					e.append(icon("alert", "md"), el("span", "", item.error));
-					node.appendChild(e);
-				} else if (item.stop === "aborted") {
-					const e = el("div", "err-line stopped");
-					e.append(icon("stop", "md"), el("span", "", "Stopped"));
-					node.appendChild(e);
-				}
-				break;
-			case "tool":
-				node = toolCard(item.id, item.name, "", "");
-				fillToolResult(node, item);
-				break;
-			case "bash": {
-				node = el("details", "tool msg");
-				const s = el("summary");
-				const ti = el("span", "ticon");
-				ti.appendChild(icon("terminal"));
-				const st = el("span", "tstate");
-				s.append(ti, el("span", "tname", "You ran"), el("span", "ttitle", item.command), st);
-				const body = el("div", "tbody");
-				body.appendChild(scrollBox(el("pre", "out", item.output || "(no output)")));
-				node.append(s, body);
-				setState(node, item.exitCode === 0 ? "ok" : "err");
-				break;
-			}
-			case "custom":
-				node = customNode(item);
-				break;
-			case "summary":
-				if (item.kind === "compaction") {
-					node = compactMark(item);
-					break;
-				}
-				node = el("details", "msg summary");
-				{
-					const s = el("summary", "tag");
-					s.append(icon("compact", "sm"), item.kind === "compaction" ? "Context compacted · summary" : "Branch summary");
-					node.append(s, mdNode(item.text));
-				}
-				break;
-			default:
-				node = el("div");
-		}
-		node.id = `i-${item.id}`;
-		// Before the latest compaction's line: kept for you to read, but pi works from the summary now.
-		if (item.old) node.classList.add("old");
-		return node;
-	}
-
-	/**
-	 * Where a compaction drew the line: a rule that says so, then pi's summary of what came before as an
-	 * extension-style card (start of the text, opens on tap). Messages above it are dimmed (`.old`).
-	 */
-	function compactMark(item) {
-		const node = el("div", "compact-mark");
-		const rule = el("div", "compact-rule");
-		const label = el("span");
-		label.append(icon("compact", "sm"), `Context compacted · ${clockTime(item.ts)}`);
-		rule.appendChild(label);
-		node.append(rule, customNode({ customType: "pi's summary of the messages above", text: item.text }));
-		return node;
-	}
-
-	/** "14:02" today, else "Dec 3, 14:02". */
-	function clockTime(ts) {
-		const t = new Date(ts);
-		const time = t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-		return t.toDateString() === new Date().toDateString() ? time : `${t.toLocaleDateString([], { month: "short", day: "numeric" })}, ${time}`;
-	}
-
-	/** "182k", "1.2M": a token count at a glance. */
-	function tokenCount(n) {
-		return n >= 1e6 ? `${(n / 1e6).toFixed(1).replace(/\.0$/, "")}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
-	}
-
-	/**
-	 * A compaction of the session on screen just finished and the transcript reloaded: say so and light up
-	 * the new line. Only one you asked for moves the view there: pi compacts by itself right after a run,
-	 * while you read its answer, or in the middle of one, which it goes straight on with.
-	 */
-	function showCompacted(done) {
-		toast(done.tokensBefore ? `Context compacted · was ${tokenCount(done.tokensBefore)} tokens` : "Context compacted");
-		const mark = document.getElementById(`i-${done.id}`);
-		if (!mark) return;
-		mark.classList.add("fresh");
-		if (done.reason === "manual") {
-			mark.scrollIntoView({ block: "center" });
-			// Stay on the line: content that loads late (images) would otherwise pull the transcript down.
-			follow.on = false;
-			follow.top = $("scroller").scrollTop;
-			updateNav();
-		}
-		setTimeout(() => mark.classList.remove("fresh"), 1200);
-	}
-
 	/**
 	 * While pi compacts the session on screen, the transcript ends in a still line that says so: the work
 	 * bar carries the motion. The reload when it's done replaces it with the real line.
@@ -487,105 +237,29 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		rule.appendChild(label);
 		node.append(rule, el("p", "compact-note", "pi is summarising older messages to free up context"));
 		$("liveTools").appendChild(node);
-		if (following()) scrollToBottom();
+		transcript.scroll.follow();
 	}
 
-	/**
-	 * An extension's message (pi-actors deliveries, notes from other extensions): collapsed like pi's
-	 * terminal shows it (its source, then the start of the text, two lines at most), expanded on tap.
-	 * A message that fits on one short line has nothing to hide and stays plain.
-	 */
-	function customNode(item) {
-		const text = String(item.text || "").trim();
-		if (!text.includes("\n") && text.length <= 120) {
-			const node = el("div", "msg custom");
-			node.append(el("div", "tag", item.customType), mdNode(text));
-			return node;
-		}
-		const node = el("details", "msg custom");
-		const s = el("summary");
-		const tag = el("span", "tag");
-		tag.append(el("span", "grow", item.customType), icon("chev-down", "chev"));
-		// The start of the text, as plain words: no Markdown markers, lines run together.
-		const preview = text
-			.split("\n")
-			.map((l) => l.replace(/^\s*(?:#{1,6}\s+|[-*+>]\s+|\d+[.)]\s+|```\S*)/, "").replace(/[*_`]/g, "").trim())
-			.filter(Boolean)
-			.join(" ")
-			.slice(0, 400);
-		s.append(tag, el("span", "preview", preview));
-		node.append(s, mdNode(text));
-		return node;
-	}
-
-	function renderBlock(b) {
-		if (b.t === "text") return mdNode(b.text);
-		if (b.t === "thinking") return thinkingNode(b.text, false);
-		const card = toolCard(b.id, b.name, b.title, b.args);
-		return b.docs ? withOpen(card, b) : card;
-	}
-
-	/**
-	 * A step that wrote or edited Markdown gets Open beside its card (a sibling: a summary can't hold a
-	 * button), shown once the step succeeded (`setState`).
-	 */
-	function withOpen(card, b) {
-		const agent = S.current;
-		const wrap = el("div", "tool-wrap");
-		const open = el("button", "tool-open", "Open");
-		open.type = "button";
-		open.hidden = true;
-		open.setAttribute("aria-haspopup", "dialog");
-		open.setAttribute("aria-label", b.docs > 1 ? `Open documents: ${b.title}` : `Open ${b.title}`);
-		// A batched edit names several files: pick from the list.
-		open.onclick = () => (b.docs > 1 ? documentsSheet(agent) : documentSheet({ id: b.id, i: 0, name: b.title.split(/[\\/]/).pop() }, agent));
-		wrap.append(card, open);
-		return wrap;
-	}
-
-	function thinkingNode(text, live) {
+	/** Thinking while it streams; the finished one is Svelte's (transcript/messages/Thinking.svelte). */
+	function thinkingNode() {
 		const d = el("details", "thinking");
 		const s = el("summary");
-		s.append(icon("sparkle", "sm"), el("span", "", live ? "Thinking" : "Thought"), icon("chev-right", "chev"));
+		s.append(icon("sparkle", "sm"), el("span", "", "Thinking"), icon("chev-right", "chev"));
 		d.appendChild(s);
-		if (text) d.appendChild(mdNode(text));
 		return d;
 	}
 
-	function setState(card, state) {
-		const st = card.querySelector(".tstate");
-		st.className = `tstate ${state}`;
-		st.replaceChildren();
-		if (state === "ok") st.appendChild(icon("check"));
-		else if (state === "err") st.appendChild(icon("x"));
-		st.setAttribute("aria-label", state === "run" ? "running" : state === "err" ? "failed" : state === "ok" ? "done" : "");
-		card.classList.toggle("running", state === "run");
-		card.classList.toggle("err", state === "err");
-		const open = card.parentElement?.classList.contains("tool-wrap") && card.parentElement.querySelector(":scope > .tool-open");
-		if (open) open.hidden = state !== "ok";
-		const name = card.querySelector(".tname");
-		if (name?.dataset.doing) {
-			name.textContent = state === "run" ? name.dataset.doing : name.dataset.done;
-		}
-	}
-	function stateOf(card) {
-		const c = card.querySelector(".tstate")?.classList;
-		return c?.contains("run") ? "run" : c?.contains("err") ? "err" : c?.contains("ok") ? "ok" : "";
-	}
-
+	/** The card of a tool that runs, as in transcript/tools/ToolStep.svelte. */
 	function toolCard(id, name, title, args) {
-		const existing = id && document.getElementById(`t-${id}`);
-		if (existing && !existing.closest("#transcript")) existing.remove();
-		const d = el("details", "tool");
+		const d = el("details", "tool running");
 		d.id = `t-${id}`;
 		const look = toolLook(name);
 		const s = el("summary");
 		const ti = el("span", "ticon");
 		ti.appendChild(icon(look.icon));
-		const tname = el("span", "tname", look.verb);
-		tname.dataset.done = look.verb;
-		tname.dataset.doing = look.doing;
-		s.append(ti, tname, el("span", "ttitle", title || ""), el("span", "tstate"));
+		const state = el("span", "tstate run");
+		state.setAttribute("aria-label", "running");
+		s.append(ti, el("span", "tname", look.doing), el("span", "ttitle", title || ""), state);
 		const body = el("div", "tbody");
 		// Known tools say everything in their title; show raw arguments only for the others.
 		if (args && !(look.known && title)) {
@@ -597,234 +271,14 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		return d;
 	}
 
-	function fillToolResult(card, item) {
-		setState(card, item.isError ? "err" : "ok");
-		const body = card.querySelector(".tbody");
-		body.querySelectorAll(".result").forEach((n) => n.remove());
-		const box = el("div", "result");
-		if (item.diff) {
-			box.appendChild(el("div", "label", "Changes"));
-			box.appendChild(diffNode(item.diff));
-		} else {
-			box.appendChild(el("div", "label", item.isError ? "Error" : "Output"));
-			box.appendChild(scrollBox(el("pre", "out", item.output || "(no output)")));
-			if (item.truncated) {
-				const more = el("button", "more", "Show full output");
-				more.onclick = async () => {
-					more.disabled = true;
-					try {
-						const r = await call("toolOutput", { id: item.id });
-						box.querySelector("pre").textContent = r.output;
-						more.remove();
-					} catch (e) {
-						toast(e.message, "error");
-						more.disabled = false;
-					}
-				};
-				box.appendChild(more);
-			}
-		}
-		if (item.images) box.appendChild(thumbs({ id: item.id }, item.images));
-		body.appendChild(box);
-		if (item.isError) card.open = true;
-	}
-
-	// ── images in the transcript ───────────────────────────────────────────────────
-	// Transcript items carry only an image count; the phone fetches each image when it is shown.
-	const images = new Map();
-	function loadImage(ref) {
-		const key = `${ref.agent}|${ref.id}|${ref.ts ?? ""}|${ref.i}`;
-		if (!images.has(key)) {
-			const p = call("image", { id: ref.id, ts: ref.ts, i: ref.i }, ref.agent).then((r) => {
-				if (!/^image\/[\w.+-]+$/.test(r?.mimeType || "") || typeof r.data !== "string") throw new Error("not an image");
-				return `data:${r.mimeType};base64,${r.data}`;
-			});
-			p.catch(() => images.delete(key));
-			images.set(key, p);
-		}
-		return images.get(key);
-	}
-
-	function thumbs(ref, count) {
-		const strip = el("div", count === 1 ? "thumbs one" : "thumbs");
-		const at = { ...ref, agent: S.current };
-		for (let i = 0; i < count; i++) {
-			const b = el("button", "thumb");
-			b.type = "button";
-			b.setAttribute("aria-label", count === 1 ? "Open image" : `Open image ${i + 1} of ${count}`);
-			b.appendChild(icon("image"));
-			loadImage({ ...at, i }).then(
-				(src) => {
-					const img = el("img");
-					img.alt = "";
-					img.src = src;
-					// A single image takes its own shape once decoded; keep the transcript pinned to the bottom.
-					img.decode().then(
-						() => {
-							const stick = b.isConnected && following();
-							b.replaceChildren(img);
-							if (stick) scrollToBottom();
-						},
-						() => b.classList.add("missing"),
-					);
-				},
-				() => b.classList.add("missing"),
-			);
-			b.onclick = () => openViewer(at, i, count);
-			strip.appendChild(b);
-		}
-		return strip;
-	}
-
-	let viewer = null;
-	function openViewer(ref, index, count) {
-		closeViewer();
-		const v = el("div", "viewer");
-		v.setAttribute("role", "dialog");
-		v.setAttribute("aria-modal", "true");
-		const stage = el("div", "viewer-stage");
-		const img = el("img");
-		img.alt = "";
-		const note = el("p", "viewer-note");
-		stage.append(img, note);
-		const btn = (cls, name, label, onclick) => {
-			const b = el("button", `viewer-btn ${cls}`);
-			b.type = "button";
-			b.setAttribute("aria-label", label);
-			b.appendChild(icon(name));
-			b.onclick = (e) => {
-				e.stopPropagation();
-				onclick();
-			};
-			return b;
-		};
-		const close = btn("close", "x", "Close", closeViewer);
-		const prev = btn("prev", "chev-right", "Previous image", () => show(index - 1));
-		const next = btn("next", "chev-right", "Next image", () => show(index + 1));
-		const counter = el("div", "viewer-count");
-		counter.setAttribute("aria-hidden", "true");
-		const show = (i) => {
-			index = (i + count) % count;
-			v.classList.remove("zoomed");
-			v.setAttribute("aria-label", count === 1 ? "Image" : `Image ${index + 1} of ${count}`);
-			counter.textContent = `${index + 1} of ${count}`;
-			img.removeAttribute("src");
-			img.hidden = true;
-			note.textContent = "Loading image…";
-			note.hidden = false;
-			const want = index;
-			loadImage({ ...ref, i: index }).then(
-				(src) => {
-					if (want !== index || viewer?.node !== v) return;
-					img.src = src;
-					img.hidden = false;
-					note.hidden = true;
-				},
-				(e) => {
-					if (want === index) note.textContent = `Couldn't load the image: ${e.message}`;
-				},
-			);
-		};
-		// Tap the picture to see it at full size (scroll to pan); tap again to fit. Tap outside to close.
-		img.onclick = (e) => {
-			e.stopPropagation();
-			v.classList.toggle("zoomed");
-		};
-		v.onclick = () => {
-			if (!v.classList.contains("zoomed")) closeViewer();
-		};
-		// Swipe sideways for the next image, down to close; the picture follows the finger.
-		let touch = null;
-		const drag = (dx, dy) => {
-			img.style.transform = dx || dy ? `translate(${dx}px, ${Math.max(0, dy)}px)` : "";
-			v.style.setProperty("--pull", String(Math.min(1, Math.max(0, dy) / 300)));
-		};
-		v.addEventListener("touchstart", (e) => {
-			touch = e.touches.length === 1 && !v.classList.contains("zoomed") ? { x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0, dy: 0 } : null;
-			if (touch) img.classList.add("dragging");
-		}, { passive: true });
-		v.addEventListener("touchmove", (e) => {
-			if (!touch || e.touches.length !== 1) return;
-			touch.dx = e.touches[0].clientX - touch.x;
-			touch.dy = e.touches[0].clientY - touch.y;
-			const sideways = Math.abs(touch.dx) > Math.abs(touch.dy);
-			drag(sideways && count > 1 ? touch.dx : 0, sideways ? 0 : touch.dy);
-		}, { passive: true });
-		const release = () => {
-			if (!touch) return;
-			const { dx, dy } = touch;
-			touch = null;
-			img.classList.remove("dragging");
-			drag(0, 0);
-			if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) && count > 1) show(index + (dx < 0 ? 1 : -1));
-			else if (dy > 90 && dy > Math.abs(dx)) closeViewer();
-		};
-		v.addEventListener("touchend", release);
-		v.addEventListener("touchcancel", release);
-		v.append(stage, close);
-		if (count > 1) v.append(counter, prev, next);
-		viewer = { node: v, opener: document.activeElement, step: (d) => count > 1 && show(index + d) };
-		document.body.appendChild(v);
-		show(index);
-		close.focus({ preventScroll: true });
-	}
-	function closeViewer() {
-		if (!viewer) return;
-		const { node, opener } = viewer;
-		viewer = null;
-		node.remove();
-		opener?.focus?.({ preventScroll: true });
-	}
-
-	function attachToolResult(item) {
-		const card = document.getElementById(`t-${item.id}`);
-		if (!card || !card.closest("#transcript")) return false;
-		fillToolResult(card, item);
-		return true;
-	}
-
-	/** Moves standalone tool-result items into their call cards (snapshot renders them as separate items). */
-	function linkToolResults() {
-		for (const res of [...document.querySelectorAll("#transcript > .tool[id^='i-']")]) {
-			const id = res.id.slice(2);
-			const card = document.getElementById(`t-${id}`);
-			if (!card || card === res || !card.closest("#transcript")) continue;
-			setState(card, stateOf(res));
-			const result = res.querySelector(".result");
-			if (result) {
-				card.querySelectorAll(".result").forEach((n) => n.remove());
-				card.querySelector(".tbody").appendChild(result);
-			}
-			res.remove();
-		}
-	}
-
-	function diffNode(text) {
-		const pre = scrollBox(el("pre", "out diff"));
-		for (const line of text.split("\n")) {
-			const c = line[0];
-			const span = el("span", c === "+" ? "a" : c === "-" ? "d" : c === "@" ? "h" : "", line || " ");
-			if (!span.className) {
-				pre.append(document.createTextNode(`${line}\n`));
-				continue;
-			}
-			pre.appendChild(span);
-		}
-		return pre;
-	}
-
-	// Live tool state (between tool_start and the result item).
+	// Tools that run without a step among the items.
+	const liveTool = (id) => $("liveTools").querySelector(`#t-${CSS.escape(id)}`);
 	function toolStart(id, name, title, output) {
-		let card = document.getElementById(`t-${id}`);
-		if (!card) {
-			card = toolCard(id, name, title, "");
-			$("liveTools").appendChild(card);
-		}
-		setState(card, "run");
+		if (!liveTool(id)) $("liveTools").appendChild(toolCard(id, name, title, ""));
 		if (output) toolUpdate(id, output);
 	}
 	function toolUpdate(id, output) {
-		const card = document.getElementById(`t-${id}`);
+		const card = liveTool(id);
 		if (!card) return;
 		let live = card.querySelector(".live");
 		if (!live) {
@@ -835,14 +289,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		live.textContent = output;
 		live.scrollTop = live.scrollHeight;
 	}
-	function toolEnd(id, isError) {
-		const card = document.getElementById(`t-${id}`);
-		if (!card) return;
-		setState(card, isError ? "err" : "ok");
-		card.querySelector(".live")?.remove();
-		card.open = isError;
-		if (card.parentElement === $("liveTools")) $("transcript").appendChild(card);
-	}
 
 	let streamRaf = 0;
 	function scheduleStreamRender() {
@@ -852,8 +298,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			if (!S.view?.stream) return;
 			renderStream();
 			refreshWork();
-			if (following()) scrollToBottom();
-			else updateNav();
+			transcript.scroll.follow();
 		}, 80);
 	}
 	/**
@@ -865,13 +310,8 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	function renderStream() {
 		const s = S.view?.stream;
 		if (!s) return;
-		const id = `i-${s.key}`;
-		let node = document.getElementById(id);
-		if (!node) {
-			node = el("div", "msg assistant");
-			node.id = id;
-			$("transcript").appendChild(node);
-		}
+		const node = document.getElementById(`i-${s.key}`); // Transcript.svelte's, empty
+		if (!node) return;
 		for (const [i, b] of s.blocks.entries()) {
 			if (!b) continue;
 			let part = node.querySelector(`:scope > [data-i="${i}"]`);
@@ -883,7 +323,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 			if (part?.dataset.len === len) continue;
 			if (b.t === "thinking") {
 				if (!part) {
-					part = thinkingNode("", true);
+					part = thinkingNode();
 					// Opening it draws what pi has thought so far; later deltas follow while it stays open.
 					part.addEventListener("toggle", () => part.open && S.view?.stream === s && renderStream());
 				}
@@ -902,7 +342,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 				}
 			} else {
 				const next = b.t === "text" ? mdNode(b.text) : toolCard(`stream-${s.key}-${i}`, b.name || "tool", "", b.text.slice(-1500));
-				if (b.t !== "text") setState(next, "run");
 				next.dataset.len = len;
 				if (part) part.replaceWith(next);
 				part = next;
@@ -914,11 +353,10 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 	}
 
 	// Markdown is rendered by lib/shared/markdown/md.ts, which escapes everything first.
-	/** Markdown as an element: a chat message, or with `render: PiMd.doc` a whole document. */
+	/** Markdown as an element, for old code (Markdown.svelte is the same): a chat message, or with `render: PiMd.doc` a whole document. */
 	function mdNode(text, render = window.PiMd.chat) {
 		const div = el("div", "md");
-		div.innerHTML = render(String(text || ""));
-		for (const p of div.querySelectorAll("pre, table")) p.tabIndex = 0;
+		div.innerHTML = scrollable(render(String(text || "")));
 		return div;
 	}
 
@@ -1381,8 +819,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	/** Whether the session on screen can go back to one of your messages (its computer knows `redo`). */
 	function canRedo(agent = S.current) {
-		const machine = agent && connection.machineOf(agent);
-		return !!machine && !!S.features.get(machine)?.has("redo");
+		return redoable(connection, agent);
 	}
 
 	/** One of your messages: send it again from there (as it was, or edited), or copy it. */
@@ -1936,7 +1373,7 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		// The message's own files and images (they stay on pi's computer unless removed), then any added here.
 		const tray = [
 			...(item.files || []).map((name, i) => ({ kind: "file", orig: i, name })),
-			...Array.from({ length: item.images || 0 }, (_, i) => ({ kind: "image", orig: i, load: loadImage({ agent, id: item.id, ts: item.ts, i }) })),
+			...Array.from({ length: item.images || 0 }, (_, i) => ({ kind: "image", orig: i, load: images.load({ agent, id: item.id, ts: item.ts }, i) })),
 		];
 		openSheet(
 			(body) => {
@@ -2477,142 +1914,12 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 
 	// ── misc ───────────────────────────────────────────────────────────────────────
 	const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-	function nearBottom() {
-		const s = $("scroller");
-		return s.scrollHeight - s.scrollTop - s.clientHeight < 120;
-	}
-	/**
-	 * Whether new content should pull the transcript down. It follows the reader, not the distance to the
-	 * end: deciding by "near the bottom" on every 80 ms stream tick yanked a slow scroll up back down
-	 * before it got 120 px away. Any move up lets go (see `wire()`), and so does opening thinking or a tool
-	 * card that then reaches past the screen (it is read from its start); coming back to the very end, or
-	 * the jump button, picks it up again. A finger on the transcript holds it still: setting scrollTop
-	 * under a drag fights the drag.
-	 */
-	const follow = { on: true, top: 0, touching: false };
-	function following() {
-		return follow.on && !follow.touching;
-	}
-	function scrollToBottom() {
-		const s = $("scroller");
-		s.scrollTop = s.scrollHeight;
-		follow.on = true;
-		follow.top = s.scrollTop;
-		updateNav();
-	}
-	/** Room between the transcript's edges and the arrow buttons, and between the top edge and the message the up arrow goes to. */
-	const NAV_GAP = 12;
-	/**
-	 * Your message above the top of the transcript's view, the one going back reaches: the last whose top
-	 * is above the view (a long one you are in the middle of counts, it goes to its start). Read from the
-	 * DOM each time: a reset replaces every node. Searched from the end, so it stops after a node or two.
-	 */
-	function previousPrompt() {
-		const top = $("scroller").getBoundingClientRect().top + NAV_GAP / 2;
-		const list = document.querySelectorAll("#transcript .msg.user");
-		for (let i = list.length - 1; i >= 0; i--) if (list[i].getBoundingClientRect().top < top) return list[i];
-		return null;
-	}
-	/** Go back to your previous message, put at the top of the view. Repeated taps step further back. */
-	function scrollToPrevious() {
-		const n = previousPrompt();
-		if (!n) return updateNav();
-		const s = $("scroller");
-		follow.on = false;
-		s.scrollTop += n.getBoundingClientRect().top - s.getBoundingClientRect().top - NAV_GAP;
-		follow.top = s.scrollTop;
-		updateNav();
-	}
-	/**
-	 * The two floating buttons over the transcript: "your previous message" at the top while one is above
-	 * the view, "the end" at the bottom while you are away from it. Rechecked on scroll, on pi's events and
-	 * whenever the transcript or its content changes size (cards opening, images loading, the keyboard,
-	 * rotating); with no session on screen neither shows. On a transcript too short for both (landscape
-	 * with the keyboard up) the up arrow gives way. All reads come before the writes: one layout a frame.
-	 */
-	let navRaf = 0;
-	function updateNav() {
-		placeCite(); // what moved the transcript may have moved the selection too
-		if (navRaf) return;
-		navRaf = requestAnimationFrame(() => {
-			navRaf = 0;
-			const sc = $("scroller");
-			const on = !!S.view;
-			const end = on && !nearBottom();
-			const prev = on && sc.clientHeight >= 140 && !!previousPrompt();
-			const jumpBtn = $("jumpBtn");
-			const prevBtn = $("prevBtn");
-			// A button that hides itself while focused (the oldest message reached, the end reached) would drop
-			// focus to the page: hand it to the other arrow, else, for keyboard use, to the message field.
-			const focused = document.activeElement;
-			const losing = (focused === jumpBtn && !end) || (focused === prevBtn && !prev);
-			const keyboardFocus = losing && focused.matches(":focus-visible");
-			jumpBtn.hidden = !end;
-			prevBtn.hidden = !prev;
-			if (!losing) return;
-			const other = focused === jumpBtn ? prevBtn : jumpBtn;
-			if (!other.hidden) other.focus({ preventScroll: true });
-			else if (keyboardFocus && !$("composer").hidden) $("input").focus({ preventScroll: true });
-		});
-	}
-
 	// ── wiring ─────────────────────────────────────────────────────────────────────
 	function wire() {
 		// The composer grows and shrinks (working bar, dictation, attachments); floating controls follow it.
 		const composer = $("composer");
 		new ResizeObserver(() => document.documentElement.style.setProperty("--composer-h", `${composer.offsetHeight || 0}px`)).observe(composer);
 		wireCite();
-		$("olderBtn").onclick = loadOlder;
-		$("jumpBtn").onclick = () => scrollToBottom(true);
-		$("prevBtn").onclick = scrollToPrevious;
-		const sc = $("scroller");
-		// The top button and the floating connection chip sit just under the transcript's top edge, which moves with
-		// the attention bar and the keyboard. offsetTop is the layout position: iOS scrolling the page as the
-		// keyboard opens doesn't change it (#app isn't positioned, so it counts from the page's top).
-		document.documentElement.style.setProperty("--nav-gap", `${NAV_GAP}px`);
-		const navSizes = new ResizeObserver(() => {
-			document.documentElement.style.setProperty("--scroller-top", `${sc.offsetTop}px`);
-			updateNav();
-		});
-		// Content growing or shrinking without a scroll (a card opening, an image loading) moves the end too.
-		for (const n of [sc, $("transcript"), $("liveTools")]) navSizes.observe(n);
-		sc.addEventListener("scroll", () => {
-			// At the very end (also when shrinking content clamps scrollTop there) it follows again; any move
-			// up, by finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone.
-			if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4) follow.on = true;
-			else if (sc.scrollTop < follow.top) follow.on = false;
-			follow.top = sc.scrollTop;
-			updateNav();
-		});
-		sc.addEventListener("wheel", (e) => e.deltaY < 0 && (follow.on = false), { passive: true });
-		// The end of a touch goes to the node it started on, also once that node has left the page, and then
-		// it no longer reaches the scroller: streamed text is redrawn every 80 ms and a finished message
-		// replaces the streamed one. So the touched node is told too, or the hold would never let go.
-		const release = (e) => {
-			if (!e.touches.length) follow.touching = false;
-		};
-		sc.addEventListener(
-			"touchstart",
-			(e) => {
-				follow.touching = true;
-				for (const t of ["touchend", "touchcancel"]) e.target.addEventListener(t, release, { once: true, passive: true });
-			},
-			{ passive: true },
-		);
-		sc.addEventListener("touchend", release, { passive: true });
-		sc.addEventListener("touchcancel", release, { passive: true });
-		// Opening thinking or a tool card is for reading it from the start: it lets go, unless what opened
-		// still ends on screen. Checked after its own toggle handler, which draws live thinking.
-		$("transcript").addEventListener(
-			"click",
-			(e) => {
-				const d = e.target.closest("summary")?.parentElement;
-				if (d?.tagName !== "DETAILS" || d.open) return;
-				follow.on = false;
-				d.addEventListener("toggle", () => requestAnimationFrame(() => sc.scrollHeight - sc.scrollTop - sc.clientHeight < 4 && (follow.on = true)), { once: true });
-			},
-			true,
-		);
 		$("sendBtn").onclick = send;
 		$("stopBtn").onclick = async () => {
 			try {
@@ -2631,20 +1938,6 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 				updateComposer();
 			};
 		}
-		document.addEventListener("keydown", (e) => {
-			if (!viewer) return;
-			if (e.key === "Escape") {
-				e.preventDefault(); // a sheet under it stays
-				closeViewer();
-			} else if (e.key === "ArrowLeft") viewer.step(-1);
-			else if (e.key === "ArrowRight") viewer.step(1);
-			else if (e.key === "Tab") {
-				const f = [...viewer.node.querySelectorAll("button")];
-				const i = f.indexOf(document.activeElement);
-				e.preventDefault();
-				f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length]?.focus();
-			}
-		});
 		const input = $("input");
 		input.addEventListener("input", () => {
 			autosize();
@@ -2782,14 +2075,15 @@ import { MODE_KEY, S, stores } from "./state.svelte.ts";
 		openSheet,
 		sheetNow: () => sheets.current,
 		sessionsSheet: () => openSessions(stores),
-		documentsSheet: () => documentsSheet(),
+		messageSheet: (item) => messageSheet(item),
+		documentsSheet: (agent) => documentsSheet(agent),
+		documentSheet,
 		machineSheet,
 		addComputerSheet: () => addComputerSheet(),
 		unpaired,
 		startVoiceMode: () => $("voiceBtn").click(),
 		voiceSheet: () => window.PiVoice.sheet(),
 		setPush,
-		underChip,
 		loadCurrent,
 		statusLine,
 		icon,

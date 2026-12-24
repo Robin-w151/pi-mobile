@@ -302,7 +302,8 @@ main#scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit
 .viewer-btn.next { left: calc(50% + 12px); }
 .viewer:has(.prev) .viewer-stage { padding-bottom: calc(80px + var(--safe-b)); }
 .msg.assistant { line-height: 1.55; }
-.msg.assistant > * + * { margin-top: 10px; }
+/* Not `* + *`: that styles the whole transcript again whenever older messages come before it. */
+.msg.assistant > :where(:not(:first-child)) { margin-top: 10px; }
 .msg.assistant > :is(.tool, .tool-wrap) + :is(.tool, .tool-wrap) { margin-top: 2px; }
 .msg.assistant + .msg.assistant { margin-top: -8px; }
 .err-line { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--r-m); background: var(--err-soft); color: var(--err); font-size: 14px; }

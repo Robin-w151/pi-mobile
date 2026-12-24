@@ -17,6 +17,7 @@
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
 // `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents (until `old pi off`).
+// `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
 // `realtime off` / `realtime on` set `realtime` in the laptop's voice config (the phone sees it on its next resync, e.g. a reload).
 
@@ -306,8 +307,11 @@ const drafts = new PhoneDrafts({
 	dir: () => join(dir, "drafts"),
 });
 
-function snapshotOf(f: Fake) {
-	return { n: f.n, info: f.info, items: f.items, start: 0, total: f.items.length, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
+/** As pi does (src/bridge.ts): the last `limit` items, or those before item `before`. */
+function snapshotOf(f: Fake, p: { limit?: number; before?: number }) {
+	const end = p.before ?? f.items.length;
+	const start = Math.max(0, end - (p.limit ?? 120));
+	return { n: f.n, info: f.info, items: f.items.slice(start, end), start, total: f.items.length, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
 }
 
 function emit(f: Fake, ev: any): void {
@@ -320,7 +324,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 		secret,
 		info: () => f.info,
 		onRequest: (m, p) => {
-			if (m === "snapshot") return held ? new Promise<void>((r) => held!.push(r)).then(() => snapshotOf(f)) : snapshotOf(f);
+			if (m === "snapshot") return held ? new Promise<void>((r) => held!.push(r)).then(() => snapshotOf(f, p)) : snapshotOf(f, p);
 			if (m === "models")
 				return {
 					current: f.info.model,
@@ -515,6 +519,41 @@ function manyOff(): void {
 		fakes.splice(fakes.indexOf(f), 1);
 	}
 }
+
+// A long session (`long` on stdin). Seven items a turn, so that parts of 120 also begin with a tool's result, whose
+// call comes only with the part before.
+function longOn(): void {
+	if (fakes.some((f) => f.info.agent === "f-long")) return;
+	const turn = (n: number): Item[] => {
+		const ts = now - (72 - n) * 60_000;
+		const id = `l${n}`;
+		const fails = n % 5 === 4;
+		return [
+			{ k: "user", id: `${id}u`, text: `Part ${n + 1}: are the totals of this month right?`, images: 0, ts },
+			{
+				k: "assistant",
+				id: `${id}a`,
+				ts: ts + 1000,
+				stop: "toolUse",
+				blocks: [
+					{ t: "thinking", text: `Part ${n + 1} sums with \`add()\`. Read it first, then run its tests.` },
+					{ t: "text", text: "Let me look at how it is computed." },
+					{ t: "tool", id: `${id}r`, name: "read", title: `src/part_${n + 1}.py`, args: "" },
+					{ t: "tool", id: `${id}b`, name: "bash", title: `pytest -q tests/test_part_${n + 1}.py`, args: "" },
+				],
+			},
+			{ k: "tool", id: `${id}r`, name: "read", output: "def total(lines):\n    return sum(line.amount for line in lines)\n".repeat(8), isError: false, truncated: false, ts: ts + 2000 },
+			{ k: "tool", id: `${id}b`, name: "bash", output: fails ? "FAILED test_total - assert 3 == 4\n1 failed in 0.31s" : "42 passed in 0.31s", isError: fails, truncated: false, ts: ts + 3000 },
+			{ k: "assistant", id: `${id}c`, ts: ts + 4000, stop: "toolUse", blocks: [{ t: "tool", id: `${id}e`, name: "edit", title: `src/part_${n + 1}.py`, args: "" }] },
+			{ k: "tool", id: `${id}e`, name: "edit", output: "", diff: "@@ -1,4 +1,4 @@\n def total(lines):\n     amounts = [line.amount for line in lines]\n-    return round(sum(amounts))\n+    return round(sum(amounts), 2)", isError: false, truncated: false, ts: ts + 5000 },
+			{ k: "assistant", id: `${id}d`, ts: ts + 6000, stop: "stop", blocks: [{ t: "text", text: md }] },
+		];
+	};
+	const f: Fake = { info: { ...fakes[0]!.info, agent: "f-long", pid: 400, sessionId: "sl", name: "report", task: "Check the totals month by month", cwd: "/Users/you/work/report", status: "idle", last: undefined, active: now - 24 * 3_600_000 }, items: Array.from({ length: 72 }, (_, n) => turn(n)).flat().slice(0, 500), n: 0 };
+	fakes.push(f);
+	link(f, config, SECRET);
+}
+
 async function work(): Promise<void> {
 	api.info = { ...api.info, status: "working", since: Date.now() - 4000, active: Date.now() };
 	emit(api, { type: "info", info: api.info });
@@ -653,6 +692,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "box off") boxOff();
 	if (cmd === "many") manyOn();
 	if (cmd === "many off") manyOff();
+	if (cmd === "long") longOn();
 	if (cmd === "box on") await boxOn();
 	if (cmd === "realtime off" || cmd === "realtime on") voiceConfig = { realtime: cmd === "realtime off" ? "off" : "auto" };
 	if (cmd === "pair") console.log(hub.createPairing().links.map((l) => l.url).join("\n"));
@@ -661,4 +701,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | ask | pick | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off");
+console.log("stdin: work | think | write | ask | pick | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | renew | quit | lose | pair | box | box again | box off | box on | realtime off | realtime on | many | many off | long");

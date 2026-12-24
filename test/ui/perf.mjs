@@ -11,6 +11,7 @@
 //   write   a long answer streams (Markdown, drawn again as it grows)
 //   think   long thinking streams, collapsed, then a short answer: mostly the cost of the events themselves
 //   open    sixty times, the other of two sessions is opened and loads
+//   long    five times, a session of 500 items is opened and all of it loads, in parts
 //
 // Runs the builds in turn, and prints the median time in scripts with the difference. It is what V8's sampling
 // profiler sees in them (with garbage collection), because Chrome's own ScriptDuration leaves out what runs after an
@@ -42,6 +43,20 @@ const SCENARIOS = {
 				await page.evaluate((a) => window.PiMobile.openAgent(a), agent);
 				await page.waitForFunction((n) => document.querySelector("#empty").hidden && document.querySelectorAll("#transcript > *").length >= n, {}, agent === "f-api" ? 4 : 1);
 			}
+	},
+	long: async (page, say, warm) => {
+		say("long");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-long"));
+		for (let i = 0; i < (warm ? 2 : 5); i++) {
+			await page.evaluate(() => window.PiMobile.openAgent("f-long"));
+			await page.waitForFunction(() => window.PiMobile.S.view.agent === "f-long" && !window.PiMobile.S.view.loading);
+			for (let start; (start = await page.evaluate(() => window.PiMobile.S.view.start)); ) {
+				await page.evaluate(() => document.querySelector("#olderBtn").click());
+				await page.waitForFunction((n) => window.PiMobile.S.view.start < n, {}, start);
+			}
+			await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+			await page.waitForFunction(() => document.querySelector("#i-a3"));
+		}
 	},
 };
 async function stream(page, say, cmd, warm) {

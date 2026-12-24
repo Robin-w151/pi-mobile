@@ -8,6 +8,7 @@ import { store } from "../lib/shared/storage.ts";
 import type { SheetStoreInterface } from "../lib/shared/sheet/sheet.svelte.ts";
 import type { ToastsStoreInterface } from "../lib/shared/toasts/toasts.svelte.ts";
 import type { SessionsStoreInterface } from "../lib/sessions/sessions.svelte.ts";
+import type { ImagesStoreInterface } from "../lib/transcript/images/images.svelte.ts";
 import type { TranscriptStoreInterface } from "../lib/transcript/transcript.svelte.ts";
 
 export interface Stores {
@@ -16,6 +17,7 @@ export interface Stores {
 	connection: ConnectionStoreInterface;
 	sessions: SessionsStoreInterface;
 	transcript: TranscriptStoreInterface;
+	images: ImagesStoreInterface;
 	notifications: NotificationsStoreInterface;
 }
 
@@ -45,9 +47,6 @@ function wrap({ connection, sessions, transcript }: Stores) {
 		},
 		get view() {
 			return transcript.view;
-		},
-		get compacted() {
-			return transcript.compacted;
 		},
 		get device() {
 			return connection.device;
