@@ -1,5 +1,5 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
-// is writing, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
+// is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
 // you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
@@ -567,7 +567,40 @@ const scenarios = {
 	},
 
 	/** A table wider and longer than the screen: it scrolls sideways in itself, and its header stays while you scroll past it. */
-	async tables({ page }) {
+	async tables({ page, say }) {
+		// While pi writes: the table gets rows, then the text goes on below it.
+		say("table");
+		await page.waitForFunction(() => live.last().querySelectorAll("table tr").length > 5);
+		await page.evaluate(() => {
+			window.table = live.last().querySelector("table");
+			window.words = table.tBodies[0].rows[0].cells[0].firstChild;
+			table.scrollLeft = 150;
+			getSelection().setBaseAndExtent(words, 0, words, words.length);
+		});
+		const kept = () => page.evaluate(() => [table.isConnected, table.scrollLeft, getSelection().toString()]);
+		for (const rows of [15, 30, 41]) {
+			await page.waitForFunction((n) => table.rows.length >= n, {}, rows);
+			assert.deepEqual(await kept(), [true, 150, "Month 1"], `with ${rows} rows`);
+		}
+		await page.waitForFunction(() => live.last().querySelector("pre"));
+		assert.deepEqual(await kept(), [true, 150, "Month 1"], "text below it");
+		await page.waitForFunction(() => document.querySelector("#workBar").hidden);
+		assert.deepEqual(await kept(), [true, 150, "Month 1"], "finished");
+		// The keyboard's focus isn't under the header.
+		const focused = await page.evaluate(async () => {
+			const top = () => live.scroller().getBoundingClientRect().top;
+			const link = table.tBodies[0].rows[20].querySelector("a");
+			live.scroller().scrollTop += link.getBoundingClientRect().top - top() - 5;
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			link.focus();
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			return link.getBoundingClientRect().top >= table.tHead.getBoundingClientRect().bottom;
+		});
+		assert.equal(focused, true, "a link that gets the focus");
+		// Drawn bit by bit, it is what a loaded message with the same text (after the table) has at once.
+		const [drawn, loaded] = await page.evaluate(() => [live.last(), document.querySelector("#i-a3")].map((m) => m.querySelector(".md").innerHTML));
+		assert.equal(drawn.slice(drawn.indexOf("</table>") + 8), loaded);
+
 		/** Makes the first table in `box` big, scrolls it sideways, then to its middle and its end. */
 		const check = (box, table) =>
 			page.evaluate(
@@ -940,6 +973,8 @@ const scenarios = {
 		assert.equal(await page.$eval("#sheetBody .sub", (n) => n.textContent), " Going back…");
 		await page.waitForFunction(() => document.querySelector("#sheet").hidden);
 		assert.match(heard(), /^redo f-api "Check the rounding"/m);
+		// The sheet can close before the transcript has loaded again, with the message under its new id.
+		await page.waitForFunction(() => [...document.querySelectorAll("#transcript .msg.user")].at(-1)?.id.startsWith("i-r"));
 		say("done");
 		const redos = () => heard().match(/^redo /gm).length;
 

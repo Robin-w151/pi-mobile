@@ -353,6 +353,8 @@ details.msg.custom > .md { padding: 0 12px 10px; overflow-wrap: anywhere; }
 .md pre code { background: none; border: 0; padding: 0; font-size: inherit; }
 .md a { color: var(--accent-ink); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .md strong { font-weight: 650; }
+/* Room for the header that stays over the table, or the keyboard's focus could be under it. */
+.md td a { scroll-margin-top: 60px; }
 .md table { border-collapse: separate; border-spacing: 0; font-size: 14px; margin: 0 0 10px; display: block; overflow: auto hidden; border: 1px solid var(--border); border-radius: var(--r-m); width: max-content; max-width: 100%; }
 .md th, .md td { min-width: 120px; padding: 8px 12px; text-align: left; border-bottom: 1px solid var(--border); }
 .md tr:last-child td { border-bottom: 0; }
