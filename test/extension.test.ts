@@ -165,16 +165,25 @@ test("the phone sees the session and its transcript", async () => {
 	assert.equal(hub.agents[0].task, "fix the bug");
 	assert.equal(hub.agents[0].cost, 0.25);
 	assert.equal(hub.agents[0].active, 2, "last active: the newest message's time");
-	// A newer message moves it on; a session with no messages has none.
+	// A newer message moves it on; a session with no messages counts from its start.
 	const saved = h.branch.splice(0);
 	try {
-		assert.equal((await call("snapshot")).info.active, undefined, "no messages, no activity");
+		assert.equal((await call("snapshot")).info.active, undefined, "no messages, and no start known");
+		h.ctx.sessionManager.getHeader = () => ({ type: "session", id: "sess-1", timestamp: "2026-10-09T10:00:00Z", cwd: "/work/project" });
+		assert.equal((await call("snapshot")).info.active, Date.parse("2026-10-09T10:00:00Z"), "no messages: when the session started");
+		h.branch.push({ type: "message", id: "e0", timestamp: "2026-10-09T10:01:00Z", message: { role: "user", content: "first" } });
+		assert.equal((await call("snapshot")).info.active, Date.parse("2026-10-09T10:01:00Z"), "then its newest message's time, also when it is resumed later");
+		h.branch.splice(0, h.branch.length, ...saved);
+		assert.equal((await call("snapshot")).info.active, Date.parse("2026-10-09T10:00:00Z"), "a fork: its own start, not the older messages it copied");
+		h.branch.splice(0);
+		delete h.ctx.sessionManager.getHeader;
 		h.branch.push(...saved, { type: "message", id: "e3", timestamp: "2026-10-09T10:05:00Z", message: { role: "user", content: "and the docs", timestamp: 5 } });
 		assert.equal((await call("snapshot")).info.active, 5, "the newest message's time");
 		h.branch.splice(2);
 		h.branch.push({ type: "message", id: "e4", timestamp: "2026-10-09T10:06:00Z", message: { role: "user", content: "no time of its own" } });
 		assert.equal((await call("snapshot")).info.active, Date.parse("2026-10-09T10:06:00Z"), "else the entry's time");
 	} finally {
+		delete h.ctx.sessionManager.getHeader;
 		h.branch.splice(0, h.branch.length, ...saved);
 	}
 	const snap = await call("snapshot");

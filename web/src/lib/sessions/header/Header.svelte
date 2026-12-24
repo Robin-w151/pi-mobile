@@ -22,8 +22,11 @@
 	const info = $derived(sessions.session);
 	/** Its pi may be starting a new session: the last status is no longer true. */
 	const leaving = $derived(!!info && sessions.leaving.has(info.agent));
+	/** This phone closed it: it leaves in a moment. */
+	const closing = $derived(!!info && sessions.closing.has(info.agent));
 	const line = $derived.by((): StatusLine => {
 		if (!info) return { text: connection.several ? `${connection.machines.length} computers` : connection.device?.host || "", cls: StatusClass.Idle };
+		if (closing) return { text: "Closing…", cls: StatusClass.Idle };
 		return leaving ? { text: "Reconnecting…", cls: StatusClass.Idle } : statusLine(info, sessions.questions[0]);
 	});
 	/** With several computers, the one this session runs on. */
@@ -57,7 +60,7 @@
 
 <header id="top" class={{ bare: !connection.device }}>
 	<button id="sessionBtn" class="session-btn" aria-haspopup="dialog" aria-label={label} onclick={() => connection.device && openSessions(stores)}>
-		<span id="statusDot" class="dot {!info || leaving ? 'gone' : line.cls || info.status}" aria-hidden="true"></span>
+		<span id="statusDot" class="dot {!info || leaving || closing ? 'gone' : line.cls || info.status}" aria-hidden="true"></span>
 		<span class="session-text">
 			<span class="session-line"><span id="sessionName" class="session-name">{name}</span><Icon name="chev-down" class="chev" /></span>
 			<span id="sessionSub" class={["session-sub", line.cls]}>{shown}</span>

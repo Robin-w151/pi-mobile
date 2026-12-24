@@ -2,7 +2,7 @@
 // screen true as pi's events arrive. Which event waits, is dropped or applied is decided in events.ts.
 
 import { flushSync, getContext, setContext } from "svelte";
-import type { CompactReason, HubEvent } from "../../../../src/protocol.ts";
+import type { AgentInfo, CompactReason, HubEvent } from "../../../../src/protocol.ts";
 import { getConnectionStore, type HubReply } from "../connection/connection.svelte.ts";
 import { Unauthorized } from "../connection/fleet.ts";
 import { getSessionsStore } from "../sessions/sessions.svelte.ts";
@@ -166,6 +166,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 		const view = agent ? new View(agent) : null;
 		this.clean(view, { kind: agent ? "loading" : "none" });
 		if (!agent || !view) return;
+		const online = this.connection.reachable(agent);
 		try {
 			await this.connection.focus(agent);
 			const snap = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: PAGE }, agent));
@@ -198,7 +199,11 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (this.list.isEmpty) this.empty = { kind: "new" };
 		} catch (e: any) {
 			if (e instanceof Unauthorized) return; // the connection's `revoked` handles it
-			if (this.view === view) this.empty = { kind: "failed", message: e.message };
+			if (this.view !== view) return;
+			// The connection dropped meanwhile, e.g. the pi that served it was closed and another one takes over: its
+			// hello loads this again.
+			if (online && !this.connection.reachable(agent)) return;
+			this.empty = { kind: "failed", message: e.message };
 		}
 	};
 
@@ -273,13 +278,18 @@ class TranscriptStore implements TranscriptStoreInterface {
 		try {
 			const hub = await connection.askHub(id);
 			if (hub.protocol !== undefined && hub.protocol !== PROTOCOL) {
-				this.toasts.show(`${hub.host} runs a different pi-mobile version; update it to use it here`, ToastLevel.Warning);
+				const why = `${hub.host} runs a different pi-mobile version; update it to use it here`;
+				this.toasts.show(why, ToastLevel.Warning);
+				this.stopLoading(id, why);
 				return;
 			}
 			const mine = new Set(hub.agents.map((a) => a.agent));
 			for (const a of connection.agentsOf(id)) if (!mine.has(a)) sessions.remove(a);
 			connection.adopt(id, [...mine]);
-			for (const a of hub.agents) sessions.setAgent(a);
+			for (const a of hub.agents) {
+				this.checkClosing(a);
+				sessions.setAgent(a);
+			}
 			// A session the app was waiting for is back without an info event of its own (the gap wasn't replayed).
 			for (const a of hub.agents) {
 				if (!sessions.returned(a.agent)) continue;
@@ -294,14 +304,31 @@ class TranscriptStore implements TranscriptStoreInterface {
 		} catch (e: any) {
 			if (e instanceof Unauthorized) return;
 			this.toasts.show(`Sync failed: ${e.message}`, ToastLevel.Error);
+			this.stopLoading(id, e.message);
 		}
 	};
+
+	/** The sync that a dropped load waits for (`loadCurrent`) failed: say so, with a way to try again. */
+	private stopLoading(id: string, message: string): void {
+		const { view } = this;
+		if (view?.loading && this.connection.machineOf(view.agent) === id) this.empty = { kind: "failed", message };
+	}
+
+	/** Whether a session this phone closed goes on after all. Call it before its new info is set. */
+	private checkClosing(info: AgentInfo): void {
+		const { sessions } = this;
+		const known = sessions.agents.get(info.agent);
+		// It left and is back: pi found it was the last one on its computer.
+		if (!known && sessions.stopClosing(info.agent)) this.toasts.show(`${info.name} started a new session: it's the last pi there`);
+		// It works on something new, so it didn't quit. Not one that still says "working": that is the run closing it stops.
+		else if (known?.status === "idle" && info.status === "working") sessions.stopClosing(info.agent);
+	}
 
 	/** A session is gone for good: forget it, and open another one if it was on screen. */
 	private left(agent: string): void {
 		this.tell({ type: "gone", agent });
 		this.sessions.remove(agent);
-		const closed = this.sessions.stopClosing(agent);
+		const closed = this.sessions.closing.has(agent);
 		if (agent === this.sessions.current) {
 			if (!closed) this.toasts.show("That pi session stopped sharing", ToastLevel.Warning);
 			this.leaveMissing();
@@ -315,22 +342,20 @@ class TranscriptStore implements TranscriptStoreInterface {
 		else if (ev.type !== "gone") this.tell(ev);
 
 		if (ev.type === "gone") {
-			if (agent !== sessions.current) return this.left(agent);
+			// Nothing to wait for when it isn't on screen, or when this phone closed it.
+			if (agent !== sessions.current || sessions.closing.has(agent)) return this.left(agent);
 			sessions.waitFor(agent, () => this.left(agent));
 			return;
 		}
 		if (isSessionEvent(ev)) {
+			if (ev.type === "info") this.checkClosing(ev.info);
 			this.applySessionEvent(ev);
 			// The snapshot on its way may be older than this.
 			if (this.view?.loading && this.view.agent === agent) this.view.pending.push(ev);
 			if (ev.type === "info") this.arrived(agent, ev.info.spawn);
 			return;
 		}
-		if (ev.type === "reset") {
-			if (ev.compacted && agent === sessions.current) this.compacted = { agent, ...ev.compacted };
-			// A session this phone closed that starts afresh instead: pi found it was the last one on its computer.
-			if (sessions.stopClosing(agent)) this.toasts.show(`${sessions.agents.get(agent)?.name || "pi"} started a new session: it's the last pi there`);
-		}
+		if (ev.type === "reset" && ev.compacted && agent === sessions.current) this.compacted = { agent, ...ev.compacted };
 		switch (route(ev, sessions.current, this.view)) {
 			case Route.Other:
 				if (ev.type === "notice" && ev.level !== ToastLevel.Info) this.toasts.show(`${sessions.agents.get(agent)?.name || "pi"}: ${ev.text}`, ev.level);
