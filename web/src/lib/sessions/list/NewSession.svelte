@@ -6,6 +6,8 @@
 	import Segmented from "../../shared/sheet/Segmented.svelte";
 	import { getSheetStore, type OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
 	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
+	import { takesModel } from "../model/default.ts";
+	import { getModelsStore } from "../model/models.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { openNewSession } from "./open.ts";
 
@@ -23,6 +25,7 @@
 	const toasts = getToastsStore();
 	const connection = getConnectionStore();
 	const sessions = getSessionsStore();
+	const models = getModelsStore();
 
 	const there = $derived([...sessions.agents.values()].filter((a) => connection.machineOf(a.agent) === machine));
 	const folders = $derived([...new Set(there.map((a) => a.cwd))].sort());
@@ -31,6 +34,11 @@
 	const why = $derived.by(() => {
 		if (starter) return "";
 		return there.some((a) => !connection.reachable(a.agent)) ? `${where()} can't be reached right now.` : `No pi in herdr is shared on ${where()} right now.`;
+	});
+	/** What it starts with, when you chose a default. */
+	const model = $derived.by(() => {
+		if (!models.preferred) return "";
+		return takesModel(connection, machine) ? `Starts with ${models.preferred.name}, your default.` : `Starts with the default from pi's settings: update pi-mobile on ${where()} to use yours.`;
 	});
 	/** The computers to choose from; this one also when it can't start a session any more. */
 	const computers = $derived(
@@ -49,11 +57,13 @@
 	async function start() {
 		starting = true;
 		const spawnId = Math.random().toString(36).slice(2, 10);
+		const wanted = models.preferred;
 		try {
 			sessions.setSpawning(spawnId);
-			await connection.call("spawn", { cwd: folder.trim(), prompt, spawnId }, starter);
+			const started = await connection.call("spawn", { cwd: folder.trim(), prompt, spawnId, model: wanted ? { provider: wanted.provider, id: wanted.id } : undefined }, starter);
 			sheet.close();
-			toasts.show("Starting pi…");
+			// An older pi doesn't say, and doesn't use it either.
+			toasts.show(wanted && !started?.model ? `Starting pi with its own default: it can't use ${wanted.name} there` : "Starting pi…");
 		} catch (e: any) {
 			if (sessions.spawning === spawnId) sessions.setSpawning(null);
 			toasts.show(e.message, ToastLevel.Error);
@@ -71,5 +81,6 @@
 	<datalist id="folders">{#each folders as f (f)}<option value={f}></option>{/each}</datalist>
 </Field>
 <Field label="First prompt"><textarea bind:value={prompt} rows="3" placeholder="What should pi do? (optional)"></textarea></Field>
+{#if model}<p class="note">{model}</p>{/if}
 <p class="note sheet-gone" role="status" hidden={!why}>{why}</p>
 <button class="btn primary" disabled={starting || !!why} onclick={start}>Start pi</button>

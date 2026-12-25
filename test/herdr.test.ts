@@ -71,6 +71,12 @@ test("a new session opens a tab in the workspace already in that folder, else a 
 	assert.equal(calls[1][0], "workspace.create");
 	assert.equal(calls[2][1].args.at(-2), " --help me", "a prompt is never read as a pi flag");
 
+	assert.ok(!calls[2][1].args.includes("--model"), "pi's own default");
+
+	calls.length = 0;
+	await spawnPi({ cwd: project, prompt: "go", model: { provider: "openrouter", id: "a/b:free" }, spawnId: "s3" }, fake);
+	assert.deepEqual(calls[2][1].args.slice(-6), ["--provider", "openrouter", "--model", "a/b:free", "go", "--remote"]);
+
 	await assert.rejects(spawnPi({ cwd: "relative/dir", spawnId: "x" }, fake), /absolute/);
 	await assert.rejects(spawnPi({ cwd: join(project, "missing"), spawnId: "x" }, fake), /not a folder/);
 });

@@ -1178,6 +1178,73 @@ const scenarios = {
 		assert.deepEqual(await offered(), [false, 0]);
 	},
 
+	/** The default model: starred, remembered, given to a new session; pi's own where it can't be used. */
+	async defaulting({ page, say, heard }) {
+		const picker = async () => {
+			await page.evaluate(() => document.querySelector("#modelBtn").click());
+			await page.waitForSelector("#sheetBody .row-wrap");
+		};
+		const stars = () => page.$$eval("#sheetBody .row-more[aria-pressed=true]", (l) => l.map((b) => b.getAttribute("aria-label")));
+		const star = (name) => page.evaluate((n) => document.querySelector(`#sheetBody .row-more[aria-label="Start new sessions with ${n}"]`).click(), name);
+		const close = () => page.evaluate(() => document.querySelector(".sheet-close").click());
+		const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-default-model")));
+		const again = async () => {
+			await page.reload();
+			await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api") && window.PiMobile.S.view && !window.PiMobile.S.view.loading);
+		};
+		const newSession = async () => {
+			await page.evaluate(() => document.querySelector("#sessionBtn").click());
+			await page.evaluate(() => live.inSheet("New session").click());
+			await page.waitForFunction(() => live.title() === "New session");
+		};
+		const begin = () => page.evaluate(() => live.inSheet("Start pi").click());
+		const onNew = () => page.waitForFunction(() => window.PiMobile.S.view.agent.startsWith("f-new"));
+
+		await picker();
+		assert.deepEqual(await stars(), []);
+		await star("Claude Opus 5.5");
+		await star("GPT-6 Luna");
+		// The session goes on under the open picker: the star stays.
+		say("work");
+		assert.deepEqual(await stars(), ["Start new sessions with GPT-6 Luna"]);
+		await close();
+		assert.equal(await page.evaluate(() => window.PiMobile.S.agents.get("f-api").model.id), "claude-opus-5-5", "the session keeps its own");
+
+		await again();
+		await picker();
+		assert.deepEqual(await stars(), ["Start new sessions with GPT-6 Luna"], "remembered");
+		await close();
+		await newSession();
+		assert.ok(await page.evaluate(() => document.querySelector("#sheetBody").textContent.includes("Starts with GPT-6 Luna, your default.")));
+		await begin();
+		await onNew();
+		assert.match(heard(), /^spawn .* gpt-6-luna$/m);
+		assert.equal(await page.evaluate(() => window.PiMobile.S.agents.get(window.PiMobile.S.view.agent).model.id), "gpt-6-luna");
+
+		// Tapped again, it is gone.
+		await picker();
+		await star("GPT-6 Luna");
+		assert.deepEqual(await stars(), []);
+		assert.equal(await stored(), null);
+		await close();
+
+		// A model that computer doesn't have.
+		await page.evaluate(() => (localStorage.setItem("pi-mobile-default-model", JSON.stringify({ provider: "x", id: "gone", name: "Gone 1" })), window.PiMobile.openAgent("f-api")));
+		await again();
+		await newSession();
+		await begin();
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("it can't use Gone 1 there")));
+		await onNew();
+
+		// A computer with an older pi-mobile offers no star.
+		await page.evaluate(() => {
+			const { features } = window.PiMobile.S;
+			for (const [id, all] of features) features.set(id, new Set([...all].filter((f) => f !== "spawnModel")));
+		});
+		await picker();
+		assert.equal(await page.$("#sheetBody .row-more"), null);
+	},
+
 	/** An open document: pi edits it, it is deleted, its session leaves. What you read doesn't move. */
 	async document({ page, say }) {
 		await page.setViewport({ ...page.viewport(), width: 280 }); // where "Deleted" gives the sheet's head another line

@@ -77,6 +77,8 @@ export function extensionArgs(argv = process.argv): string[] {
 export interface SpawnRequest {
 	cwd: string;
 	prompt?: string;
+	/** The model to start with; without one, pi takes the default of its settings. */
+	model?: { provider: string; id: string };
 	/** Echoed back by the new session (PI_MOBILE_SPAWN) so the phone can open it. */
 	spawnId: string;
 }
@@ -111,7 +113,7 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 		kind: "pi",
 		pane_id: paneId,
 		// The prompt goes before --remote: pi lets a boolean extension flag swallow the next argument.
-		args: [...extensionArgs(), ...(prompt ? [prompt] : []), "--remote"],
+		args: [...extensionArgs(), ...(req.model ? ["--provider", req.model.provider, "--model", req.model.id] : []), ...(prompt ? [prompt] : []), "--remote"],
 		timeout_ms: 60_000,
 	});
 	return { name, paneId };

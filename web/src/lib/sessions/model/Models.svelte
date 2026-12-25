@@ -1,5 +1,6 @@
-<!-- The model picker: thinking levels, if the model has them, and the models. -->
+<!-- The model picker: thinking levels, if the model has them, and the models. The star beside one makes it the default. -->
 <script lang="ts">
+	import { getConnectionStore } from "../../connection/connection.svelte.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
 	import Group from "../../shared/sheet/Group.svelte";
 	import Row from "../../shared/sheet/Row.svelte";
@@ -8,6 +9,7 @@
 	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import Chips from "./Chips.svelte";
+	import { sameModel, takesModel } from "./default.ts";
 	import { getModelsStore, type Model } from "./models.svelte.ts";
 
 	interface Props {
@@ -18,6 +20,7 @@
 	const { agent, sheet }: Props = $props();
 
 	const toasts = getToastsStore();
+	const connection = getConnectionStore();
 	const sessions = getSessionsStore();
 	const models = getModelsStore();
 
@@ -29,6 +32,8 @@
 	const current = $derived(info?.model ?? list?.current);
 	const thinking = $derived(info?.thinking ?? list?.thinking);
 	const why = $derived(sessions.unavailable(agent));
+	/** Whether the phone can start sessions at all, and this computer starts them with the default chosen here. */
+	const starts = $derived(takesModel(connection, connection.machineOf(agent)) && [...sessions.agents.values()].some((a) => a.herdr));
 
 	/** Asks pi, then closes the sheet. */
 	async function choose(change: Promise<void>, done?: string) {
@@ -41,7 +46,6 @@
 		}
 	}
 	const pick = (m: Model) => choose(models.setModel(agent, m), `Switched to ${m.name}`);
-	const isCurrent = (m: Model) => m.provider === current?.provider && m.id === current.id;
 
 	// The focus waits on × while the models load, then goes to the first choice, as in every sheet.
 	$effect(() => {
@@ -61,11 +65,20 @@
 		<Section text="Model" />
 		<Group>
 			{#each list.models as m (`${m.provider}/${m.id}`)}
-				{const active = $derived(isCurrent(m))}
-				<Row title={m.name} sub="{m.provider} · {m.id}" cls={active ? "plain current" : "plain"} label="{m.name}{active ? ', current' : ''}" disabled={!!why} onclick={() => pick(m)}>
-					{#snippet trail()}{#if active}<Icon name="check" class="check" />{/if}{/snippet}
-				</Row>
+				{const active = $derived(sameModel(m, current))}
+				{const starred = $derived(sameModel(m, models.preferred))}
+				<div class={["row-wrap plain", { current: active }]}>
+					<Row title={m.name} sub="{m.provider} · {m.id}" cls={active ? "plain current" : "plain"} label="{m.name}{active ? ', current' : ''}" disabled={!!why} onclick={() => pick(m)}>
+						{#snippet trail()}{#if active}<Icon name="check" class="check" />{/if}{/snippet}
+					</Row>
+					{#if starts}
+						<button class="row-more" aria-pressed={starred} aria-label="Start new sessions with {m.name}" onclick={() => models.setPreferred(starred ? null : m)}><Icon name="star" /></button>
+					{/if}
+				</div>
 			{/each}
 		</Group>
+		{#if starts}
+			<p class="note" role="status">{models.preferred ? `New sessions from this phone start with ${models.preferred.name}.` : "New sessions start with the default from pi's settings. Tap a star to choose your own on this phone."}</p>
+		{/if}
 	{/if}
 </div>

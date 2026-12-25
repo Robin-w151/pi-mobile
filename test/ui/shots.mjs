@@ -679,6 +679,8 @@ async function session(theme, width, flow) {
 				} else await tap("#modelBtn");
 				await sleep(300);
 				await shot("11-models");
+				await tap(".sheet-panel .row-more", "");
+				await shot("11b-models-default");
 				await closeSheet();
 			});
 			await step("new-session", async () => {
@@ -686,6 +688,7 @@ async function session(theme, width, flow) {
 				await tap(".sheet-panel .btn", "New session");
 				await shot("12-new-session");
 				await closeSheet();
+				await page.evaluate(() => localStorage.removeItem("pi-mobile-default-model"));
 			});
 		}
 

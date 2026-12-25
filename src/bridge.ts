@@ -498,8 +498,12 @@ export class Bridge {
 			}
 			case "redo":
 				return this.redo(p, device?.name ?? "remote");
-			case "spawn":
-				return spawnPi({ cwd: String(p.cwd ?? ""), prompt: typeof p.prompt === "string" ? p.prompt : undefined, spawnId: String(p.spawnId ?? "") });
+			case "spawn": {
+				const model = this.usable(p.model);
+				const started = await spawnPi({ cwd: String(p.cwd ?? ""), prompt: typeof p.prompt === "string" ? p.prompt : undefined, model, spawnId: String(p.spawnId ?? "") });
+				// `model`: whether it starts with the one the phone asked for.
+				return { ...started, model: !!model };
+			}
 			case "commands":
 				return this.pi
 					.getCommands()
@@ -683,6 +687,14 @@ export class Bridge {
 			notify?.(`${from}'s ${what} didn't happen: ${e instanceof Error ? e.message : e}`, "warning");
 			throw e;
 		});
+	}
+
+	/** The model a phone names, if this computer has it and can sign in to it: pi doesn't start with an unknown `--model`. */
+	private usable(wanted: any): { provider: string; id: string } | undefined {
+		if (!wanted) return undefined;
+		const all: any[] = safe(() => this.ctx.modelRegistry.getAvailable()) ?? [];
+		const model = all.find((m) => m.provider === wanted.provider && m.id === wanted.id);
+		return model && { provider: model.provider, id: model.id };
 	}
 
 	private models() {

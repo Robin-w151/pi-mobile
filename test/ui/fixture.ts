@@ -367,12 +367,13 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			if (m === "spawn") {
 				const onBox = cfg === boxConfig;
 				const cwd = String(p.cwd);
-				console.log(`spawn ${onBox ? box.name : laptop.name} ${cwd}`);
+				const model = fakes.map((x) => x.info.model).find((x) => !!x && x.provider === p.model?.provider && x.id === p.model?.id);
+				console.log(`spawn ${onBox ? box.name : laptop.name} ${cwd}${model ? ` ${model.id}` : ""}`);
 				const n = Date.now();
-				const nf: Fake = { info: { ...f.info, agent: `f-new${n}`, pid: n % 100000, sessionId: `s${n}`, name: basename(cwd), task: p.prompt || undefined, cwd, status: "idle", cost: 0, last: undefined, spawn: p.spawnId }, items: [], n: 0 };
+				const nf: Fake = { info: { ...f.info, agent: `f-new${n}`, pid: n % 100000, sessionId: `s${n}`, name: basename(cwd), task: p.prompt || undefined, cwd, status: "idle", cost: 0, last: undefined, spawn: p.spawnId, ...(model && { model }) }, items: [], n: 0 };
 				(onBox ? boxFakes : fakes).push(nf);
 				link(nf, cfg, secret);
-				return { name: nf.info.name, paneId: `p${n}` };
+				return { name: nf.info.name, paneId: `p${n}`, model: !!model };
 			}
 			// As pi does (src/bridge.ts): the new name arrives in an info event a beat after the reply.
 			if (m === "rename") {
