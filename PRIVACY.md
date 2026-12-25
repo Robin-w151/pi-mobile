@@ -24,7 +24,7 @@ The browser asks for the microphone, the camera and notifications before the app
 In the browser's storage for the app's address (a Home Screen app on iPhone has its own, separate from Safari's):
 
 - The list of paired computers and their keys.
-- Your settings: how messages are sent, how sessions are sorted, your voice preferences, and the last session you looked at.
+- Your settings: how messages are sent, how sessions are sorted, the default model for new sessions, your voice preferences, and the last session you looked at.
 - A copy of the app's own files, so it opens while your computer sleeps. Sessions and messages are never in it.
 - Your notification subscription, which the browser keeps, if you turned notifications on.
 

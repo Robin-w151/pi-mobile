@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { freePort, Phone, until } from "./phone.ts";
@@ -278,6 +279,32 @@ test("files from the phone are saved for pi to read, and the message points at t
 	const ten = Buffer.alloc(10 * 1024 * 1024).toString("base64");
 	const tenFile = { name: "ten.bin", mimeType: "application/octet-stream", data: ten };
 	await assert.rejects(call("send", { text: "x", files: [tenFile, tenFile, { ...tenFile, data: "YQ==" }] }), /too large together/);
+});
+
+test("a new session starts with the phone's default model, or pi's own where that isn't available", async () => {
+	const starts: string[][] = [];
+	const socket = join(stateDir(), "herdr.sock");
+	const herdr = createServer((s) =>
+		s.on("data", (d) => {
+			const { id, method, params } = JSON.parse(String(d));
+			if (method === "agent.start") starts.push(params.args);
+			s.write(`${JSON.stringify({ id, result: { panes: [], root_pane: { pane_id: "p1" } } })}\n`);
+		}),
+	);
+	await new Promise<void>((r) => herdr.listen(socket, r));
+	const was = process.env.HERDR_SOCKET_PATH;
+	process.env.HERDR_SOCKET_PATH = socket;
+	try {
+		const spawn = (model?: unknown) => call("spawn", { cwd: stateDir(), spawnId: "s", model });
+		assert.equal((await spawn({ provider: "anthropic", id: "opus" })).model, true);
+		assert.equal((await spawn({ provider: "anthropic", id: "gone" })).model, false);
+		assert.equal((await spawn()).model, false);
+		assert.deepEqual(starts.map((a) => a.slice(a.indexOf("--provider") >>> 0)), [["--provider", "anthropic", "--model", "anthropic/opus", "--remote"], [], []]);
+	} finally {
+		if (was === undefined) delete process.env.HERDR_SOCKET_PATH;
+		else process.env.HERDR_SOCKET_PATH = was;
+		herdr.close();
+	}
 });
 
 test("model, thinking and command lists", async () => {

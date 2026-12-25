@@ -34,7 +34,7 @@ import {
 } from "./protocol.ts";
 import { listDocuments, readDocument } from "./documents.ts";
 import { type Config, stateDir } from "./store.ts";
-import { inHerdr, spawnPi } from "./herdr.ts";
+import { inHerdr, spawnPi, startableModel } from "./herdr.ts";
 import { CLOSE_DESCRIPTION } from "./close.ts";
 import { dropRedo, queueRedo, REDO_DESCRIPTION, redoTiming } from "./redo.ts";
 import type { VoiceHost } from "../packages/pi-speech/src/host.ts";
@@ -498,8 +498,12 @@ export class Bridge {
 			}
 			case "redo":
 				return this.redo(p, device?.name ?? "remote");
-			case "spawn":
-				return spawnPi({ cwd: String(p.cwd ?? ""), prompt: typeof p.prompt === "string" ? p.prompt : undefined, spawnId: String(p.spawnId ?? "") });
+			case "spawn": {
+				const model = startableModel(p.model, safe(() => this.ctx.modelRegistry.getAvailable()) ?? []);
+				const started = await spawnPi({ cwd: String(p.cwd ?? ""), prompt: typeof p.prompt === "string" ? p.prompt : undefined, model, spawnId: String(p.spawnId ?? "") });
+				// `model`: whether it starts with the one the phone asked for.
+				return { ...started, model: !!model };
+			}
 			case "commands":
 				return this.pi
 					.getCommands()
