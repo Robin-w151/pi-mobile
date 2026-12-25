@@ -11,7 +11,8 @@ const AGENT_KEY = "pi-mobile-agent";
 
 /**
  * A pi that starts, resumes or reloads a session drops its link and comes back under the same id a
- * moment later. The session on screen waits this long for that before the app opens another one.
+ * moment later. The session on screen waits this long for that before the app opens another one, unless
+ * this phone closed it.
  */
 const RETURN_MS = 5000;
 
@@ -24,7 +25,10 @@ export interface SessionsStoreInterface {
 	readonly current: string | null;
 	/** Sessions whose pi went away and may come back at once (a new session). */
 	readonly leaving: ReadonlySet<string>;
-	/** Sessions this phone closed (`/close`), so their leaving isn't reported as a surprise. */
+	/**
+	 * Sessions this phone closed (`/close`): once their pi leaves, the app opens another one at once, and doesn't report it
+	 * as a surprise. One stays here for a while after it left, as it may come back: the last pi starts a new session.
+	 */
 	readonly closing: ReadonlySet<string>;
 	/** The id of a session this phone asked herdr to start, opened when it arrives. */
 	readonly spawning: string | null;
@@ -88,6 +92,7 @@ class SessionsStore implements SessionsStoreInterface {
 	urgency = (info: AgentInfo) => urgency(info, this.prompts.get(info.agent));
 	unavailable = (agent: string): string => {
 		if (!this.agents.has(agent)) return "This session is no longer shared.";
+		if (this.closing.has(agent)) return "This session is closing.";
 		if (this.leaving.has(agent)) return "Reconnecting…";
 		return this.connection.reachable(agent) ? "" : `${this.connection.machineName(agent) || "Its computer"} can't be reached right now.`;
 	};

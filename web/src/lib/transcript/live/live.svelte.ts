@@ -7,11 +7,12 @@ import { chat } from "../../shared/markdown/md.ts";
 import { scrollable } from "../../shared/markdown/scrollable.ts";
 import type { Stream, StreamBlock } from "../events.ts";
 import type { Call, Step } from "../tools/step.svelte.ts";
+import { redraw } from "./redraw.ts";
 
 type Finished = Extract<Item, { k: "assistant" }>;
 export type LivePart = LiveText | LiveThinking | LiveCall;
 
-/** Text, as Markdown. All of it is drawn again when it grew, so its elements stay as long as it doesn't. */
+/** Text, as Markdown. When it grew, only what changed is drawn: what is above it, and a table that gets rows, stay. */
 export class LiveText {
 	readonly t = "text";
 	private readonly block: StreamBlock;
@@ -31,7 +32,7 @@ export class LiveText {
 	draw(): void {
 		const { text } = this.block;
 		if (!this.node || this.shown === text.length) return;
-		this.node.innerHTML = scrollable(chat(text)); // md.ts escapes everything
+		redraw(this.node, scrollable(chat(text)));
 		this.shown = text.length;
 	}
 	/** Usually what is there already. */

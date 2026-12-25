@@ -1,5 +1,5 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
-// is writing, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
+// is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
 // you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
@@ -566,6 +566,91 @@ const scenarios = {
 		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "back at the end it follows again");
 	},
 
+	/** A table wider and longer than the screen: it scrolls sideways in itself, and its header stays while you scroll past it. */
+	async tables({ page, say }) {
+		// While pi writes: the table gets rows, then the text goes on below it.
+		say("table");
+		await page.waitForFunction(() => live.last().querySelectorAll("table tr").length > 5);
+		await page.evaluate(() => {
+			window.table = live.last().querySelector("table");
+			window.words = table.tBodies[0].rows[0].cells[0].firstChild;
+			table.scrollLeft = 150;
+			getSelection().setBaseAndExtent(words, 0, words, words.length);
+		});
+		const kept = () => page.evaluate(() => [table.isConnected, table.scrollLeft, getSelection().toString()]);
+		for (const rows of [15, 30, 41]) {
+			await page.waitForFunction((n) => table.rows.length >= n, {}, rows);
+			assert.deepEqual(await kept(), [true, 150, "Month 1"], `with ${rows} rows`);
+		}
+		await page.waitForFunction(() => live.last().querySelector("pre"));
+		assert.deepEqual(await kept(), [true, 150, "Month 1"], "text below it");
+		await page.waitForFunction(() => document.querySelector("#workBar").hidden);
+		assert.deepEqual(await kept(), [true, 150, "Month 1"], "finished");
+		// The keyboard's focus isn't under the header.
+		const focused = await page.evaluate(async () => {
+			const top = () => live.scroller().getBoundingClientRect().top;
+			const link = table.tBodies[0].rows[20].querySelector("a");
+			live.scroller().scrollTop += link.getBoundingClientRect().top - top() - 5;
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			link.focus();
+			await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			return link.getBoundingClientRect().top >= table.tHead.getBoundingClientRect().bottom;
+		});
+		assert.equal(focused, true, "a link that gets the focus");
+		// Drawn bit by bit, it is what a loaded message with the same text (after the table) has at once.
+		const [drawn, loaded] = await page.evaluate(() => [live.last(), document.querySelector("#i-a3")].map((m) => m.querySelector(".md").innerHTML));
+		assert.equal(drawn.slice(drawn.indexOf("</table>") + 8), loaded);
+
+		/** Makes the first table in `box` big, scrolls it sideways, then to its middle and its end. */
+		const check = (box, table) =>
+			page.evaluate(
+				async (box, table) => {
+					const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+					box = document.querySelector(box);
+					table = document.querySelector(table);
+					for (const row of table.rows) while (row.cells.length < 6) row.append(row.cells[1].cloneNode(true));
+					const body = table.tBodies[0];
+					while (body.rows.length < 60) body.append(body.rows[0].cloneNode(true));
+					const head = table.tHead.rows[0].cells[3];
+					const y = (el) => el.getBoundingClientRect().top;
+					const edge = () => y(box) + box.clientTop;
+					const by = async (px) => ((box.scrollTop += px), await frames());
+					await by(y(table) - edge() - 40);
+					const above = y(head) - y(table);
+					table.scrollLeft = 150;
+					await by(700);
+					const at = head.getBoundingClientRect();
+					const cell = body.rows[30].cells[3].getBoundingClientRect();
+					const middle = {
+						stuck: Math.abs(at.top - edge()) < 1,
+						over: document.elementFromPoint(at.left + 20, at.top + at.height / 2) === head,
+						aligned: at.left === cell.left && at.width === cell.width,
+					};
+					await by(table.getBoundingClientRect().bottom - edge() + 20);
+					const { left, bottom } = table.getBoundingClientRect();
+					const after = document.elementFromPoint(left + 20, bottom + 4);
+					return {
+						above,
+						sideways: table.scrollLeft,
+						narrowest: Math.min(...[...table.rows[0].cells].map((c) => c.offsetWidth)) >= 120,
+						fits: box.scrollWidth === box.clientWidth,
+						...middle,
+						gone: !table.contains(after),
+						still: table.scrollTop,
+					};
+				},
+				box,
+				table,
+			);
+		const good = { above: 1, sideways: 150, narrowest: true, fits: true, stuck: true, over: true, aligned: true, gone: true, still: 0 };
+		assert.deepEqual(await check("#scroller", "#transcript .md table"), good, "in the transcript");
+		await page.emulateMediaFeatures([{ name: "prefers-reduced-motion", value: "reduce" }]);
+		await page.evaluate(() => document.querySelector(".tool-open").click());
+		await page.waitForSelector(".doc-body table");
+		await page.evaluate(() => Promise.all(document.querySelector(".sheet-panel").getAnimations().map((a) => a.finished)));
+		assert.deepEqual(await check(".doc-body", ".doc-body table"), good, "in a document, with reduced motion");
+	},
+
 	/** Load earlier messages, until all 500 items are there. */
 	async older({ page, say, open }) {
 		// Opened before the phone knows it, as from a notification: nothing of the other session stays, and it loads once it is there.
@@ -706,6 +791,101 @@ const scenarios = {
 		await kept("pi is away for a moment");
 		await page.waitForFunction(() => !document.querySelector("#sendBtn").disabled && document.querySelector("#empty").textContent.includes("Nothing here yet"));
 		await kept("a new session");
+	},
+
+	/** A session you close makes room for the next one as soon as its pi has quit; one that quits by itself may come back. */
+	async closing({ page, say, open, heard }) {
+		page.on("dialog", (d) => d.accept());
+		await page.evaluate(() => live.write("One more thing"));
+		const sub = () => page.evaluate(() => document.querySelector("#sessionSub").textContent);
+		await page.evaluate(() => {
+			window.subs = [];
+			new MutationObserver(() => subs.push(document.querySelector("#sessionSub").textContent)).observe(document.querySelector("#sessionSub"), { childList: true, characterData: true, subtree: true });
+			live.menu("Close session");
+		});
+		await page.waitForFunction(() => document.querySelector("#sessionSub").textContent === "Closing…");
+		const from = Date.now();
+		// Nothing more goes to it, also not with Enter; what you wrote stays.
+		const off = await page.evaluate(() => {
+			document.querySelector("#input").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ctrlKey: true, bubbles: true, cancelable: true }));
+			document.querySelector("#menuBtn").click();
+			const row = live.inSheet("Close session").disabled;
+			document.querySelector(".sheet-close").click();
+			return [document.querySelector("#sendBtn").disabled, row];
+		});
+		assert.deepEqual(off, [true, true]);
+		await page.waitForFunction(() => window.PiMobile.S.view?.agent !== "f-api" && window.PiMobile.S.view && !window.PiMobile.S.view.loading);
+		assert.ok(Date.now() - from < 4000, `the next session after ${Date.now() - from} ms`);
+		assert.deepEqual(await page.evaluate(() => [window.PiMobile.S.agents.has("f-api"), subs.some((t) => t.includes("Reconnecting")), live.toasts().some((t) => t.includes("stopped sharing"))]), [false, false, false]);
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#input").value, live.toasts().includes("This session is closing.")]), ["One more thing", true]);
+		assert.ok(!heard().includes("One more thing"), "not sent");
+
+		// It quits by itself: the app waits for it.
+		say("back");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-api"));
+		await open("f-api");
+		say("quit");
+		await page.waitForFunction(() => window.PiMobile.S.leaving.has("f-api"));
+		assert.equal(await sub(), "Reconnecting…");
+	},
+
+	/** A session you close that goes on after all: its pi turned out to be the last one, or works on something new. */
+	async staying({ page, say, open }) {
+		page.on("dialog", (d) => d.accept());
+		say("close renew");
+		await page.evaluate(() => live.menu("Close session"));
+		await page.waitForFunction(() => !window.PiMobile.S.agents.has("f-api"));
+		await page.waitForFunction(() => live.toasts().includes("api started a new session: it's the last pi there"));
+		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		assert.ok(!(await page.evaluate(() => document.querySelector("#sessionSub").textContent)).includes("Closing"));
+		await page.evaluate(() => live.menu("Close session"));
+		await page.waitForFunction(() => document.querySelector("#sessionSub").textContent === "Closing…");
+		say("work");
+		await page.waitForFunction(() => document.querySelector("#sessionSub").textContent.startsWith("Working"));
+	},
+
+	/** The connection drops while a session loads, as when the pi that serves the app is closed: no error, it loads once it is back. */
+	async dropping({ page, say, open, errors, box }) {
+		say("box");
+		await page.waitForFunction(() => live.inSheet("Add"));
+		await page.evaluate(() => live.inSheet("Add").click());
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		await page.evaluate(() => {
+			window.failed = false;
+			new MutationObserver(() => (failed ||= document.querySelector("#empty").textContent.includes("Could not load"))).observe(document.querySelector("#empty"), { childList: true, characterData: true, subtree: true });
+		});
+		say("slow");
+		await sleep(200);
+		await page.evaluate(() => window.PiMobile.openAgent("f-deploy"));
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Loading"));
+		say("box off");
+		await sleep(1000);
+		assert.deepEqual(await page.evaluate(() => [failed, document.querySelector("#empty").textContent.includes("Loading")]), [false, true]);
+		say("slow off");
+		say("box on");
+		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-deploy" && !window.PiMobile.S.view.loading, { timeout: 15_000 });
+		assert.equal(await page.evaluate(() => failed), false);
+
+		// It is back, but asking it for its sessions fails: that is said, with a way to try again.
+		await open("f-web");
+		say("slow");
+		await sleep(200);
+		await page.evaluate(() => window.PiMobile.openAgent("f-deploy"));
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Loading"));
+		say("box off");
+		await sleep(500);
+		await page.evaluate((box) => {
+			const { fetch } = window;
+			window.fetch = (url, o) => (String(url).includes(`${box}/api/rpc`) ? Promise.reject(new Error("no answer")) : fetch(url, o));
+			window.answers = () => (window.fetch = fetch);
+		}, box);
+		say("slow off");
+		say("box on");
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Could not load the session: no answer"), { timeout: 15_000 });
+		await page.evaluate(() => (answers(), document.querySelector("#empty .btn").click()));
+		await page.waitForFunction(() => !window.PiMobile.S.view.loading);
+		assert.ok(errors.splice(0).every((e) => e.includes("ERR_CONNECTION_REFUSED") || e.includes("INCOMPLETE") || e.includes("ERR_EMPTY_RESPONSE")));
 	},
 
 	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when code writes the text. */
@@ -888,6 +1068,8 @@ const scenarios = {
 		assert.equal(await page.$eval("#sheetBody .sub", (n) => n.textContent), " Going back…");
 		await page.waitForFunction(() => document.querySelector("#sheet").hidden);
 		assert.match(heard(), /^redo f-api "Check the rounding"/m);
+		// The sheet can close before the transcript has loaded again, with the message under its new id.
+		await page.waitForFunction(() => [...document.querySelectorAll("#transcript .msg.user")].at(-1)?.id.startsWith("i-r"));
 		say("done");
 		const redos = () => heard().match(/^redo /gm).length;
 

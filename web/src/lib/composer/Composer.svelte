@@ -32,7 +32,8 @@
 	let voiceBtn: HTMLButtonElement;
 
 	const info = $derived(sessions.session);
-	const leaving = $derived(!!info && sessions.leaving.has(info.agent));
+	/** Also one this phone closed: what you'd send would go with it. */
+	const leaving = $derived(!!info && (sessions.leaving.has(info.agent) || sessions.closing.has(info.agent)));
 	/** Whether pi works on something you can steer. */
 	const working = $derived(!leaving && !sessions.questions.length && info?.status === "working");
 	const placeholder = $derived(working ? (composer.mode === Mode.FollowUp ? "Queue a follow-up" : "Steer pi") : `Message ${info?.name ?? "pi"}`);
