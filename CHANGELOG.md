@@ -1,5 +1,11 @@
 # @robin-w151/pi-mobile
 
+## 0.7.0
+
+### Minor Changes
+
+- fa83a70: Choose a default model for the sessions you start from the phone: tap the star beside a model in the model picker, and tap it again to clear it. The phone remembers it. Without one, or on a computer that can't use that model, a new session starts with the default from pi's own settings. Update pi-mobile on the computer too: the star only shows for computers that support it.
+
 ## 0.6.0
 
 ### Minor Changes
