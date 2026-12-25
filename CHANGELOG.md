@@ -1,5 +1,18 @@
 # @robin-w151/pi-mobile
 
+## 0.6.0
+
+### Minor Changes
+
+- eea7602: A new app icon: one line draws the π, looping at both corners, and changes colour along the way. If pi mobile is already on your Home Screen and keeps the old icon, remove it and add it again. On iPhone you then have to pair the Home Screen app again.
+- 64e5e77: Tables in messages and documents are easier to read on a phone: columns keep a minimum width, a table wider than the screen scrolls sideways, and its header stays in view while you scroll past it (on iPhone from iOS 26).
+
+### Patch Changes
+
+- 3bec19b: Closing a session from the phone opens the next one as soon as its pi has quit. Before, the closed session stayed on screen for five seconds and said "Reconnecting…"; now it says "Closing…" while pi quits, and nothing more can be sent to it. If its pi turns out to be the last one on the computer and starts a new session instead, the phone says so.
+- 972576b: A new session now comes first in the session list sorted by Recent. Before, it came last until its first message. A fork moves to the top too when you create it; a session you resume keeps its place.
+- 6a451a6: When the connection to a computer drops while a session is loading, the phone keeps loading and reconnects. Sometimes it said "Could not load the session: Failed to fetch" instead.
+
 ## 0.5.2
 
 ### Patch Changes
