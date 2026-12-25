@@ -18,9 +18,10 @@
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
-// `saved` gives the messages you sent their final ids and loads the transcript again, as pi does.
+// `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
 // `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents and no default model for a new session (until `old pi off`).
 // `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
+// `keep`: snapshots also contain what sessions write from now on, as real ones do, e.g. to test a reconnect.
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
 // Voice mode is basic voice (`hear <words>`: what the microphone hears next). `call on`: the computer sets up realtime calls,
 // with nobody at the other end (test/ui/live.mjs plays it); `call slow`: only once told `call answer`; `call off`: none again.
@@ -343,8 +344,11 @@ function goesOn(f: Fake, ev: any): void {
 	}
 }
 
+/** Snapshots contain what sessions wrote since `keep` on stdin, as pi's do. Without it, a load brings back how they began. */
+let keeps = false;
 function emit(f: Fake, ev: any): void {
 	goesOn(f, ev);
+	if (keeps && ev.type === "item") f.items = [...f.items, ev.item];
 	f.link?.send({ t: "ev", ev: { ...ev, n: ++f.n } });
 }
 
@@ -764,6 +768,7 @@ function ask(p: Prompt): void {
 }
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const cmd = line.trim();
+	if (cmd === "keep") keeps = true;
 	if (cmd === "slow") held ??= [];
 	if (cmd === "slow off") {
 		const waiting = held ?? [];
@@ -844,9 +849,9 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		emit(api, { type: "reset" });
 	}
 	if (cmd === "close renew") closeRenews = true;
-	// pi writes its session file: what you sent gets its final id, and the transcript loads again.
+	// pi writes its session file: what you sent and what it wrote (`write`) get their final ids, and the transcript loads again.
 	if (cmd === "saved") {
-		api.items = api.items.map((x) => (x.k === "user" && /^u\d{10,}$/.test(x.id) ? { ...x, id: `e${x.id}` } : x));
+		api.items = api.items.map((x) => ((x.k === "user" && /^u\d{10,}$/.test(x.id)) || (x.k === "assistant" && x.id.startsWith("s7")) ? { ...x, id: `e${x.id}` } : x));
 		emit(api, { type: "reset" });
 	}
 	if (cmd === "lose") {

@@ -566,6 +566,91 @@ const scenarios = {
 		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "back at the end it follows again");
 	},
 
+	/** The connection drops while you read, and comes back: you are where you were. */
+	async reconnecting({ page, say, open }) {
+		/** Drops the event stream; `meanwhile` happens before the phone is back. */
+		const reconnect = async (meanwhile) => {
+			const view = await page.evaluateHandle(() => {
+				streams.offline = true;
+				streams.last.abort();
+				return window.PiMobile.S.view;
+			});
+			await page.waitForFunction(() => !window.PiMobile.S.online);
+			await settled(page);
+			await meanwhile?.();
+			await page.evaluate(() => (streams.offline = false));
+			await page.waitForFunction((v) => window.PiMobile.S.online && window.PiMobile.S.view !== v && !window.PiMobile.S.view.loading, {}, view);
+			await settled(page);
+		};
+		const same = (now, before, when) => assert.ok(Math.abs(now - before) <= 1, `${when}: moved from ${before} to ${now}`);
+		await page.evaluateOnNewDocument(() => {
+			window.streams = { offline: false, last: null };
+			const { fetch } = window;
+			window.fetch = (url, init = {}) => {
+				if (!String(url).includes("/api/stream")) return fetch(url, init);
+				if (streams.offline) return Promise.reject(new TypeError("offline"));
+				const ctrl = (streams.last = new AbortController());
+				init.signal?.addEventListener("abort", () => ctrl.abort());
+				return fetch(url, { ...init, signal: ctrl.signal });
+			};
+		});
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		say("keep");
+
+		await reconnect(async () => say("doc"));
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "at the end it stays at the end");
+
+		await page.evaluate(() => (live.scroller().scrollTop -= 500));
+		await settled(page);
+		let before = await page.evaluate(() => live.top("#i-a3"));
+		await reconnect(async () => say("doc two"));
+		assert.match(await page.$eval("#transcript", (n) => n.textContent), /Edited 2 files/);
+		same(await page.evaluate(() => live.top("#i-a3")), before, "with news below");
+		say("doc");
+		await sleep(500);
+		same(await page.evaluate(() => live.top("#i-a3")), before, "and it doesn't follow");
+
+		// In the message pi is writing, which is finished, with another id, when the phone is back.
+		await page.tap("#jumpBtn");
+		say("write");
+		await page.waitForFunction(() => live.last().querySelectorAll("h2, h3, h4").length >= 3);
+		await page.evaluate(() => {
+			live.scroller().scrollTop -= 200;
+			window.where = () => Math.round([...live.last().querySelectorAll("h2, h3, h4")].find((h) => h.textContent === "Part 2").getBoundingClientRect().top);
+		});
+		await settled(page);
+		before = await page.evaluate(() => where());
+		const id = await page.evaluate(() => live.last().id);
+		await reconnect(async () => {
+			await sleep(9000);
+			say("saved");
+			await sleep(300);
+		});
+		assert.notEqual(await page.evaluate(() => live.last().id), id);
+		same(await page.evaluate(() => where()), before, "in a message pi wrote");
+
+		// In earlier messages, which the first part of the transcript doesn't have.
+		say("long");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-long"));
+		await open("f-long");
+		await page.evaluate(() => document.querySelector("#olderBtn").click());
+		await page.waitForFunction(() => document.querySelectorAll("#transcript .msg.user").length > 25);
+		const first = await page.evaluate(() => {
+			live.scroller().scrollTop = 900;
+			return `#${document.querySelectorAll("#transcript .msg.user")[1].id}`;
+		});
+		await settled(page);
+		before = await page.evaluate((s) => live.top(s), first);
+		await reconnect();
+		same(await page.evaluate((s) => live.top(s), first), before, "in earlier messages");
+
+		await open("f-web");
+		await open("f-long");
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "a session you open is at its end");
+	},
+
 	/** A table wider and longer than the screen: it scrolls sideways in itself, and its header stays while you scroll past it. */
 	async tables({ page, say }) {
 		// While pi writes: the table gets rows, then the text goes on below it.

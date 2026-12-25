@@ -20,11 +20,12 @@
 			img.alt = "";
 			img.src = await images.load(image, i);
 			await img.decode();
-			// A single image takes its own shape now; at the end of the transcript, the end stays in view.
-			const stick = button?.isConnected && scroll.following;
-			ready = img;
-			flushSync();
-			if (stick) scroll.toEnd();
+			if (!button?.isConnected) return;
+			// A single image takes its own shape now.
+			scroll.resize(button, () => {
+				ready = img;
+				flushSync();
+			});
 		} catch {
 			missing = true;
 		}

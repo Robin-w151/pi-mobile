@@ -11,7 +11,7 @@ import { afterSnapshot, answerFor, grow, isSessionEvent, route, Route, type Runn
 import { ItemList, type Page } from "./items.svelte.ts";
 import type { LiveMessage } from "./live/live.svelte.ts";
 import { tokenCount } from "./messages/words.ts";
-import { Scroll, type ScrollInterface } from "./scroll/scroll.svelte.ts";
+import { type Place, Scroll, type ScrollInterface } from "./scroll/scroll.svelte.ts";
 import { toolLook } from "./tools/look.ts";
 import type { Step } from "./tools/step.svelte.ts";
 
@@ -126,6 +126,9 @@ class TranscriptStore implements TranscriptStoreInterface {
 	/** The key of the last message that left the screen while pi was writing it. */
 	private dropped?: string;
 
+	/** Where you were reading when the connection was lost, until the transcript has loaded again; `start` as in the view. */
+	private reading: { place: Place; start: number } | null = null;
+
 	view = $state.raw<View | null>(null);
 	empty = $state.raw<Empty | null>(null);
 	fresh = $state<string | null>(null);
@@ -160,8 +163,17 @@ class TranscriptStore implements TranscriptStoreInterface {
 		for (const l of [...this.listeners]) l.event?.(ev);
 	}
 
-	loadCurrent = async (): Promise<void> => {
+	loadCurrent = (): Promise<void> => this.load(false);
+
+	/** `reconnected`: the same session after a gap, so you stay where you were reading. Otherwise it opens at its end. */
+	private async load(reconnected: boolean): Promise<void> {
 		const agent = this.sessions.current;
+		const old = this.view;
+		if (!old || old.agent !== agent) this.reading = null;
+		else if (!old.loading) {
+			const place = reconnected ? this.scroll.place() : null;
+			this.reading = place && { place, start: old.start };
+		} // else a load that failed or was overtaken: the place is still to be restored
 		if (this.compacted && this.compacted.agent !== agent) this.compacted = null; // you moved on: not news here
 		const view = agent ? new View(agent) : null;
 		this.clean(view, { kind: agent ? "loading" : "none" });
@@ -171,6 +183,14 @@ class TranscriptStore implements TranscriptStoreInterface {
 			await this.connection.focus(agent);
 			const snap = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: PAGE }, agent));
 			if (!snap) return;
+			// You had loaded earlier messages, or many came since: what you were reading is before these.
+			const { reading } = this;
+			if (reading && reading.start < snap.start) {
+				const earlier = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: snap.start - reading.start, before: snap.start }, agent));
+				if (!earlier) return;
+				snap.items = [...earlier.items, ...snap.items];
+				snap.start = earlier.start;
+			}
 			view.n = snap.n || 0;
 			view.start = snap.start;
 			view.total = snap.total;
@@ -194,7 +214,8 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (this.view !== view) return void this.view?.pending.push(...again);
 			const compacted = this.compacted;
 			this.compacted = null;
-			this.scroll.toEnd();
+			this.reading = null;
+			if (!reading || !this.scroll.restore(reading.place)) this.scroll.toEnd();
 			if (compacted) this.showCompacted(compacted);
 			if (this.list.isEmpty) this.empty = { kind: "new" };
 		} catch (e: any) {
@@ -205,7 +226,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (dropped || this.view !== view) return;
 			this.empty = { kind: "failed", message: e.message };
 		}
-	};
+	}
 
 	/** Leaves nothing of the transcript on screen, for `view` to load. */
 	private clean(view: View | null, empty: Empty): void {
@@ -300,7 +321,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (!sessions.current || !sessions.agents.has(sessions.current)) sessions.pick();
 			const { current } = sessions;
 			// Not when another computer's session is on screen and loaded: it goes on undisturbed.
-			if (!current || connection.machineOf(current) === id || this.view?.agent !== current) await this.loadCurrent();
+			if (!current || connection.machineOf(current) === id || this.view?.agent !== current) await this.load(true);
 		} catch (e: any) {
 			if (e instanceof Unauthorized) return;
 			this.toasts.show(`Sync failed: ${e.message}`, ToastLevel.Error);
@@ -387,7 +408,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 			void this.loadCurrent();
 		} else if (sessions.returned(agent)) {
 			sessions.clearPrompts(agent); // questions of the session it left
-			if (agent === sessions.current) void this.loadCurrent();
+			if (agent === sessions.current) void this.load(true); // e.g. another pi took over as the hub
 		} else if (agent === sessions.current && !this.view) void this.loadCurrent(); // it was opened before it was known
 	}
 
