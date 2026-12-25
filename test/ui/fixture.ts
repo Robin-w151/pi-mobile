@@ -5,7 +5,7 @@
 //
 // Control it on stdin: `work` starts a streaming turn with a running tool, `ask` opens a confirm
 // dialog, `think` streams a long thinking block (as a reasoning model does) and then an answer,
-// `write` streams a long answer (Markdown, for test/ui/perf.mjs),
+// `write` streams a long answer (Markdown, for test/ui/perf.mjs), `table` one that starts with a table wider and longer than the screen,
 // `turn` streams a message with several blocks, then runs its tool, whose output grows until `turn end` (`turn fail`),
 // `pick` a select, `type` a text field; questions add up. `answer` answers the oldest in the terminal. `done` finishes the turn, `quiet` empties the second session.
 // Composer dictation longer than a chunk becomes a draft through the real drafting engine with a
@@ -665,14 +665,19 @@ async function think(): Promise<void> {
 	emit(api, { type: "info", info: api.info });
 }
 
-// A long answer: 150 pieces at pi-mobile's 60 ms batching, with headings, lists, a table and code.
-async function write(): Promise<void> {
+const months = [
+	"| Month | Orders | Total before the fix | Total after the fix | Difference | Checked in |",
+	"|---|---:|---:|---:|---:|---|",
+	...Array.from({ length: 40 }, (_, n) => `| Month ${n + 1} | ${120 + n * 7} | ${1204 + n * 31}.48 | ${1204 + n * 31}.50 | 0.02 | [report ${n + 1}](https://example.com/${n + 1}) |`),
+].join("\n");
+
+// A long answer, in pieces at pi-mobile's 60 ms batching. `write`: headings, lists, tables and code.
+async function write(text: string, pieces = 150): Promise<void> {
 	api.info = { ...api.info, status: "working", since: Date.now(), active: Date.now() };
 	emit(api, { type: "info", info: api.info });
 	const key = `s7${Date.now().toString(36)}`;
 	emit(api, { type: "stream_start", key, ts: Date.now() });
-	const text = Array.from({ length: 6 }, (_, i) => `## Part ${i + 1}\n\n${md}\n\n`).join("");
-	const step = Math.ceil(text.length / 150);
+	const step = Math.ceil(text.length / pieces);
 	for (let i = 0; i < text.length; i += step) {
 		emit(api, { type: "stream", key, i: 0, kind: "text", delta: text.slice(i, i + step) });
 		await wait(60);
@@ -766,7 +771,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	}
 	if (cmd === "work") await work();
 	if (cmd === "think") await think();
-	if (cmd === "write") await write();
+	if (cmd === "write") await write(Array.from({ length: 6 }, (_, i) => `## Part ${i + 1}\n\n${md}\n\n`).join(""));
+	if (cmd === "table") await write(`${months}\n\n${md}`, 60);
 	if (cmd === "turn") await turn();
 	if (cmd === "turn end" || cmd === "turn fail") ending?.(cmd === "turn fail");
 	if (cmd === "ask") {
@@ -861,4 +867,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

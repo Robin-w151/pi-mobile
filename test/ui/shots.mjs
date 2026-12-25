@@ -459,6 +459,24 @@ async function session(theme, width, flow) {
 					throw new Error(`thinking: ${JSON.stringify({ opened, grew, done })}`);
 				await page.evaluate(() => ([...document.querySelectorAll("#transcript details.thinking")].at(-1).open = false));
 			});
+			// A table wider and longer than the screen, scrolled both ways: its header stays.
+			await step("wide table", async () => {
+				await say("table");
+				await page.waitForFunction(() => document.querySelector("#workBar").hidden, { timeout: 15000 });
+				const table = await page.evaluate(async () => {
+					const s = document.querySelector("#scroller");
+					const t = [...document.querySelectorAll("#transcript .md table")].find((t) => t.rows.length > 40);
+					const y = (e) => e.getBoundingClientRect().top - s.getBoundingClientRect().top;
+					s.scrollTop += y(t) + 600;
+					t.scrollLeft = 100;
+					await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+					return { head: Math.round(y(t.tHead)), sideways: t.scrollLeft };
+				});
+				await shot("06f-wide-table");
+				report.checks[`${tag} wide table`] = table;
+				if (table.head !== 0 || table.sideways !== 100) throw new Error(`wide table: ${JSON.stringify(table)}`);
+				await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 99999));
+			});
 			await say("work");
 			await shot("07-working");
 			await say("ask");
