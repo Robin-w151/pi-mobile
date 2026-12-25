@@ -1322,8 +1322,14 @@ const scenarios = {
 		const menu = () => page.evaluate(() => document.querySelector("#menuBtn").click());
 		const close = () => page.evaluate(() => document.querySelector(".sheet-close").click());
 
+		let requests = 0;
+		const count = () => requests++;
+		page.on("request", count);
 		await menu();
 		assert.equal(await on(), "true");
+		await new Promise((r) => setTimeout(r, 1000));
+		page.off("request", count);
+		assert.ok(requests >= 1 && requests <= 2, `the menu asks pi once, not again for each answer: ${requests} requests`);
 		const busy = await page.evaluate(async () => {
 			const row = document.querySelector('#sheetBody [role="switch"]');
 			row.click();

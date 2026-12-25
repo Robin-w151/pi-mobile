@@ -1,5 +1,6 @@
 <!-- The menu: the session on screen, notifications, voice, computers and devices. -->
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { MediaQuery } from "svelte/reactivity";
 	import { getOffersStore } from "../computers/offers/offers.svelte.ts";
 	import { openAddComputer, openComputer } from "../computers/open.ts";
@@ -54,9 +55,11 @@
 	const narrow = new MediaQuery("(max-width: 300px)");
 
 	// pi doesn't say when a search tool comes, e.g. once its MCP server has connected: ask. An older pi can't tell.
+	// By the session's id alone: the answer replaces its info, which would ask again.
+	const asked = $derived(sessions.current && !sessions.unavailable(sessions.current) ? sessions.current : null);
 	$effect(() => {
-		const agent = sessions.current;
-		if (agent && !sessions.unavailable(agent)) connection.call("info", {}, agent).catch(() => {});
+		const agent = asked;
+		if (agent) untrack(() => connection.call("info", {}, agent).catch(() => {}));
 	});
 
 	/** The session whose switch waits for pi. */
