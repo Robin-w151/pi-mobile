@@ -222,7 +222,7 @@ npm run shots:compare -- <before> <after>   # which shots changed between two ru
 node test/ui/perf.mjs <before> <after>      # time two builds spend in scripts (streaming, loading)
 node test/ui/live.mjs      # while the session changes: the transcript, your text and its cursor, sending, commands, questions, sheets, computers, dictation, drafts and voice mode (about 2 minutes)
 npm run test:sw            # the service worker: offline, slow, update, notifications
-npm run icons              # web/static/icon.svg → apple-touch-icon.png, icon-192.png, icon-512.png; run after changing the icon
+npm run icons              # test/ui/icon.mjs → web/static/icon.svg, apple-touch-icon.png, icon-192.png, icon-512.png; run after changing the icon
 ```
 
 `shots` (`test/ui/shots.mjs`) uses `puppeteer-core` with the local Chrome; set `CHROME=/path` if it is not in the usual place. It covers eight flows:
