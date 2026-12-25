@@ -566,6 +566,142 @@ const scenarios = {
 		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "back at the end it follows again");
 	},
 
+	/** The connection drops while you read, and comes back: you are where you were. */
+	async reconnecting({ page, say, open, heard }) {
+		/** Drops the event stream and the requests on their way; `meanwhile` happens before the phone is back, and `loaded` waits for the transcript. */
+		const reconnect = async (meanwhile, loaded = true) => {
+			const view = await page.evaluateHandle(() => {
+				streams.offline = true;
+				for (const c of streams.open) c.abort();
+				return window.PiMobile.S.view;
+			});
+			await page.waitForFunction(() => !window.PiMobile.S.online);
+			await settled(page);
+			await meanwhile?.();
+			await page.evaluate(() => (streams.offline = false));
+			await page.waitForFunction((v, wait) => window.PiMobile.S.online && window.PiMobile.S.view !== v && (!wait || !window.PiMobile.S.view.loading), {}, view, loaded);
+			await settled(page);
+		};
+		const same = (now, before, when) => assert.ok(Math.abs(now - before) <= 1, `${when}: moved from ${before} to ${now}`);
+		await page.evaluateOnNewDocument(() => {
+			window.streams = { offline: false, open: new Set() };
+			const { fetch } = window;
+			window.fetch = (url, init = {}) => {
+				if (!/\/api\/(stream|rpc)/.test(url)) return fetch(url, init);
+				if (streams.offline) return Promise.reject(new TypeError("offline"));
+				const ctrl = new AbortController();
+				streams.open.add(ctrl);
+				init.signal?.addEventListener("abort", () => ctrl.abort());
+				return fetch(url, { ...init, signal: ctrl.signal });
+			};
+		});
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		say("keep");
+
+		await reconnect(async () => say("doc"));
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "at the end it stays at the end");
+
+		await page.evaluate(() => (live.scroller().scrollTop -= 500));
+		await settled(page);
+		let before = await page.evaluate(() => live.top("#i-a3"));
+		await reconnect(async () => say("doc two"));
+		assert.match(await page.$eval("#transcript", (n) => n.textContent), /Edited 2 files/);
+		same(await page.evaluate(() => live.top("#i-a3")), before, "with news below");
+		const items = await page.$$eval("#transcript > *", (l) => l.length);
+		say("doc");
+		await page.waitForFunction((n) => document.querySelectorAll("#transcript > *").length > n, {}, items);
+		await settled(page);
+		same(await page.evaluate(() => live.top("#i-a3")), before, "and it doesn't follow");
+
+		// It drops again while the transcript loads.
+		say("slow");
+		await reconnect(null, false);
+		await page.waitForFunction(() => window.PiMobile.S.view.loading);
+		await reconnect(null, false);
+		say("slow off");
+		await page.waitForSelector("#i-a3");
+		await page.waitForSelector("#i-u1 .thumb img"); // drawn after the transcript, at its own height
+		await settled(page);
+		same(await page.evaluate(() => live.top("#i-a3")), before, "after a drop while it loads");
+
+		// In the message pi is writing, which is finished, with another id, when the phone is back.
+		await page.tap("#jumpBtn");
+		say("write");
+		await page.waitForFunction(() => live.last().querySelectorAll("h2, h3, h4").length >= 3);
+		await page.evaluate(() => {
+			live.scroller().scrollTop -= 200;
+			window.where = () => Math.round([...live.last().querySelectorAll("h2, h3, h4")].find((h) => h.textContent === "Part 2").getBoundingClientRect().top);
+		});
+		await settled(page);
+		before = await page.evaluate(() => where());
+		const id = await page.evaluate(() => live.last().id);
+		await reconnect(async () => {
+			while (!heard().includes("written")) await sleep(100);
+			say("saved");
+		});
+		assert.notEqual(await page.evaluate(() => live.last().id), id);
+		same(await page.evaluate(() => where()), before, "in a message pi wrote");
+
+		// In earlier messages, which the first part of the transcript doesn't have.
+		say("long");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-long"));
+		await open("f-long");
+		await page.evaluate(() => document.querySelector("#olderBtn").click());
+		await page.waitForFunction(() => document.querySelectorAll("#transcript .msg.user").length > 25);
+		const first = await page.evaluate(() => {
+			live.scroller().scrollTop = 900;
+			return `#${document.querySelectorAll("#transcript .msg.user")[1].id}`;
+		});
+		await settled(page);
+		before = await page.evaluate((s) => live.top(s), first);
+		await reconnect();
+		same(await page.evaluate((s) => live.top(s), first), before, "in earlier messages");
+
+		await open("f-web");
+		await open("f-long");
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "a session you open is at its end");
+
+		// Another session in the same pi isn't what you were reading: it opens at its end, with only its last part.
+		await open("f-api");
+		await page.evaluate(() => (live.scroller().scrollTop -= 500));
+		await settled(page);
+		say("resume");
+		await page.waitForSelector("#i-l71u");
+		await settled(page);
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "another session is at its end");
+		assert.equal(await page.evaluate(() => window.PiMobile.S.view.start), 380, "only its last 120 items are loaded");
+	},
+
+	/** An image above what you read takes its own height once it is there: what you read stays in place. */
+	async image({ page, open }) {
+		await page.evaluateOnNewDocument(() => {
+			const { decode } = HTMLImageElement.prototype;
+			const shown = new Promise((r) => (window.showImages = r));
+			HTMLImageElement.prototype.decode = function () {
+				return shown.then(() => decode.call(this));
+			};
+		});
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await page.evaluate(() => {
+			live.scroller().style.overflowAnchor = "none"; // Chrome keeps it in place by itself, Safari doesn't
+			live.scroller().scrollTop -= 150;
+		});
+		await settled(page);
+		const look = () => page.evaluate(() => ({ top: live.top("#i-a3"), height: document.querySelector("#i-u1").offsetHeight, end: document.querySelector("#i-u1").getBoundingClientRect().bottom - live.scroller().getBoundingClientRect().top }));
+		const before = await look();
+		assert.ok(before.end < 0, "the image is above the view");
+		await page.evaluate(() => window.showImages());
+		await page.waitForSelector("#i-u1 .thumb img");
+		await settled(page);
+		const after = await look();
+		assert.notEqual(after.height, before.height);
+		assert.ok(Math.abs(after.top - before.top) <= 1, `moved from ${before.top} to ${after.top}`);
+	},
+
 	/** A table wider and longer than the screen: it scrolls sideways in itself, and its header stays while you scroll past it. */
 	async tables({ page, say }) {
 		// While pi writes: the table gets rows, then the text goes on below it.

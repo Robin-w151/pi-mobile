@@ -1,5 +1,11 @@
 # @robin-w151/pi-mobile
 
+## 0.7.1
+
+### Patch Changes
+
+- 68c94eb: When the phone reconnects, for example after you come back to the app, the conversation stays where you were reading instead of jumping to the end.
+
 ## 0.7.0
 
 ### Minor Changes
