@@ -105,6 +105,8 @@ class View implements TranscriptView {
 	running = $state.raw<readonly RunningTool[]>([]);
 	/** The last event in the snapshot. */
 	n = 0;
+	/** pi's session in the snapshot: after /new or /resume the same agent has another one. */
+	sessionId = "";
 	/** Events that arrived before the snapshot. */
 	pending: HubEvent[] = [];
 	readonly agent: string;
@@ -126,8 +128,8 @@ class TranscriptStore implements TranscriptStoreInterface {
 	/** The key of the last message that left the screen while pi was writing it. */
 	private dropped?: string;
 
-	/** Where you were reading when the connection was lost, until the transcript has loaded again; `start` as in the view. */
-	private reading: { place: Place; start: number } | null = null;
+	/** Where you were reading when the connection was lost, until the transcript has loaded again; the rest as in the view. */
+	private reading: { place: Place; start: number; sessionId: string } | null = null;
 
 	view = $state.raw<View | null>(null);
 	empty = $state.raw<Empty | null>(null);
@@ -172,7 +174,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 		if (!old || old.agent !== agent) this.reading = null;
 		else if (!old.loading) {
 			const place = reconnected ? this.scroll.place() : null;
-			this.reading = place && { place, start: old.start };
+			this.reading = place && { place, start: old.start, sessionId: old.sessionId };
 		} // else a load that failed or was overtaken: the place is still to be restored
 		if (this.compacted && this.compacted.agent !== agent) this.compacted = null; // you moved on: not news here
 		const view = agent ? new View(agent) : null;
@@ -183,8 +185,9 @@ class TranscriptStore implements TranscriptStoreInterface {
 			await this.connection.focus(agent);
 			const snap = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: PAGE }, agent));
 			if (!snap) return;
+			// Another session (/new, /resume) opens at its end.
+			const reading = this.reading?.sessionId === snap.info.sessionId ? this.reading : null;
 			// You had loaded earlier messages, or many came since: what you were reading is before these.
-			const { reading } = this;
 			if (reading && reading.start < snap.start) {
 				const earlier = await answerFor<View, Snapshot>(view, () => this.view, () => this.connection.call("snapshot", { limit: snap.start - reading.start, before: snap.start }, agent));
 				if (!earlier) return;
@@ -192,6 +195,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 				snap.start = earlier.start;
 			}
 			view.n = snap.n || 0;
+			view.sessionId = snap.info.sessionId;
 			view.start = snap.start;
 			view.total = snap.total;
 			view.running = snap.tools;
@@ -408,7 +412,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 			void this.loadCurrent();
 		} else if (sessions.returned(agent)) {
 			sessions.clearPrompts(agent); // questions of the session it left
-			if (agent === sessions.current) void this.load(true); // e.g. another pi took over as the hub
+			if (agent === sessions.current) void this.load(true); // its pi left and came back, maybe with another session
 		} else if (agent === sessions.current && !this.view) void this.loadCurrent(); // it was opened before it was known
 	}
 

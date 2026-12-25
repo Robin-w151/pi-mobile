@@ -21,6 +21,7 @@
 // `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
 // `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents and no default model for a new session (until `old pi off`).
 // `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
+// `resume`: the first pi goes on with a session of 500 items, as after /resume.
 // `keep`: snapshots also contain what sessions write from now on, as real ones do, e.g. to test a reconnect.
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
 // Voice mode is basic voice (`hear <words>`: what the microphone hears next). `call on`: the computer sets up realtime calls,
@@ -596,8 +597,7 @@ function manyOff(): void {
 
 // A long session (`long` on stdin). Seven items a turn, so that parts of 120 also begin with a tool's result, whose
 // call comes only with the part before.
-function longOn(): void {
-	if (fakes.some((f) => f.info.agent === "f-long")) return;
+function longItems(): Item[] {
 	const turn = (n: number): Item[] => {
 		const ts = now - (72 - n) * 60_000;
 		const id = `l${n}`;
@@ -623,7 +623,11 @@ function longOn(): void {
 			{ k: "assistant", id: `${id}d`, ts: ts + 6000, stop: "stop", blocks: [{ t: "text", text: md }] },
 		];
 	};
-	const f: Fake = { info: { ...fakes[0]!.info, agent: "f-long", pid: 400, sessionId: "sl", name: "report", task: "Check the totals month by month", cwd: "/Users/you/work/report", status: "idle", last: undefined, active: now - 24 * 3_600_000 }, items: Array.from({ length: 72 }, (_, n) => turn(n)).flat().slice(0, 500), n: 0 };
+	return Array.from({ length: 72 }, (_, n) => turn(n)).flat().slice(0, 500);
+}
+function longOn(): void {
+	if (fakes.some((f) => f.info.agent === "f-long")) return;
+	const f: Fake = { info: { ...fakes[0]!.info, agent: "f-long", pid: 400, sessionId: "sl", name: "report", task: "Check the totals month by month", cwd: "/Users/you/work/report", status: "idle", last: undefined, active: now - 24 * 3_600_000 }, items: longItems(), n: 0 };
 	fakes.push(f);
 	link(f, config, SECRET);
 }
@@ -690,6 +694,7 @@ async function write(text: string, pieces = 150): Promise<void> {
 	emit(api, { type: "item", replaces: key, item: { k: "assistant", id: key, ts: Date.now(), blocks: [{ t: "text", text }] } });
 	api.info = { ...api.info, status: "idle" };
 	emit(api, { type: "info", info: api.info });
+	console.log("written");
 }
 
 // A message with several blocks: text, thinking, text that grows for two seconds, and a call of a tool of an extension.
@@ -828,12 +833,12 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		web.items = [];
 		emit(web, { type: "reset" });
 	}
-	if (cmd === "renew" || cmd === "quit") {
-		// pi drops its link and, after /new, comes back under the same agent id with an empty session.
+	if (cmd === "renew" || cmd === "resume" || cmd === "quit") {
+		// pi drops its link and, after /new, comes back under the same agent id with an empty session, after /resume with another one.
 		api.link?.stop();
 		if (cmd === "quit") return;
 		await wait(600);
-		api.items = [];
+		api.items = cmd === "resume" ? longItems() : [];
 		api.streaming = undefined;
 		api.tools?.clear();
 		docEntries = [];
