@@ -1,31 +1,29 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-	<!-- One line draws the π: it loops large at one corner (the computer) and small at the other (the phone).
-	     The colour runs along it, a piece at a time. The plain lines under
-	     the loops hide the seams; s and t are the shadows where it crosses itself. -->
+	<!-- Drawn by test/ui/icon.mjs: change it there, then run "npm run icons". -->
 	<defs>
 		<linearGradient id="z" x2="1" y2="1"><stop stop-color="#363b7d"/><stop offset="1" stop-color="#14143a"/></linearGradient>
 		<linearGradient id="a" gradientUnits="userSpaceOnUse" x1="200" y1="382" x2="200" y2="164"><stop offset="0" stop-color="#36e0d0"/><stop offset="0.25" stop-color="#3ad5da"/><stop offset="0.5" stop-color="#3ec9e3"/><stop offset="0.75" stop-color="#42beed"/><stop offset="1" stop-color="#46b2f7"/></linearGradient>
-		<linearGradient id="b" gradientUnits="userSpaceOnUse" x1="200" y1="164" x2="150" y2="114"><stop offset="0" stop-color="#46b2f7"/><stop offset="0.5" stop-color="#49aafe"/><stop offset="1" stop-color="#50a1ff"/></linearGradient>
-		<linearGradient id="c" gradientUnits="userSpaceOnUse" x1="150" y1="114" x2="100" y2="164"><stop offset="0" stop-color="#50a1ff"/><stop offset="0.5" stop-color="#5798ff"/><stop offset="1" stop-color="#5f8fff"/></linearGradient>
-		<linearGradient id="d" gradientUnits="userSpaceOnUse" x1="100" y1="164" x2="150" y2="214"><stop offset="0" stop-color="#5f8fff"/><stop offset="0.5" stop-color="#6686ff"/><stop offset="1" stop-color="#6d7dff"/></linearGradient>
+		<linearGradient id="b" gradientUnits="userSpaceOnUse" x1="200" y1="164" x2="150" y2="114"><stop offset="0" stop-color="#46b2f7"/><stop offset="0.25" stop-color="#48aefa"/><stop offset="0.5" stop-color="#49aafe"/><stop offset="0.75" stop-color="#4ca5ff"/><stop offset="1" stop-color="#50a1ff"/></linearGradient>
+		<linearGradient id="c" gradientUnits="userSpaceOnUse" x1="150" y1="114" x2="100" y2="164"><stop offset="0" stop-color="#50a1ff"/><stop offset="0.25" stop-color="#549cff"/><stop offset="0.5" stop-color="#5798ff"/><stop offset="0.75" stop-color="#5b93ff"/><stop offset="1" stop-color="#5f8fff"/></linearGradient>
+		<linearGradient id="d" gradientUnits="userSpaceOnUse" x1="100" y1="164" x2="150" y2="214"><stop offset="0" stop-color="#5f8fff"/><stop offset="0.25" stop-color="#628aff"/><stop offset="0.5" stop-color="#6686ff"/><stop offset="0.75" stop-color="#6a81ff"/><stop offset="1" stop-color="#6d7dff"/></linearGradient>
 		<linearGradient id="e" gradientUnits="userSpaceOnUse" x1="150" y1="214" x2="350" y2="214"><stop offset="0" stop-color="#6d7dff"/><stop offset="0.25" stop-color="#7771ff"/><stop offset="0.5" stop-color="#846aff"/><stop offset="0.75" stop-color="#9467ff"/><stop offset="1" stop-color="#a564ff"/></linearGradient>
-		<linearGradient id="f" gradientUnits="userSpaceOnUse" x1="350" y1="214" x2="388" y2="176"><stop offset="0" stop-color="#a564ff"/><stop offset="0.5" stop-color="#b062ff"/><stop offset="1" stop-color="#ba61ff"/></linearGradient>
-		<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="388" y1="176" x2="350" y2="138"><stop offset="0" stop-color="#ba61ff"/><stop offset="0.5" stop-color="#c45fff"/><stop offset="1" stop-color="#ce5dff"/></linearGradient>
-		<linearGradient id="h" gradientUnits="userSpaceOnUse" x1="350" y1="138" x2="312" y2="176"><stop offset="0" stop-color="#ce5dff"/><stop offset="0.5" stop-color="#d75cfd"/><stop offset="1" stop-color="#dc5ff2"/></linearGradient>
+		<linearGradient id="f" gradientUnits="userSpaceOnUse" x1="350" y1="214" x2="388" y2="176"><stop offset="0" stop-color="#a564ff"/><stop offset="0.25" stop-color="#aa63ff"/><stop offset="0.5" stop-color="#b062ff"/><stop offset="0.75" stop-color="#b562ff"/><stop offset="1" stop-color="#ba61ff"/></linearGradient>
+		<linearGradient id="g" gradientUnits="userSpaceOnUse" x1="388" y1="176" x2="350" y2="138"><stop offset="0" stop-color="#ba61ff"/><stop offset="0.25" stop-color="#bf60ff"/><stop offset="0.5" stop-color="#c45fff"/><stop offset="0.75" stop-color="#c95eff"/><stop offset="1" stop-color="#ce5dff"/></linearGradient>
+		<linearGradient id="h" gradientUnits="userSpaceOnUse" x1="350" y1="138" x2="312" y2="176"><stop offset="0" stop-color="#ce5dff"/><stop offset="0.25" stop-color="#d35dff"/><stop offset="0.5" stop-color="#d75cfd"/><stop offset="0.75" stop-color="#d95df7"/><stop offset="1" stop-color="#dc5ff2"/></linearGradient>
 		<linearGradient id="i" gradientUnits="userSpaceOnUse" x1="312" y1="176" x2="312" y2="326"><stop offset="0" stop-color="#dc5ff2"/><stop offset="0.25" stop-color="#e161e4"/><stop offset="0.5" stop-color="#e764d6"/><stop offset="0.75" stop-color="#ed67c8"/><stop offset="1" stop-color="#f369ba"/></linearGradient>
-		<linearGradient id="j" gradientUnits="userSpaceOnUse" x1="312" y1="326" x2="362" y2="380"><stop offset="0" stop-color="#f369ba"/><stop offset="0.5" stop-color="#f96cab"/><stop offset="1" stop-color="#ff6f9c"/></linearGradient>
-		<linearGradient id="s" x2="0" y2="1"><stop stop-color="#0a0820" stop-opacity="0"/><stop offset=".3" stop-color="#0a0820" stop-opacity=".6"/><stop offset=".7" stop-color="#0a0820" stop-opacity=".6"/><stop offset="1" stop-color="#0a0820" stop-opacity="0"/></linearGradient>
-		<linearGradient id="t" ><stop stop-color="#0a0820" stop-opacity="0"/><stop offset=".3" stop-color="#0a0820" stop-opacity=".6"/><stop offset=".7" stop-color="#0a0820" stop-opacity=".6"/><stop offset="1" stop-color="#0a0820" stop-opacity="0"/></linearGradient>
+		<linearGradient id="j" gradientUnits="userSpaceOnUse" x1="312" y1="326" x2="362" y2="380"><stop offset="0" stop-color="#f369ba"/><stop offset="0.25" stop-color="#f66bb2"/><stop offset="0.5" stop-color="#f96cab"/><stop offset="0.75" stop-color="#fc6ea3"/><stop offset="1" stop-color="#ff6f9c"/></linearGradient>
+		<linearGradient id="s" x2="0" y2="1"><stop offset="0" stop-color="#0a0820" stop-opacity="0"/><stop offset="0.3" stop-color="#0a0820" stop-opacity="0.6"/><stop offset="0.7" stop-color="#0a0820" stop-opacity="0.6"/><stop offset="1" stop-color="#0a0820" stop-opacity="0"/></linearGradient>
+		<linearGradient id="t" x2="1" y2="0"><stop offset="0" stop-color="#0a0820" stop-opacity="0"/><stop offset="0.3" stop-color="#0a0820" stop-opacity="0.6"/><stop offset="0.7" stop-color="#0a0820" stop-opacity="0.6"/><stop offset="1" stop-color="#0a0820" stop-opacity="0"/></linearGradient>
 	</defs>
 	<rect width="512" height="512" rx="112" fill="url(#z)"/>
 	<g transform="translate(12 8)" fill="none" stroke-width="38">
-		<path d="M200 170V164A50 50 0 1 0 150 214H156" stroke="#5a8fff" stroke-width="37"/>
+		<path d="M200 170V164A50 50 0 1 0 150 214H156" stroke="#5798ff" stroke-width="37"/>
 		<path d="M200 382V164" stroke="url(#a)" stroke-linecap="round"/>
 		<path d="M200 165V164A50 50 0 0 0 150 114" stroke="url(#b)"/>
 		<path d="M151 114H150A50 50 0 0 0 100 164" stroke="url(#c)"/>
 		<path d="M100 163V164A50 50 0 0 0 150 214" stroke="url(#d)"/>
 		<path d="M181 172H219V256H181Z" fill="url(#s)" stroke="none"/>
-		<path d="M344 214H350A38 38 0 1 0 312 176V182" stroke="#c060ff" stroke-width="37"/>
+		<path d="M344 214H350A38 38 0 1 0 312 176V182" stroke="#c45fff" stroke-width="37"/>
 		<path d="M149 214H350" stroke="url(#e)"/>
 		<path d="M349 214H350A38 38 0 0 0 388 176" stroke="url(#f)"/>
 		<path d="M388 177V176A38 38 0 0 0 350 138" stroke="url(#g)"/>
