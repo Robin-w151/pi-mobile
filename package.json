@@ -1,6 +1,6 @@
 {
   "name": "@robin-w151/pi-mobile",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Continue every pi session from your phone: end-to-end encrypted, no server needed, answer any extension's dialogs, lock-screen notifications.",
   "keywords": [
     "pi-package",
