@@ -6,6 +6,7 @@
 	import Field from "../../shared/sheet/Field.svelte";
 	import type { OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
 	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
+	import { getTranscriptStore } from "../../transcript/transcript.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { closeSession, closeText, type CloseText } from "./close.ts";
 
@@ -13,7 +14,7 @@
 		agent: string;
 		/** The session; once it has left, what was known last. */
 		info: () => AgentInfo;
-		/** Opens what led here, after a rename. */
+		/** Opens what led here, after a rename, or a close that isn't a new session. */
 		onback: () => void;
 		sheet: OpenSheet;
 	}
@@ -22,6 +23,7 @@
 	const toasts = getToastsStore();
 	const connection = getConnectionStore();
 	const sessions = getSessionsStore();
+	const transcript = getTranscriptStore();
 
 	const session = $derived(info());
 	const folder = $derived(session.cwd.split(/[\\/]/).filter(Boolean).pop() || session.cwd);
@@ -57,7 +59,15 @@
 	}
 	async function close() {
 		closing = true;
-		await closeSession(agent, { connection, sessions, toasts }, sheet);
+		// As the button says now: how many sessions there are can change before the answer.
+		const { last } = text;
+		await closeSession(agent, { connection, sessions, toasts }, () => {
+			if (!sheet.isOpen) return;
+			if (!last) return onback();
+			// You asked for a new session: that is where you go.
+			sheet.close();
+			transcript.openAgent(agent);
+		});
 		closing = false;
 	}
 	function onkeydown(e: KeyboardEvent) {

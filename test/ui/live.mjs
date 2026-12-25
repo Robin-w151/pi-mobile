@@ -965,6 +965,108 @@ const scenarios = {
 		assert.equal(await sub(), "Reconnecting…");
 	},
 
+	/** Closing sessions from the list comes back to it, where you were, also when it was the session on screen. */
+	async tidying({ page, say }) {
+		page.on("dialog", (d) => d.accept());
+		say("many");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-many6"));
+		const list = () => page.evaluate(() => [live.title(), document.querySelector(".sheet-search input")?.value, document.querySelector("#sessionsList")?.scrollTop]);
+		const row = (agent) => `#sessionsList .row-wrap[data-agent="${agent}"]`;
+		const close = async (agent) => {
+			await page.evaluate((r) => document.querySelector(`${r} .row-more`).click(), row(agent));
+			await page.evaluate(() => live.inSheet("Close session").click());
+			await page.waitForFunction((r) => document.querySelector(`${r} .sub`)?.textContent.includes("Closing…"), {}, row(agent));
+			assert.equal(await page.evaluate((r) => document.activeElement === document.querySelector(`${r} .row`), row(agent)), true, "the focus is on its row");
+		};
+		const gone = (agent) => page.waitForFunction((r) => !document.querySelector(r), {}, row(agent));
+
+		await page.evaluate(() => document.querySelector("#sessionBtn").click());
+		const scroll = await page.evaluate(() => ((document.querySelector("#sessionsList").scrollTop = 60), document.querySelector("#sessionsList").scrollTop));
+		assert.ok(scroll > 0, "the list scrolls");
+		await close("f-many6");
+		assert.deepEqual(await list(), ["Sessions", "", scroll]);
+		await gone("f-many6");
+		assert.equal(await page.evaluate(() => window.PiMobile.S.view.agent), "f-api");
+
+		// Once it's gone, the focus is on the row that took its place, in sight.
+		const next = await page.evaluate(() => {
+			const rows = [...document.querySelectorAll("#sessionsList .row-wrap")].slice(-2).map((r) => r.dataset.agent);
+			document.querySelector("#sessionsList").scrollTop = 9999;
+			return rows;
+		});
+		await close(next[0]);
+		await gone(next[0]);
+		const focus = () =>
+			page.evaluate(() => {
+				const [row, list] = [document.activeElement, document.querySelector("#sessionsList")].map((e) => e.getBoundingClientRect());
+				return [document.activeElement.closest(".row-wrap")?.dataset.agent, row.top >= list.top - 1 && row.bottom <= list.bottom + 1];
+			});
+		await page.waitForFunction((a) => document.activeElement.closest(".row-wrap")?.dataset.agent === a, {}, next[1]);
+		assert.deepEqual(await focus(), [next[1], true]);
+
+		// The one on screen: the next opens behind the list, which marks it.
+		await close("f-api");
+		await gone("f-api");
+		await page.waitForFunction(() => document.querySelector("#sessionsList .row-wrap.current")?.dataset.agent === window.PiMobile.S.view?.agent);
+		assert.equal((await list())[0], "Sessions");
+
+		// What you searched for stays; opened again later, the list starts afresh.
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("the");
+		const found = await page.$eval("#sessionsList .row-wrap", (r) => r.dataset.agent);
+		await close(found);
+		assert.deepEqual((await list()).slice(0, 2), ["Sessions", "the"]);
+		await gone(found);
+		await page.evaluate(() => (document.querySelector(".sheet-close").click(), document.querySelector("#sessionBtn").click()));
+		assert.deepEqual(await list(), ["Sessions", "", 0]);
+
+		// A name the search doesn't find: the search goes, and the session you renamed is there.
+		const rename = async (agent, name) => {
+			await page.evaluate((r) => document.querySelector(`${r} .row-more`).click(), row(agent));
+			await page.evaluate((n) => ((document.querySelector("#sheetBody .field input").value = n), live.inSheet("Save").click()), name);
+			await page.waitForFunction(() => live.title() === "Sessions");
+		};
+		const named = await page.$eval("#sessionsList .row-wrap:not(.current)", (r) => r.dataset.agent);
+		await rename(named, "qqq");
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("qqq");
+		await rename(named, "zzz");
+		assert.equal((await list())[1], "");
+		assert.deepEqual(await focus(), [named, true]);
+
+		// You closed the sheet before the answer came: the list doesn't open by itself.
+		const last = await page.$eval("#sessionsList .row-wrap:not(.current)", (r) => r.dataset.agent);
+		await page.evaluate((r) => {
+			document.querySelector(`${r} .row-more`).click();
+			live.inSheet("Close session").click();
+			document.querySelector(".sheet-close").click();
+		}, row(last));
+		await page.waitForFunction((a) => !window.PiMobile.S.agents.has(a), {}, last);
+		assert.equal(await page.$eval("#sheet", (s) => s.hidden), true);
+	},
+
+	/** Start a new session, on a computer's last pi, goes to that session: from another one, and from itself. */
+	async renewing({ page, say }) {
+		page.on("dialog", (d) => d.accept());
+		say("box");
+		await page.waitForFunction(() => live.inSheet("Add"));
+		await page.evaluate(() => live.inSheet("Add").click());
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		await page.evaluate(() => document.querySelector(".sheet-close")?.click());
+		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		for (const from of ["f-api", "f-deploy"]) {
+			assert.equal(await page.evaluate(() => window.PiMobile.S.view.agent), from);
+			const was = await page.evaluate(() => window.PiMobile.S.agents.get("f-deploy").sessionId);
+			say("close renew");
+			await page.evaluate(() => document.querySelector("#sessionBtn").click());
+			await page.evaluate(() => document.querySelector('#sessionsList .row-wrap[data-agent="f-deploy"] .row-more').click());
+			await page.evaluate(() => live.inSheet("Start a new session").click());
+			await page.waitForFunction(() => document.querySelector("#sheet").hidden && window.PiMobile.S.view?.agent === "f-deploy");
+			await page.waitForFunction((s) => (window.PiMobile.S.agents.get("f-deploy")?.sessionId ?? s) !== s, {}, was);
+			await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-deploy" && document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		}
+	},
+
 	/** Closing the session on screen opens the idle one that was active last, wherever it is in the list, but not one that is closing too. */
 	async leaving({ page, say }) {
 		page.on("dialog", (d) => d.accept());

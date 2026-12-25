@@ -59,8 +59,8 @@ export function closeText(info: AgentInfo, { connection }: Pick<CloseStores, "co
 /** Closes being sent, so a second tap (menu row, sheet button) doesn't send another. */
 const sending = new Set<string>();
 
-/** Confirms, then closes the session (stopping it first if busy) and the sheet that asked. True once it was sent. */
-export async function closeSession(agent: string, stores: CloseStores, sheet: { close: () => void }): Promise<boolean> {
+/** Confirms, then closes the session (stopping it first if busy). Calls `done` and returns true once it was sent. */
+export async function closeSession(agent: string, stores: CloseStores, done: () => void): Promise<boolean> {
 	const { connection, sessions, toasts } = stores;
 	const info = sessions.agents.get(agent);
 	if (!info || sending.has(agent)) return false;
@@ -77,7 +77,7 @@ export async function closeSession(agent: string, stores: CloseStores, sheet: { 
 			setTimeout(() => sessions.stopClosing(agent), 30_000);
 		}
 		await connection.call("close", {}, agent);
-		sheet.close();
+		done();
 		toasts.show(text.last ? "Starting a new session…" : `Closing ${info.name}…`);
 		return true;
 	} catch (e: any) {

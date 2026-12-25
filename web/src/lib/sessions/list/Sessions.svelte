@@ -1,6 +1,8 @@
 <!-- The session list: sorted by status, recent activity or name, and searchable once it's long. The list scrolls by
      itself, so New session stays in reach under it. -->
 <script lang="ts">
+	import { onMount } from "svelte";
+	import type { AgentInfo } from "../../../../../src/protocol.ts";
 	import { openComputer } from "../../computers/open.ts";
 	import { awayLine } from "../../connection/away.ts";
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
@@ -14,13 +16,13 @@
 	import { store } from "../../shared/storage.ts";
 	import { getTranscriptStore } from "../../transcript/transcript.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
-	import { openNewSession, openSession, openSessions } from "./open.ts";
+	import { type ListPlace, openNewSession, openSession, openSessions } from "./open.ts";
 	import SessionRow from "./SessionRow.svelte";
 	import { ago, sessionGroups, sessionMatches, sessionSort, SORTS, Sort } from "./sorting.ts";
 
 	const SORT_KEY = "pi-mobile-session-sort";
 
-	const { sheet }: { sheet: OpenSheet } = $props();
+	const { place, sheet }: { place?: ListPlace; sheet: OpenSheet } = $props();
 
 	const sheets = getSheetStore();
 	const connection = getConnectionStore();
@@ -32,15 +34,21 @@
 	let input: HTMLInputElement;
 
 	let sort = $state(sessionSort(store.get(SORT_KEY)));
-	let typed = $state("");
+	/** You come back from a session that the search no longer finds, as you renamed it: the search goes, not the session. */
+	// svelte-ignore state_referenced_locally
+	const lost = !!place && !finds(place);
+	// svelte-ignore state_referenced_locally
+	let typed = $state(lost ? "" : (place?.typed ?? ""));
 	const query = $derived(typed.trim());
 	/** The list's height when the search began: the sheet keeps it, so its top doesn't jump under your typing. */
-	let height = $state(0);
+	// svelte-ignore state_referenced_locally
+	let height = $state(place?.height ?? 0);
 	let now = $state(Date.now());
 
 	const all = $derived(sessions.sorted);
-	const shown = $derived(all.filter((a) => sessionMatches(a, query, connection.several ? connection.machineName(a.agent) : "")));
-	const groups = $derived(sessionGroups(shown, sort, sessions.urgency));
+	const shown = $derived(all.filter((a) => matches(a, query)));
+	// One that is closing needs nothing from you any more.
+	const groups = $derived(sessionGroups(shown, sort, (a) => (sessions.closing.has(a.agent) ? 2 : sessions.urgency(a))));
 	/** A computer that can't be reached says so, instead of its sessions silently vanishing. */
 	const away = $derived(query ? [] : connection.machines.filter((m) => m.state !== MachineState.Online && m.state !== MachineState.Connecting));
 	/** What a search found, for screen readers: the list changes without moving the focus. */
@@ -50,6 +58,14 @@
 	const sortable = $derived(all.length > 1);
 	const searchable = $derived(all.length > 4 || !!typed);
 
+	function matches(info: AgentInfo, words: string): boolean {
+		return sessionMatches(info, words, connection.several ? connection.machineName(info.agent) : "");
+	}
+	/** Whether the search still finds the session you come back from. One that is leaving doesn't change the search. */
+	function finds({ agent, typed }: ListPlace): boolean {
+		const info = sessions.agents.get(agent);
+		return !info || sessions.closing.has(agent) || matches(info, typed);
+	}
 	function sortBy(key: Sort): void {
 		sort = key;
 		store.set(SORT_KEY, key);
@@ -68,24 +84,41 @@
 		search("");
 	}
 
+	onMount(() => {
+		if (!place) return;
+		if (lost) rows().find((w) => w.dataset.agent === place.agent)?.scrollIntoView({ block: "nearest" });
+		else list.scrollTop = place.scroll;
+	});
+
+	/** Renames or closes a session, and comes back to the same place in the list, so you can go on with the next one. */
+	function more(agent: string): void {
+		const here: ListPlace = { typed, height, scroll: list.scrollTop, agent };
+		openSession(stores, agent, () => openSessions(stores, here));
+	}
+
 	// "9 min ago" keeps up while the list is open.
 	$effect(() => {
 		const tick = setInterval(() => (now = Date.now()), 60_000);
 		return () => clearInterval(tick);
 	});
 
-	// The focus follows its session. A row that moves within its group, or to another one, loses it.
-	let focused: { agent?: string; more: boolean } | null = null;
+	// The focus follows its session. A row that moves within its group, or to another one, loses it. When the session
+	// is gone, the one that takes its place gets the focus.
+	let focused: { agent?: string; index: number; more: boolean } | null = null;
+	const rows = () => [...list.querySelectorAll<HTMLElement>(".row-wrap")];
 	const redrawn = () => [groups, away];
 	$effect.pre(() => {
 		redrawn();
 		const at = document.activeElement;
-		focused = at && list?.contains(at) ? { agent: at.closest<HTMLElement>(".row-wrap")?.dataset.agent, more: at.classList.contains("row-more") } : null;
+		const wrap = at?.closest<HTMLElement>(".row-wrap");
+		focused = at && list?.contains(at) ? { agent: wrap?.dataset.agent, index: wrap ? rows().indexOf(wrap) : -1, more: at.classList.contains("row-more") } : null;
 	});
 	$effect(() => {
 		redrawn();
 		if (!focused || list.contains(document.activeElement)) return;
-		const wrap = [...list.querySelectorAll<HTMLElement>(".row-wrap")].find((w) => w.dataset.agent === focused?.agent);
+		const { agent, index } = focused;
+		const now = rows();
+		const wrap = now.find((w) => w.dataset.agent === agent) ?? now[Math.min(index, now.length - 1)];
 		(wrap?.querySelector<HTMLElement>(focused.more ? ".row-more" : ".row") ?? list.querySelector<HTMLElement>(".row") ?? input).focus({ preventScroll: true });
 	});
 </script>
@@ -124,7 +157,7 @@
 						sheet.close();
 						transcript.openAgent(info.agent);
 					}}
-					onmore={() => openSession(stores, info.agent, () => openSessions(stores))}
+					onmore={() => more(info.agent)}
 				/>
 			{/each}
 		</Group>
