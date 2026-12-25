@@ -491,6 +491,11 @@ async function session(theme, width, flow) {
 			await step("menu", async () => {
 				await tap("#menuBtn");
 				await shot("10-menu");
+				await tap('#sheetBody [role="switch"]');
+				await page.waitForSelector('#sheetBody [role="switch"][aria-checked="false"]');
+				await shot("10-menu-search-off");
+				await tap('#sheetBody [role="switch"]');
+				await page.waitForSelector('#sheetBody [role="switch"][aria-checked="true"]');
 				await closeSheet();
 			});
 			// Contents where the browser doesn't close it on a tap outside (iOS before 18.3; a manual popover is the

@@ -53,6 +53,19 @@
 	/** Narrow screens hide the header's model chip (`.model-btn` in app.css), so the menu offers it. */
 	const narrow = new MediaQuery("(max-width: 300px)");
 
+	let switching = false;
+	/** The menu stays open: pi's info event moves the switch. */
+	async function setWebSearch(agent: string, on: boolean) {
+		if (switching) return;
+		switching = true;
+		try {
+			await connection.call("setWebSearch", { on }, agent);
+		} catch (e: any) {
+			toasts.show(e.message, ToastLevel.Error);
+		} finally {
+			switching = false;
+		}
+	}
 	async function compact() {
 		sheet.close();
 		try {
@@ -93,6 +106,20 @@
 <Group>
 	{#if info?.model && narrow.current}
 		<Row lead="chip" title="Model" sub="{shortModel(info.model.name || info.model.id)}{info.thinking ? ` · thinking ${info.thinking}` : ''}" onclick={() => openModels(stores)} />
+	{/if}
+	{#if info?.webSearch !== undefined}
+		{const { agent, webSearch } = $derived(info)}
+		<Row
+			lead="globe"
+			title="Web search"
+			sub="For this session"
+			role="switch"
+			aria-checked={webSearch}
+			disabled={!!sessions.unavailable(agent)}
+			onclick={() => setWebSearch(agent, !webSearch)}
+		>
+			{#snippet trail()}<span class="switch"></span>{/snippet}
+		</Row>
 	{/if}
 	{#if sessions.current}<Row lead="compact" title="Compact context" sub="Summarise older messages to free context" onclick={compact} />{/if}
 	{#if documents}<Row lead="file" title="Documents" sub="Markdown files pi wrote in this session" onclick={() => sessions.current && openDocuments(stores, sessions.current)} />{/if}

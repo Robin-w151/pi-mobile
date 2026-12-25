@@ -37,7 +37,7 @@ function host(selectAnswer: string) {
 		mode: "rpc",
 		cwd: "/w",
 		ui,
-		sessionManager: { getBranch: () => [], getSessionId: () => "s" },
+		sessionManager: { getEntries: () => [], getBranch: () => [], getSessionId: () => "s" },
 		modelRegistry: {},
 		isIdle: () => true,
 		hasPendingMessages: () => false,

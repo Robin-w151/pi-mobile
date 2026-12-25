@@ -1178,6 +1178,36 @@ const scenarios = {
 		assert.deepEqual(await offered(), [false, 0]);
 	},
 
+	/** The menu's Web search switch: pi's state, also when the session changes under the menu. */
+	async searching({ page, say, open, heard }) {
+		const on = () => page.evaluate(() => document.querySelector('#sheetBody [role="switch"]')?.getAttribute("aria-checked") ?? null);
+		const flip = () => page.evaluate(() => document.querySelector('#sheetBody [role="switch"]').click());
+		const is = (v) => page.waitForFunction((v) => document.querySelector('#sheetBody [role="switch"]')?.getAttribute("aria-checked") === v, {}, v);
+		const menu = () => page.evaluate(() => document.querySelector("#menuBtn").click());
+		const close = () => page.evaluate(() => document.querySelector(".sheet-close").click());
+
+		await menu();
+		assert.equal(await on(), "true");
+		await flip();
+		await is("false");
+		assert.match(heard(), /^setWebSearch f-api false$/m);
+		// pi works on under the open menu.
+		say("work");
+		await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "working");
+		assert.equal(await on(), "false");
+		await flip();
+		await is("true");
+		// The session leaves: nothing to switch.
+		say("quit");
+		await page.waitForFunction(() => document.querySelector('#sheetBody [role="switch"]')?.disabled ?? true);
+		await close();
+
+		// A session without web search has no switch.
+		await open("f-web");
+		await menu();
+		assert.equal(await on(), null);
+	},
+
 	/** The default model: starred, remembered, given to a new session; pi's own where it can't be used. */
 	async defaulting({ page, say, heard }) {
 		const picker = async () => {

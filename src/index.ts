@@ -25,6 +25,7 @@ import { closeProcessHub, type LinkState } from "./link.ts";
 import type { AgentInfo } from "./protocol.ts";
 import { qrLines } from "./qr.ts";
 import { type Config, configPath, linkSecret, loadConfig, saveConfig, stateDir } from "./store.ts";
+import { WEB_SEARCH_OFF, WebSearch } from "./websearch.ts";
 import { loadVoiceConfig, speechDir } from "../packages/pi-speech/src/config.ts";
 import { registerDictation } from "../packages/pi-speech/src/dictation.ts";
 import { registerVoiceMode } from "../packages/pi-speech/src/voice-mode.ts";
@@ -99,6 +100,11 @@ export default function piMobile(pi: ExtensionAPI): void {
 		return { systemPrompt: e.systemPrompt + agentVoiceNote(mode) };
 	});
 
+	// The phone's Web search switch. It holds in this session whether or not it is shared right now.
+	const webSearch = new WebSearch(pi, () => loadConfig().webSearchTools);
+	pi.on("before_agent_start", async () => webSearch.enforce());
+	pi.on("tool_call", async (e) => (webSearch.blocks(e.toolName) ? { block: true, reason: WEB_SEARCH_OFF } : undefined));
+
 	// Like Claude Code's `/rc`: the command that controls it, in plain text, green while sharing. No
 	// emoji (they ignore the theme colour and their width varies by terminal); the word carries the
 	// state too, so it reads without colour.
@@ -122,6 +128,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 		let lastError = "";
 		const b = new Bridge(pi, c, loadConfig, linkSecret());
 		b.voice = voice;
+		b.webSearch = webSearch;
 		b.onState = (s) => {
 			footer(s);
 			if (s.kind === "error" && s.message !== lastError) {
@@ -156,6 +163,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 
 	pi.on("session_start", async (_e, c) => {
 		ctx = c;
+		webSearch.load(c);
 		sync();
 		// Keystrokes here mean you are at the computer; the hub holds phone notifications meanwhile.
 		offInput?.();

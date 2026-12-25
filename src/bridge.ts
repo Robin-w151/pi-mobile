@@ -8,7 +8,7 @@ import { randomId } from "./crypto.ts";
 import { actionKey, Once } from "./once.ts";
 
 /** Phone requests that change the session: run at most once per idempotency key. */
-const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "compact", "spawn", "rename", "close", "redo"]);
+const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close", "redo"]);
 import { HubLink, type LinkState } from "./link.ts";
 import {
 	type AgentEvent,
@@ -37,6 +37,7 @@ import { type Config, stateDir } from "./store.ts";
 import { inHerdr, spawnPi, startableModel } from "./herdr.ts";
 import { CLOSE_DESCRIPTION } from "./close.ts";
 import { dropRedo, queueRedo, REDO_DESCRIPTION, redoTiming } from "./redo.ts";
+import type { WebSearch } from "./websearch.ts";
 import type { VoiceHost } from "../packages/pi-speech/src/host.ts";
 import { countWord, describeActivity, firstSentences, speakable } from "../packages/pi-speech/src/speech.ts";
 
@@ -101,6 +102,7 @@ export class Bridge {
 	private keyCounter = 0;
 	private readonly pi: ExtensionAPI;
 	voice?: VoiceHost;
+	webSearch?: WebSearch;
 	onState: (s: LinkState) => void = () => {};
 	onMessage: (msg: any) => void = () => {};
 
@@ -220,6 +222,7 @@ export class Bridge {
 			cwd: ctx.cwd,
 			model: model ? { provider: model.provider, id: model.id, name: model.name, reasoning: !!model.reasoning } : undefined,
 			thinking: safe(() => this.pi.getThinkingLevel()),
+			webSearch: safe(() => this.webSearch?.state),
 			status: this.prompts.size || this.terminalPrompt ? "waiting" : this.status,
 			context: usage ? { tokens: usage.tokens, window: usage.contextWindow, percent: usage.percent } : undefined,
 			cost: Math.round(cost * 10000) / 10000,
@@ -473,6 +476,13 @@ export class Bridge {
 				this.pi.setThinkingLevel(p.level);
 				this.pushInfo();
 				return { ok: true, level: this.pi.getThinkingLevel() };
+			case "setWebSearch":
+				if (typeof p.on !== "boolean") throw new Error("expected on or off");
+				if (!this.webSearch) throw new Error("this session has no web search");
+				this.webSearch.set(p.on);
+				originalNotify(this.ctx)?.(`From ${device?.name ?? "remote"}: web search ${p.on ? "on" : "off"} for this session`, "info");
+				this.pushInfo();
+				return { ok: true };
 			case "compact":
 				this.ctx.compact(p.instructions ? { customInstructions: String(p.instructions) } : undefined);
 				// `reports`: this pi shows the compaction in its info and transcript (an older one only says ok).

@@ -247,7 +247,7 @@ function compact(f: Fake, reason: "manual" | "threshold" | "overflow", fail = fa
 
 const fakes: Fake[] = [
 	{
-		info: { agent: "f-api", pid: 101, sessionId: "s1", name: "api", task: "The totals in the monthly report are wrong", cwd: "/Users/you/work/api", status: "idle", model: { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", reasoning: true }, thinking: "medium", context: { tokens: 41_000, window: 1_000_000, percent: 4.1 }, cost: 0.42, last: "All green. Want me to open a PR?", herdr: true, active: now - 559_000 },
+		info: { agent: "f-api", pid: 101, sessionId: "s1", name: "api", task: "The totals in the monthly report are wrong", cwd: "/Users/you/work/api", status: "idle", model: { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", reasoning: true }, thinking: "medium", webSearch: true, context: { tokens: 41_000, window: 1_000_000, percent: 4.1 }, cost: 0.42, last: "All green. Want me to open a PR?", herdr: true, active: now - 559_000 },
 		items,
 		n: 0,
 	},
@@ -419,6 +419,15 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 					f.info = { ...f.info, sessionId: `s${Date.now()}`, task: undefined, last: undefined, status: "idle" };
 					link(f, cfg, secret);
 				}, 1500);
+				return { ok: true };
+			}
+			// As pi does (src/bridge.ts): the info event after the reply moves the switch.
+			if (m === "setWebSearch") {
+				console.log(`setWebSearch ${f.info.agent} ${p.on}`);
+				setTimeout(() => {
+					f.info = { ...f.info, webSearch: p.on };
+					emit(f, { type: "info", info: f.info });
+				}, 30);
 				return { ok: true };
 			}
 			if (m === "compact") {

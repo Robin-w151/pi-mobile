@@ -73,6 +73,7 @@ On the phone:
 - **⋯** on a session in the list renames it or closes it (the same as `/close`); the menu offers both for the session on screen.
 - The header says what the open session is doing ("Working · 0:42", "Needs you · Allow file change?").
 - Tool calls are single rows (Read, Ran, Edited…); tap one for its output. Failures open with their error; edits show a diff.
+- **Web search** under **⋯** turns pi's web search off and on for the session, whichever extension or MCP server provides it. It shows only when the session has one. If yours isn't recognised, name its tools in `~/.pi/agent/pi-mobile/config.json`: `"webSearchTools": ["my_lookup"]`. It covers search tools only: pi can still open pages with a fetch tool or `curl`.
 - Markdown files pi writes or edits have **Open** on their row: read them formatted, on the phone, and jump between sections with **Contents**. **Documents** in the menu lists all of the session's.
 - Tap one of your messages to **redo from here** (pi goes back to just before it and sends it again), **edit and redo** (its words, and its images and files: remove some, add others), cite it, or copy it. It works like picking that message in `/tree`: what came after stays in the session's history, but files pi changed stay changed. It stops pi first if it is working. In the terminal, `/redo` sends your last message again.
 - Select text in a reply and tap **Cite** to quote it in your next message (as a Markdown `>` quote, with room for your question). Your own messages have **Cite** in the sheet that opens when you tap them.
