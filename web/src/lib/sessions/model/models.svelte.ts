@@ -26,12 +26,12 @@ export interface ModelsStoreInterface {
 	/** What the session asked last has; null until it has answered. */
 	readonly list: Readonly<ModelList> | null;
 	/** The model new sessions from this phone start with; null: the default of pi's settings. */
-	readonly preferred: Readonly<DefaultModel> | null;
+	readonly defaultModel: Readonly<DefaultModel> | null;
 	load: (agent: string) => Promise<void>;
 	setModel: (agent: string, model: Model) => Promise<void>;
 	setThinking: (agent: string, level: string) => Promise<void>;
 	/** Remembers the default model on this phone; null forgets it. */
-	setPreferred: (model: DefaultModel | null) => void;
+	setDefaultModel: (model: DefaultModel | null) => void;
 }
 
 class ModelsStore implements ModelsStoreInterface {
@@ -40,7 +40,7 @@ class ModelsStore implements ModelsStoreInterface {
 	private asked = 0;
 
 	list = $state.raw<ModelList | null>(null);
-	preferred = $state.raw<DefaultModel | null>(readDefault(store.get(DEFAULT_MODEL_KEY)));
+	defaultModel = $state.raw<DefaultModel | null>(readDefault(store.get(DEFAULT_MODEL_KEY)));
 
 	load = async (agent: string): Promise<void> => {
 		this.list = null;
@@ -52,9 +52,9 @@ class ModelsStore implements ModelsStoreInterface {
 	setModel = (agent: string, { provider, id }: Model): Promise<void> => this.connection.call("setModel", { provider, id }, agent);
 	setThinking = (agent: string, level: string): Promise<void> => this.connection.call("setThinking", { level }, agent);
 
-	setPreferred = (model: DefaultModel | null): void => {
-		this.preferred = model && { provider: model.provider, id: model.id, name: model.name };
-		store.set(DEFAULT_MODEL_KEY, this.preferred);
+	setDefaultModel = (model: DefaultModel | null): void => {
+		this.defaultModel = model && { provider: model.provider, id: model.id, name: model.name };
+		store.set(DEFAULT_MODEL_KEY, this.defaultModel);
 	};
 }
 

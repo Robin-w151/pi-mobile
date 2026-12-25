@@ -1206,6 +1206,8 @@ const scenarios = {
 		await star("GPT-6 Luna");
 		// The session goes on under the open picker: the star stays.
 		say("work");
+		await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "working");
+		await settled(page);
 		assert.deepEqual(await stars(), ["Start new sessions with GPT-6 Luna"]);
 		await close();
 		assert.equal(await page.evaluate(() => window.PiMobile.S.agents.get("f-api").model.id), "claude-opus-5-5", "the session keeps its own");
@@ -1215,7 +1217,7 @@ const scenarios = {
 		assert.deepEqual(await stars(), ["Start new sessions with GPT-6 Luna"], "remembered");
 		await close();
 		await newSession();
-		assert.ok(await page.evaluate(() => document.querySelector("#sheetBody").textContent.includes("Starts with GPT-6 Luna, your default.")));
+		assert.ok(await page.evaluate(() => document.querySelector("#sheetBody").textContent.includes("Starts with your default, GPT-6 Luna, if ")));
 		await begin();
 		await onNew();
 		assert.match(heard(), /^spawn .* gpt-6-luna$/m);
@@ -1236,6 +1238,24 @@ const scenarios = {
 		await page.waitForFunction(() => live.toasts().some((t) => t.includes("it can't use Gone 1 there")));
 		await onNew();
 
+		// A pi older than its computer's hub: what to do, not that the model is missing.
+		say("old pi");
+		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		await newSession();
+		await begin();
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("update pi-mobile there and restart pi")));
+		await onNew();
+
+		// It has no star to tap here, but a button.
+		await picker();
+		assert.deepEqual(await stars(), []);
+		assert.ok(await page.evaluate(() => document.querySelector("#sheetBody").textContent.includes("Gone 1, which isn't in this list")));
+		await page.evaluate(() => live.inSheet("Clear default").click());
+		await settled(page);
+		assert.deepEqual([await stored(), await page.evaluate(() => [!!live.inSheet("Clear default"), document.activeElement.className])], [null, [false, "row-more"]]);
+		await star("GPT-6 Luna");
+		await close();
+
 		// A computer with an older pi-mobile offers no star.
 		await page.evaluate(() => {
 			const { features } = window.PiMobile.S;
@@ -1243,6 +1263,9 @@ const scenarios = {
 		});
 		await picker();
 		assert.equal(await page.$("#sheetBody .row-more"), null);
+		await close();
+		await newSession();
+		assert.match(await page.$eval("#sheetBody", (b) => b.textContent), /Starts with the default from pi's settings: update pi-mobile on .+ to use yours/);
 	},
 
 	/** An open document: pi edits it, it is deleted, its session leaves. What you read doesn't move. */

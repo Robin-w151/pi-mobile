@@ -34,7 +34,7 @@ import {
 } from "./protocol.ts";
 import { listDocuments, readDocument } from "./documents.ts";
 import { type Config, stateDir } from "./store.ts";
-import { inHerdr, spawnPi } from "./herdr.ts";
+import { inHerdr, spawnPi, startableModel } from "./herdr.ts";
 import { CLOSE_DESCRIPTION } from "./close.ts";
 import { dropRedo, queueRedo, REDO_DESCRIPTION, redoTiming } from "./redo.ts";
 import type { VoiceHost } from "../packages/pi-speech/src/host.ts";
@@ -499,7 +499,7 @@ export class Bridge {
 			case "redo":
 				return this.redo(p, device?.name ?? "remote");
 			case "spawn": {
-				const model = this.usable(p.model);
+				const model = startableModel(p.model, safe(() => this.ctx.modelRegistry.getAvailable()) ?? []);
 				const started = await spawnPi({ cwd: String(p.cwd ?? ""), prompt: typeof p.prompt === "string" ? p.prompt : undefined, model, spawnId: String(p.spawnId ?? "") });
 				// `model`: whether it starts with the one the phone asked for.
 				return { ...started, model: !!model };
@@ -687,14 +687,6 @@ export class Bridge {
 			notify?.(`${from}'s ${what} didn't happen: ${e instanceof Error ? e.message : e}`, "warning");
 			throw e;
 		});
-	}
-
-	/** The model a phone names, if this computer has it and can sign in to it: pi doesn't start with an unknown `--model`. */
-	private usable(wanted: any): { provider: string; id: string } | undefined {
-		if (!wanted) return undefined;
-		const all: any[] = safe(() => this.ctx.modelRegistry.getAvailable()) ?? [];
-		const model = all.find((m) => m.provider === wanted.provider && m.id === wanted.id);
-		return model && { provider: model.provider, id: model.id };
 	}
 
 	private models() {

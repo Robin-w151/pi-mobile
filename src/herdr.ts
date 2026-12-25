@@ -74,11 +74,34 @@ export function extensionArgs(argv = process.argv): string[] {
 	return []; // installed as a package: every pi loads it
 }
 
+export interface ModelRef {
+	provider: string;
+	id: string;
+}
+
+/**
+ * The model a phone names, if this computer has it (`available`: pi's models it can sign in to) and `modelArgs` can name
+ * it. pi reads `--model <id>` as `<provider>/<id>` first, so an id that spells another model of its provider
+ * (OpenRouter's `openrouter/auto` beside `auto`) would start that one.
+ */
+export function startableModel(wanted: any, available: readonly ModelRef[]): ModelRef | undefined {
+	const found = available.find((m) => m.provider === wanted?.provider && m.id === wanted?.id);
+	if (!found) return undefined;
+	const id = found.id.toLowerCase();
+	const taken = available.some((m) => m !== found && m.provider === found.provider && [m.id, `${m.provider}/${m.id}`].some((x) => x.toLowerCase() === id));
+	return taken ? undefined : { provider: found.provider, id: found.id };
+}
+
+/** pi drops the provider from the front of `--model`: always give it one, or it takes it from an id like `openrouter/free`. */
+export function modelArgs(model: ModelRef | undefined): string[] {
+	return model ? ["--provider", model.provider, "--model", `${model.provider}/${model.id}`] : [];
+}
+
 export interface SpawnRequest {
 	cwd: string;
 	prompt?: string;
 	/** The model to start with; without one, pi takes the default of its settings. */
-	model?: { provider: string; id: string };
+	model?: ModelRef;
 	/** Echoed back by the new session (PI_MOBILE_SPAWN) so the phone can open it. */
 	spawnId: string;
 }
@@ -113,7 +136,7 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 		kind: "pi",
 		pane_id: paneId,
 		// The prompt goes before --remote: pi lets a boolean extension flag swallow the next argument.
-		args: [...extensionArgs(), ...(req.model ? ["--provider", req.model.provider, "--model", req.model.id] : []), ...(prompt ? [prompt] : []), "--remote"],
+		args: [...extensionArgs(), ...modelArgs(req.model), ...(prompt ? [prompt] : []), "--remote"],
 		timeout_ms: 60_000,
 	});
 	return { name, paneId };

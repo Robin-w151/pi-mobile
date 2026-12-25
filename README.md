@@ -134,7 +134,7 @@ Limits: on the phone, voice needs the HTTPS address. Voice stops when the iPhone
 If you run pi inside [herdr](https://herdr.dev), pi-mobile adds two things; outside herdr they switch off:
 
 - **herdr's sidebar shows pi's questions.** Any pi dialog marks the pane *blocked*, so herdr and your phone agree on who needs you.
-- **Start sessions from the phone.** Sessions → **New session**: pick a folder and an optional first prompt. The star beside a model in the model picker makes it the default for these sessions, remembered on this phone; without one, or where that model isn't available, they start with the default from pi's settings. herdr opens a tab there, starts pi, and the phone opens the new session.
+- **Start sessions from the phone.** Sessions → **New session**: pick a folder and an optional first prompt. herdr opens a tab there, starts pi, and the phone opens the new session. The star beside a model in the model picker makes it the default for these sessions, remembered on this phone; without one, or where that model isn't available, they start with the default from pi's settings.
 
 ## Several computers: a laptop and cloud boxes
 

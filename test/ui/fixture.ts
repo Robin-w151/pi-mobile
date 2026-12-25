@@ -19,7 +19,7 @@
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
 // `saved` gives the messages you sent their final ids and loads the transcript again, as pi does.
-// `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents (until `old pi off`).
+// `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents and no default model for a new session (until `old pi off`).
 // `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
 // Voice mode is basic voice (`hear <words>`: what the microphone hears next). `call on`: the computer sets up realtime calls,
@@ -373,7 +373,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				const nf: Fake = { info: { ...f.info, agent: `f-new${n}`, pid: n % 100000, sessionId: `s${n}`, name: basename(cwd), task: p.prompt || undefined, cwd, status: "idle", cost: 0, last: undefined, spawn: p.spawnId, ...(model && { model }) }, items: [], n: 0 };
 				(onBox ? boxFakes : fakes).push(nf);
 				link(nf, cfg, secret);
-				return { name: nf.info.name, paneId: `p${n}`, model: !!model };
+				return { name: nf.info.name, paneId: `p${n}`, ...(!oldPi && { model: !!model }) };
 			}
 			// As pi does (src/bridge.ts): the new name arrives in an info event a beat after the reply.
 			if (m === "rename") {

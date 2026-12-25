@@ -299,7 +299,7 @@ test("a new session starts with the phone's default model, or pi's own where tha
 		assert.equal((await spawn({ provider: "anthropic", id: "opus" })).model, true);
 		assert.equal((await spawn({ provider: "anthropic", id: "gone" })).model, false);
 		assert.equal((await spawn()).model, false);
-		assert.deepEqual(starts.map((a) => a.slice(a.indexOf("--provider") >>> 0)), [["--provider", "anthropic", "--model", "opus", "--remote"], [], []]);
+		assert.deepEqual(starts.map((a) => a.slice(a.indexOf("--provider") >>> 0)), [["--provider", "anthropic", "--model", "anthropic/opus", "--remote"], [], []]);
 	} finally {
 		if (was === undefined) delete process.env.HERDR_SOCKET_PATH;
 		else process.env.HERDR_SOCKET_PATH = was;

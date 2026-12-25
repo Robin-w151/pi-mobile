@@ -35,6 +35,18 @@
 	/** Whether the phone can start sessions at all, and this computer starts them with the default chosen here. */
 	const starts = $derived(takesModel(connection, connection.machineOf(agent)) && [...sessions.agents.values()].some((a) => a.herdr));
 
+	const listed = $derived(!!list?.models.some((m) => sameModel(m, models.defaultModel)));
+	const note = $derived.by(() => {
+		if (!models.defaultModel) return "New sessions start with the default from pi's settings. Tap a star to choose your own on this phone.";
+		const { name } = models.defaultModel;
+		return listed ? `New sessions from this phone start with ${name}.` : `Your default for new sessions is ${name}, which isn't in this list. Where it can't be used, they start with the default from pi's settings.`;
+	});
+
+	/** For a default without a star here. The button goes with it, so the focus moves on. */
+	function clear() {
+		models.setDefaultModel(null);
+		content.querySelector<HTMLElement>(".row-more")?.focus({ preventScroll: true });
+	}
 	/** Asks pi, then closes the sheet. */
 	async function choose(change: Promise<void>, done?: string) {
 		try {
@@ -66,19 +78,20 @@
 		<Group>
 			{#each list.models as m (`${m.provider}/${m.id}`)}
 				{const active = $derived(sameModel(m, current))}
-				{const starred = $derived(sameModel(m, models.preferred))}
+				{const starred = $derived(sameModel(m, models.defaultModel))}
 				<div class={["row-wrap plain", { current: active }]}>
 					<Row title={m.name} sub="{m.provider} · {m.id}" cls={active ? "plain current" : "plain"} label="{m.name}{active ? ', current' : ''}" disabled={!!why} onclick={() => pick(m)}>
 						{#snippet trail()}{#if active}<Icon name="check" class="check" />{/if}{/snippet}
 					</Row>
 					{#if starts}
-						<button class="row-more" aria-pressed={starred} aria-label="Start new sessions with {m.name}" onclick={() => models.setPreferred(starred ? null : m)}><Icon name="star" /></button>
+						<button class="row-more" aria-pressed={starred} aria-label="Start new sessions with {m.name}" onclick={() => models.setDefaultModel(starred ? null : m)}><Icon name="star" /></button>
 					{/if}
 				</div>
 			{/each}
 		</Group>
 		{#if starts}
-			<p class="note" role="status">{models.preferred ? `New sessions from this phone start with ${models.preferred.name}.` : "New sessions start with the default from pi's settings. Tap a star to choose your own on this phone."}</p>
+			<p class="note" role="status">{note}</p>
+			{#if models.defaultModel && !listed}<button class="btn" onclick={clear}>Clear default</button>{/if}
 		{/if}
 	{/if}
 </div>

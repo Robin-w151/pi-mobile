@@ -37,8 +37,8 @@
 	});
 	/** What it starts with, when you chose a default. */
 	const model = $derived.by(() => {
-		if (!models.preferred) return "";
-		return takesModel(connection, machine) ? `Starts with ${models.preferred.name}, your default.` : `Starts with the default from pi's settings: update pi-mobile on ${where()} to use yours.`;
+		if (!models.defaultModel) return "";
+		return takesModel(connection, machine) ? `Starts with your default, ${models.defaultModel.name}, if ${where()} can use it.` : `Starts with the default from pi's settings: update pi-mobile on ${where()} to use yours.`;
 	});
 	/** The computers to choose from; this one also when it can't start a session any more. */
 	const computers = $derived(
@@ -57,13 +57,15 @@
 	async function start() {
 		starting = true;
 		const spawnId = Math.random().toString(36).slice(2, 10);
-		const wanted = models.preferred;
+		const wanted = models.defaultModel;
 		try {
 			sessions.setSpawning(spawnId);
 			const started = await connection.call("spawn", { cwd: folder.trim(), prompt, spawnId, model: wanted ? { provider: wanted.provider, id: wanted.id } : undefined }, starter);
 			sheet.close();
-			// An older pi doesn't say, and doesn't use it either.
-			toasts.show(wanted && !started?.model ? `Starting pi with its own default: it can't use ${wanted.name} there` : "Starting pi…");
+			if (!wanted || started?.model) toasts.show("Starting pi…");
+			else if (started?.model === false) toasts.show(`Starting pi with its own default: it can't use ${wanted.name} there`);
+			// A pi older than its computer's hub doesn't know of the model, and doesn't answer.
+			else toasts.show("Starting pi with its own default: update pi-mobile there and restart pi to use yours");
 		} catch (e: any) {
 			if (sessions.spawning === spawnId) sessions.setSpawning(null);
 			toasts.show(e.message, ToastLevel.Error);

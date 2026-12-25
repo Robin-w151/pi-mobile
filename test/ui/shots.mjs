@@ -670,17 +670,25 @@ async function session(theme, width, flow) {
 				if (!auto.sub.startsWith("Compacting context") || !auto.pending || failed.pending || failed.sub.startsWith("Compacting") || !failed.toasts.some((t) => t.includes("Compaction failed")))
 					throw new Error(`compaction failed: ${JSON.stringify({ auto, failed })}`);
 			});
-			await step("models", async () => {
+			const openPicker = async () => {
 				// Below 300 px the header has no model chip; the menu's Model row opens the same sheet.
 				if (width <= 300) {
 					await tap("#menuBtn");
-					await shot("11-menu-model");
 					await tap(".sheet-panel .row", "Model");
 				} else await tap("#modelBtn");
 				await sleep(300);
+			};
+			await step("models", async () => {
+				if (width <= 300) {
+					await tap("#menuBtn");
+					await shot("11-menu-model");
+					await closeSheet();
+				}
+				await openPicker();
 				await shot("11-models");
-				await tap(".sheet-panel .row-more", "");
+				await tap(".sheet-panel .row-more");
 				await shot("11b-models-default");
+				await tap(".sheet-panel .row-more");
 				await closeSheet();
 			});
 			await step("new-session", async () => {
@@ -688,7 +696,16 @@ async function session(theme, width, flow) {
 				await tap(".sheet-panel .btn", "New session");
 				await shot("12-new-session");
 				await closeSheet();
-				await page.evaluate(() => localStorage.removeItem("pi-mobile-default-model"));
+				await openPicker();
+				await tap(".sheet-panel .row-more");
+				await closeSheet();
+				await tap("#sessionBtn");
+				await tap(".sheet-panel .btn", "New session");
+				await shot("12b-new-session-default");
+				await closeSheet();
+				await openPicker();
+				await tap(".sheet-panel .row-more");
+				await closeSheet();
 			});
 		}
 

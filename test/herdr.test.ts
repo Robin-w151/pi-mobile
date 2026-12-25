@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { extensionArgs, inHerdr, paneCloseHelper, registerHerdrBlocked, spawnPi } from "../src/herdr.ts";
+import { extensionArgs, inHerdr, modelArgs, paneCloseHelper, registerHerdrBlocked, spawnPi, startableModel } from "../src/herdr.ts";
 import { Hub } from "../src/hub.ts";
 import { HubLink } from "../src/link.ts";
 import { DeviceStore, PushStore } from "../src/store.ts";
@@ -75,10 +75,38 @@ test("a new session opens a tab in the workspace already in that folder, else a 
 
 	calls.length = 0;
 	await spawnPi({ cwd: project, prompt: "go", model: { provider: "openrouter", id: "a/b:free" }, spawnId: "s3" }, fake);
-	assert.deepEqual(calls[2][1].args.slice(-6), ["--provider", "openrouter", "--model", "a/b:free", "go", "--remote"]);
+	assert.deepEqual(calls[2][1].args.slice(-6), ["--provider", "openrouter", "--model", "openrouter/a/b:free", "go", "--remote"]);
 
 	await assert.rejects(spawnPi({ cwd: "relative/dir", spawnId: "x" }, fake), /absolute/);
 	await assert.rejects(spawnPi({ cwd: join(project, "missing"), spawnId: "x" }, fake), /not a folder/);
+});
+
+test("pi reads the model's arguments as that very model", async () => {
+	const { resolveCliModel } = await import(new URL("../node_modules/@earendil-works/pi-coding-agent/dist/core/model-resolver.js", import.meta.url).href);
+	const models = [
+		["openrouter", "auto"],
+		["openrouter", "openrouter/auto"],
+		["openrouter", "openrouter/free"],
+		["openrouter", "a/b:free"],
+		["openrouter", "openai/gpt"],
+		["openai", "gpt"],
+		["ollama", "qwen"],
+		["ollama", "qwen:high"],
+	].map(([provider, id]) => ({ provider, id, name: id }));
+	const refused: string[] = [];
+	for (const m of models) {
+		const model = startableModel(m, models);
+		if (!model) {
+			refused.push(m.id);
+			continue;
+		}
+		const [, cliProvider, , cliModel] = modelArgs(model);
+		const r = resolveCliModel({ cliProvider, cliModel, modelRuntime: { getModels: () => models, hasConfiguredAuth: () => true } });
+		assert.deepEqual([r.model?.provider, r.model?.id, r.thinkingLevel], [m.provider, m.id, undefined]);
+	}
+	assert.deepEqual(refused, ["openrouter/auto"], "pi would start `auto`");
+	assert.equal(startableModel({ provider: "openai", id: "gone" }, models), undefined);
+	assert.equal(startableModel(undefined, models), undefined);
 });
 
 test("a pi loaded with -e passes the same extension to the sessions it starts", () => {
