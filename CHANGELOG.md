@@ -1,5 +1,12 @@
 # @robin-w151/pi-mobile
 
+## 0.8.1
+
+### Patch Changes
+
+- 05333d2: Closing a session from the session list brings you back to the list, with your search and scroll position kept, so you can close several in a row. A session you closed says "Closing…" there until it's gone. On a computer's last pi, which starts a new session instead, you go to that session. Renaming one keeps your place in the list too.
+- d62bf50: The session list sorted by status shows the most recently active sessions first in each group; working sessions are ordered by when their run started, so they don't swap places while pi writes. When you close the session on screen, the app opens the first one in this order, so with only idle sessions left, the one that was active last.
+
 ## 0.8.0
 
 ### Minor Changes
