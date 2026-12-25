@@ -18,6 +18,16 @@ test("sessions that need you come first, then working ones, else as they came", 
 	assert.equal(urgency(list[0], new Map()), 2);
 });
 
+test("among sessions as urgent, the most recent comes first", () => {
+	const list = [info("unknown"), info("old", { active: 10 }), info("new", { active: 20 }), info("asked-old", { status: "waiting", active: 1 }), info("asked-new", { status: "waiting", since: 1, active: 2 })];
+	assert.deepEqual(byUrgency(list, new Map()).map((a) => a.agent), ["asked-new", "asked-old", "new", "old", "unknown"]);
+});
+
+test("working sessions keep their place while they write: the last run to start comes first", () => {
+	const list = [info("first", { status: "working", since: 10, active: 90 }), info("second", { status: "working", since: 20, active: 20 }), info("compacts", { compacting: { since: 15, reason: "manual" }, active: 5 })];
+	assert.deepEqual(byUrgency(list, new Map()).map((a) => a.agent), ["second", "compacts", "first"]);
+});
+
 test("a question that comes or goes gives a new Map, so what shows them updates", () => {
 	const one = withQuestion(undefined, ask("1"));
 	const two = withQuestion(one, ask("2"));

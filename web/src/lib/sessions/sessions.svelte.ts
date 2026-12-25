@@ -36,7 +36,7 @@ export interface SessionsStoreInterface {
 	readonly session: Readonly<AgentInfo> | undefined;
 	/** Its questions, oldest first. */
 	readonly questions: ReadonlyArray<Prompt>;
-	/** The sessions on computers that can be reached, those that need you first. */
+	/** The sessions on computers that can be reached, those that need you first, then the most recent. */
 	readonly sorted: ReadonlyArray<Readonly<AgentInfo>>;
 	/** Those of them that need you and aren't on screen. */
 	readonly elsewhere: ReadonlyArray<Readonly<AgentInfo>>;
@@ -60,7 +60,7 @@ export interface SessionsStoreInterface {
 	remember: (agent: string) => void;
 	/** Puts the remembered session on screen. */
 	restore: () => void;
-	/** Puts the remembered session on screen if there is one, else the first that needs you. */
+	/** Puts the remembered session on screen if there is one, else the first of `sorted`. */
 	pick: () => void;
 	/** Waits for a session to come back; calls `gone` if it doesn't. */
 	waitFor: (agent: string, gone: () => void) => void;
