@@ -13,7 +13,7 @@
 	const { message, agent }: { message: LiveMessage; agent: string } = $props();
 </script>
 
-<div id="i-{message.item?.id ?? message.key}" class="msg assistant">
+<div id="i-{message.item?.id ?? message.key}" class="msg assistant" data-ts={message.item?.ts}>
 	{#each message.parts as part (part)}
 		{#if part.t === "text"}
 			<div class="md" {@attach part.attach}></div>

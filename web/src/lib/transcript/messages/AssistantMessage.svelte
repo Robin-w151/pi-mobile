@@ -13,7 +13,7 @@
 	const { item } = entry;
 </script>
 
-<div id="i-{item.id}" class={item.old ? "msg assistant old" : "msg assistant"}>
+<div id="i-{item.id}" class={item.old ? "msg assistant old" : "msg assistant"} data-ts={item.ts}>
 	{#each entry.parts as part (part)}
 		{#if part.t === "text"}
 			<Markdown text={part.text} />

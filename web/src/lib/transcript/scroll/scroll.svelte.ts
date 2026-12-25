@@ -9,6 +9,21 @@
 /** Room between the transcript's edges and the arrows, and between the top edge and the message the up arrow goes to. */
 const NAV_GAP = 12;
 
+/** A message, step or part of pi's message, found again after the transcript has loaded again. */
+interface Mark {
+	/** The element of the message or step. */
+	id: string;
+	/** A live message's id is temporary; its timestamp still finds it. */
+	ts?: string;
+	/** Which part of pi's message. */
+	part?: number;
+	/** Where it was, from the top of the view. */
+	top: number;
+	bottom: number;
+}
+/** What the reader was looking at: what is at the top of the view, then what is above it, nearest first. */
+export type Place = readonly Mark[];
+
 export interface ScrollInterface {
 	/** Away from the end: the arrow down shows. */
 	readonly awayFromEnd: boolean;
@@ -28,6 +43,12 @@ export interface ScrollInterface {
 	holdOn: (id: string) => void;
 	/** Does what `draw` does above the view; what is on screen stays in place. */
 	keepPlace: (draw: () => void) => void;
+	/** Draws something that may change the size of `node`: the end stays in view if it follows, and so does what you read below it. */
+	resize: (node: HTMLElement, draw: () => void) => void;
+	/** Where the reader is, to go back to with `restore`; null when the view follows the end. */
+	place: () => Place | null;
+	/** Goes back to `place` in a transcript that loaded again; false when nothing of it is there any more. */
+	restore: (place: Place) => boolean;
 	/** The connection chip came or went over the top edge. The page passes it on from Banner.svelte. */
 	underChip: (shown: boolean) => void;
 	/** Calls `listener` whenever what is on screen may have moved, often several times a frame. Returns how to stop. */
@@ -99,6 +120,52 @@ export class Scroll implements ScrollInterface {
 		draw();
 		s.scrollTop = s.scrollHeight - fromEnd;
 		this.look();
+	};
+	resize = (node: HTMLElement, draw: () => void): void => {
+		const s = this.scroller;
+		if (!s?.contains(node)) return draw();
+		if (this.following) {
+			draw();
+			this.toEnd();
+		} else if (node.getBoundingClientRect().bottom <= s.getBoundingClientRect().top) this.keepPlace(draw);
+		else draw();
+	};
+	place = (): Place | null => {
+		const s = this.scroller;
+		if (!s || this.on) return null;
+		const from = s.getBoundingClientRect().top;
+		const marks: Mark[] = [];
+		for (const node of s.querySelector("#transcript")!.children as HTMLCollectionOf<HTMLElement>) {
+			const parts = node.matches(".assistant") && node.children.length ? [...node.children] : [node];
+			for (const [i, n] of parts.entries()) {
+				const { top, bottom } = n.getBoundingClientRect();
+				marks.unshift({ id: node.id, ts: node.dataset.ts, part: n === node ? undefined : i, top: top - from, bottom: bottom - from });
+				if (bottom > from) return marks;
+			}
+		}
+		return marks.length ? marks : null;
+	};
+	/**
+	 * What was at the top of the view may be gone or have another id (pi finished it meanwhile): then what was above it
+	 * says where it is. Steps are closed again, so what ended above the view is put there by its end.
+	 */
+	restore = (place: Place): boolean => {
+		const s = this.scroller;
+		if (!s) return false;
+		for (const { id, ts, part, top, bottom } of place) {
+			const message = document.getElementById(id) ?? (ts ? s.querySelector(`#transcript > .assistant[data-ts="${ts}"], #transcript > .user[data-ts="${ts}"]`) : null);
+			const node = part === undefined ? message : message?.children[part];
+			if (!node) continue;
+			const now = node.getBoundingClientRect();
+			// An opened step you were in the middle of: not further than its end.
+			const move = bottom > 0 ? now.top - Math.max(top, -now.height) : now.bottom - bottom;
+			s.scrollTop += move - s.getBoundingClientRect().top;
+			this.on = false;
+			this.top = s.scrollTop;
+			this.look();
+			return true;
+		}
+		return false;
 	};
 	/** At the very top nothing is kept in place: there, the room for the chip is the point. */
 	underChip = (shown: boolean): void => {
