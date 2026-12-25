@@ -53,17 +53,24 @@
 	/** Narrow screens hide the header's model chip (`.model-btn` in app.css), so the menu offers it. */
 	const narrow = new MediaQuery("(max-width: 300px)");
 
-	let switching = false;
+	// pi doesn't say when a search tool comes, e.g. once its MCP server has connected: ask. An older pi can't tell.
+	$effect(() => {
+		const agent = sessions.current;
+		if (agent && !sessions.unavailable(agent)) connection.call("info", {}, agent).catch(() => {});
+	});
+
+	/** The session whose switch waits for pi. */
+	let switching = $state<string | null>(null);
 	/** The menu stays open: pi's info event moves the switch. */
 	async function setWebSearch(agent: string, on: boolean) {
-		if (switching) return;
-		switching = true;
+		if (switching === agent) return;
+		switching = agent;
 		try {
 			await connection.call("setWebSearch", { on }, agent);
 		} catch (e: any) {
 			toasts.show(e.message, ToastLevel.Error);
 		} finally {
-			switching = false;
+			if (switching === agent) switching = null;
 		}
 	}
 	async function compact() {
@@ -109,13 +116,15 @@
 	{/if}
 	{#if info?.webSearch !== undefined}
 		{const { agent, webSearch } = $derived(info)}
+		{const why = $derived(sessions.unavailable(agent))}
 		<Row
 			lead="globe"
 			title="Web search"
-			sub="For this session"
+			sub={why || "For this session"}
 			role="switch"
 			aria-checked={webSearch}
-			disabled={!!sessions.unavailable(agent)}
+			aria-busy={switching === agent}
+			disabled={!!why}
 			onclick={() => setWebSearch(agent, !webSearch)}
 		>
 			{#snippet trail()}<span class="switch"></span>{/snippet}

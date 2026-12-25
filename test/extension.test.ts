@@ -129,6 +129,7 @@ function host() {
 		},
 		unregister: () => ((tools = []), (active = [])),
 		active: () => active,
+		setActive: (...names: string[]) => (active = names),
 	};
 }
 
@@ -324,6 +325,8 @@ test("web search is switched off and on, whichever tool provides it", async () =
 	const info = async () => (await call("snapshot")).info.webSearch;
 	const blocked = async (toolName: string) => (await h.fire("tool_call", { toolName, input: {} })).some((r) => r?.block);
 	const length = h.branch.length;
+	const path = join(stateDir(), "config.json");
+	const config = readFileSync(path, "utf8");
 	try {
 		assert.equal(await info(), undefined, "no search tool: nothing to switch");
 		await assert.rejects(call("setWebSearch", { on: false }), /no web search/);
@@ -352,7 +355,23 @@ test("web search is switched off and on, whichever tool provides it", async () =
 		assert.equal(await info(), true);
 		assert.deepEqual(h.active(), ["read", "web_search"]);
 		assert.equal(await blocked("web_search"), false);
+
+		// pi goes back to where search was off, with the tools of then.
+		h.setActive("read");
+		await h.fire("session_tree", {});
+		assert.deepEqual(h.active(), ["read", "web_search"], "the choice holds");
+
+		// A tool that isn't recognised counts once the config names it.
+		h.unregister();
+		h.register({ name: "my_lookup", description: "Ask the oracle", exposure: "direct" });
+		assert.equal(await info(), undefined);
+		writeFileSync(path, JSON.stringify({ ...JSON.parse(config), webSearchTools: ["my_lookup"] }));
+		assert.equal(await info(), true);
+		await call("setWebSearch", { on: false });
+		assert.deepEqual([h.active(), await blocked("my_lookup")], [[], true]);
+		assert.deepEqual(await call("info"), { ok: true });
 	} finally {
+		writeFileSync(path, config);
 		h.unregister();
 		h.branch.splice(length);
 		await h.fire("session_start", { reason: "reload" });

@@ -442,6 +442,11 @@ export class Bridge {
 		switch (m) {
 			case "snapshot":
 				return this.snapshot(Number(p.limit) || 120, p.before === undefined ? undefined : Number(p.before));
+			// What may have changed without an event of pi's, such as a tool an MCP server brought: it comes as an info event,
+			// so it can't overtake a newer one.
+			case "info":
+				this.pushInfo();
+				return { ok: true };
 			case "toolOutput":
 				return { output: findToolOutput(this.ctx.sessionManager.getBranch(), String(p.id)) ?? "" };
 			case "image": {

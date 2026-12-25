@@ -421,6 +421,10 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				}, 1500);
 				return { ok: true };
 			}
+			if (m === "info") {
+				setTimeout(() => emit(f, { type: "info", info: f.info }), 30);
+				return { ok: true };
+			}
 			// As pi does (src/bridge.ts): the info event after the reply moves the switch.
 			if (m === "setWebSearch") {
 				console.log(`setWebSearch ${f.info.agent} ${p.on}`);
@@ -832,6 +836,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		web.items = [];
 		emit(web, { type: "reset" });
 	}
+	// A search tool f-web's MCP server brought, which pi doesn't report until it is asked.
+	if (cmd === "search comes") fakes[1].info = { ...fakes[1].info, webSearch: true };
 	if (cmd === "renew" || cmd === "quit") {
 		// pi drops its link and, after /new, comes back under the same agent id with an empty session.
 		api.link?.stop();
@@ -877,4 +883,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

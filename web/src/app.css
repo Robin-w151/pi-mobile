@@ -635,7 +635,8 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .row .trail { color: var(--muted); width: 18px; height: 18px; flex: none; }
 .row .check { color: var(--accent-ink); width: 20px; height: 20px; stroke-width: 2.4; flex: none; }
 .row[aria-pressed="false"] .check { visibility: hidden; }
-.switch { flex: none; width: 46px; height: 28px; padding: 3px; border-radius: 999px; background: var(--muted); transition: background .18s var(--ease); }
+.switch { flex: none; width: 46px; height: 28px; padding: 3px; border-radius: 999px; background: var(--muted); transition: background .18s var(--ease), opacity .18s var(--ease); }
+.row[aria-busy="true"] .switch { opacity: .5; }
 .switch::before { content: ""; display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--surface); transition: transform .18s var(--ease); }
 .row[aria-checked="true"] .switch { background: var(--accent); }
 .row[aria-checked="true"] .switch::before { background: var(--accent-text); transform: translateX(18px); }

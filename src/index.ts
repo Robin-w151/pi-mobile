@@ -102,7 +102,9 @@ export default function piMobile(pi: ExtensionAPI): void {
 
 	// The phone's Web search switch. It holds in this session whether or not it is shared right now.
 	const webSearch = new WebSearch(pi, () => loadConfig().webSearchTools);
-	pi.on("before_agent_start", async () => webSearch.enforce());
+	pi.on("before_agent_start", async () => webSearch.prepare());
+	// Before the bridge's handler, which tells the phone.
+	pi.on("session_tree", async () => webSearch.back());
 	pi.on("tool_call", async (e) => (webSearch.blocks(e.toolName) ? { block: true, reason: WEB_SEARCH_OFF } : undefined));
 
 	// Like Claude Code's `/rc`: the command that controls it, in plain text, green while sharing. No
