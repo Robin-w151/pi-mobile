@@ -28,6 +28,8 @@ function host() {
 	let idle = true;
 	let thinking = "medium";
 	let sessionName: string | undefined;
+	let tools: any[] = [];
+	let active: string[] = [];
 	const commands = new Map<string, any>();
 	// What pi.getCommands() lists besides /review (invocation names, as pi resolves duplicates).
 	let listed: any[] = [];
@@ -95,6 +97,10 @@ function host() {
 		},
 		setModel: async (m: any) => sent.push({ model: m.id }) > 0,
 		getCommands: () => [{ name: "review", description: "Review code", source: "extension" }, ...listed],
+		getAllTools: () => tools,
+		getActiveTools: () => [...active],
+		setActiveTools: (names: string[]) => (active = names.filter((n) => tools.some((t) => t.name === n))),
+		appendEntry: (customType: string, data: any) => branch.push({ type: "custom", id: `c${branch.length}`, customType, data }),
 		sendUserMessage: (content: any, options: any) => sent.push({ content, options }),
 	};
 	remoteControl(pi);
@@ -116,6 +122,14 @@ function host() {
 		setIdle: (v: boolean) => (idle = v),
 		setName: (n: string | undefined) => (sessionName = n),
 		list: (l: any[]) => (listed = l),
+		/** Registered as pi does: `direct` tools become active. */
+		register: (...l: any[]) => {
+			tools = [...tools, ...l];
+			active = [...active, ...l.filter((t) => t.exposure === "direct").map((t) => t.name)];
+		},
+		unregister: () => ((tools = []), (active = [])),
+		active: () => active,
+		setActive: (...names: string[]) => (active = names),
 	};
 }
 
@@ -304,6 +318,63 @@ test("a new session starts with the phone's default model, or pi's own where tha
 		if (was === undefined) delete process.env.HERDR_SOCKET_PATH;
 		else process.env.HERDR_SOCKET_PATH = was;
 		herdr.close();
+	}
+});
+
+test("web search is switched off and on, whichever tool provides it", async () => {
+	const info = async () => (await call("snapshot")).info.webSearch;
+	const blocked = async (toolName: string) => (await h.fire("tool_call", { toolName, input: {} })).some((r) => r?.block);
+	const length = h.branch.length;
+	const path = join(stateDir(), "config.json");
+	const config = readFileSync(path, "utf8");
+	try {
+		assert.equal(await info(), undefined, "no search tool: nothing to switch");
+		await assert.rejects(call("setWebSearch", { on: false }), /no web search/);
+
+		h.register({ name: "read", exposure: "direct" }, { name: "web_search", exposure: "direct" }, { name: "mcp__exa__search", exposure: "deferred" });
+		assert.equal(await info(), true);
+		await assert.rejects(call("setWebSearch", { on: "no" }), /on or off/);
+		await call("setWebSearch", { on: false });
+		assert.equal(await info(), false);
+		assert.deepEqual(h.active(), ["read"]);
+		assert.match(h.notes.at(-1)!, /web search off/);
+		assert.deepEqual([await blocked("web_search"), await blocked("mcp__exa__search"), await blocked("read")], [true, true, false], "scripts can't call it either");
+
+		h.register({ name: "tavily_search", exposure: "direct" });
+		await h.fire("before_agent_start", { prompt: "", systemPrompt: "" });
+		assert.deepEqual(h.active(), ["read"], "one registered later is taken too");
+
+		// A reload activates the tools again; the session remembers.
+		h.unregister();
+		h.register({ name: "read", exposure: "direct" }, { name: "web_search", exposure: "direct" });
+		await h.fire("session_start", { reason: "reload" });
+		assert.equal(await info(), false);
+		assert.deepEqual(h.active(), ["read"]);
+
+		await call("setWebSearch", { on: true });
+		assert.equal(await info(), true);
+		assert.deepEqual(h.active(), ["read", "web_search"]);
+		assert.equal(await blocked("web_search"), false);
+
+		// pi goes back to where search was off, with the tools of then.
+		h.setActive("read");
+		await h.fire("session_tree", {});
+		assert.deepEqual(h.active(), ["read", "web_search"], "the choice holds");
+
+		// A tool that isn't recognised counts once the config names it.
+		h.unregister();
+		h.register({ name: "my_lookup", description: "Ask the oracle", exposure: "direct" });
+		assert.equal(await info(), undefined);
+		writeFileSync(path, JSON.stringify({ ...JSON.parse(config), webSearchTools: ["my_lookup"] }));
+		assert.equal(await info(), true);
+		await call("setWebSearch", { on: false });
+		assert.deepEqual([h.active(), await blocked("my_lookup")], [[], true]);
+		assert.deepEqual(await call("info"), { ok: true });
+	} finally {
+		writeFileSync(path, config);
+		h.unregister();
+		h.branch.splice(length);
+		await h.fire("session_start", { reason: "reload" });
 	}
 });
 

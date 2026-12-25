@@ -249,7 +249,7 @@ function compact(f: Fake, reason: "manual" | "threshold" | "overflow", fail = fa
 
 const fakes: Fake[] = [
 	{
-		info: { agent: "f-api", pid: 101, sessionId: "s1", name: "api", task: "The totals in the monthly report are wrong", cwd: "/Users/you/work/api", status: "idle", model: { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", reasoning: true }, thinking: "medium", context: { tokens: 41_000, window: 1_000_000, percent: 4.1 }, cost: 0.42, last: "All green. Want me to open a PR?", herdr: true, active: now - 559_000 },
+		info: { agent: "f-api", pid: 101, sessionId: "s1", name: "api", task: "The totals in the monthly report are wrong", cwd: "/Users/you/work/api", status: "idle", model: { provider: "anthropic", id: "claude-opus-5-5", name: "Claude Opus 5.5", reasoning: true }, thinking: "medium", webSearch: true, context: { tokens: 41_000, window: 1_000_000, percent: 4.1 }, cost: 0.42, last: "All green. Want me to open a PR?", herdr: true, active: now - 559_000 },
 		items,
 		n: 0,
 	},
@@ -424,6 +424,19 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 					f.info = { ...f.info, sessionId: `s${Date.now()}`, task: undefined, last: undefined, status: "idle" };
 					link(f, cfg, secret);
 				}, 1500);
+				return { ok: true };
+			}
+			if (m === "info") {
+				setTimeout(() => emit(f, { type: "info", info: f.info }), 30);
+				return { ok: true };
+			}
+			// As pi does (src/bridge.ts): the info event after the reply moves the switch.
+			if (m === "setWebSearch") {
+				console.log(`setWebSearch ${f.info.agent} ${p.on}`);
+				setTimeout(() => {
+					f.info = { ...f.info, webSearch: p.on };
+					emit(f, { type: "info", info: f.info });
+				}, 30);
 				return { ok: true };
 			}
 			if (m === "compact") {
@@ -833,6 +846,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		web.items = [];
 		emit(web, { type: "reset" });
 	}
+	// A search tool f-web's MCP server brought, which pi doesn't report until it is asked.
+	if (cmd === "search comes") fakes[1].info = { ...fakes[1].info, webSearch: true };
 	if (cmd === "renew" || cmd === "resume" || cmd === "quit") {
 		// pi drops its link and, after /new, comes back under the same agent id with an empty session, after /resume with another one.
 		api.link?.stop();
@@ -878,4 +893,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

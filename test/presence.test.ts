@@ -36,7 +36,7 @@ test("typing in a pi terminal marks this machine's user as present", async () =>
 				return () => unsubscribed++;
 			},
 		},
-		sessionManager: { getBranch: () => [], getSessionId: () => "s" },
+		sessionManager: { getEntries: () => [], getBranch: () => [], getSessionId: () => "s" },
 		modelRegistry: {},
 		isIdle: () => true,
 		hasPendingMessages: () => false,

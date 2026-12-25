@@ -19,6 +19,8 @@ export interface AgentInfo {
 	cwd: string;
 	model?: { provider: string; id: string; name?: string; reasoning?: boolean };
 	thinking?: string;
+	/** Whether pi may search the web in this session; absent when it has no tool for it, or its pi-mobile can't switch it. */
+	webSearch?: boolean;
 	status: Status;
 	context?: { tokens: number | null; window: number; percent: number | null };
 	cost?: number;

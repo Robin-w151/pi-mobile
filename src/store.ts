@@ -34,6 +34,8 @@ export interface Config {
 	tailscale?: boolean;
 	/** HTTPS addresses of your other machines that aren't on Tailscale (`*.ts.net` is always allowed). */
 	machineOrigins?: string[];
+	/** Tools the phone's Web search switch also turns off, for those pi-mobile doesn't recognise (src/websearch.ts). */
+	webSearchTools?: string[];
 }
 
 export interface Device {
