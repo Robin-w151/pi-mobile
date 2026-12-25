@@ -1,6 +1,7 @@
 <!-- The session list: sorted by status, recent activity or name, and searchable once it's long. The list scrolls by
      itself, so New session stays in reach under it. -->
 <script lang="ts">
+	import { onMount } from "svelte";
 	import { openComputer } from "../../computers/open.ts";
 	import { awayLine } from "../../connection/away.ts";
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
@@ -14,13 +15,13 @@
 	import { store } from "../../shared/storage.ts";
 	import { getTranscriptStore } from "../../transcript/transcript.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
-	import { openNewSession, openSession, openSessions } from "./open.ts";
+	import { type ListPlace, openNewSession, openSession, openSessions } from "./open.ts";
 	import SessionRow from "./SessionRow.svelte";
 	import { ago, sessionGroups, sessionMatches, sessionSort, SORTS, Sort } from "./sorting.ts";
 
 	const SORT_KEY = "pi-mobile-session-sort";
 
-	const { sheet }: { sheet: OpenSheet } = $props();
+	const { place, sheet }: { place?: ListPlace; sheet: OpenSheet } = $props();
 
 	const sheets = getSheetStore();
 	const connection = getConnectionStore();
@@ -32,10 +33,12 @@
 	let input: HTMLInputElement;
 
 	let sort = $state(sessionSort(store.get(SORT_KEY)));
-	let typed = $state("");
+	// svelte-ignore state_referenced_locally
+	let typed = $state(place?.typed ?? "");
 	const query = $derived(typed.trim());
 	/** The list's height when the search began: the sheet keeps it, so its top doesn't jump under your typing. */
-	let height = $state(0);
+	// svelte-ignore state_referenced_locally
+	let height = $state(place?.height ?? 0);
 	let now = $state(Date.now());
 
 	const all = $derived(sessions.sorted);
@@ -66,6 +69,16 @@
 		if (e.key !== "Escape" || !input.value) return;
 		e.preventDefault();
 		search("");
+	}
+
+	onMount(() => {
+		if (place) list.scrollTop = place.scroll;
+	});
+
+	/** Renames or closes a session, and comes back to the same place in the list, so you can go on with the next one. */
+	function more(agent: string): void {
+		const here: ListPlace = { typed, height, scroll: list.scrollTop, agent };
+		openSession(stores, agent, () => openSessions(stores, here));
 	}
 
 	// "9 min ago" keeps up while the list is open.
@@ -124,7 +137,7 @@
 						sheet.close();
 						transcript.openAgent(info.agent);
 					}}
-					onmore={() => openSession(stores, info.agent, () => openSessions(stores))}
+					onmore={() => more(info.agent)}
 				/>
 			{/each}
 		</Group>

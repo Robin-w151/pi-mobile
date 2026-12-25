@@ -82,7 +82,7 @@ function stores(agents: AgentInfo[], fail?: string) {
 		},
 		toasts: { show: (text) => void log.push(`toast ${text}`) },
 	};
-	return { given, log, questions, sheet: { close: () => void log.push("sheet closed") } };
+	return { given, log, questions, done: () => void log.push("done") };
 }
 
 test("closing quits pi, but the last one on a computer starts a new session", () => {
@@ -102,21 +102,21 @@ test("closing asks first, stops a busy session, and is sent once", async () => {
 	Object.assign(globalThis, { confirm: (text: string) => asked.push(text) > 0 && yes });
 	try {
 		const a = stores([info("api", { status: "working" }), info("web")]);
-		assert.equal(await closeSession("api", a.given, a.sheet), false);
+		assert.equal(await closeSession("api", a.given, a.done), false);
 		assert.deepEqual([a.log, asked], [[], ["Close api? This quits pi on laptop. It's working: this stops it first."]]);
 		yes = true;
-		const sent = closeSession("api", a.given, a.sheet);
-		assert.equal(await closeSession("api", a.given, a.sheet), false);
+		const sent = closeSession("api", a.given, a.done);
+		assert.equal(await closeSession("api", a.given, a.done), false);
 		assert.equal(await sent, true);
-		assert.deepEqual(a.log, ["abort api", "closing api", "close api", "sheet closed", "toast Closing api…"]);
+		assert.deepEqual(a.log, ["abort api", "closing api", "close api", "done", "toast Closing api…"]);
 
 		const b = stores([info("api"), info("web")], "close");
-		assert.equal(await closeSession("api", b.given, b.sheet), false);
+		assert.equal(await closeSession("api", b.given, b.done), false);
 		assert.deepEqual(b.log, ["closing api", "close api", "not closing api", "toast no"]);
 
 		const c = stores([info("api")]);
-		assert.equal(await closeSession("api", c.given, c.sheet), true);
-		assert.deepEqual(c.log, ["close api", "sheet closed", "toast Starting a new session…"]);
+		assert.equal(await closeSession("api", c.given, c.done), true);
+		assert.deepEqual(c.log, ["close api", "done", "toast Starting a new session…"]);
 	} finally {
 		mock.timers.reset();
 	}

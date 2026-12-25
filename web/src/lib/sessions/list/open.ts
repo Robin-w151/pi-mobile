@@ -14,14 +14,24 @@ interface Stores {
 	sessions: SessionsStoreInterface;
 }
 
-/** The session list. */
-export function openSessions({ sheets, connection }: Pick<Stores, "sheets" | "connection">): void {
-	sheets.open(Sessions, {}, {
+/** Where you were in the session list, to come back to from a session's sheet. */
+export interface ListPlace {
+	typed: string;
+	/** The list's height when the search began. */
+	height: number;
+	scroll: number;
+	/** The session whose sheet you opened. */
+	agent: string;
+}
+
+/** The session list, at its top or at `place`. */
+export function openSessions({ sheets, connection }: Pick<Stores, "sheets" | "connection">, place?: ListPlace): void {
+	sheets.open(Sessions, { place }, {
 		title: "Sessions",
 		subtitle: () => (connection.several ? `On ${connection.machines.length} computers` : `On ${connection.device?.host || "your computer"}`),
 		cls: "col",
 		// Not the search: focusing that would bring up the keyboard over the list.
-		focusSel: ".sessions-list .row",
+		focusSel: place ? `.row-wrap[data-agent="${CSS.escape(place.agent)}"] .row` : ".sessions-list .row",
 	});
 }
 

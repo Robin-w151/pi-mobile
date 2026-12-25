@@ -13,7 +13,7 @@
 		agent: string;
 		/** The session; once it has left, what was known last. */
 		info: () => AgentInfo;
-		/** Opens what led here, after a rename. */
+		/** Opens what led here, after a rename or a close. */
 		onback: () => void;
 		sheet: OpenSheet;
 	}
@@ -57,7 +57,7 @@
 	}
 	async function close() {
 		closing = true;
-		await closeSession(agent, { connection, sessions, toasts }, sheet);
+		await closeSession(agent, { connection, sessions, toasts }, () => sheet.isOpen && onback());
 		closing = false;
 	}
 	function onkeydown(e: KeyboardEvent) {

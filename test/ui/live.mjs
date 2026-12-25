@@ -965,6 +965,56 @@ const scenarios = {
 		assert.equal(await sub(), "Reconnecting…");
 	},
 
+	/** Closing sessions from the list comes back to it, where you were, also when it was the session on screen. */
+	async tidying({ page, say }) {
+		page.on("dialog", (d) => d.accept());
+		say("many");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-many6"));
+		const list = () => page.evaluate(() => [live.title(), document.querySelector(".sheet-search input")?.value, document.querySelector("#sessionsList")?.scrollTop]);
+		const row = (agent) => `#sessionsList .row-wrap[data-agent="${agent}"]`;
+		const close = async (agent) => {
+			await page.evaluate((r) => document.querySelector(`${r} .row-more`).click(), row(agent));
+			await page.evaluate(() => live.inSheet("Close session").click());
+			await page.waitForFunction((r) => document.querySelector(`${r} .sub`)?.textContent.includes("Closing…"), {}, row(agent));
+			assert.equal(await page.evaluate((r) => document.activeElement === document.querySelector(`${r} .row`), row(agent)), true, "the focus is on its row");
+		};
+		const gone = (agent) => page.waitForFunction((r) => !document.querySelector(r), {}, row(agent));
+
+		await page.evaluate(() => document.querySelector("#sessionBtn").click());
+		const scroll = await page.evaluate(() => ((document.querySelector("#sessionsList").scrollTop = 60), document.querySelector("#sessionsList").scrollTop));
+		assert.ok(scroll > 0, "the list scrolls");
+		await close("f-many6");
+		assert.deepEqual(await list(), ["Sessions", "", scroll]);
+		await gone("f-many6");
+		assert.equal(await page.evaluate(() => window.PiMobile.S.view.agent), "f-api");
+
+		// The one on screen: the next opens behind the list, which marks it.
+		await close("f-api");
+		await gone("f-api");
+		await page.waitForFunction(() => document.querySelector("#sessionsList .row-wrap.current")?.dataset.agent === window.PiMobile.S.view?.agent);
+		assert.equal((await list())[0], "Sessions");
+
+		// What you searched for stays; opened again later, the list starts afresh.
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("the");
+		const found = await page.$eval("#sessionsList .row-wrap", (r) => r.dataset.agent);
+		await close(found);
+		assert.deepEqual((await list()).slice(0, 2), ["Sessions", "the"]);
+		await gone(found);
+		await page.evaluate(() => (document.querySelector(".sheet-close").click(), document.querySelector("#sessionBtn").click()));
+		assert.deepEqual(await list(), ["Sessions", "", 0]);
+
+		// You closed the sheet before the answer came: the list doesn't open by itself.
+		const last = await page.$eval("#sessionsList .row-wrap:not(.current)", (r) => r.dataset.agent);
+		await page.evaluate((r) => {
+			document.querySelector(`${r} .row-more`).click();
+			live.inSheet("Close session").click();
+			document.querySelector(".sheet-close").click();
+		}, row(last));
+		await page.waitForFunction((a) => !window.PiMobile.S.agents.has(a), {}, last);
+		assert.equal(await page.$eval("#sheet", (s) => s.hidden), true);
+	},
+
 	/** Closing the session on screen opens the idle one that was active last, wherever it is in the list, but not one that is closing too. */
 	async leaving({ page, say }) {
 		page.on("dialog", (d) => d.accept());
