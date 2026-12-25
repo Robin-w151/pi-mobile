@@ -8,7 +8,7 @@ import { byUrgency, urgency, withoutQuestion, withQuestion } from "../web/src/li
 const info = (agent: string, more: Partial<AgentInfo> = {}): AgentInfo => ({ agent, pid: 1, sessionId: "s", name: agent, cwd: "/tmp", status: "idle", ...more });
 const ask = (id: string): Prompt => ({ id, kind: "confirm", title: "?" });
 
-test("sessions that need you come first, then working ones, else as they came", () => {
+test("sessions that need you come first, then working ones, else as they came when nothing says which is more recent", () => {
 	const list = [info("idle"), info("works", { status: "working" }), info("waits", { status: "waiting" }), info("compacts", { compacting: { since: 0, reason: "manual" } }), info("asks", { status: "working" })];
 	const questions = new Map([
 		["asks", withQuestion(undefined, ask("1"))],
