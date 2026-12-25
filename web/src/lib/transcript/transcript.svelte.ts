@@ -199,10 +199,10 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (this.list.isEmpty) this.empty = { kind: "new" };
 		} catch (e: any) {
 			if (e instanceof Unauthorized) return; // the connection's `revoked` handles it
-			if (this.view !== view) return;
 			// The connection dropped meanwhile, e.g. the pi that served it was closed and another one takes over: its
-			// hello loads this again.
-			if (online && !this.connection.reachable(agent)) return;
+			// hello loads this again. Not when the computer answered with an error.
+			const dropped = online && !e.answered && (await this.connection.dropped(agent));
+			if (dropped || this.view !== view) return;
 			this.empty = { kind: "failed", message: e.message };
 		}
 	};

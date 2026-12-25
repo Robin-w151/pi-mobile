@@ -15,7 +15,9 @@ A pi extension: an end-to-end encrypted hub inside pi plus a phone web app (`web
 `.github/workflows/ci.yml` runs on pull requests and on pushes to `main`. To run the same checks locally, build once, then start the rest directly, so nothing rebuilds `web/build/` under them:
 
 - Job `check`: `npm ci`, `npm run build`, `npm run typecheck`, `npm run check`, `npm test --ignore-scripts` (skips the build in `pretest`).
-- Job `shots`: `npm ci`, `npm run build`, `node test/ui/shots.mjs --only app,pairing --theme dark --width 390`, `node test/ui/live.mjs`, `node --experimental-strip-types --no-warnings test/ui/sw.mjs`. The PNGs and `report.json` are the run's `shots` download, also when it fails.
+- Job `screenshots`, once per half: `npm ci`, `npm run build`, `node test/ui/shots.mjs --theme dark --width 390` with `--only app,pairing` or `--only messages`. The PNGs and `report.json` are the run's downloads `shots-app` and `shots-messages`, also when it fails.
+- Job `live`: `npm ci`, `npm run build`, `node test/ui/live.mjs`, `node --experimental-strip-types --no-warnings test/ui/sw.mjs`.
+- Job `shots` runs nothing: it passes when `screenshots` and `live` do. The protection of `main` requires `check` and `shots`, so add a new browser job to its `needs` and its condition.
 - Pin every action to a full commit SHA with its version in a comment: the repository rejects tags.
 
 ## Testing

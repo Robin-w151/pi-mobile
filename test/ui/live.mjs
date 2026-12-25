@@ -847,6 +847,23 @@ const scenarios = {
 
 	/** The connection drops while a session loads, as when the pi that serves the app is closed: no error, it loads once it is back. */
 	async dropping({ page, say, open, errors, box }) {
+		// The end of a computer's event stream is noticed `late` ms after a request to it failed: either may come first.
+		await page.evaluate(() => {
+			window.late = 300;
+			const { fetch } = window;
+			window.fetch = async (url, o) => {
+				const res = await fetch(url, o);
+				if (!String(url).includes("/api/stream") || !res.body) return res;
+				const reader = res.body.getReader();
+				const wait = () => new Promise((r) => setTimeout(r, late));
+				const read = () =>
+					reader.read().then(
+						async (part) => (part.done && (await wait()), part),
+						async (e) => (await wait(), Promise.reject(e)),
+					);
+				return { ok: res.ok, status: res.status, body: { getReader: () => ({ read }) } };
+			};
+		});
 		say("box");
 		await page.waitForFunction(() => live.inSheet("Add"));
 		await page.evaluate(() => live.inSheet("Add").click());
@@ -868,6 +885,7 @@ const scenarios = {
 		assert.equal(await page.evaluate(() => failed), false);
 
 		// It is back, but asking it for its sessions fails: that is said, with a way to try again.
+		await page.evaluate(() => (window.late = 0));
 		await open("f-web");
 		say("slow");
 		await sleep(200);

@@ -68,6 +68,8 @@ export interface ConnectionStoreInterface {
 	agentsOf: (id: string) => string[];
 	/** Whether a session's computer can be reached, as far as the phone knows. */
 	reachable: (agent: string) => boolean;
+	/** After a request to it failed: whether its computer's connection dropped. That may show a moment after the request. */
+	dropped: (agent: string) => Promise<boolean>;
 
 	/** Asks a session. */
 	call: (m: string, p?: unknown, agent?: string | null) => Promise<any>;
@@ -97,6 +99,9 @@ export interface ConnectionStoreInterface {
 	/** Calls `listener` for the computers' events, in the order listeners were added. Returns how to stop. */
 	listen: (listener: ConnectionListener) => () => void;
 }
+
+/** How long after a request failed its computer's event stream may still seem to be there. */
+const DROP_MS = 1000;
 
 class ConnectionStore implements ConnectionStoreInterface {
 	/** Counts the fleet's changes: its own state is plain, so whoever reads it here reads this too. */
@@ -149,6 +154,19 @@ class ConnectionStore implements ConnectionStoreInterface {
 	reachable = (agent: string): boolean => {
 		const id = this.machineOf(agent);
 		return !id || this.state(id) === MachineState.Online || this.state(id) === MachineState.Connecting;
+	};
+
+	dropped = (agent: string): Promise<boolean> => {
+		if (!this.reachable(agent)) return Promise.resolve(true);
+		return new Promise((resolve) => {
+			const end = (dropped: boolean): void => {
+				clearTimeout(timer);
+				stop();
+				resolve(dropped);
+			};
+			const timer = setTimeout(end, DROP_MS, false);
+			const stop = this.listen({ state: () => !this.reachable(agent) && end(true) });
+		});
 	};
 
 	call = (m: string, p?: unknown, agent: string | null = this.onScreen): Promise<any> => this.fleet.call(agent, m, p || {});
