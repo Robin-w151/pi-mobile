@@ -4,7 +4,7 @@
 import type { AgentInfo } from "../../../../../src/protocol.ts";
 
 export const Sort = {
-	/** Needs you → Working → Idle. */
+	/** Needs you → Working → Idle, each as `byUrgency` sorts it: the most recent first. */
 	Status: "status",
 	Recent: "recent",
 	Name: "name",
@@ -31,7 +31,7 @@ export interface SessionGroup {
 
 const byName = (a: AgentInfo, b: AgentInfo) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
 
-/** The sessions as the list shows them, without empty groups. */
+/** The sessions as the list shows them, without empty groups. By status, each group keeps the order of `infos`. */
 export function sessionGroups(infos: readonly AgentInfo[], sort: Sort, urgency: (info: AgentInfo) => 0 | 1 | 2): SessionGroup[] {
 	const groups =
 		sort === Sort.Status

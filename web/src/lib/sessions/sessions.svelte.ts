@@ -36,7 +36,7 @@ export interface SessionsStoreInterface {
 	readonly session: Readonly<AgentInfo> | undefined;
 	/** Its questions, oldest first. */
 	readonly questions: ReadonlyArray<Prompt>;
-	/** The sessions on computers that can be reached, those that need you first. */
+	/** The sessions on computers that can be reached, those that need you first, then the most recent. */
 	readonly sorted: ReadonlyArray<Readonly<AgentInfo>>;
 	/** Those of them that need you and aren't on screen. */
 	readonly elsewhere: ReadonlyArray<Readonly<AgentInfo>>;
@@ -60,7 +60,7 @@ export interface SessionsStoreInterface {
 	remember: (agent: string) => void;
 	/** Puts the remembered session on screen. */
 	restore: () => void;
-	/** Puts the remembered session on screen if there is one, else the first that needs you. */
+	/** Puts the remembered session on screen if there is one, else the first of `sorted` that this phone isn't closing. */
 	pick: () => void;
 	/** Waits for a session to come back; calls `gone` if it doesn't. */
 	waitFor: (agent: string, gone: () => void) => void;
@@ -133,7 +133,9 @@ class SessionsStore implements SessionsStoreInterface {
 	restore = (): void => this.show(store.get(AGENT_KEY));
 	pick = (): void => {
 		const saved = store.get(AGENT_KEY);
-		this.show(saved && this.agents.has(saved) ? saved : (this.sorted[0]?.agent ?? null));
+		if (saved && this.agents.has(saved)) return this.show(saved);
+		const next = this.sorted.find((a) => !this.closing.has(a.agent)) ?? this.sorted[0];
+		this.show(next?.agent ?? null);
 	};
 
 	waitFor = (agent: string, gone: () => void): void => {

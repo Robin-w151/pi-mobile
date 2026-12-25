@@ -965,6 +965,49 @@ const scenarios = {
 		assert.equal(await sub(), "Reconnecting…");
 	},
 
+	/** Closing the session on screen opens the idle one that was active last, wherever it is in the list, but not one that is closing too. */
+	async leaving({ page, say }) {
+		page.on("dialog", (d) => d.accept());
+		const show = async (agent) => {
+			await page.evaluate((a) => window.PiMobile.openAgent(a), agent);
+			await page.waitForFunction((a) => window.PiMobile.S.view?.agent === a && !window.PiMobile.S.view.loading, {}, agent);
+		};
+		const close = () => page.evaluate(() => live.menu("Close session"));
+		const gone = (...agents) => page.waitForFunction((l) => l.every((a) => !window.PiMobile.S.agents.has(a)), {}, agents);
+		const next = () => page.waitForFunction(() => window.PiMobile.S.view && window.PiMobile.S.agents.has(window.PiMobile.S.view.agent) && window.PiMobile.S.view.agent).then((v) => v.jsonValue());
+
+		// Only idle sessions are left, and the one that was active last (api) is the last to arrive.
+		say("many");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-many6"));
+		for (const agent of ["f-web", "f-infra"]) {
+			await show(agent);
+			await close();
+		}
+		await show("f-many0");
+		say("quit");
+		await gone("f-api", "f-web", "f-infra");
+		say("back");
+		await page.waitForFunction(() => [...window.PiMobile.S.agents.keys()].at(-1) === "f-api");
+		await close();
+		await gone("f-many0");
+		assert.equal(await next(), "f-api", "the one that was active last");
+
+		// auth leaves first, while api, the most recent, is still closing: billing is next, without a stop at api.
+		await show("f-many2");
+		await close();
+		await sleep(300);
+		await show("f-api");
+		await close();
+		await show("f-many2");
+		await page.evaluate(() => {
+			window.names = [];
+			new MutationObserver(() => names.push(document.querySelector("#sessionName").textContent)).observe(document.querySelector("#sessionName"), { childList: true, characterData: true, subtree: true });
+		});
+		await gone("f-many2", "f-api");
+		assert.equal(await next(), "f-many1");
+		assert.ok(!(await page.evaluate(() => names)).includes("api"), "not the one that closes too");
+	},
+
 	/** A session you close that goes on after all: its pi turned out to be the last one, or works on something new. */
 	async staying({ page, say, open }) {
 		page.on("dialog", (d) => d.accept());
