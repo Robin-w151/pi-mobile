@@ -5,12 +5,11 @@
 <script lang="ts">
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
-	import { copyText } from "../shared/clipboard.ts";
 	import Icon from "../shared/icon/Icon.svelte";
 	import { doc } from "../shared/markdown/md.ts";
 	import Markdown from "../shared/markdown/Markdown.svelte";
 	import { getSheetStore } from "../shared/sheet/sheet.svelte.ts";
-	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
+	import Actions from "./Actions.svelte";
 	import Contents from "./Contents.svelte";
 	import { followSession } from "./follow.svelte.ts";
 	import { openDocuments } from "./open.ts";
@@ -20,7 +19,6 @@
 	// svelte-ignore state_referenced_locally (one sheet shows one document)
 	const { agent } = reader;
 
-	const toasts = getToastsStore();
 	const stores = { sheets: getSheetStore(), connection: getConnectionStore(), sessions: getSessionsStore() };
 
 	let body: HTMLElement;
@@ -69,7 +67,6 @@
 </div>
 <div class="doc-actions">
 	<Contents {text} body={() => body} cover={() => (reader.next ? fresh.offsetTop + fresh.offsetHeight : 0)} />
-	<button class="pill" onclick={() => openDocuments(stores, agent)}><Icon name="file" class="sm" />All documents</button>
-	<button class="pill only-icon" aria-label="Copy" hidden={text === undefined || !navigator.clipboard} onclick={() => copyText(text ?? "", toasts)}><Icon name="copy" class="md" /></button>
 	<button class="pill" hidden={!reader.canRetry} onclick={again}>Try again</button>
+	<Actions shown={reader.shown} onall={() => openDocuments(stores, agent)} />
 </div>

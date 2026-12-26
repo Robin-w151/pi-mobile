@@ -13,7 +13,9 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import puppeteer from "puppeteer-core";
@@ -1634,6 +1636,61 @@ const scenarios = {
 		await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent === "This session is no longer shared.");
 		assert.ok(Math.abs((await y()) - before) <= 1, "its session left");
 		assert.equal(await same(), true);
+	},
+
+	/** An open document's ⋯: its rows act on the text you read, also when pi changes it under the open popover. */
+	async documentActions({ page, say }) {
+		const dir = mkdtempSync(join(tmpdir(), "pi-mobile-download-"));
+		try {
+			const cdp = await page.createCDPSession();
+			await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir });
+			await page.evaluate(() => {
+				window.copied = [];
+				navigator.clipboard.writeText = async (text) => void copied.push(text);
+				document.querySelector(".tool-open").click();
+			});
+			await page.waitForSelector(".doc-body table");
+			const open = async () => {
+				await page.evaluate(() => (document.querySelector(".doc-more").focus(), document.querySelector(".doc-more").click()));
+				await page.waitForSelector("#docActions[data-open]");
+			};
+			const choose = (words) => page.evaluate((w) => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes(w)).click(), words);
+			const closed = () => page.evaluate(() => [!document.querySelector("#docActions[data-open]"), document.activeElement.className.includes("doc-more"), !document.querySelector("#sheet").hidden]);
+			const saved = async (name) => {
+				for (let i = 0; i < 100 && !existsSync(join(dir, name)); i++) await sleep(50);
+				return readFileSync(join(dir, name), "utf8");
+			};
+
+			await open();
+			say("doc");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			assert.ok(await page.$("#docActions[data-open]"), "stays open while pi edits the document");
+			await choose("Copy to clipboard");
+			assert.deepEqual(await closed(), [true, true, true]);
+			await open();
+			await choose("Download file");
+			assert.deepEqual(await closed(), [true, true, true]);
+			const file = await saved("rounding.md");
+			assert.match(file, /^---\nstatus: draft\n[^]*# Round totals once/);
+			assert.deepEqual(await page.evaluate(() => copied), [file], "both are the text on screen");
+
+			rmSync(join(dir, "rounding.md"));
+			await page.evaluate(() => document.querySelector(".doc-fresh").click());
+			await open();
+			await choose("Download file");
+			assert.notEqual(await saved("rounding.md"), file, "the latest, once it is shown");
+
+			say("quit");
+			await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent === "This session is no longer shared.");
+			await open();
+			await choose("Copy to clipboard");
+			assert.equal(await page.evaluate(() => copied.length), 2, "also when the session has left");
+			await open();
+			await choose("All documents");
+			assert.equal(await page.evaluate(() => live.title()), "Documents");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
 	},
 
 	/** Cite follows the selected text, and gives way to a sheet. */

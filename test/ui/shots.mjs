@@ -579,6 +579,26 @@ async function session(theme, width, flow) {
 					tocOutside.rows || !tocOutside.open || tocToggled.rows || tocToggled.expanded !== "false"
 				)
 					throw new Error(`document contents: ${JSON.stringify(report.checks[`${tag} document contents`])}`);
+				// The other actions: a popover from the ⋯ button, inside the screen.
+				const menu = () =>
+					page.evaluate(() => {
+						const list = document.querySelector("#docActions[data-open]");
+						const box = list?.getBoundingClientRect();
+						return {
+							rows: [...(list?.querySelectorAll(".row") ?? [])].map((r) => r.textContent).join(),
+							inside: !!box && box.left >= 0 && box.right <= innerWidth && box.bottom <= document.querySelector(".doc-more").getBoundingClientRect().top,
+							focus: document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent,
+							sheet: !document.querySelector("#sheet").hidden,
+						};
+					});
+				await tap(".doc-more");
+				const actions = await menu();
+				await shot("10a2c-document-actions");
+				await page.keyboard.press("Escape");
+				const escaped = await menu();
+				report.checks[`${tag} document actions`] = { actions, escaped };
+				if (!/^All documents,(Copy to clipboard,)?Download file$/.test(actions.rows) || !actions.inside || actions.focus !== "All documents" || escaped.rows || !escaped.sheet || escaped.focus !== "Document actions")
+					throw new Error(`document actions: ${JSON.stringify({ actions, escaped })}`);
 				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 260));
 				const reading = await look();
 				// pi edits the document while Contents is open: the list stays, and a heading chosen there lands
@@ -608,7 +628,8 @@ async function session(theme, width, flow) {
 				await say("doc delete");
 				await sleep(1200);
 				const gone = await look();
-				await tap(".doc-actions .pill", "All documents");
+				await tap(".doc-more");
+				await tap("#docActions .row", "All documents");
 				await sleep(300);
 				await shot("10a5-documents");
 				const rows = await page.evaluate(() => [...document.querySelectorAll(".documents .row")].map((r) => [r.querySelector(".title").textContent, r.querySelector(".sub").textContent]));
@@ -1245,6 +1266,36 @@ async function session(theme, width, flow) {
 				if (first !== "Second" || second !== "First" || focus.on !== "prevBtn" || !focus.end || !shown.prev || !shown.end || renewed.prev || renewed.end)
 					throw new Error(`stepping back: ${JSON.stringify({ first, second, focus, shown, renewed })}`);
 			});
+			// A document cut to its start: Copy and Download say so. One that can't be read: Try again beside ⋯, which
+			// has only All documents.
+			await step("a document cut short, and one that can't be read", async () => {
+				const look = () =>
+					page.evaluate(() => ({
+						note: document.querySelector(".doc-note:not([hidden])")?.textContent ?? "",
+						rows: [...document.querySelectorAll("#docActions[data-open] .row")].map((r) => [...r.querySelectorAll(".title, .sub")].map((e) => e.textContent).join(": ")).join(),
+						bar: [...document.querySelectorAll(".doc-actions .pill:not([hidden])")].map((b) => b.textContent || b.getAttribute("aria-label")).join(),
+						oneRow: new Set([...document.querySelectorAll(".doc-actions .pill:not([hidden])")].map((b) => b.getBoundingClientRect().top)).size === 1,
+					}));
+				const open = async (cmd, note) => {
+					await say(cmd);
+					await tap(".tool-open");
+					await page.waitForFunction((n) => document.querySelector(".doc-note:not([hidden])")?.textContent.includes(n), { timeout: 10000 }, note);
+					await tap(".doc-more");
+					return look();
+				};
+				const cut = await open("doc long", "Only the start");
+				await shot("15h1-document-cut");
+				await closeSheet();
+				const broken = await open("doc broken", "not a file");
+				await shot("15h2-document-broken");
+				await closeSheet();
+				report.checks[`${tag} a document cut short, and one that can't be read`] = { cut, broken };
+				if (
+					!/^All documents,(Copy to clipboard: Only the start,)?Download file: Only the start$/.test(cut.rows) || cut.bar !== "Contents,Document actions" || !cut.oneRow ||
+					broken.rows !== "All documents" || broken.bar !== "Try again,Document actions" || !broken.oneRow
+				)
+					throw new Error(JSON.stringify({ cut, broken }));
+			});
 			// An open document, then pi starts a new session under it: the text stays and the sheet says so.
 			await step("a document whose session is left", async () => {
 				await say("doc");
@@ -1257,7 +1308,8 @@ async function session(theme, width, flow) {
 					heading: document.querySelector(".doc-body h1")?.textContent,
 				}));
 				await shot("15i-document-left");
-				await tap(".doc-actions .pill", "All documents");
+				await tap(".doc-more");
+				await tap("#docActions .row", "All documents");
 				await sleep(300);
 				const empty = await page.evaluate(() => document.querySelector(".sheet-panel .note:not([hidden])")?.textContent);
 				await shot("15j-no-documents");
