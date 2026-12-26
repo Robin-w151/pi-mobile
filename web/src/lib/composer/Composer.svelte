@@ -7,6 +7,7 @@
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 	import Attachments from "../shared/attachments/Attachments.svelte";
+	import { pastedFiles } from "../shared/attachments/files.ts";
 	import Icon from "../shared/icon/Icon.svelte";
 	import DictationBar from "../voice/dictation/DictationBar.svelte";
 	import Mic from "../voice/dictation/Mic.svelte";
@@ -70,10 +71,8 @@
 		}
 	}
 	function onpaste(e: ClipboardEvent) {
-		const pasted = [...(e.clipboardData?.files ?? [])];
-		if (!pasted.length) return;
-		e.preventDefault();
-		if (!composer.sending) composer.attachments.add(pasted);
+		const pasted = pastedFiles(e);
+		if (pasted.length && !composer.sending) composer.attachments.add(pasted);
 	}
 	/** Picked files. Not `onchange`, for the reason `attach` in composer.svelte.ts gives. */
 	function picked(input: HTMLInputElement) {

@@ -1402,7 +1402,31 @@ const scenarios = {
 		assert.equal(await focus(), "Remove a.bin");
 		await page.keyboard.press("Enter");
 		assert.equal(await focus(), "Add image or file");
+
+		// A pasted image is attached, here as in the composer; pasted text is left to the browser.
+		const paste = (sel, image) =>
+			page.evaluate(
+				async ([sel, image]) => {
+					const clipboardData = new DataTransfer();
+					if (image) {
+						const c = Object.assign(document.createElement("canvas"), { width: 4, height: 4 });
+						c.getContext("2d").fillRect(0, 0, 4, 4);
+						clipboardData.items.add(new File([await new Promise((r) => c.toBlob(r))], "image.png", { type: "image/png" }));
+					} else clipboardData.setData("text/plain", "words");
+					// False once the app has taken the paste.
+					return document.querySelector(sel).dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+				},
+				[sel, image],
+			);
+		assert.equal(await paste("#sheetBody textarea", false), true);
+		assert.equal(await paste("#sheetBody textarea", true), false);
+		await page.waitForSelector("#sheetBody .att img[alt='Attached image']");
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 1, false]);
+		assert.equal(await page.$$eval("#attachments .att", (l) => l.length), 0, "it belongs to the edit");
 		await page.tap(".sheet-close");
+		assert.equal(await paste("#input", true), false);
+		await page.waitForSelector("#attachments .att img[alt='Attached image']");
+		await page.evaluate(() => document.querySelector("#attachments .att-x").click());
 
 		// Closed while a file you added is still being read: pi doesn't go back.
 		await edit();

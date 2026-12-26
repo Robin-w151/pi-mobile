@@ -43,6 +43,13 @@ export function fileSize(n: number): string {
 	return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** The files in a paste, an image from the clipboard say, which then doesn't end up in the text field too. */
+export function pastedFiles(e: ClipboardEvent): File[] {
+	const files = [...(e.clipboardData?.files ?? [])];
+	if (files.length) e.preventDefault();
+	return files;
+}
+
 /** Where what was read goes. */
 export interface Destination {
 	/** What is attached by now. */

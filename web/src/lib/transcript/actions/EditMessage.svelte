@@ -4,7 +4,7 @@
 	import { getSessionsStore } from "../../sessions/sessions.svelte.ts";
 	import { AttachmentList } from "../../shared/attachments/attachments.svelte.ts";
 	import Attachments from "../../shared/attachments/Attachments.svelte";
-	import type { OwnAttachment } from "../../shared/attachments/files.ts";
+	import { type OwnAttachment, pastedFiles } from "../../shared/attachments/files.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
 	import Field from "../../shared/sheet/Field.svelte";
 	import type { OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
@@ -49,6 +49,11 @@
 		attachments.add([...(picker.files ?? [])]);
 		picker.value = "";
 	}
+	function onpaste(e: ClipboardEvent) {
+		const pasted = pastedFiles(e);
+		// Once pi goes back, what is sent is settled.
+		if (pasted.length && !going) attachments.add(pasted);
+	}
 	async function send() {
 		going = true;
 		// A file picked a moment ago may still be read: it goes with the message.
@@ -59,7 +64,7 @@
 	}
 </script>
 
-<Field label="Message"><textarea rows={Math.min(8, Math.max(3, words.split("\n").length + 1))} bind:value={text} {@attach cursorAtEnd}></textarea></Field>
+<Field label="Message"><textarea rows={Math.min(8, Math.max(3, words.split("\n").length + 1))} bind:value={text} {onpaste} {@attach cursorAtEnd}></textarea></Field>
 <Attachments {attachments} class="edit-atts" next={() => add} />
 <button bind:this={add} class="pill att-add" type="button" onclick={() => picker.click()}><Icon name="plus" class="sm" />Add image or file</button>
 <input bind:this={picker} type="file" multiple hidden onchange={picked} />
