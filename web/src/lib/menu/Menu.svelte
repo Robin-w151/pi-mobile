@@ -133,11 +133,13 @@
 			{#snippet trail()}<span class="switch"></span>{/snippet}
 		</Row>
 	{/if}
-	{#if sessions.current}<Row lead="compact" title="Compact context" sub="Summarise older messages to free context" onclick={compact} />{/if}
 	{#if documents}<Row lead="file" title="Documents" sub="Markdown files pi wrote in this session" onclick={() => sessions.current && openDocuments(stores, sessions.current)} />{/if}
+	{#if info}
+		<Row lead="pencil" title="Rename session" sub={info.name} onclick={() => openSession(stores, info.agent, () => openMenu(stores))} />
+	{/if}
+	{#if sessions.current}<Row lead="compact" title="Compact context" sub="Summarise older messages to free context" onclick={compact} />{/if}
 	<Row lead="refresh" title="Reload transcript" onclick={reload} />
 	{#if info && closing}
-		<Row lead="pencil" title="Rename session" sub={info.name} onclick={() => openSession(stores, info.agent, () => openMenu(stores))} />
 		<Row lead={closing.icon} title={closing.label} sub={closing.short} cls="danger" disabled={sessions.closing.has(info.agent)} onclick={() => closeSession(info.agent, stores, sheet.close)} />
 	{/if}
 </Group>
