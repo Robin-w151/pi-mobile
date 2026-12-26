@@ -699,6 +699,9 @@ async function session(theme, width, flow) {
 			await step("new-session", async () => {
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .btn", "New session");
+				// Focusing the folder would bring up the keyboard over the sheet.
+				const focused = await page.evaluate(() => document.activeElement?.id);
+				if (focused !== "sheetTitle") throw new Error(`New session opened with the focus on ${focused || "something else"}, not its title`);
 				await shot("12-new-session");
 				await closeSheet();
 				await openPicker();

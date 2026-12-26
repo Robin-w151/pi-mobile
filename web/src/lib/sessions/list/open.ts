@@ -60,5 +60,10 @@ export function openNewSession({ sheets, connection, sessions }: Stores, machine
 	const able = new Set([...sessions.agents.values()].filter((a) => a.herdr && connection.reachable(a.agent)).map((a) => connection.machineOf(a.agent)));
 	const target = [machine, connection.machineOf(sessions.current), ...able].find((id) => able.has(id)) ?? machine;
 	const where = () => connection.get(target)?.name || "your computer";
-	sheets.open(NewSession, { machine: target, where, typed: prompt }, { title: "New session", subtitle: () => `Starts pi in a new herdr tab on ${where()}` });
+	sheets.open(NewSession, { machine: target, where, typed: prompt }, {
+		title: "New session",
+		subtitle: () => `Starts pi in a new herdr tab on ${where()}`,
+		// Not the folder: it is filled in already, and focusing it would bring up the keyboard over Start pi.
+		focusTitle: true,
+	});
 }
