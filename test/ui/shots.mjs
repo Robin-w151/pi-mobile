@@ -579,6 +579,26 @@ async function session(theme, width, flow) {
 					tocOutside.rows || !tocOutside.open || tocToggled.rows || tocToggled.expanded !== "false"
 				)
 					throw new Error(`document contents: ${JSON.stringify(report.checks[`${tag} document contents`])}`);
+				// The other actions: a popover from the ⋯ button, inside the screen.
+				const menu = () =>
+					page.evaluate(() => {
+						const list = document.querySelector("#docActions[data-open]");
+						const box = list?.getBoundingClientRect();
+						return {
+							rows: [...(list?.querySelectorAll(".row") ?? [])].map((r) => r.textContent).join(),
+							inside: !!box && box.left >= 0 && box.right <= innerWidth && box.bottom <= document.querySelector(".doc-more").getBoundingClientRect().top,
+							focus: document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent,
+							sheet: !document.querySelector("#sheet").hidden,
+						};
+					});
+				await tap(".doc-more");
+				const actions = await menu();
+				await shot("10a2c-document-actions");
+				await page.keyboard.press("Escape");
+				const escaped = await menu();
+				report.checks[`${tag} document actions`] = { actions, escaped };
+				if (!/^All documents,(Copy to clipboard,)?Download file$/.test(actions.rows) || !actions.inside || actions.focus !== "All documents" || escaped.rows || !escaped.sheet || escaped.focus !== "Document actions")
+					throw new Error(`document actions: ${JSON.stringify({ actions, escaped })}`);
 				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 260));
 				const reading = await look();
 				// pi edits the document while Contents is open: the list stays, and a heading chosen there lands
@@ -608,7 +628,8 @@ async function session(theme, width, flow) {
 				await say("doc delete");
 				await sleep(1200);
 				const gone = await look();
-				await tap(".doc-actions .pill", "All documents");
+				await tap(".doc-more");
+				await tap("#docActions .row", "All documents");
 				await sleep(300);
 				await shot("10a5-documents");
 				const rows = await page.evaluate(() => [...document.querySelectorAll(".documents .row")].map((r) => [r.querySelector(".title").textContent, r.querySelector(".sub").textContent]));
@@ -1257,7 +1278,8 @@ async function session(theme, width, flow) {
 					heading: document.querySelector(".doc-body h1")?.textContent,
 				}));
 				await shot("15i-document-left");
-				await tap(".doc-actions .pill", "All documents");
+				await tap(".doc-more");
+				await tap("#docActions .row", "All documents");
 				await sleep(300);
 				const empty = await page.evaluate(() => document.querySelector(".sheet-panel .note:not([hidden])")?.textContent);
 				await shot("15j-no-documents");
