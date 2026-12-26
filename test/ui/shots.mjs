@@ -699,6 +699,9 @@ async function session(theme, width, flow) {
 			await step("new-session", async () => {
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .btn", "New session");
+				// Focusing the folder would bring up the keyboard over the sheet.
+				const focused = await page.evaluate(() => document.activeElement?.id);
+				if (focused !== "sheetTitle") throw new Error(`New session opened with the focus on ${focused || "something else"}, not its title`);
 				await shot("12-new-session");
 				await closeSheet();
 				await openPicker();
@@ -1596,6 +1599,9 @@ async function session(theme, width, flow) {
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .btn", "New session");
 				await tap(".sheet-panel .seg button", "hetzner-box");
+				// The focus stays on the computer you chose: in the folder it would bring up the keyboard.
+				const focused = await page.evaluate(() => document.activeElement?.closest(".seg") && document.activeElement.textContent);
+				if (focused !== "hetzner-box") throw new Error(`changing the computer left the focus on ${focused || "something else"}`);
 				await shot("m9-new-session-box");
 				const offered = await page.evaluate(() => ({
 					picked: document.querySelector('.sheet-panel .seg button[aria-pressed="true"]')?.textContent,
