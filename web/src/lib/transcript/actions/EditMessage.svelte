@@ -4,7 +4,7 @@
 	import { getSessionsStore } from "../../sessions/sessions.svelte.ts";
 	import { AttachmentList } from "../../shared/attachments/attachments.svelte.ts";
 	import Attachments from "../../shared/attachments/Attachments.svelte";
-	import { type OwnAttachment, pastedFiles } from "../../shared/attachments/files.ts";
+	import { type OwnAttachment, takePastedFiles } from "../../shared/attachments/files.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
 	import Field from "../../shared/sheet/Field.svelte";
 	import type { OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
@@ -34,7 +34,7 @@
 
 	let picker: HTMLInputElement;
 	let add: HTMLButtonElement;
-	/** pi goes back. That the message leaves the session then is expected. */
+	/** pi goes back. That the message leaves the session then is expected. What is being sent holds still, as in the composer. */
 	let going = $state(false);
 	// svelte-ignore state_referenced_locally
 	const whyNot = whyNotRedo(item, agent);
@@ -50,8 +50,7 @@
 		picker.value = "";
 	}
 	function onpaste(e: ClipboardEvent) {
-		const pasted = pastedFiles(e);
-		// Once pi goes back, what is sent is settled.
+		const pasted = takePastedFiles(e);
 		if (pasted.length && !going) attachments.add(pasted);
 	}
 	async function send() {
@@ -64,9 +63,9 @@
 	}
 </script>
 
-<Field label="Message"><textarea rows={Math.min(8, Math.max(3, words.split("\n").length + 1))} bind:value={text} {onpaste} {@attach cursorAtEnd}></textarea></Field>
-<Attachments {attachments} class="edit-atts" next={() => add} />
-<button bind:this={add} class="pill att-add" type="button" onclick={() => picker.click()}><Icon name="plus" class="sm" />Add image or file</button>
+<Field label="Message"><textarea rows={Math.min(8, Math.max(3, words.split("\n").length + 1))} bind:value={text} readonly={going} {onpaste} {@attach cursorAtEnd}></textarea></Field>
+<Attachments {attachments} disabled={going} class="edit-atts" next={() => add} />
+<button bind:this={add} class="pill att-add" type="button" disabled={going} onclick={() => picker.click()}><Icon name="plus" class="sm" />Add image or file</button>
 <input bind:this={picker} type="file" multiple hidden onchange={picked} />
 <p class="note sheet-gone" role="status" hidden={!why}>{why}</p>
 <button class={["btn primary", { going }]} disabled={going || empty || !!why} onclick={send}>

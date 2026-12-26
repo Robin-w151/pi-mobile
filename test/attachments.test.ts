@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ATTACHED_FILE_MAX, ATTACHED_TOTAL_MAX } from "../src/protocol.ts";
-import { type Attachment, attachedBytes, FILE_MAX, FILES_TOTAL_MAX, fileSize, type ImageAttachment, readFiles } from "../web/src/lib/shared/attachments/files.ts";
+import { type Attachment, attachedBytes, FILE_MAX, FILES_TOTAL_MAX, fileSize, type ImageAttachment, readFiles, takePastedFiles } from "../web/src/lib/shared/attachments/files.ts";
 
 const MB = 1024 * 1024;
 const file = (name: string, size: number, type = "application/pdf") => ({ name, size, type }) as File;
@@ -66,3 +66,19 @@ test("an image the browser can't draw goes as a file; one that can't be read is 
 });
 
 test("sizes in words", () => assert.deepEqual([0, 1023, 1024, 1.5 * MB].map(fileSize), ["0 B", "1023 B", "1 KB", "1.5 MB"]));
+
+test("a paste: files are taken, unless there is text with them", () => {
+	const png = file("image.png", 1, "image/png");
+	const paste = (text: string, files: File[]) => {
+		let taken = false;
+		const clipboardData = { files, getData: () => text } as unknown as DataTransfer;
+		return [takePastedFiles({ clipboardData, preventDefault: () => (taken = true) }).length, taken];
+	};
+	assert.deepEqual(paste("", [png]), [1, true]);
+	assert.deepEqual(paste("https://example.com/cat.png\n", [png]), [1, true], "a copied image with its address");
+	assert.deepEqual(paste("my report.pdf\nb.txt", [file("my report.pdf", 1), file("b.txt", 1)]), [2, true], "copied files with their names");
+	assert.deepEqual(paste("Total\t42", [png]), [0, false], "cells with their picture");
+	assert.deepEqual(paste("words", []), [0, false]);
+	assert.deepEqual(paste("https://example.com", []), [0, false]);
+	assert.equal(takePastedFiles({ clipboardData: null, preventDefault: () => assert.fail() }).length, 0);
+});

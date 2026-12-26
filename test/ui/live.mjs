@@ -1428,6 +1428,26 @@ const scenarios = {
 		await page.waitForSelector("#attachments .att img[alt='Attached image']");
 		await page.evaluate(() => document.querySelector("#attachments .att-x").click());
 
+		// It goes with the edit, which holds still on its way.
+		await openSheet();
+		await row("Edit and redo");
+		await paste("#sheetBody textarea", true);
+		await page.waitForSelector("#sheetBody .att");
+		await page.tap("#sheetBody .btn.primary");
+		await page.waitForSelector("#sheetBody .btn.primary.going");
+		assert.equal(await paste("#sheetBody textarea", true), false);
+		await sleep(300); // long enough to read an image
+		assert.deepEqual(
+			await page.evaluate(() => [document.querySelector("#sheetBody textarea").readOnly, ...[...document.querySelectorAll("#sheetBody :is(.att-x, .att-add)")].map((b) => b.disabled)]),
+			[true, true, true],
+		);
+		await page.waitForFunction(() => document.querySelector("#sheet").hidden);
+		assert.match(heard(), /^redo f-api "Check the rounding" images=1 files=$/m);
+		await page.waitForFunction(() => [...document.querySelectorAll("#transcript .msg.user")].at(-1)?.querySelector(".thumb"));
+		// The rest is about a message of only words.
+		await send("Check the sums");
+		await send("Check the rounding");
+
 		// Closed while a file you added is still being read: pi doesn't go back.
 		await edit();
 		await page.evaluate(() => {
@@ -1447,7 +1467,7 @@ const scenarios = {
 		await page.evaluate(() => document.querySelector(".sheet-close").click());
 		await page.evaluate(() => finishReading());
 		await sleep(500);
-		assert.equal(redos(), 1);
+		assert.equal(redos(), 2);
 
 		await edit();
 		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, false]);
