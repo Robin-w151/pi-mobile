@@ -69,13 +69,16 @@ Colour never carries meaning alone: a word, an icon or a sound says the same thi
 
 ### 2.4 Shape and elevation
 
+There are two corner radii, the larger twice the smaller. Don't add a third (`test/radii.test.ts` checks this):
+
 | Token | Size | Used for |
 |---|---|---|
-| `--r-s` | 8 | Small inner pieces: tool icon tiles, code inside a card |
-| `--r-m` | 12 | Buttons, rows, inputs, tool rows, the attention bar |
-| `--r-l` | 18 | Cards and groups: `.prompt`, `.group`, `.suggest`, the dictation strip |
-| `--r-xl` | 24 | Sheets and the composer |
-| `999px` | full | Pills: `.pill`, `.seg`, `.chips`, `.model-btn`, toasts |
+| `--r-s` | 10 | Controls and what sits in the page or a card: buttons (`.btn`, `.pill`, `.stop-btn`, `.model-btn`), `.seg`, `.chips`, inputs, rows, tool rows and their icon tiles, code, tables, images, the attention bar |
+| `--r-l` | 20 | What holds other things or floats: sheets, the composer, `.prompt`, `.group`, `.suggest`, the draft, the dictation strip, your messages, toasts, the connection chip |
+
+- **Inside a padded control,** subtract the padding, so the two curves run parallel: the selected part of a `.seg` is `calc(var(--r-s) - 3px)`.
+- **Marks as small as text** (inline code, a task's checkbox) take `calc(var(--r-s) / 2)`: the whole radius would make them round.
+- **Round things are round,** not cornered: `50%` for dots, spinners and round icon buttons, `999px` for the switch, the count badge, the sheet's grip and progress bars. A button with words is never a pill, even though its class is called `.pill`.
 
 There are two levels of elevation:
 - `--shadow-1` for things resting on the page: the composer, the selected segment, the onboarding card.
@@ -116,7 +119,7 @@ Current set: `chev-down chev-right more plus arrow-up arrow-down stop mic-off mi
 
 ```
 .statusbar-cover solid --bg under the status bar, iOS Home Screen app only (z 5, over the header)
-header#top      session button (dot · name · status line) · model pill · menu
+header#top      session button (dot · name · status line) · model button · menu
 .attention      another session's question (amber bar)        ← under the header
 main#scroller   transcript (.msg.user bubbles, .msg.assistant flush, .tool rows)
 #prompts        pi's question card(s) above the composer      ← what needs you, in the thumb zone
