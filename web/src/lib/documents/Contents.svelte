@@ -1,12 +1,10 @@
 <!--
-	Contents: a button, and over the text the document's headings, with the section being read marked. A tap goes there. A
-	browser without popovers has no Contents.
+	Contents: a button, and over the text the document's headings, with the section being read marked. A tap goes there.
 -->
 <script lang="ts">
 	import { untrack } from "svelte";
 	import Icon from "../shared/icon/Icon.svelte";
 	import { depths } from "../shared/markdown/md.ts";
-	import { HAS_POPOVERS } from "../shared/popover/popover.ts";
 	import Popover from "../shared/popover/Popover.svelte";
 	import Row from "../shared/sheet/Row.svelte";
 
@@ -31,7 +29,7 @@
 	$effect(() => {
 		void text;
 		untrack(() => popover.close());
-		useful = HAS_POPOVERS && headings().length > 1;
+		useful = headings().length > 1;
 	});
 
 	/** The document's own headings, not ones inside a quote or a list. */

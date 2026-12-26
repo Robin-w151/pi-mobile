@@ -1266,6 +1266,36 @@ async function session(theme, width, flow) {
 				if (first !== "Second" || second !== "First" || focus.on !== "prevBtn" || !focus.end || !shown.prev || !shown.end || renewed.prev || renewed.end)
 					throw new Error(`stepping back: ${JSON.stringify({ first, second, focus, shown, renewed })}`);
 			});
+			// A document cut to its start: Copy and Download say so. One that can't be read: Try again beside ⋯, which
+			// has only All documents.
+			await step("a document cut short, and one that can't be read", async () => {
+				const look = () =>
+					page.evaluate(() => ({
+						note: document.querySelector(".doc-note:not([hidden])")?.textContent ?? "",
+						rows: [...document.querySelectorAll("#docActions[data-open] .row")].map((r) => [...r.querySelectorAll(".title, .sub")].map((e) => e.textContent).join(": ")).join(),
+						bar: [...document.querySelectorAll(".doc-actions .pill:not([hidden])")].map((b) => b.textContent || b.getAttribute("aria-label")).join(),
+						oneRow: new Set([...document.querySelectorAll(".doc-actions .pill:not([hidden])")].map((b) => b.getBoundingClientRect().top)).size === 1,
+					}));
+				const open = async (cmd, note) => {
+					await say(cmd);
+					await tap(".tool-open");
+					await page.waitForFunction((n) => document.querySelector(".doc-note:not([hidden])")?.textContent.includes(n), { timeout: 10000 }, note);
+					await tap(".doc-more");
+					return look();
+				};
+				const cut = await open("doc long", "Only the start");
+				await shot("15h1-document-cut");
+				await closeSheet();
+				const broken = await open("doc broken", "not a file");
+				await shot("15h2-document-broken");
+				await closeSheet();
+				report.checks[`${tag} a document cut short, and one that can't be read`] = { cut, broken };
+				if (
+					!/^All documents,(Copy to clipboard: Only the start,)?Download file: Only the start$/.test(cut.rows) || cut.bar !== "Contents,Document actions" || !cut.oneRow ||
+					broken.rows !== "All documents" || broken.bar !== "Try again,Document actions" || !broken.oneRow
+				)
+					throw new Error(JSON.stringify({ cut, broken }));
+			});
 			// An open document, then pi starts a new session under it: the text stays and the sheet says so.
 			await step("a document whose session is left", async () => {
 				await say("doc");

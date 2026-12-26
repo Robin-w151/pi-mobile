@@ -3,7 +3,6 @@
 	import { copyText } from "../shared/clipboard.ts";
 	import { downloadText } from "../shared/download.ts";
 	import Icon from "../shared/icon/Icon.svelte";
-	import { HAS_POPOVERS } from "../shared/popover/popover.ts";
 	import Popover from "../shared/popover/Popover.svelte";
 	import Row from "../shared/sheet/Row.svelte";
 	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
@@ -31,7 +30,7 @@
 	}
 </script>
 
-<Popover bind:this={popover} id="docActions" label="Document actions" buttonLabel="Document actions" buttonCls="only-icon doc-more" end hidden={!HAS_POPOVERS}>
+<Popover bind:this={popover} id="docActions" label="Document actions" buttonLabel="Document actions" buttonCls="only-icon doc-more" end>
 	{#snippet button()}<Icon name="more" class="md" />{/snippet}
 	<Row lead="file" title="All documents" onclick={() => choose(onall)} />
 	{#if shown}
