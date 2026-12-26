@@ -1,5 +1,16 @@
 # @robin-w151/pi-mobile
 
+## 0.9.0
+
+### Minor Changes
+
+- a29c2a7: An open document has a **⋯** button with its actions: All documents, Copy to clipboard and, new, **Download file**, which saves the Markdown file on the phone. Contents stays beside it.
+
+### Patch Changes
+
+- ef405ec: An image or file you paste while editing one of your messages (**Edit and redo**) is attached to it, as in the message box. Text copied with a picture of itself, from Word or Excel say, is pasted as text in both. While an edit is being sent, it can't be changed any more.
+- b6dd70c: Corners are consistent: the phone app now uses two corner radii, a small one for buttons, fields and other controls, and a larger one for sheets, cards, the message box and your messages. Buttons and switches between options that were pills have the small one too.
+
 ## 0.8.2
 
 ### Patch Changes
