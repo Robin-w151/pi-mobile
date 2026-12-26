@@ -1,5 +1,12 @@
 # @robin-w151/pi-mobile
 
+## 0.9.1
+
+### Patch Changes
+
+- 9ca68b1: A computer's sheet lists its sessions by recent activity, the latest first, instead of in no particular order.
+- 29158c7: The menu lists a session's actions in a new order: Web search, Documents, Rename session, Compact context, Reload transcript, Close session.
+
 ## 0.9.0
 
 ### Minor Changes
