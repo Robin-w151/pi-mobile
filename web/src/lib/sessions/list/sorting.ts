@@ -1,5 +1,5 @@
-// The session list's order and search. Who needs you first is in ../rules.ts, which the whole app uses. No runes, so
-// tests can import it.
+// The session list's order and search; a computer's sheet sorts by `byRecency` too. Who needs you first is in
+// ../rules.ts, which the whole app uses. No runes, so tests can import it.
 
 import type { AgentInfo } from "../../../../../src/protocol.ts";
 

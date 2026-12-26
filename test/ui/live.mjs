@@ -1827,14 +1827,13 @@ const scenarios = {
 			await page.evaluate(() => live.inSheet("Add").click());
 			await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
 		};
-		const sheet = () => page.evaluate(() => [live.title(), live.subtitle(), [...document.querySelectorAll("#sheetBody .row .title")].map((t) => t.textContent), live.gone(), live.inSheet("Remove").disabled]);
-		const names = () => page.evaluate(() => [...document.querySelectorAll("#sheetBody .row .title")].map((t) => t.textContent));
+		const sheet = () => page.evaluate(() => [live.title(), live.subtitle(), [...document.querySelectorAll("#sheetBody .row .title")].map((t) => t.textContent), live.gone(), live.inSheet("Remove")?.disabled]);
 		await add("box");
 		await page.evaluate(() => live.menu("MacBook Pro"));
-		assert.deepEqual(await names(), ["web", "api", "infra"], "the most recently active first");
+		assert.deepEqual((await sheet())[2], ["web", "api", "infra"], "the most recently active first");
 		say("work");
 		await page.waitForFunction(() => document.querySelector("#sheetBody .row .title").textContent === "api");
-		assert.deepEqual(await names(), ["api", "web", "infra"], "one that starts to work moves up");
+		assert.deepEqual((await sheet())[2], ["api", "web", "infra"], "one that starts to work moves up");
 		await page.keyboard.press("Escape");
 		await page.evaluate(() => live.menu("hetzner-box"));
 		const online = ["hetzner-box", "Online", ["deploy"], null, false];
