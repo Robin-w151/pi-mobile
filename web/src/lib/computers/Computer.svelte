@@ -4,6 +4,7 @@
 	import type { MachineWithState } from "../connection/fleet.ts";
 	import { getNotificationsStore } from "../notifications/notifications.svelte.ts";
 	import { everySecond } from "../sessions/clock.ts";
+	import { byRecency } from "../sessions/list/sorting.ts";
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 	import { dotState, statusLine } from "../sessions/status.ts";
 	import Icon from "../shared/icon/Icon.svelte";
@@ -39,7 +40,8 @@
 			.agentsOf(id)
 			.filter(connection.reachable)
 			.map((agent) => sessions.agents.get(agent))
-			.filter((info) => info !== undefined),
+			.filter((info) => info !== undefined)
+			.sort(byRecency),
 	);
 
 	/** The lines say for how long pi has worked. */

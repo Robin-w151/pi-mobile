@@ -30,13 +30,15 @@ export interface SessionGroup {
 }
 
 const byName = (a: AgentInfo, b: AgentInfo) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+/** The most recently active first, by name among equals. */
+export const byRecency = (a: AgentInfo, b: AgentInfo): number => (b.active || 0) - (a.active || 0) || byName(a, b);
 
 /** The sessions as the list shows them, without empty groups. By status, each group keeps the order of `infos`. */
 export function sessionGroups(infos: readonly AgentInfo[], sort: Sort, urgency: (info: AgentInfo) => 0 | 1 | 2): SessionGroup[] {
 	const groups =
 		sort === Sort.Status
 			? STATUS_WORDS.map((name, u) => ({ name, sessions: infos.filter((a) => urgency(a) === u) }))
-			: [{ name: "", sessions: [...infos].sort(sort === Sort.Name ? byName : (a, b) => (b.active || 0) - (a.active || 0) || byName(a, b)) }];
+			: [{ name: "", sessions: [...infos].sort(sort === Sort.Name ? byName : byRecency) }];
 	return groups.filter((g) => g.sessions.length);
 }
 

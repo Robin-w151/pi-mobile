@@ -1819,7 +1819,7 @@ const scenarios = {
 		assert.equal(await page.evaluate(() => document.querySelector("#sheet").hidden), true);
 	},
 
-	/** A computer's sheet follows it: away, back, removed on another computer. Then one is removed that doesn't answer. */
+	/** A computer's sheet follows it: its sessions by recent activity, away, back, removed on another computer. Then one is removed that doesn't answer. */
 	async computers({ page, say, errors }) {
 		const add = async (cmd) => {
 			say(cmd);
@@ -1828,7 +1828,14 @@ const scenarios = {
 			await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
 		};
 		const sheet = () => page.evaluate(() => [live.title(), live.subtitle(), [...document.querySelectorAll("#sheetBody .row .title")].map((t) => t.textContent), live.gone(), live.inSheet("Remove").disabled]);
+		const names = () => page.evaluate(() => [...document.querySelectorAll("#sheetBody .row .title")].map((t) => t.textContent));
 		await add("box");
+		await page.evaluate(() => live.menu("MacBook Pro"));
+		assert.deepEqual(await names(), ["web", "api", "infra"], "the most recently active first");
+		say("work");
+		await page.waitForFunction(() => document.querySelector("#sheetBody .row .title").textContent === "api");
+		assert.deepEqual(await names(), ["api", "web", "infra"], "one that starts to work moves up");
+		await page.keyboard.press("Escape");
 		await page.evaluate(() => live.menu("hetzner-box"));
 		const online = ["hetzner-box", "Online", ["deploy"], null, false];
 		assert.deepEqual(await sheet(), online);
