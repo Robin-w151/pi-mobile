@@ -3,7 +3,7 @@
 **Epic:** [0003 Documents beside the chat on large screens](README.md)
 **Owner:** Claude
 **Status:** Todo
-**Depends on:** 02
+**Depends on:** 04
 **Size:** M — extends an existing feature to a second place, with its own scrolling and covers
 
 ## User story
@@ -24,6 +24,7 @@ Selecting text in a document shows the same **Cite** button as in the transcript
 - You can't cite when your message can't go to the document's session: it left, or another one is on screen. Then the button doesn't show.
 - With a dictation draft open, the toast says what to do, as in the transcript. The sheet stays open then.
 - Text selected across chat and document can't be cited.
+- The button goes away when the text does: another tab, **Show latest**, or the document closes. It follows the selection while the divider moves.
 - Copying and the device's own menu work as before.
 
 ## Acceptance criteria
@@ -33,14 +34,17 @@ Selecting text in a document shows the same **Cite** button as in the transcript
 - [ ] Given a selection at the bottom, at the right edge or under "Updated · Show latest", then the button is fully visible, inside the document's frame and covers neither the selection nor that button.
 - [ ] Given the document scrolls, then the button moves with the selection and hides once that is out of view.
 - [ ] Given a selection in a document whose session has left, then no button shows.
+- [ ] Given the button shows, when changing the tab or choosing **Show latest**, then it is gone.
+- [ ] Given the button shows, when moving the divider by keyboard, then it is beside the selection again.
 - [ ] Given a selection from the chat into the document, then no button shows.
 - [ ] Given a draft is open, when choosing **Cite**, then a toast says why not, and nothing else changes.
 - [ ] Citing from the transcript works as before.
 
 ## Technical notes
-- **One Cite button for all places.** `transcript/cite/Cite.svelte` has the scroller, the arrows and the chip built in, and hides while any sheet is open. Let it find which of the citable areas the selection is in, and take that area's edges and covers.
+- **One component, mounted once per frame:** in the chat, the pane and the document sheet. Today `transcript/cite/Cite.svelte` has the scroller, the arrows and the chip built in, and hides while any sheet is open. Make them props: the area, its covers, and whether it can be used. Each one shows only for a selection within its own area, so there is never more than one button.
+- **IDs:** only the chat's button keeps `#citeBtn`, which the tests use. The others have only the class.
 - As two features use it then, move `cite/` to `shared/cite/`. Its tests are in `test/cite.test.ts`.
-- **Layers:** `.cite-btn` has `z-index: 3`, the sheet 10. In the sheet it has to be above it, but below toasts (20). It must also be inside the dialog for screen readers, as `aria-modal` hides the rest.
+- **Layers:** `.cite-btn` has `z-index: 3`, the sheet 10. In the sheet it has to be above it, but below toasts (20). Being inside the dialog also makes it reachable for screen readers, as `aria-modal` hides the rest. `.cite-btn` is `position: fixed`, and the panel's `up` animation uses a transform, so check where it lands while the sheet slides in.
 - **iOS:** the text field gets the focus only within the tap. `sheets.close` draws at once and gives the focus back to its opener, so close first, then cite, in the same handler.
 - `composer.cite(text)` gets an optional source. `appendQuote` in `cite.ts` puts it before the quote. A document in the session's own folder has only its name.
 - `cite` returns nothing today. The sheet needs to know whether it worked, before it closes.

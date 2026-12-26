@@ -15,17 +15,17 @@ Final gate of the epic: review the code changes of all stories, then test the wh
 ### Runbook
 
 #### Prerequisites
-- [ ] All other stories of this epic are Done
+- [ ] All other stories of this epic are Done and merged to `main`
 - [ ] The last commit on `main` before story 01. When this was planned: `8ceae04`. `TODO: confirm` when story 01 starts.
 - [ ] A computer with Node 22 or newer, pi, and Chrome. Safari too, if it is a Mac.
 - [ ] An iPhone with the Home Screen app
+- [ ] The version that runs in the sandbox now, for a rollback: `pi list` shows it
 
-There is no iPad for this test. T14 to T16 use Chrome's device emulation instead, which has touch and rotation, but not the iPad's keyboard or its text selection menu.
+There is no iPad for this test. T15 to T17 use Chrome's device emulation instead, which has touch and rotation, but not the iPad's keyboard or its text selection menu.
 
 #### 1. Review the changes
-If the stories were merged to `main`, use `origin/main` as `<FEATURE_BRANCH>`, else the epic's branch.
 ```sh
-git fetch && git diff 8ceae04...<FEATURE_BRANCH> --stat
+git fetch && git diff 8ceae04...origin/main --stat
 ```
 Paths are in `web/src/lib/`, unless they start with another folder of the repo.
 
@@ -44,7 +44,6 @@ Paths are in `web/src/lib/`, unless they start with another folder of the repo.
 1. **Get a clean checkout**
    ```sh
    git clone https://github.com/Robin-w151/pi-mobile.git ~/tmp-pi-mobile && cd ~/tmp-pi-mobile
-   git checkout <FEATURE_BRANCH>
    npm ci
    ```
    **Expected:** no errors.
@@ -57,51 +56,87 @@ npm run typecheck
 npm run check
 npm test
 node test/ui/live.mjs
-node test/ui/shots.mjs --only split
+node test/ui/shots.mjs --only split --width 390
 ```
 - `<PATH_TO_CHROME>`: leave the first line out on a Mac with Chrome in its usual place.
+- The flow `split` sets its own window sizes. `--width` only keeps other flows short.
 
 **Expected:** all succeed. Look at the images in `shots/`, in light and dark.
 
+What can't be tested well by hand is covered by scenarios in `live.mjs`: `split` (a late answer, the keyboard's height), `documentTabs` (closing while loading), `divider` (a cancelled drag, broken storage, the speed), `rotate` (many changes in a row), `citingDocuments` (the button's position), `fullWidth` (a question answered elsewhere). Check that each is in the list of passed scenarios.
+
 #### 4. Manual test cases
-**T1 to T16 on the computer, with the scripted hub:** run `npm run ui`, and open the link it prints in Chrome. Make the window at least 1280 px wide. Commands such as `doc` are typed into the terminal where it runs.
+**T1 to T23 on the computer, with the scripted hub:** run `npm run ui`, and open the link it prints in Chrome. Make the window at least 1280 px wide. Commands such as `doc` are typed into the terminal where it runs. If documents or steps are missing, stop it with Ctrl+C, start it again and open the new link.
 
 | # | Covers | Steps | Expected | Result |
 |---|--------|-------|----------|--------|
 | T1 | G1, 02 | In the session "api", choose **Open** on the step that wrote a document. Scroll the chat, type a message and send it. | The document is on the right, everything in the chat works | |
-| T2 | G1, 02 | Scroll into the document, then type `doc` in the terminal. Choose **Show latest**. Then type `doc delete`. | The text stays in place each time. First the offer, then the latest text, then a note. | |
+| T2 | G1, 02 | Scroll into the document, then type `doc` in the terminal. Choose **Show latest**. Then type `doc delete`. At the end, type `doc` to bring the file back. | The text stays in place each time. First the offer, then the latest text, then a note. | |
 | T3 | G2, 03 | Open several documents from steps and from **⋯ → Documents**. Scroll in each, and switch between them. | One tab per file, and each keeps its place | |
 | T4 | G2, 03 | Close tabs with ✕, a middle click, and **⋯ → Close all documents** | The neighbour comes to the front. After the last one, the pane closes. | |
 | T5 | G3, 04 | Drag the divider to both limits, reload, open a document. Double-click the divider. | It stops at the limits, remembers its position, then goes to the middle | |
 | T6 | G4, 06 | Select a sentence in the document, and choose **Cite**. Do it again with a text in the message box. | Path and quote are at the end of the message, the pane stays open | |
-| T7 | G5, 07 | Choose **Full width**. Type `ask` in the terminal, and tap the bar. | The bar names the question, and the tap leads to it | |
+| T7 | G5, 07 | Choose **Full width**. Look at the bar, then type `ask` in the terminal, and tap the bar. | First the bar names the session "infra", which waits from the start. Then it names the new question, and the tap leads to it. | |
 | T8 | G5, 07 | In full width: change tabs, cite something | Tabs stay in full width, Cite shows the chat with the quote | |
-| T9 | G6, 02 | With two tabs open, switch to another session and back | No document is open | |
-| T10 | 02 | Open a document, type `renew` | The session starts new, the document can still be read | |
+| T9 | G6, 07 | In full width, with no question in "api" (type `answer`), tap the bar | "infra" opens, and no document is open | |
+| T10 | G6, 02 | Go back to "api", open two documents, switch to another session and back | No document is open | |
 | T11 | G7, 05 | With two tabs open, make the window narrow, then wide. Do it again and close the sheet in between. | The document moves to the sheet and back at the same place. After closing the sheet, no pane comes back. | |
-| T12 | G1–G5 | Repeat T3 to T8 with the keyboard only: tabs with ← →, Delete, the divider with ← →, Escape | Everything can be reached, and you always see where the focus is | |
-| T13 | G1 | Open a document, then the menu, the session list, voice mode and an image, and close each | They cover both sides, the document is unchanged afterwards. In Safari, T1 to T6 work too. | |
-| T14 | G1, 02 | In Chrome's developer tools, turn on the device toolbar and choose **iPad Air** in landscape (1180 × 820). Reload. Open a document, scroll chat and document, use Contents and ⋯. | The document is on the right, nothing is cut off | |
-| T15 | G7, 05 | Same device: rotate it twice with the toolbar's rotate button while reading | Sheet, then pane, at the same place | |
-| T16 | G3, 04 | Same device: drag the divider, which the toolbar sends as touch | It follows, and stops at the limits | |
+| T12 | G7, 05 | With two tabs open, open the menu, and make the window narrow, then wide. Close the menu. Do the same while you type in the message box. | No document covers the menu or your text, and the pane is back at the end | |
+| T13 | G1–G5 | Repeat T3 to T8 with the keyboard only: tabs with ← →, Delete, the divider with ← →, Escape | Everything can be reached, and you always see where the focus is. Escape closes one document at a time. | |
+| T14 | G1 | Open a document, then the menu, the session list, voice mode and an image, and close each | They cover both sides, the document is unchanged afterwards. In Safari, T1 to T6 work too. | |
+| T15 | G1, 02 | In Chrome's developer tools, turn on the device toolbar and choose **iPad Air** in landscape (1180 × 820). Reload. Open a document, scroll chat and document, use Contents and ⋯. | The document is on the right, nothing is cut off | |
+| T16 | G7, 05 | Same device: rotate it twice with the toolbar's rotate button while reading | Sheet, then pane, at the same place | |
+| T17 | G3, 04 | Same device: drag the divider by its grip, which the toolbar sends as touch. Then turn the toolbar off. | It follows, and stops at the limits | |
+| T18 | G2, 03 | From **⋯ → Documents**, open the two files with the same name | Two tabs, each with its folder | |
+| T19 | G5, 07 | With a document open, tap the mic, and look at **Full width**. Finish with ✓. | The button is disabled while it records, and works again after | |
+| T20 | G4, 06 | Enter `PiDraftDebug = { minMs: 1500, maxMs: 2500 }` in Chrome's console, then dictate until a draft shows, and finish with ✓. Cite something from the document. Then choose **Keep as text**. | A message says to send or keep the draft first, and the draft is unchanged | |
+| T21 | 03 | Open a document, type `renew`. Read on, then type `doc` and open the new step's document. | The text can still be read after `renew`. Then the same tab offers the new text, without an error. | |
+| T22 | G3, 04 | Type `resume`, and choose **Load earlier messages** until it is gone. Type `doc`, open the document of the new step, and drag the divider. | Dragging is smooth, also with 500 items in the chat | |
+| T23 | G1, G5, 02, 07 | With a document open, stop `npm run ui` with Ctrl+C. Then choose **Full width**. | The banner is within the chat's part. In full width, the bar says "Reconnecting…". | |
 
-**T17 to T20 with a real pi:** stop `npm run ui`, then run `pi -e ./src/index.ts` in the checkout and enter `/remote`. Ask pi to write two Markdown files.
+**T24 to T27 with a real pi**, on the released version. Not with `pi -e`: the first pi that runs serves the app, so the phone could get the installed, older one without a sign of it. The steps are those of [epic 0002, story 09](../0002-svelte-ui/09-iphone-check.md).
+1. **Release the version**, if it isn't yet
+   Open the **Version Packages** pull request, select **Approve workflows to run**, wait for the checks and merge it.
+   **Expected:** the release run in the Actions tab is green, and the package page shows `<NEW_VERSION>`, the version in the pull request.
+2. **[Mac] Set the version in `setup.sh`**
+   ```zsh
+   grep -n pi-mobile ~/Documents/pi-config/setup.sh
+   ```
+   If the line names a version, change it to `<NEW_VERSION>`.
+   **Expected:** the same command shows the new version.
+3. **[Mac] Restart pi**
+   ```zsh
+   zsh ~/Documents/pi-config/bin/restart-pi.sh
+   ```
+   **Expected:** the phone reconnects.
+4. **[Sandbox] Check the version**
+   ```bash
+   pi list
+   ```
+   **Expected:** pi-mobile appears once, as `<NEW_VERSION>`.
+5. **[iPhone] Load the new app:** close the Home Screen app fully and open it, twice if it looks old.
+   **Expected:** selecting text in a document shows **Cite**, which the old version doesn't have.
+6. **[Mac] Open the app in Chrome** with a link from `/remote pair`, in a window at least 1280 px wide.
+   **Expected:** the same sessions as on the phone. Ask pi to write two Markdown files.
 
 | # | Covers | Steps | Expected | Result |
 |---|--------|-------|----------|--------|
-| T17 | End to end | Computer: have pi write a plan. Open it, cite a sentence, and ask for a change. Choose **Show latest** when pi is done. | You never have to leave the document | |
-| T18 | G8, regression | iPhone: open a document, use Contents, ⋯ and **All documents**, close it | As before | |
-| T19 | G4, 06 | iPhone: select text in a document, choose **Cite** | The sheet closes, the quote is in the message, the keyboard comes up | |
-| T20 | G8, regression | iPhone: read a chat, use the arrows, cite from the chat, answer a question | As before | |
+| T24 | End to end | Mac: have pi write a plan. Open it, cite a sentence, and ask for a change. Choose **Show latest** when pi is done. | You never have to leave the document | |
+| T25 | G8, regression | iPhone: open a document, use Contents, ⋯ and **All documents**, close it | As before | |
+| T26 | G4, 06 | iPhone: select text in a document, choose **Cite** | The sheet closes, the quote is in the message, the keyboard comes up | |
+| T27 | G8, regression | iPhone: read a chat, use the arrows, cite from the chat, answer a question | As before | |
+
+**Rollback:** if the new version is unusable, repeat steps 2 to 5 with the version from the prerequisites.
 
 #### 5. Outcome
-- **Pass:** set this story and the epic's Status to Done, and delete `~/tmp-pi-mobile`. If the stories aren't on `main` yet, merge them. The release is merging "Version Packages".
+- **Pass:** set this story and the epic's Status to Done, and delete `~/tmp-pi-mobile`. Unpair the Mac's browser if you don't want to keep it.
 - **Fail:** write each problem under Findings (test number, what happened, what you expected). Claude turns findings into fix stories before this checkpoint. Then repeat it.
 
 #### Troubleshooting
 - **The document still opens as a sheet** → the window is narrower than 1000 px. Zooming in makes it narrower too.
 - **A device shows the old app** → close it fully and open it again. After a new build, restart pi.
 - **The port is in use** → stop the other `npm run ui`, or a test that was cut off.
+- **`pi list` still shows the old version** → `pi remove npm:@robin-w151/pi-mobile@<OLD_VERSION>`, then `pi install npm:@robin-w151/pi-mobile@<NEW_VERSION>`, and restart pi.
 - **No Chrome found** → set `CHROME` as in step 3.
 
 ## Findings

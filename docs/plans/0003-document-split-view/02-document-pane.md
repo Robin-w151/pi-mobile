@@ -23,7 +23,8 @@ On a window at least 1000 px wide, **Open** on a step and a row in **Documents**
 - Header, chat, questions and composer fit into the chat's part, down to 400 px.
 - The transcript's arrows, the connection banner and the Cite button stay inside the chat's part.
 - `vw` sizes (`.model-btn`, `.thumbs.one`) follow the chat's width, not the window's.
-- Opening or closing the pane keeps the line you read in the chat in place. If the chat followed the end, it still does.
+- Toasts are centred over the chat, so they don't lie across the line between the two.
+- Opening or closing the pane keeps the text at the top of the chat's view there, also in the middle of a long message. If the chat followed the end, it still does.
 
 **Focus**
 - Opening moves the focus to the document's title, so a screen reader reads it and Tab goes on from there.
@@ -42,8 +43,8 @@ A document sheet that is open while the window gets wider stays a sheet, until s
 - [ ] Given a 1280 px window, when choosing a document in **Documents**, then the list closes and the document shows in the pane.
 - [ ] Given a 999 px window, when choosing **Open**, then the sheet opens as before.
 - [ ] Given the pane at 1000 px, then nothing in header, chat or composer is cut off or overlaps, also with a long model name and a question from pi.
-- [ ] Given an open pane, when the arrows, the connection banner or Cite show, then each lies completely within the chat's part.
-- [ ] Given a chat scrolled to the middle, when the pane opens or closes, then the first visible message moves by 2 px at most. Given a chat at its end while pi writes, then it still follows.
+- [ ] Given an open pane, when the arrows, the connection banner or Cite show, then each lies completely within the chat's part. The same goes for a toast.
+- [ ] Given a chat scrolled to the middle, when the pane opens or closes, then the text at the top of the view is still within one line of the top, also when a long paragraph starts above the view. Given a chat at its end while pi writes, then it still follows.
 - [ ] Given an open pane, when another session comes on screen, then the pane closes. When the same session starts again with `/new`, then it stays and its text can still be read.
 - [ ] Given an open document, when pi edits or deletes it, then the text stays in place and the offer or note shows, as in the sheet.
 - [ ] Given the focus in the pane, when pressing Escape, then the pane closes and the focus is on the **Open** button. Given the focus in the message box, then Escape leaves the pane open.
@@ -51,12 +52,13 @@ A document sheet that is open while the window gets wider stays a sheet, until s
 - [ ] The shots at 390 and 320 px show no changes.
 
 ## Technical notes
-- **Store:** `documents/documents.svelte.ts`, as in `AGENTS.md`, "Svelte stores". Create it in `app/stores.ts` after `sheets`, `connection` and `sessions`. It decides between pane and sheet in one place, so `openDocument` keeps one meaning for its callers.
+- **Store:** `documents/documents.svelte.ts`, as in `AGENTS.md`, "Svelte stores". Create it last in `setStores()` in `app/stores.ts`, after `voiceMode`: a store only gets those created before it, and stories 05 and 07 need the image, dictation and voice mode stores. It decides between pane and sheet in one place, so `openDocument` keeps one meaning for its callers.
 - **Breakpoint:** `matchMedia("(min-width: 1000px)")` in the store, with a listener. Keep the number in one place: CSS follows a class or `--pane`, not a media query of its own.
 - **Closing on a switch:** follow `sessions.current` (an agent ID), not `transcript.view`, which every reset replaces.
 - **Layout:** `app/SessionPage.svelte` gets a container for `#app` and `documents/pane/Pane.svelte`. The height rules of `#app` and `html.kb #app` in `app.css` move to it.
-- **Don't position or transform `#app`.** `transcript/scroll/scroll.svelte.ts` reads `offsetTop` and counts on it, and a transform would change what `position: fixed` means inside it. Use `--pane` instead: `.jump { right: calc(var(--pane, 0px) + 16px) }`, and the same for `.banner`.
+- **Don't position or transform `#app`.** `transcript/scroll/scroll.svelte.ts` reads `offsetTop` and counts on it, and a transform would change what `position: fixed` means inside it. Use `--pane` instead: `.jump { right: calc(var(--pane, 0px) + 16px) }`, and the same for `.banner` and `.toasts`.
 - **Cite:** `citePosition` gets `screen: window.innerWidth`. Pass the transcript's right edge instead.
+- **The chat's place:** `place()` and `restore()` in `scroll.svelte.ts` find a message again, but keep its top in pixels. That is wrong for a long paragraph once it wraps differently, so measure the text at the top of the view, e.g. with `caretPositionFromPoint` or a `Range`. Put what doesn't depend on the chat where story 03 can use it for documents (`documents/place.ts`). If the chat follows the end, call `toEnd` after the change: its `ResizeObserver` only updates the arrows.
 - **`Contents` and `Actions`** use the fixed IDs `docContents` and `docActions`, so never mount two readers at once.
 - **`DocumentStep.svelte`** has `aria-haspopup="dialog"`, which is only true when a sheet opens.
 - **Several documents in one step:** Open shows the list, as today.
@@ -64,7 +66,7 @@ A document sheet that is open while the window gets wider stays a sheet, until s
 
 ## Testing
 - **`test/ui/live.mjs`:** a new scenario `split` at 1280 × 800: open, edit (`doc`), delete (`doc delete`), new session (`renew`), switch session, `quit`, scroll positions, following the end while pi writes, Escape and focus. Also with the on-screen keyboard, by setting `html.kb` and `--kb`: the pane is as tall as the chat, and its bottom buttons are above the keyboard.
-- **`test/ui/shots.mjs`:** a new flow `split` that sets its own window sizes, 1280 × 800 and 1000 × 700, whatever `--width` says, and names its shots accordingly. Shots: the pane, with a question, with the attention bar, reconnecting, a long table, a document that can't be read.
+- **`test/ui/shots.mjs`:** a new flow `split` that sets its own window sizes, 1280 × 800 and 1000 × 700, whatever `--width` says, and names its shots accordingly. It runs once per theme, not once per width. Shots: the pane, with a question, with the attention bar, reconnecting, a long table, a document that can't be read.
 - **CI:** add `split` to the `messages` half in `.github/workflows/ci.yml`. If that half gets close to its 8 minutes, move flows between the halves.
 - **By hand:** `--forced`, `--reduced`, and keyboard only.
 - **Performance:** `node test/ui/perf.mjs <before> <after> --scenario write`, at most 10 % more.

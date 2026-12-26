@@ -47,13 +47,13 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 └────────────────────────────┴───────────────────────────────┘
 ```
 
-- **A documents store** (`documents/documents.svelte.ts`) holds the open documents, the active one, and whether the window is wide. `openDocument` goes through it: a wide window gets a tab, a narrow one the sheet. It is created after the sessions and sheet stores in `app/stores.ts`.
+- **A documents store** (`documents/documents.svelte.ts`) holds the open documents, the active one, and whether the window is wide. `openDocument` goes through it: a wide window gets a tab, a narrow one the sheet. It is created last in `app/stores.ts`, because it asks the sheet, image, dictation and voice mode stores what is going on.
 - **One reader, two frames.** `Document.svelte` stays the only reader. The sheet and the new `documents/pane/Pane.svelte` put it in their own frame.
 - **Layout.** `SessionPage.svelte` puts `#app` and the pane next to each other. A custom property `--pane` on the root element holds the width the pane takes, 0 without one. The chat's floating parts subtract it. With `--pane: 0px` nothing changes on phones.
 - **Breakpoint: 1000 px, width only.** That covers laptops and landscape iPads (1024 px and more), but no phone in landscape. No minimum height, because the on-screen keyboard changes the height and would close the pane.
 - **Widths.** Half each at first. The chat gets at least 400 px, the document at least 420 px.
 - **Only the active document is mounted.** Each tab has its own `Reader`, which keeps its text and any newer version. A tab loads when you open it or go back to it, so background tabs cost no requests.
-- **Your place is a text block, not a pixel position.** Lines wrap differently at another width, so `documents/place.ts` keeps the first visible block and how far it is scrolled. Tabs, the divider, rotating and full width all use it.
+- **Your place is a position in the text, not in pixels.** Lines wrap differently at another width, and a long paragraph can start far above the view. So `documents/place.ts` keeps which character of which block is at the top of the view. The rule for chat and document: the text at the top stays within one line of it. Tabs, the divider, rotating and full width all use it.
 
 | Situation | What happens |
 |---|---|
@@ -63,6 +63,8 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 | Another session comes on screen, for any reason | All tabs close |
 | pi starts a new session in the same terminal (`/new`) | The same session stays on screen, so the tabs stay, and the note says what is no longer possible |
 | A sheet, voice mode or an image opens | It covers chat and pane. The pane is unchanged afterwards. |
+| The window gets narrow while you write or dictate | The documents wait, and come back once it is wide |
+| The connection is lost in full width | A bar over the document says so |
 | The page reloads | No document is open. The divider's position is remembered. |
 
 **Alternatives considered**
@@ -78,8 +80,8 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 | 03 | [Document tabs](03-document-tabs.md) | Claude | M | 02 | Todo |
 | 04 | [Movable divider](04-movable-divider.md) | Claude | M | 03 | Todo |
 | 05 | [Resize and rotate](05-resize-and-rotate.md) | Claude | M | 03 | Todo |
-| 06 | [Cite from documents](06-cite-from-documents.md) | Claude | M | 02 | Todo |
-| 07 | [Full-width reading](07-full-width-reading.md) | Claude | M | 04, 05, 06 | Todo |
+| 06 | [Cite from documents](06-cite-from-documents.md) | Claude | M | 04 | Todo |
+| 07 | [Full-width reading](07-full-width-reading.md) | Claude | M | 05, 06 | Todo |
 | 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 07 | Todo |
 
 **Size overview:** 1×S, 6×M, 1×L. Claude: 1×S, 5×M, 1×L. Human: 1×M. Largest risk: story 02, because it changes the layout around the chat, including the parts that float over it.
@@ -89,11 +91,10 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 flowchart TD
   S01["01 Free the reader from the sheet - S"] --> S02["02 Document pane beside the chat - L"]
   S02 --> S03["03 Document tabs - M"]
-  S02 --> S06["06 Cite from documents - M"]
   S03 --> S04["04 Movable divider - M"]
   S03 --> S05["05 Resize and rotate - M"]
-  S04 --> S07["07 Full-width reading - M"]
-  S05 --> S07
+  S04 --> S06["06 Cite from documents - M"]
+  S05 --> S07["07 Full-width reading - M"]
   S06 --> S07
   S07 --> S08["08 Final review and test - M"]
   classDef claude fill:#e8f0fe,stroke:#4a6fd1,color:#1a1a1a
@@ -107,6 +108,8 @@ flowchart TD
 - **iPad keyboard.** `html.kb` shortens `#app` while the keyboard is up. The pane must follow, or its bottom buttons lie under the keyboard. Story 02 tests it by setting `html.kb` and `--kb` in Chrome, which doesn't show how iPadOS itself behaves.
 - **Not tested on a real iPad**, because the user has none. Touch and rotating are tested in Chrome's device emulation. The iPad's own keyboard, text selection menu and Safari's scrolling stay unverified. A problem found later becomes its own fix.
 - **CI time.** A new screenshot flow makes the `messages` half longer. Its step has a limit of 8 minutes.
+- **Speed while dragging the divider.** Each step wraps the whole chat again. Story 04 measures it with 500 items, and has a simpler way to fall back on.
+- **Base commit of the review:** `TODO: confirm` when story 01 starts (story 08).
 
 ## Assumptions
 Confirmed by the user on 2026-12-26:
@@ -117,7 +120,7 @@ Confirmed by the user on 2026-12-26:
 - **Citing in full width** goes back to the split view, because the message box is there.
 - **A quote from a document names its file** in a line above it ("From docs/plans/rounding.md:"), so pi knows where it is from.
 - **Cite also works in the document sheet on phones.** It closes the sheet, so you see the quote in your message.
-- **Narrow again:** the document on screen moves into the sheet, and the other tabs come back once the window is wide. Closing the sheet closes them all.
+- **Narrow again:** the document on screen moves into the sheet, and the other tabs come back once the window is wide. Closing the sheet closes them all. While you write or dictate, or something else is open, no sheet opens: all documents wait.
 
 ## Definition of done
 - All stories done, including the final human checkpoint ([08 Final review and test](08-final-review-and-test.md)) passed and signed off by the user.
