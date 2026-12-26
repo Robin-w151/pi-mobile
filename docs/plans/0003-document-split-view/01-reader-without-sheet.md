@@ -2,7 +2,7 @@
 
 **Epic:** [0003 Documents beside the chat on large screens](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** –
 **Size:** S — a small refactoring in one folder, covered by existing tests
 
@@ -23,14 +23,16 @@ Give it a frame instead:
 Everything else stays: `Reader`, `followSession`, Contents, the actions, and how the sheet looks and behaves.
 
 ## Acceptance criteria
-- [ ] Given `web/src/lib/documents/Document.svelte`, when searching it for `sheetTitle` and `sheet-panel`, then there is no match.
-- [ ] Given an open document in the sheet, when pi edits or deletes it or its session leaves, then the text stays in place as before.
-- [ ] Given a document that couldn't be read, when choosing **Try again**, then the sheet's title has the focus, as before.
-- [ ] `npm run shots:compare` with the commit before this story shows no changes in the document shots.
+- [x] Given `web/src/lib/documents/Document.svelte`, when searching it for `sheetTitle` and `sheet-panel`, then there is no match.
+- [x] Given an open document in the sheet, when pi edits or deletes it or its session leaves, then the text stays in place as before.
+- [x] Given a document that couldn't be read, when choosing **Try again**, then the sheet's title has the focus, as before.
+- [x] `npm run shots:compare` with the commit before this story shows no changes in the document shots.
 
 ## Technical notes
 - Files: `documents/Document.svelte`, `documents/open.ts`, the `.doc-*` styles in `web/src/app.css`.
 - The head of a sheet can get a second line ("Deleted · …"), which moves the text. The scenario `document` in `test/ui/live.mjs` checks that at a width of 280 px.
+- The frame is marked `.doc-frame`, a flex column that sets its padding at the sides as `--doc-pad`. `Document.svelte` gets the element to focus after **Try again** as its prop `title`.
+- `.sheet-panel.col #sheetBody > *` (`flex: none`) beat any class with its ID, so the ID is in `:where()` now.
 
 ## Testing
 - `node test/ui/live.mjs --only document` and `--only documentActions`, without changing them.

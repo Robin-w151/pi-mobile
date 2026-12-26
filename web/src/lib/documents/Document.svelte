@@ -1,6 +1,7 @@
 <!--
 	Reads one document. When pi changes it meanwhile, the text stays where you are reading and a button offers the latest.
 	Deleted, or its session left: the text stays too, and the note says so.
+	It doesn't know what it is in, only that it is marked .doc-frame (app.css).
 -->
 <script lang="ts">
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
@@ -15,8 +16,13 @@
 	import { openDocuments } from "./open.ts";
 	import type { Reader } from "./reader.svelte.ts";
 
-	const { reader }: { reader: Reader } = $props();
-	// svelte-ignore state_referenced_locally (one sheet shows one document)
+	interface Props {
+		reader: Reader;
+		/** The document's title in the frame. It gets the focus when Try again goes away. */
+		title: () => HTMLElement;
+	}
+	const { reader, title }: Props = $props();
+	// svelte-ignore state_referenced_locally (one frame shows one document)
 	const { agent } = reader;
 
 	const stores = { sheets: getSheetStore(), connection: getConnectionStore(), sessions: getSessionsStore() };
@@ -30,8 +36,8 @@
 	// The note, or a second line in the head, takes room above the text: scroll as far, so the lines you are reading stay
 	// put. The latest text starts where you were in the one before.
 	const redrawn = () => [reader.note, reader.where, text];
-	/** Where the text's top is in the sheet, however the sheet itself moves. */
-	const top = () => body.getBoundingClientRect().top - body.closest(".sheet-panel")!.getBoundingClientRect().top;
+	/** Where the text's top is in the frame, however the frame itself moves. */
+	const top = () => body.getBoundingClientRect().top - body.closest(".doc-frame")!.getBoundingClientRect().top;
 	let before: { top: number; scrolled: number } | null = null;
 	$effect.pre(() => {
 		redrawn();
@@ -50,7 +56,7 @@
 	}
 	function again() {
 		reader.retry();
-		document.getElementById("sheetTitle")!.focus({ preventScroll: true });
+		title().focus({ preventScroll: true });
 		refresh();
 	}
 </script>

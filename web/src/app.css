@@ -580,14 +580,15 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
    The middle keeps two rows' room; on a shorter screen the whole sheet scrolls again. */
 .sheet-panel.col { display: flex; flex-direction: column; }
 .sheet-panel.col > #sheetBody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.sheet-panel.col #sheetBody > * { flex: none; }
+.sheet-panel.col > :where(#sheetBody) > * { flex: none; }
 .sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
-.sheet-panel.doc { height: 92dvh; max-height: 92dvh; }
-.sheet-panel.col #sheetBody > .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 -16px; }
-.doc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
+.sheet-panel.doc { height: 92dvh; max-height: 92dvh; --doc-pad: 16px; }
+/* The reader, in any frame: a flex column marked .doc-frame, whose padding at the sides is --doc-pad. The text and the lines around it reach its edges. */
+.doc-frame .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 calc(-1 * var(--doc-pad)); }
+.doc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px var(--doc-pad) 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
 .doc-body:focus-visible { outline-offset: -2px; }
-.sheet-panel .doc-note { margin: 0 0 10px; }
+.doc-frame .doc-note { margin: 0 0 10px; }
 /* Over the text, not above it: the lines being read stay where they are. */
 .doc-fresh { position: absolute; z-index: 1; top: 10px; left: 50%; transform: translateX(-50%); height: 44px; white-space: nowrap; box-shadow: var(--shadow-2); }
 /* A popover over what is there, above its button (--x, --y: the button's corner), as tall as there is room. */
@@ -603,7 +604,7 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .doc-toc .row:not(.current) .check { visibility: hidden; }
 .doc-actions .pill[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .doc-retry { height: 44px; margin-top: 12px; }
-.doc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); margin: 0 -16px; padding-inline: 16px; }
+.doc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); margin: 0 calc(-1 * var(--doc-pad)); padding-inline: var(--doc-pad); }
 .doc-actions .pill { height: 44px; padding: 0 16px; }
 .doc-actions .pill.only-icon { width: 44px; padding: 0; }
 .doc-actions .doc-more { margin-left: auto; }

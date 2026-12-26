@@ -16,7 +16,7 @@ Final gate of the epic: review the code changes of all stories, then test the wh
 
 #### Prerequisites
 - [ ] All other stories of this epic are Done and merged to `main`
-- [ ] The last commit on `main` before story 01. When this was planned: `8ceae04`. `TODO: confirm` when story 01 starts.
+- [ ] The last commit on `main` before story 01: `8ceae04`
 - [ ] A computer with Node 22 or newer, pi, and Chrome. Safari too, if it is a Mac.
 - [ ] An iPhone with the Home Screen app
 - [ ] The version that runs in the sandbox now, for a rollback: `pi list` shows it

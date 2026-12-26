@@ -1,6 +1,6 @@
 # Epic 0003: Documents beside the chat on large screens
 
-**Status:** Planned
+**Status:** In progress
 **Created:** 2026-12-26
 
 ## Summary
@@ -75,7 +75,7 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 ## Stories
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
-| 01 | [Free the reader from the sheet](01-reader-without-sheet.md) | Claude | S | – | Todo |
+| 01 | [Free the reader from the sheet](01-reader-without-sheet.md) | Claude | S | – | Done |
 | 02 | [Document pane beside the chat](02-document-pane.md) | Claude | L | 01 | Todo |
 | 03 | [Document tabs](03-document-tabs.md) | Claude | M | 02 | Todo |
 | 04 | [Movable divider](04-movable-divider.md) | Claude | M | 03 | Todo |
@@ -109,7 +109,6 @@ flowchart TD
 - **Not tested on a real iPad**, because the user has none. Touch and rotating are tested in Chrome's device emulation. The iPad's own keyboard, text selection menu and Safari's scrolling stay unverified. A problem found later becomes its own fix.
 - **CI time.** A new screenshot flow makes the `messages` half longer. Its step has a limit of 8 minutes.
 - **Speed while dragging the divider.** Each step wraps the whole chat again. Story 04 measures it with 500 items, and has a simpler way to fall back on.
-- **Base commit of the review:** `TODO: confirm` when story 01 starts (story 08).
 
 ## Assumptions
 Confirmed by the user on 2026-12-26:

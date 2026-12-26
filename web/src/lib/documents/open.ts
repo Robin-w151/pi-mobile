@@ -35,5 +35,6 @@ export function openDocuments({ sheets, sessions }: Stores, agent: string): void
 export function openDocument({ sheets, connection, sessions }: Stores, doc: DocumentRef, agent: string): void {
 	const reader = new Reader(connection, sessions, doc, agent);
 	const name = nameOf(sessions, agent);
-	sheets.open(Document, { reader }, { title: doc.name, subtitle: () => reader.where || name(), cls: "col doc", focusTitle: true });
+	const title = () => document.getElementById("sheetTitle")!;
+	sheets.open(Document, { reader, title }, { title: doc.name, subtitle: () => reader.where || name(), cls: "col doc doc-frame", focusTitle: true });
 }
