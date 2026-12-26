@@ -1433,6 +1433,8 @@ const scenarios = {
 		await row("Edit and redo");
 		await paste("#sheetBody textarea", true);
 		await page.waitForSelector("#sheetBody .att");
+		// While the sheet slides up, its button can still be below the screen, where a tap fails.
+		await page.evaluate(() => Promise.all(document.querySelector(".sheet-panel").getAnimations().map((a) => a.finished)));
 		await page.tap("#sheetBody .btn.primary");
 		await page.waitForSelector("#sheetBody .btn.primary.going");
 		assert.equal(await paste("#sheetBody textarea", true), false);
