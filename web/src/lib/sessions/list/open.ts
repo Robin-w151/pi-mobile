@@ -63,7 +63,9 @@ export function openNewSession({ sheets, connection, sessions }: Stores, machine
 	sheets.open(NewSession, { machine: target, where, typed: prompt }, {
 		title: "New session",
 		subtitle: () => `Starts pi in a new herdr tab on ${where()}`,
-		// Not the folder: it is filled in already, and focusing it would bring up the keyboard over Start pi.
-		focusTitle: true,
+		// Not the folder: it is filled in already, and focusing it would bring up the keyboard over Start pi. After a
+		// change of computer, the one you chose.
+		focusTitle: !machine,
+		focusSel: machine && '.seg [aria-pressed="true"]',
 	});
 }
