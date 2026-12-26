@@ -1402,7 +1402,51 @@ const scenarios = {
 		assert.equal(await focus(), "Remove a.bin");
 		await page.keyboard.press("Enter");
 		assert.equal(await focus(), "Add image or file");
+
+		// A pasted image is attached, here as in the composer; pasted text is left to the browser.
+		const paste = (sel, image) =>
+			page.evaluate(
+				async ([sel, image]) => {
+					const clipboardData = new DataTransfer();
+					if (image) {
+						const c = Object.assign(document.createElement("canvas"), { width: 4, height: 4 });
+						c.getContext("2d").fillRect(0, 0, 4, 4);
+						clipboardData.items.add(new File([await new Promise((r) => c.toBlob(r))], "image.png", { type: "image/png" }));
+					} else clipboardData.setData("text/plain", "words");
+					// False once the app has taken the paste.
+					return document.querySelector(sel).dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+				},
+				[sel, image],
+			);
+		assert.equal(await paste("#sheetBody textarea", false), true);
+		assert.equal(await paste("#sheetBody textarea", true), false);
+		await page.waitForSelector("#sheetBody .att img[alt='Attached image']");
+		assert.deepEqual(await kept(), [true, "Check the rounding again", 1, false]);
+		assert.equal(await page.$$eval("#attachments .att", (l) => l.length), 0, "it belongs to the edit");
 		await page.tap(".sheet-close");
+		assert.equal(await paste("#input", true), false);
+		await page.waitForSelector("#attachments .att img[alt='Attached image']");
+		await page.evaluate(() => document.querySelector("#attachments .att-x").click());
+
+		// It goes with the edit, which holds still on its way.
+		await openSheet();
+		await row("Edit and redo");
+		await paste("#sheetBody textarea", true);
+		await page.waitForSelector("#sheetBody .att");
+		await page.tap("#sheetBody .btn.primary");
+		await page.waitForSelector("#sheetBody .btn.primary.going");
+		assert.equal(await paste("#sheetBody textarea", true), false);
+		await sleep(300); // long enough to read an image
+		assert.deepEqual(
+			await page.evaluate(() => [document.querySelector("#sheetBody textarea").readOnly, ...[...document.querySelectorAll("#sheetBody :is(.att-x, .att-add)")].map((b) => b.disabled)]),
+			[true, true, true],
+		);
+		await page.waitForFunction(() => document.querySelector("#sheet").hidden);
+		assert.match(heard(), /^redo f-api "Check the rounding" images=1 files=$/m);
+		await page.waitForFunction(() => [...document.querySelectorAll("#transcript .msg.user")].at(-1)?.querySelector(".thumb"));
+		// The rest is about a message of only words.
+		await send("Check the sums");
+		await send("Check the rounding");
 
 		// Closed while a file you added is still being read: pi doesn't go back.
 		await edit();
@@ -1423,7 +1467,7 @@ const scenarios = {
 		await page.evaluate(() => document.querySelector(".sheet-close").click());
 		await page.evaluate(() => finishReading());
 		await sleep(500);
-		assert.equal(redos(), 1);
+		assert.equal(redos(), 2);
 
 		await edit();
 		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, false]);

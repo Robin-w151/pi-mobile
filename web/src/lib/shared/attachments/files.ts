@@ -43,6 +43,18 @@ export function fileSize(n: number): string {
 	return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/**
+ * Takes the files out of a paste, an image say, so the text field doesn't get them. Text wins: Word and Excel put a
+ * picture of the text beside it. But an address is where a copied image is from, and a copied file brings its name.
+ */
+export function takePastedFiles(e: Pick<ClipboardEvent, "clipboardData" | "preventDefault">): File[] {
+	const files = [...(e.clipboardData?.files ?? [])];
+	const lines = (e.clipboardData?.getData("text/plain") ?? "").split(/[\r\n]+/).filter((l) => l.trim());
+	if (!files.length || lines.some((l) => !/^\s*[a-z][a-z\d+.-]*:\S+\s*$/i.test(l) && !files.some((f) => f.name === l.trim()))) return [];
+	e.preventDefault();
+	return files;
+}
+
 /** Where what was read goes. */
 export interface Destination {
 	/** What is attached by now. */
