@@ -19,7 +19,8 @@ Final gate of the epic: review the code changes of all stories, then test the wh
 - [ ] The last commit on `main` before story 01. When this was planned: `8ceae04`. `TODO: confirm` when story 01 starts.
 - [ ] A computer with Node 22 or newer, pi, and Chrome. Safari too, if it is a Mac.
 - [ ] An iPhone with the Home Screen app
-- [ ] An iPad that can reach the hub. `TODO: confirm` whether you have one. Without it, mark T14 to T16 as "Not tested".
+
+There is no iPad for this test. T14 to T16 use Chrome's device emulation instead, which has touch and rotation, but not the iPad's keyboard or its text selection menu.
 
 #### 1. Review the changes
 If the stories were merged to `main`, use `origin/main` as `<FEATURE_BRANCH>`, else the epic's branch.
@@ -63,7 +64,7 @@ node test/ui/shots.mjs --only split
 **Expected:** all succeed. Look at the images in `shots/`, in light and dark.
 
 #### 4. Manual test cases
-**T1 to T13 on the computer, with the scripted hub:** run `npm run ui`, and open the link it prints in Chrome. Make the window at least 1280 px wide. Commands such as `doc` are typed into the terminal where it runs.
+**T1 to T16 on the computer, with the scripted hub:** run `npm run ui`, and open the link it prints in Chrome. Make the window at least 1280 px wide. Commands such as `doc` are typed into the terminal where it runs.
 
 | # | Covers | Steps | Expected | Result |
 |---|--------|-------|----------|--------|
@@ -80,14 +81,14 @@ node test/ui/shots.mjs --only split
 | T11 | G7, 05 | With two tabs open, make the window narrow, then wide. Do it again and close the sheet in between. | The document moves to the sheet and back at the same place. After closing the sheet, no pane comes back. | |
 | T12 | G1–G5 | Repeat T3 to T8 with the keyboard only: tabs with ← →, Delete, the divider with ← →, Escape | Everything can be reached, and you always see where the focus is | |
 | T13 | G1 | Open a document, then the menu, the session list, voice mode and an image, and close each | They cover both sides, the document is unchanged afterwards. In Safari, T1 to T6 work too. | |
+| T14 | G1, 02 | In Chrome's developer tools, turn on the device toolbar and choose **iPad Air** in landscape (1180 × 820). Reload. Open a document, scroll chat and document, use Contents and ⋯. | The document is on the right, nothing is cut off | |
+| T15 | G7, 05 | Same device: rotate it twice with the toolbar's rotate button while reading | Sheet, then pane, at the same place | |
+| T16 | G3, 04 | Same device: drag the divider, which the toolbar sends as touch | It follows, and stops at the limits | |
 
-**T14 to T20 with a real pi:** stop `npm run ui`, then run `pi -e ./src/index.ts` in the checkout and enter `/remote`. Ask pi to write two Markdown files.
+**T17 to T20 with a real pi:** stop `npm run ui`, then run `pi -e ./src/index.ts` in the checkout and enter `/remote`. Ask pi to write two Markdown files.
 
 | # | Covers | Steps | Expected | Result |
 |---|--------|-------|----------|--------|
-| T14 | G1, 02 | iPad, landscape: open a document, tap into the message box, write, and put the keyboard away | The pane stays, its bottom buttons are above the keyboard, nothing is cut off | |
-| T15 | G7, 05 | iPad: rotate it twice while reading | Sheet, then pane, at the same place | |
-| T16 | G3, G4, 04, 06 | iPad: move the divider with a finger. Select text with a long press, and choose **Cite**. | Both work. Cite is clear of the iPad's own menu. | |
 | T17 | End to end | Computer: have pi write a plan. Open it, cite a sentence, and ask for a change. Choose **Show latest** when pi is done. | You never have to leave the document | |
 | T18 | G8, regression | iPhone: open a document, use Contents, ⋯ and **All documents**, close it | As before | |
 | T19 | G4, 06 | iPhone: select text in a document, choose **Cite** | The sheet closes, the quote is in the message, the keyboard comes up | |

@@ -45,7 +45,7 @@ A session switch closes waiting tabs as well. As before, a document sheet itself
 - **Focus:** a sheet gives it back to its opener when it closes. Move it into the pane after that.
 
 ## Testing
-- **`live.mjs`:** scenario `rotate` with `page.setViewport`, for every criterion above except the keyboard one, which story 08 checks on an iPad.
+- **`live.mjs`:** scenario `rotate` with `page.setViewport`, for every criterion above. For the keyboard, change only the window's height, and set `html.kb` and `--kb`.
 - **Shots** in `split`: 1180 × 820 and 820 × 1180, the two directions of an iPad.
 - Describe the rules in `docs/ui.md` §4, and add them to the row "Documents". A patch changeset.
 

@@ -104,12 +104,12 @@ flowchart TD
 
 ## Risks & open questions
 - **The chat's scroll position when its width changes.** Opening the pane wraps the chat's lines again. Chrome keeps the line you read in place by itself, Safari may not. Story 02 has to handle it without relying on the browser.
-- **iPad keyboard.** `html.kb` shortens `#app` while the keyboard is up. The pane must follow, or its bottom buttons lie under the keyboard. Only a real iPad shows this for certain (story 08).
-- **Do you have an iPad?** `TODO: confirm`. Without one, the iPad cases in story 08 stay untested, and the feature is tested on a laptop only.
+- **iPad keyboard.** `html.kb` shortens `#app` while the keyboard is up. The pane must follow, or its bottom buttons lie under the keyboard. Story 02 tests it by setting `html.kb` and `--kb` in Chrome, which doesn't show how iPadOS itself behaves.
+- **Not tested on a real iPad**, because the user has none. Touch and rotating are tested in Chrome's device emulation. The iPad's own keyboard, text selection menu and Safari's scrolling stay unverified. A problem found later becomes its own fix.
 - **CI time.** A new screenshot flow makes the `messages` half longer. Its step has a limit of 8 minutes.
 
 ## Assumptions
-Not discussed, so please correct what you don't like:
+Confirmed by the user on 2026-12-26:
 - **One ✕ at the end of the tab strip** closes the document on screen, instead of a small ✕ in every tab. It is easier to hit on a tablet and cleaner for screen readers. A middle click and Delete also close a tab. ⋯ has **Close all documents**.
 - **Escape** in the pane first closes an open popover, then leaves full width, then closes the document on screen.
 - **All documents** (⋯) and **Documents** (menu) still show the list as a sheet. Choosing one adds a tab.

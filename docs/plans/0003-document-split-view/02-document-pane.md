@@ -63,7 +63,7 @@ A document sheet that is open while the window gets wider stays a sheet, until s
 - **Stale views:** go through the list in `AGENTS.md`. Requests go to the document's own session, `reader.agent`.
 
 ## Testing
-- **`test/ui/live.mjs`:** a new scenario `split` at 1280 × 800: open, edit (`doc`), delete (`doc delete`), new session (`renew`), switch session, `quit`, scroll positions, following the end while pi writes, Escape and focus.
+- **`test/ui/live.mjs`:** a new scenario `split` at 1280 × 800: open, edit (`doc`), delete (`doc delete`), new session (`renew`), switch session, `quit`, scroll positions, following the end while pi writes, Escape and focus. Also with the on-screen keyboard, by setting `html.kb` and `--kb`: the pane is as tall as the chat, and its bottom buttons are above the keyboard.
 - **`test/ui/shots.mjs`:** a new flow `split` that sets its own window sizes, 1280 × 800 and 1000 × 700, whatever `--width` says, and names its shots accordingly. Shots: the pane, with a question, with the attention bar, reconnecting, a long table, a document that can't be read.
 - **CI:** add `split` to the `messages` half in `.github/workflows/ci.yml`. If that half gets close to its 8 minutes, move flows between the halves.
 - **By hand:** `--forced`, `--reduced`, and keyboard only.
