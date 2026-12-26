@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite; and the sheets for
+// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, and Cite; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -114,6 +114,21 @@ function helpers() {
 	};
 }
 const HELPERS = `(${helpers})()`;
+
+/** For the pages, before they load: a network that `streams.offline` and aborting what is open take away. While `streams.held` is a list, answers wait in it. */
+function network() {
+	window.streams = { offline: false, open: new Set(), held: null };
+	const { fetch } = window;
+	window.fetch = (url, init = {}) => {
+		if (!/\/api\/(stream|rpc)/.test(url)) return fetch(url, init);
+		if (streams.offline) return Promise.reject(new TypeError("offline"));
+		const ctrl = new AbortController();
+		streams.open.add(ctrl);
+		init.signal?.addEventListener("abort", () => ctrl.abort());
+		const answer = fetch(url, { ...init, signal: ctrl.signal });
+		return streams.held && url.includes("rpc") ? new Promise((r) => streams.held.push(() => r(answer))) : answer;
+	};
+}
 
 /** For the pages: a microphone that buzzes, and a log of what is asked of the phone, with the event it is asked in. */
 function microphone() {
@@ -585,18 +600,7 @@ const scenarios = {
 			await settled(page);
 		};
 		const same = (now, before, when) => assert.ok(Math.abs(now - before) <= 1, `${when}: moved from ${before} to ${now}`);
-		await page.evaluateOnNewDocument(() => {
-			window.streams = { offline: false, open: new Set() };
-			const { fetch } = window;
-			window.fetch = (url, init = {}) => {
-				if (!/\/api\/(stream|rpc)/.test(url)) return fetch(url, init);
-				if (streams.offline) return Promise.reject(new TypeError("offline"));
-				const ctrl = new AbortController();
-				streams.open.add(ctrl);
-				init.signal?.addEventListener("abort", () => ctrl.abort());
-				return fetch(url, { ...init, signal: ctrl.signal });
-			};
-		});
+		await page.evaluateOnNewDocument(network);
 		await page.reload();
 		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
 		await open("f-api");
@@ -1736,6 +1740,290 @@ const scenarios = {
 			assert.equal(await page.evaluate(() => live.title()), "Documents");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
+		}
+	},
+
+	/** A document beside the chat, on a wide window: the chat stays usable, and what becomes of the document meanwhile. */
+	async split({ page, say, heard }) {
+		const size = async (width) => {
+			await page.setViewport({ ...page.viewport(), width, height: 800, deviceScaleFactor: 1 });
+			await settled(page);
+		};
+		const shown = () => page.evaluate(() => ({ pane: document.querySelector("#docTitle")?.textContent ?? null, sheet: document.querySelector("#sheet").hidden ? null : live.title() }));
+		const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.id);
+		const openIt = async () => {
+			await page.evaluate(() => (document.querySelector(".tool-open").focus(), document.querySelector(".tool-open").click()));
+			await page.waitForSelector(".doc-body table");
+		};
+
+		await size(999);
+		await openIt();
+		assert.deepEqual(await shown(), { pane: null, sheet: "rounding.md" }, "999 px");
+		await size(1280);
+		assert.deepEqual(await shown(), { pane: null, sheet: "rounding.md" }, "a sheet stays one");
+		await page.keyboard.press("Escape");
+
+		// The step in the chat, then the list, whose sheet goes.
+		assert.equal(await page.$eval(".tool-open", (b) => b.getAttribute("aria-haspopup")), null);
+		await openIt();
+		assert.deepEqual(await shown(), { pane: "rounding.md", sheet: null });
+		assert.equal(await focused(), "docTitle");
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#app"), document.querySelector("#docPane")].map((n) => [n.getBoundingClientRect().left, n.getBoundingClientRect().width])), [[0, 640], [640, 640]]);
+		await page.keyboard.press("Tab");
+		assert.equal(await focused(), "Close rounding.md", "Tab goes on from the title");
+		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+		await page.waitForSelector(".documents .row");
+		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
+		await page.waitForFunction(() => document.querySelector(".doc-body")?.textContent.includes("Totals add instead"));
+		assert.deepEqual([await shown(), await focused(), await page.$$eval(".doc-body", (l) => l.length)], [{ pane: "CHANGELOG.md", sheet: null }, "docTitle", 1], "another one replaces it");
+		await page.keyboard.press("Escape");
+		assert.deepEqual([await shown(), await focused()], [{ pane: null, sheet: null }, "Menu"]);
+
+		// Escape: the popover goes first, and in the message box it leaves the document open.
+		await openIt();
+		await page.evaluate(() => (document.querySelector(".doc-more").focus(), document.querySelector(".doc-more").click()));
+		await page.waitForSelector("#docActions[data-open]");
+		await page.keyboard.press("Escape");
+		assert.deepEqual([await page.$("#docActions[data-open]"), (await shown()).pane, await focused()], [null, "rounding.md", "Document actions"]);
+		await page.focus("#input");
+		await page.keyboard.press("Escape");
+		assert.equal((await shown()).pane, "rounding.md");
+		await page.focus(".doc-body");
+		await page.keyboard.press("Escape");
+		assert.deepEqual([await shown(), await focused()], [{ pane: null, sheet: null }, "Open docs/plans/rounding.md"]);
+
+		// The chat beside it.
+		await openIt();
+		say("ask");
+		await page.waitForSelector("#prompts .prompt");
+		await page.tap("#prompts .pact button.primary");
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+		assert.match(heard(), /^answer f-api /m);
+		await page.type("#input", "Read it");
+		await page.keyboard.down("Control");
+		await page.keyboard.press("Enter");
+		await page.keyboard.up("Control");
+		await page.waitForFunction(() => document.querySelector("#input").value === "" && live.last().textContent.includes("Read it"));
+		assert.equal((await shown()).pane, "rounding.md");
+
+		// pi edits it, deletes it, and starts a new session: the text you read stays where it is.
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 200));
+		const y = () => page.evaluate(() => live.top(".doc-body table"));
+		const note = (words) => page.waitForFunction((w) => document.querySelector(".doc-note:not([hidden])")?.textContent.includes(w), {}, words);
+		const before = await y();
+		say("doc");
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		assert.equal(await y(), before, "edited");
+		await page.tap(".doc-fresh");
+		assert.equal(await y(), before, "the latest");
+		say("doc delete");
+		await note("stays here until you close it");
+		assert.ok(Math.abs((await y()) - before) <= 1, "deleted");
+		say("renew");
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		await note("no longer in this session");
+		assert.ok(Math.abs((await y()) - before) <= 1, "a new session in the same pi");
+		await page.focus(".doc-body");
+		await page.keyboard.press("Escape");
+		assert.equal(await focused(), `${await page.$eval("#sessionBtn", (b) => b.getAttribute("aria-label"))}`, "what opened it is gone");
+	},
+
+	/** The document beside the chat closes when another session comes on screen, and lets go of what was on its way. */
+	async splitSwitching({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+		await settled(page);
+		const now = () => page.evaluate(() => ({ pane: document.querySelector("#docTitle")?.textContent ?? null, chat: document.querySelector("#app").getBoundingClientRect().width, focus: document.activeElement.id }));
+		const openIt = () => page.evaluate(() => (document.querySelector(".tool-open").focus(), document.querySelector(".tool-open").click()));
+		const closed = { pane: null, chat: 1280, focus: "sessionBtn" };
+
+		await openIt();
+		await page.waitForSelector(".doc-body table");
+		await open("f-web");
+		assert.deepEqual(await now(), closed, "you switched");
+		await open("f-api");
+		assert.deepEqual(await now(), closed, "and back");
+
+		// Answers that come once their document is closed, or another one is open.
+		const release = async () => {
+			await page.evaluate(() => (streams.held.splice(0).forEach((r) => r()), (streams.held = null)));
+			await sleep(300);
+		};
+		await page.evaluate(() => (streams.held = []));
+		await openIt();
+		await page.waitForFunction(() => streams.held.length);
+		await page.keyboard.press("Escape");
+		await release();
+		assert.deepEqual([await now(), await page.evaluate(() => live.toasts().filter((t) => !t.startsWith("Paired")))], [{ ...closed, focus: "" }, []]);
+		await page.evaluate(() => live.menu("Documents"));
+		await page.waitForSelector(".documents .row");
+		await page.evaluate(() => (streams.held = []));
+		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
+		await page.waitForFunction(() => streams.held.length);
+		await openIt();
+		await page.waitForFunction(() => streams.held.length > 1);
+		await release();
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#docTitle").textContent, !!document.querySelector(".doc-body table"), document.querySelectorAll(".doc-body").length]), ["rounding.md", true, 1]);
+
+		// The connection drops and comes back: the same session.
+		await page.evaluate(() => {
+			streams.offline = true;
+			for (const c of streams.open) c.abort();
+		});
+		await page.waitForFunction(() => !document.querySelector("#banner").hidden);
+		await page.evaluate(() => (streams.offline = false));
+		await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.PiMobile.S.view.loading);
+		assert.deepEqual([(await now()).pane, await page.$eval(".doc-body", (b) => !!b.querySelector("table"))], ["rounding.md", true], "reconnected");
+
+		// It leaves for good while you read, and the app opens another one.
+		await page.focus(".doc-body");
+		say("quit");
+		await page.waitForFunction(() => window.PiMobile.S.leaving.has("f-api"));
+		assert.equal((await now()).pane, "rounding.md", "it may come back");
+		await page.waitForFunction(() => window.PiMobile.S.view.agent !== "f-api");
+		await settled(page);
+		assert.deepEqual(await now(), closed, "it left");
+	},
+
+	/** The chat beside a document: its width changes, but not what you read in it, and what floats over it stays over it. */
+	async splitChat({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+		await settled(page);
+		const toggle = async (on) => {
+			await page.evaluate((on) => (on ? document.querySelector(".tool-open") : document.querySelector(".doc-head button")).click(), on);
+			await sleep(200);
+			assert.equal(await page.evaluate(() => !!document.querySelector("#docPane")), on);
+		};
+
+		// In the middle of a paragraph longer than the screen, with the browser's own scroll anchoring and without it (Safari).
+		await page.evaluate(() => {
+			const p = document.querySelector("#i-a3 .md p");
+			p.textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ");
+			const at = (index) => {
+				const range = document.createRange();
+				range.setStart(p.firstChild, index);
+				range.setEnd(p.firstChild, index + 1);
+				return range.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top;
+			};
+			window.reading = {
+				at,
+				/** The first character of the line at the top. */
+				first: () => {
+					let index = 0;
+					while (at(index) < -12) index += 5;
+					return index;
+				},
+				into: (px) => (live.scroller().scrollTop += p.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top + px),
+			};
+		});
+		for (const anchor of ["auto", "none"]) {
+			await page.evaluate((a) => ((live.scroller().style.overflowAnchor = a), (live.scroller().scrollTop = live.scroller().scrollHeight)), anchor);
+			await settled(page);
+			await page.evaluate(() => reading.into(500));
+			await settled(page);
+			for (const on of [true, false]) {
+				const [index, was] = await page.evaluate(() => [(window.index = reading.first()), reading.at(window.index)]);
+				assert.ok(index > 1000);
+				await toggle(on);
+				const is = await page.evaluate(() => reading.at(window.index));
+				assert.ok(Math.abs(is - was) <= 25, `${on ? "opened" : "closed"}, anchoring ${anchor}: from ${was} to ${is}`);
+			}
+		}
+
+		// What floats over the chat, with the connection lost.
+		await toggle(true);
+		const over = (...selectors) =>
+			page.evaluate(
+				(list) => {
+					const chat = document.querySelector("#app").getBoundingClientRect();
+					return list.filter((s) => {
+						const n = document.querySelector(s);
+						const { left, right, width } = n?.getBoundingClientRect() ?? {};
+						return n?.hidden || !width || left < chat.left || right > chat.right;
+					});
+				},
+				selectors,
+			);
+		await page.evaluate(() => {
+			streams.offline = true;
+			for (const c of streams.open) c.abort();
+			const p = document.querySelector("#i-a3 .md p").firstChild;
+			const [top, right] = [live.scroller().getBoundingClientRect().top + 200, document.querySelector("#i-a3 .md p").getBoundingClientRect().right];
+			const { startOffset } = document.caretRangeFromPoint(right - 3, top);
+			getSelection().setBaseAndExtent(p, startOffset - 9, p, startOffset);
+		});
+		await page.waitForFunction(() => !document.querySelector("#banner").hidden && !document.querySelector("#citeBtn").hidden);
+		await sleep(300);
+		assert.deepEqual(await over("#prevBtn", "#jumpBtn", "#banner", "#citeBtn"), []);
+		await page.evaluate(() => (streams.offline = false));
+		await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.PiMobile.S.view.loading);
+		say("ask");
+		await page.waitForSelector("#prompts .prompt");
+		say("answer");
+		await page.waitForFunction(() => live.toasts().includes("Answered in the terminal"));
+		await sleep(300);
+		assert.deepEqual(await over("#toasts", ".toast:last-child"), []);
+
+		// At its end it follows, also through opening and closing while pi writes. Your text wraps again.
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+		await toggle(false);
+		await page.evaluate(() => live.write("Round the totals to cents, once at the end. ".repeat(6)));
+		const field = () => page.$eval("#input", (i) => [i.clientHeight, i.scrollHeight - i.clientHeight <= 1]);
+		const [height] = await field();
+		say("write");
+		await page.waitForFunction(() => live.last().querySelectorAll("h2, h3, h4").length >= 2);
+		for (const on of [true, false, true]) {
+			await toggle(on);
+			await page.waitForFunction(() => live.fromEnd() <= 1);
+			const [now, whole] = await field();
+			assert.ok(whole && (on ? now > height : now === height), "all of your text shows");
+		}
+		await page.waitForFunction(() => document.querySelector("#workBar").hidden, { timeout: 20_000 });
+		await settled(page);
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+
+		// The on-screen keyboard: the document ends above it, as the chat does.
+		await page.waitForSelector(".doc-body table");
+		const heights = await page.evaluate(() => {
+			document.documentElement.classList.add("kb");
+			document.documentElement.style.setProperty("--kb", "300px");
+			const bottom = (s) => document.querySelector(s).getBoundingClientRect().bottom;
+			return [bottom("#app"), bottom("#docPane"), bottom(".doc-more") <= 500];
+		});
+		assert.deepEqual(heights, [500, 500, true]);
+		await page.evaluate(() => (document.documentElement.classList.remove("kb"), document.documentElement.style.removeProperty("--kb")));
+
+		await page.setViewport({ ...page.viewport(), width: 999 });
+		await page.waitForFunction(() => !document.querySelector("#docPane"));
+		assert.equal(await page.$eval("#app", (n) => n.getBoundingClientRect().width), 999, "too narrow for both");
+	},
+
+	/** A document that can't be read: Try again goes away with the focus on it, which goes to the document's title. */
+	async documentAgain({ page, say }) {
+		for (const [width, title] of [[390, "sheetTitle"], [1280, "docTitle"]]) {
+			await page.setViewport({ ...page.viewport(), width, height: 800 });
+			await settled(page);
+			say("doc broken");
+			await sleep(300);
+			await page.evaluate(() => document.querySelector(".tool-open").click());
+			await page.waitForSelector(".doc-actions > .pill:nth-of-type(2):not([hidden])");
+			say("doc");
+			await sleep(300);
+			await page.evaluate(() => {
+				const again = [...document.querySelectorAll(".doc-actions > .pill")].find((b) => b.textContent === "Try again" && !b.hidden);
+				again?.focus();
+				again?.click();
+			});
+			assert.equal(await page.evaluate(() => document.activeElement.id), title);
+			await page.waitForSelector(".doc-body table");
+			await page.keyboard.press("Escape");
 		}
 	},
 

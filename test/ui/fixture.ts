@@ -818,10 +818,10 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		prompts.set("f-api", rest);
 		if (first) emit(api, { type: "prompt_end", id: first.id, by: "terminal" });
 	}
-	if (cmd === "doc" || cmd === "doc long" || cmd === "doc broken") {
+	if (cmd === "doc" || cmd === "doc long" || cmd === "doc table" || cmd === "doc broken") {
 		rmSync(docFile, { recursive: true, force: true });
 		if (cmd === "doc broken") mkdirSync(docFile);
-		else writeFileSync(docFile, cmd === "doc" ? PLAN.replace("- [ ] Round once", "- [x] Round once") : PLAN + "\nOne more line of a long plan.\n".repeat(20_000));
+		else writeFileSync(docFile, cmd === "doc" ? PLAN.replace("- [ ] Round once", "- [x] Round once") : cmd === "doc table" ? `# Totals by month\n\n${months}\n` : PLAN + "\nOne more line of a long plan.\n".repeat(20_000));
 		const id = `t${Date.now()}`;
 		docEntries.push(...wrote(id, "edit", { path: "docs/plans/rounding.md", edits: [] }, Date.now()));
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "edit", title: "docs/plans/rounding.md", args: "", docs: 1 }] } });
@@ -896,4 +896,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc broken | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc broken | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

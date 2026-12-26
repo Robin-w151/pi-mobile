@@ -4,7 +4,6 @@
 	It doesn't know what it is in, only that it is marked .doc-frame (app.css).
 -->
 <script lang="ts">
-	import { getConnectionStore } from "../connection/connection.svelte.ts";
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 	import Icon from "../shared/icon/Icon.svelte";
 	import { doc } from "../shared/markdown/md.ts";
@@ -25,7 +24,7 @@
 	// svelte-ignore state_referenced_locally (one frame shows one document)
 	const { agent } = reader;
 
-	const stores = { sheets: getSheetStore(), connection: getConnectionStore(), sessions: getSessionsStore() };
+	const stores = { sheets: getSheetStore(), sessions: getSessionsStore() };
 
 	let body: HTMLElement;
 	let fresh: HTMLElement;

@@ -14,6 +14,8 @@
 // check, refining by voice with and without motion, editing as text, sending, keeping as text, lost by
 // the computer),
 // picker (the voice picker from the menu and voice mode),
+// split (a document beside the chat at 1280 × 800 and 1000 × 700, whatever --width says: a question, reconnecting, a
+// long table, one that can't be read),
 // machines (a second computer offered, added, listed, offline and back), scan (Add a computer's QR scan
 // sheet: a live camera reading a code that isn't pi's, through BarcodeDetector and through the vendored
 // jsQR, then camera access off and no camera), pairing (an unpaired Home Screen app beside a paired
@@ -36,7 +38,7 @@ const { values: opt } = parseArgs({
 		out: { type: "string", default: "shots" },
 		width: { type: "string", default: "390,320" },
 		theme: { type: "string", default: "light,dark" },
-		only: { type: "string", default: "app,messages,voice,draft,picker,machines,scan,pairing" },
+		only: { type: "string", default: "app,messages,split,voice,draft,picker,machines,scan,pairing" },
 		port: { type: "string", default: "7979" },
 		forced: { type: "boolean", default: false },
 		reduced: { type: "boolean", default: false },
@@ -73,6 +75,9 @@ const camera = join(tmpdir(), "pi-mobile-camera-qr.y4m");
 	writeFileSync(camera, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\n`), frame, frame]));
 }
 
+/** The windows of the flow `split`: it runs in both, once for each theme. */
+const WIDE = [{ width: 1280, height: 800 }, { width: 1000, height: 700 }];
+
 const report = { errors: [], axe: {}, checks: {} };
 
 async function session(theme, width, flow) {
@@ -105,7 +110,7 @@ async function session(theme, width, flow) {
 	const page = await browser.newPage();
 	// No speech or audio may reach whoever runs this: --mute-audio doesn't cover speechSynthesis on macOS.
 	await page.evaluateOnNewDocument(NO_SOUND);
-	await page.setViewport({ width, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+	await page.setViewport({ width, height: 844, ...(flow === "split" && WIDE[0]), deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 	// Through CDP: puppeteer's emulateMediaFeatures refuses forced-colors.
 	const cdp = await page.createCDPSession();
 	const media = (reduce = opt.reduced) =>
@@ -117,7 +122,8 @@ async function session(theme, width, flow) {
 			],
 		});
 	await media();
-	const tag = `${theme}-${width}${opt.forced ? "-forced" : ""}${opt.reduced ? "-reduced" : ""}`;
+	const tagOf = (size) => `${theme}-${size}${opt.forced ? "-forced" : ""}${opt.reduced ? "-reduced" : ""}`;
+	let tag = tagOf(flow === "split" ? WIDE[0].width : width);
 	page.on("pageerror", (e) => report.errors.push(`${tag} ${flow}: ${e.message}`));
 	// The machines flow switches a computer off on purpose, and the pairing flow uses spent codes: those errors are expected.
 	const expected = (text) => (flow === "machines" && /ERR_CONNECTION_REFUSED/.test(text)) || (flow === "pairing" && /status of 410/.test(text));
@@ -140,7 +146,7 @@ async function session(theme, width, flow) {
 		const wide = await page.evaluate(() => {
 			const out = [];
 			if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`page ${document.documentElement.scrollWidth}px > ${innerWidth}px`);
-			for (const e of document.querySelectorAll("header#top, .sheet-panel, .prompt, #composer, #voice, .attention, .dict-bar"))
+			for (const e of document.querySelectorAll("header#top, .sheet-panel, #app, #docPane, .doc-actions, .prompt, #composer, #voice, .attention, .dict-bar"))
 				if (e.offsetParent !== null || getComputedStyle(e).position === "fixed")
 					if (e.scrollWidth > e.clientWidth + 1) out.push(`${e.id ? `#${e.id}` : e.className} ${e.scrollWidth}px > ${e.clientWidth}px`);
 			return out;
@@ -1418,6 +1424,106 @@ async function session(theme, width, flow) {
 			});
 		}
 
+		if (flow === "split") {
+			// A connection that can be lost.
+			await page.evaluateOnNewDocument(() => {
+				const { fetch } = window;
+				const open = new Set();
+				window.fetch = (url, init = {}) => {
+					if (!/\/api\/(stream|rpc)/.test(url)) return fetch(url, init);
+					if (window.offline) return Promise.reject(new TypeError("offline"));
+					const ctrl = new AbortController();
+					open.add(ctrl);
+					init.signal?.addEventListener("abort", () => ctrl.abort());
+					return fetch(url, { ...init, signal: ctrl.signal });
+				};
+				window.setOffline = (on) => {
+					window.offline = on;
+					if (on) for (const c of open) c.abort();
+				};
+			});
+			await ready();
+			await openApi();
+			/** What isn't where it belongs: the chat's own over the document, or the other way round. */
+			const strays = () =>
+				page.evaluate(() => {
+					const [chat, pane] = ["#app", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect());
+					const out = (frame) => (n) => {
+						const { left, right, width } = n.getBoundingClientRect();
+						return width > 0 && (left < frame.left - 1 || right > frame.right + 1);
+					};
+					return [
+						...[...document.querySelectorAll("header#top > *, .attention, #banner, .jump, #citeBtn, .prompt, #composer > *, .toast")].filter(out(chat)),
+						...[...document.querySelectorAll(".doc-head > *, .doc-body, .doc-fresh, .doc-actions > *")].filter(out(pane)),
+					].map((n) => n.id || n.className);
+				});
+			const look = async (name) => {
+				await shot(name);
+				const found = await strays();
+				const covered = await page.evaluate(() => {
+					const [ask, down] = ["#prompts .prompt", "#jumpBtn:not([hidden])"].map((s) => document.querySelector(s)?.getBoundingClientRect());
+					return !!ask && !!down && down.bottom > ask.top;
+				});
+				if (covered) throw new Error(`${name}: the arrow down lies over pi's question`);
+				if (found.length) throw new Error(`${name}: ${found} not in its half`);
+			};
+			for (const size of WIDE) {
+				tag = tagOf(size.width);
+				await page.setViewport({ ...page.viewport(), ...size });
+				await sleep(300);
+				const openLast = () => page.evaluate(() => [...document.querySelectorAll(".tool-open")].at(-1).scrollIntoView({ block: "center" })).then(() => sleep(100)).then(() => page.evaluateHandle(() => [...document.querySelectorAll(".tool-open")].at(-1))).then((b) => b.tap()).then(() => sleep(500));
+				await step("document", async () => {
+					await openLast();
+					await page.waitForSelector(".doc-body table");
+					const at = await page.evaluate(() => ({ sheet: !document.querySelector("#sheet").hidden, focus: document.activeElement.id, halves: ["#app", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect().width) }));
+					report.checks[`${tag} document beside the chat`] = at;
+					if (at.sheet || at.focus !== "docTitle" || at.halves.some((w) => w !== size.width / 2)) throw new Error(JSON.stringify(at));
+					await look("w1-document");
+					await tap(".doc-actions .pill", "Contents");
+					await shot("w1b-contents");
+					await page.keyboard.press("Escape");
+				});
+				// A question with long names around it, another session's, and pi editing the document.
+				await step("question", async () => {
+					await say(size === WIDE[0] ? "doc" : "doc table"); // by now it is as `doc` leaves it
+					await say("ask");
+					await page.evaluate(() => {
+						const { agents } = window.PiMobile.S;
+						const api = agents.get("f-api");
+						agents.set("f-api", { ...api, name: "a-session-with-a-rather-long-name", model: { ...api.model, name: "Quite a long model name 5.5 preview" } });
+					});
+					await look("w2-question");
+					await tap(".prompt .pact button", "Yes");
+					await say("done");
+					await tap(".doc-fresh");
+				});
+				await step("reconnecting", async () => {
+					await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 500));
+					await page.evaluate(() => window.setOffline(true));
+					await page.waitForFunction(() => !document.querySelector("#banner").hidden);
+					await look("w3-reconnecting");
+					await page.evaluate(() => window.setOffline(false));
+					await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.PiMobile.S.view.loading, { timeout: 20000 });
+				});
+				await step("long table", async () => {
+					await say("doc table");
+					await openLast();
+					await page.waitForFunction(() => document.querySelectorAll(".doc-body tr").length > 40);
+					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 600));
+					await look("w4-table");
+				});
+				await step("can't be read", async () => {
+					await say("doc broken");
+					await openLast();
+					await page.waitForFunction(() => [...document.querySelectorAll(".doc-actions .pill")].some((b) => b.textContent === "Try again" && !b.hidden));
+					await look("w5-unreadable");
+					await say("doc");
+					await tap(".doc-head button");
+					if (await page.$("#docPane")) throw new Error("✕ didn't close the document");
+				});
+			}
+		}
+
 		if (flow === "voice") {
 			await ready();
 			await openApi();
@@ -1905,6 +2011,7 @@ async function session(theme, width, flow) {
 for (const theme of opt.theme.split(","))
 	for (const width of opt.width.split(",").map(Number))
 		for (const flow of opt.only.split(",")) {
+			if (flow === "split" && width !== Number(opt.width.split(",")[0])) continue; // it has its own
 			process.stdout.write(`${theme} ${width} ${flow}… `);
 			await session(theme, width, flow);
 			console.log("done");

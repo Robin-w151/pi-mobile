@@ -13,7 +13,10 @@ The app is a SvelteKit app (`web/`), built to static files that the hub serves u
 | The locked phone buzzes: "api asks: Allow file change?" | 2 seconds | One tap from the notification to the answer. The question card is the first thing on screen. |
 | Checking on a run | 10–30 seconds, one hand | The header says the state in words; the latest reply is visible without scrolling. |
 | Steering from the sofa | minutes, typing or dictating | A composer that never fights you; dictation that writes what you meant. |
+| At a laptop or tablet, reading a plan | minutes, eyes on the text | On a wide window the document is beside the chat, so you can read, follow pi and write at once. |
 | Running, cycling, driving, cooking | eyes and hands busy | Voice mode: sound and speech first; the screen is a backup you can hit without looking. |
+
+A large screen gets more room, not another app: the same views and components, with the document beside the chat instead of over it.
 
 If a change only works with full attention and two hands, it is wrong for this app.
 
@@ -89,7 +92,7 @@ Voice mode exists for eyes-busy use. The screen is glanced at or hit blindly; so
 
 ## 8. Done means
 
-1. Every state of what you changed exists and looks right, in light and dark, at 390 px and 320 px. `npm run shots` captures and axe-scans them all (`ui.md` §7); `npm run ui` gives the scripted sessions behind it; `test/e2e/browser.mjs` and `test/e2e/turns.mjs` drive the app headless, including a fake or scripted microphone.
+1. Every state of what you changed exists and looks right, in light and dark, at 390 px and 320 px, and at 1280 px and 1000 px with a document beside the chat. `npm run shots` captures and axe-scans them all (`ui.md` §7); `npm run ui` gives the scripted sessions behind it; `test/e2e/browser.mjs` and `test/e2e/turns.mjs` drive the app headless, including a fake or scripted microphone.
 2. The checks in `ui.md` pass: axe WCAG 2.2 AA, keyboard only, reduced motion, forced colours.
 3. Targets are at least 44 px; the primary action is at the bottom and unique in its state.
 4. Only tokens: no raw colours, radii, shadows or easings (outside the voice palette).

@@ -6,16 +6,15 @@
 	import Icon from "../shared/icon/Icon.svelte";
 	import Group from "../shared/sheet/Group.svelte";
 	import Row from "../shared/sheet/Row.svelte";
-	import { getSheetStore } from "../shared/sheet/sheet.svelte.ts";
+	import { getDocumentsStore } from "./documents.svelte.ts";
 	import { followSession } from "./follow.svelte.ts";
-	import { openDocument } from "./open.ts";
 	import { canRetry, documentError, documentSub, NOT_SHARED } from "./reading.ts";
 
 	const { agent }: { agent: string } = $props();
 
 	const connection = getConnectionStore();
 	const sessions = getSessionsStore();
-	const stores = { sheets: getSheetStore(), connection, sessions };
+	const documents = getDocumentsStore();
 
 	let docs = $state.raw<readonly DocumentRow[] | null>(null);
 	/** Why they couldn't be listed. What was listed stays, but can't be opened. */
@@ -68,7 +67,7 @@
 	{#if docs?.length}
 		<Group>
 			{#each docs as d (keyOf(d))}
-				<Row lead="file" title={d.name} sub={documentSub(d, now)} data-key={keyOf(d)} disabled={!!trouble} onclick={() => openDocument(stores, d, agent)}>
+				<Row lead="file" title={d.name} sub={documentSub(d, now)} data-key={keyOf(d)} disabled={!!trouble} onclick={() => documents.open(d, agent)}>
 					{#snippet trail()}<Icon name="chev-right" class="trail" />{/snippet}
 				</Row>
 			{/each}

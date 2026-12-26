@@ -3,6 +3,7 @@
 
 import type { ConnectionStoreInterface } from "../connection/connection.svelte.ts";
 import type { SessionsStoreInterface } from "../sessions/sessions.svelte.ts";
+import { nameOf } from "./open.ts";
 import { about, canRetry, documentError, type DocumentRef, documentSub, isLost, NOT_SHARED, read, type Reading } from "./reading.ts";
 
 export class Reader {
@@ -18,15 +19,22 @@ export class Reader {
 	next = $derived(this.reading.next);
 	/** What to know about it, over the text. */
 	note = $derived(this.trouble || (this.shown ? about(this.shown) : "Loading…"));
-	/** Where it is and when pi changed it; may be empty. */
-	where = $derived.by(() => documentSub(this.shown ?? this.doc, this.now));
+	private readonly session: () => string;
+	/** Where it is and when pi changed it; the session's name while that isn't known. */
+	where = $derived.by(() => documentSub(this.shown ?? this.doc, this.now) || this.session());
 
 	constructor(
 		private readonly connection: ConnectionStoreInterface,
 		private readonly sessions: SessionsStoreInterface,
 		private readonly doc: DocumentRef,
 		readonly agent: string,
-	) {}
+	) {
+		this.session = nameOf(sessions, agent);
+	}
+
+	get name(): string {
+		return this.doc.name;
+	}
 
 	/** Asks the computer for it, or for what changed since. */
 	load = async (): Promise<void> => {

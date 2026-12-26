@@ -6,6 +6,8 @@
 // that then reaches past the screen (it is read from its start); coming back to the very end, or the arrow down, picks
 // it up again. A finger on the transcript holds it still: setting scrollTop under a drag fights the drag.
 
+import { keepTop } from "../../documents/place.ts";
+
 /** Room between the transcript's edges and the arrows, and between the top edge and the message the up arrow goes to. */
 const NAV_GAP = 12;
 
@@ -43,6 +45,8 @@ export interface ScrollInterface {
 	holdOn: (id: string) => void;
 	/** Does what `draw` does above the view; what is on screen stays in place. */
 	keepPlace: (draw: () => void) => void;
+	/** Does what `draw` does to the view's width: the text at its top stays there, or its end in view if it follows. */
+	rewrap: (draw: () => void) => void;
 	/** Draws something that may change the size of `node`: the end stays in view if it follows, and so does what you read below it. */
 	resize: (node: HTMLElement, draw: () => void) => void;
 	/** Where the reader is, to go back to with `restore`; null when the view follows the end. */
@@ -119,6 +123,17 @@ export class Scroll implements ScrollInterface {
 		const fromEnd = s.scrollHeight - s.scrollTop;
 		draw();
 		s.scrollTop = s.scrollHeight - fromEnd;
+		this.look();
+	};
+	rewrap = (draw: () => void): void => {
+		const s = this.scroller;
+		if (!s) return draw();
+		if (this.on) {
+			draw();
+			return this.toEnd();
+		}
+		keepTop(s, draw);
+		this.top = s.scrollTop;
 		this.look();
 	};
 	resize = (node: HTMLElement, draw: () => void): void => {

@@ -44,7 +44,7 @@ jobs:
           - name: app
             flows: app,pairing
           - name: messages
-            flows: messages
+            flows: messages,split
     env:
       # Ubuntu's AppArmor rules let the installed Chrome use its sandbox, but not a downloaded one.
       CHROME: /usr/bin/google-chrome

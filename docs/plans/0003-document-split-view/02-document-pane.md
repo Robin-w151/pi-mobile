@@ -2,7 +2,7 @@
 
 **Epic:** [0003 Documents beside the chat on large screens](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** 01
 **Size:** L — changes the layout around the chat and everything that floats over it, adds a store and a test flow. Kept whole, because a pane without the corrected chat can't be released.
 
@@ -39,27 +39,30 @@ On a window at least 1000 px wide, **Open** on a step and a row in **Documents**
 A document sheet that is open while the window gets wider stays a sheet, until story 05.
 
 ## Acceptance criteria
-- [ ] Given a 1280 px window, when choosing **Open** on a step, then the document shows on the right, no sheet opens, and the chat can be scrolled, a question answered and a message sent.
-- [ ] Given a 1280 px window, when choosing a document in **Documents**, then the list closes and the document shows in the pane.
-- [ ] Given a 999 px window, when choosing **Open**, then the sheet opens as before.
-- [ ] Given the pane at 1000 px, then nothing in header, chat or composer is cut off or overlaps, also with a long model name and a question from pi.
-- [ ] Given an open pane, when the arrows, the connection banner or Cite show, then each lies completely within the chat's part. The same goes for a toast.
-- [ ] Given a chat scrolled to the middle, when the pane opens or closes, then the text at the top of the view is still within one line of the top, also when a long paragraph starts above the view. Given a chat at its end while pi writes, then it still follows.
-- [ ] Given an open pane, when another session comes on screen, then the pane closes. When the same session starts again with `/new`, then it stays and its text can still be read.
-- [ ] Given an open document, when pi edits or deletes it, then the text stays in place and the offer or note shows, as in the sheet.
-- [ ] Given the focus in the pane, when pressing Escape, then the pane closes and the focus is on the **Open** button. Given the focus in the message box, then Escape leaves the pane open.
-- [ ] Given a request that ends after its document was closed, then nothing changes and no error shows.
-- [ ] The shots at 390 and 320 px show no changes.
+- [x] Given a 1280 px window, when choosing **Open** on a step, then the document shows on the right, no sheet opens, and the chat can be scrolled, a question answered and a message sent.
+- [x] Given a 1280 px window, when choosing a document in **Documents**, then the list closes and the document shows in the pane.
+- [x] Given a 999 px window, when choosing **Open**, then the sheet opens as before.
+- [x] Given the pane at 1000 px, then nothing in header, chat or composer is cut off or overlaps, also with a long model name and a question from pi.
+- [x] Given an open pane, when the arrows, the connection banner or Cite show, then each lies completely within the chat's part. The same goes for a toast.
+- [x] Given a chat scrolled to the middle, when the pane opens or closes, then the text at the top of the view is still within one line of the top, also when a long paragraph starts above the view. Given a chat at its end while pi writes, then it still follows.
+- [x] Given an open pane, when another session comes on screen, then the pane closes. When the same session starts again with `/new`, then it stays and its text can still be read.
+- [x] Given an open document, when pi edits or deletes it, then the text stays in place and the offer or note shows, as in the sheet.
+- [x] Given the focus in the pane, when pressing Escape, then the pane closes and the focus is on the **Open** button. Given the focus in the message box, then Escape leaves the pane open.
+- [x] Given a request that ends after its document was closed, then nothing changes and no error shows.
+- [x] The shots at 390 and 320 px show no changes.
 
 ## Technical notes
-- **Store:** `documents/documents.svelte.ts`, as in `AGENTS.md`, "Svelte stores". Create it last in `setStores()` in `app/stores.ts`, after `voiceMode`: a store only gets those created before it, and stories 05 and 07 need the image, dictation and voice mode stores. It decides between pane and sheet in one place, so `openDocument` keeps one meaning for its callers.
+- **Store:** `documents/documents.svelte.ts`, as in `AGENTS.md`, "Svelte stores". Create it last in `setStores()` in `app/stores.ts`, after `voiceMode`: a store only gets those created before it, and stories 05 and 07 need the image, dictation and voice mode stores. It decides between pane and sheet in one place, so opening keeps one meaning for its callers. Built with this interface: `wide`, `current` (the `Reader` in the pane, or null), `open(doc, agent)` and `close()`. `open` replaced `openDocument`; `openDocuments` (the list) stays in `open.ts`. A document of a session that isn't on screen opens in the sheet, also on a wide window.
+- **Drawing the pane** goes through the store's private `draw`, which wraps the change in `transcript.scroll.rewrap` and fits the message box to its text again. `Pane.svelte` sets `--pane` (`50vw`) and focuses its title (`#docTitle`) for each `Reader`; the store gives the focus back.
+- **`documents/place.ts`:** `topOf(view)` is a `Range` around the character at the top of a view, `keepTop(view, draw)` keeps it there while `draw` changes the width. Both need the same elements before and after, so story 03 has to turn the range into a block and a character. Table headers are skipped, because they stay in view by themselves.
 - **Breakpoint:** `matchMedia("(min-width: 1000px)")` in the store, with a listener. Keep the number in one place: CSS follows a class or `--pane`, not a media query of its own.
 - **Closing on a switch:** follow `sessions.current` (an agent ID), not `transcript.view`, which every reset replaces.
 - **Layout:** `app/SessionPage.svelte` gets a container for `#app` and `documents/pane/Pane.svelte`. The height rules of `#app` and `html.kb #app` in `app.css` move to it.
 - **Don't position or transform `#app`.** `transcript/scroll/scroll.svelte.ts` reads `offsetTop` and counts on it, and a transform would change what `position: fixed` means inside it. Use `--pane` instead: `.jump { right: calc(var(--pane, 0px) + 16px) }`, and the same for `.banner` and `.toasts`.
-- **Cite:** `citePosition` gets `screen: window.innerWidth`. Pass the transcript's right edge instead.
+- **Cite:** `citePosition` gets `screen: window.innerWidth`. It uses the transcript's edges (`view`) instead, so `screen` is gone.
 - **The chat's place:** `place()` and `restore()` in `scroll.svelte.ts` find a message again, but keep its top in pixels. That is wrong for a long paragraph once it wraps differently, so measure the text at the top of the view, e.g. with `caretPositionFromPoint` or a `Range`. Put what doesn't depend on the chat where story 03 can use it for documents (`documents/place.ts`). If the chat follows the end, call `toEnd` after the change: its `ResizeObserver` only updates the arrows.
 - **`Contents` and `Actions`** use the fixed IDs `docContents` and `docActions`, so never mount two readers at once.
+- **The arrow down** lay over pi's question when you read further up. Beside a document it stays above it (`--prompts-h`, `.workspace.split`). On phones it is as before, as this story changes nothing there.
 - **`DocumentStep.svelte`** has `aria-haspopup="dialog"`, which is only true when a sheet opens.
 - **Several documents in one step:** Open shows the list, as today.
 - **Stale views:** go through the list in `AGENTS.md`. Requests go to the document's own session, `reader.agent`.

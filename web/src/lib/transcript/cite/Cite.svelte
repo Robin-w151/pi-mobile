@@ -63,7 +63,6 @@
 				first,
 				last,
 				view,
-				screen: window.innerWidth,
 				pill: { width: pill.offsetWidth, height: pill.offsetHeight },
 				// Clear of the selection's end handle: iOS's knob, and Android's taller teardrop under a touch.
 				gap: matchMedia("(pointer: coarse)").matches ? 28 : 14,

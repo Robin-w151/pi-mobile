@@ -13,8 +13,6 @@ export interface Around {
 	last: Box;
 	/** What shows of the transcript. */
 	view: Box;
-	/** The screen's width. */
-	screen: number;
 	pill: { width: number; height: number };
 	/** Room between the selection and the button, for the handle at its end. */
 	gap: number;
@@ -24,14 +22,14 @@ export interface Around {
 	arrows: readonly Box[];
 }
 
-/** From the screen's and the transcript's edges, from the chip and from the arrows. */
+/** From the transcript's edges, from the chip and from the arrows. */
 const MARGIN = 8;
 
 /** Whether any of the selection is in view. */
 export const inView = ({ first, last, view }: Pick<Around, "first" | "last" | "view">): boolean => last.bottom >= view.top && first.top <= view.bottom;
 
 /** The button's top left corner, in whole pixels. */
-export function citePosition({ first, last, view, screen, pill, gap, chip, arrows }: Around): { x: number; y: number } {
+export function citePosition({ first, last, view, pill, gap, chip, arrows }: Around): { x: number; y: number } {
 	const top = (chip?.bottom ?? view.top) + MARGIN;
 	const bottom = view.bottom - pill.height - MARGIN;
 	// Below the selection's end, as the phone's own menu is above it; above its start when there is no room, else at the
@@ -41,7 +39,7 @@ export function citePosition({ first, last, view, screen, pill, gap, chip, arrow
 	if (y > bottom) y = above >= top ? above : bottom;
 	y = Math.max(top, y);
 
-	const fit = (x: number) => Math.min(Math.max(x, MARGIN), screen - pill.width - MARGIN);
+	const fit = (x: number) => Math.min(Math.max(x, view.left + MARGIN), view.right - pill.width - MARGIN);
 	let x = fit(last.right - pill.width / 2);
 	// Never under an arrow: to its left instead.
 	const under = arrows.find((a) => x < a.right + MARGIN && x + pill.width > a.left - MARGIN && y < a.bottom + MARGIN && y + pill.height > a.top - MARGIN);

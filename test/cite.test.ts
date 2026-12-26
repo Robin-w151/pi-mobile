@@ -30,7 +30,6 @@ const around = (top: number, right = 200, more: Partial<Around> = {}): Around =>
 	first: { left: 20, right: 20, top, bottom: top + 20 },
 	last: { left: right, right, top, bottom: top + 20 },
 	view: { left: 0, right: 390, top: 60, bottom: 700 },
-	screen: 390,
 	pill: { width: 90, height: 44 },
 	gap: 28,
 	arrows: [],
@@ -49,10 +48,13 @@ test("above its start when there is no room below", () => {
 	assert.deepEqual(citePosition({ ...around(620), first: { left: 20, right: 20, top: -500, bottom: -480 } }), { x: 155, y: 700 - 44 - 8 });
 });
 
-test("inside the screen's edges, also when the selection's end is above the view", () => {
+test("inside the transcript's edges, also when the selection's end is above the view", () => {
 	assert.equal(citePosition(around(300, 5)).x, 8);
 	assert.equal(citePosition(around(300, 385)).x, 390 - 90 - 8);
 	assert.equal(citePosition(around(0)).y, 68);
+	// Beside a document the transcript ends in the middle of the window.
+	const beside = { view: { left: 100, right: 500, top: 60, bottom: 700 } };
+	assert.deepEqual([110, 490].map((right) => citePosition(around(300, right, beside)).x), [108, 500 - 90 - 8]);
 });
 
 test("beside an arrow, never under it", () => {
