@@ -1,5 +1,11 @@
 # @robin-w151/pi-mobile
 
+## 0.8.2
+
+### Patch Changes
+
+- 8bb0805: The New session sheet no longer opens the keyboard by itself: tap the folder or the first prompt to type.
+
 ## 0.8.1
 
 ### Patch Changes
