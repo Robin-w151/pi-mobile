@@ -1,4 +1,4 @@
-// Where the Cite pill goes. It floats over the transcript beside the selected text. No DOM.
+// Where the Cite button goes. It floats over the transcript beside the selected text. No DOM.
 
 /** A rectangle on the screen, such as a `DOMRect`. */
 export interface Box {
@@ -16,11 +16,11 @@ export interface Around {
 	/** The screen's width. */
 	screen: number;
 	pill: { width: number; height: number };
-	/** Room between the selection and the pill, for the handle at its end. */
+	/** Room between the selection and the button, for the handle at its end. */
 	gap: number;
 	/** The connection chip over the transcript's top edge, while it shows. */
 	chip?: Box;
-	/** The transcript's arrows that show. They lie on the same layer as the pill. */
+	/** The transcript's arrows that show. They lie on the same layer as the button. */
 	arrows: readonly Box[];
 }
 
@@ -30,7 +30,7 @@ const MARGIN = 8;
 /** Whether any of the selection is in view. */
 export const inView = ({ first, last, view }: Pick<Around, "first" | "last" | "view">): boolean => last.bottom >= view.top && first.top <= view.bottom;
 
-/** The pill's top left corner, in whole pixels. */
+/** The button's top left corner, in whole pixels. */
 export function citePosition({ first, last, view, screen, pill, gap, chip, arrows }: Around): { x: number; y: number } {
 	const top = (chip?.bottom ?? view.top) + MARGIN;
 	const bottom = view.bottom - pill.height - MARGIN;

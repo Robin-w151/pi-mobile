@@ -1,6 +1,6 @@
 <!--
-	Cite: a pill beside the text you selected in the transcript. It quotes that at the end of your message. The phone's own
-	menu (Copy, Look Up) stays; a page can't add to it, so the pill goes below the selection, where that menu usually isn't.
+	Cite: a button beside the text you selected in the transcript. It quotes that at the end of your message. The phone's own
+	menu (Copy, Look Up) stays; a page can't add to it, so the button goes below the selection, where that menu usually isn't.
 -->
 <script lang="ts">
 	import { flushSync, untrack } from "svelte";
@@ -30,7 +30,7 @@
 	let text = "";
 	let ends: { first: Range; last: Range } | null = null;
 	let changed = true;
-	/** A press on the pill may clear the selection before its click, so meanwhile the pill stays. */
+	/** A press on the button may clear the selection before its click, so meanwhile the button stays. */
 	let held = false;
 	let frame = 0;
 
@@ -39,7 +39,7 @@
 		return node && !node.hidden ? node.getBoundingClientRect() : undefined;
 	};
 
-	/** Shows, moves or hides the pill for the selection now: once a frame. */
+	/** Shows, moves or hides the button for the selection now: once a frame. */
 	function place() {
 		if (!shown && getSelection()?.isCollapsed !== false) return; // nothing selected, nothing shown: no layout reads
 		cancelAnimationFrame(frame);
@@ -95,7 +95,7 @@
 		changed = true;
 		place();
 	}
-	// A mouse press would take the selection away, and focus the pill.
+	// A mouse press would take the selection away, and focus the button.
 	function onpointerdown(e: PointerEvent) {
 		held = true;
 		if (e.pointerType === "mouse") e.preventDefault();
@@ -104,7 +104,7 @@
 		held = false;
 		place();
 	}
-	/** A press that ends anywhere else (dragged off the pill) gives the pill back to the selection. */
+	/** A press that ends anywhere else (dragged off the button) gives the button back to the selection. */
 	function onpointerup() {
 		if (held) setTimeout(() => held && release(), 300);
 	}
