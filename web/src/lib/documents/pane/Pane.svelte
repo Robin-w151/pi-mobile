@@ -1,9 +1,10 @@
-<!-- A document beside the chat, on a wide window. Not a dialog: the chat stays usable. -->
+<!-- The documents beside the chat, on a wide window: their tabs, and the one on screen. Not a dialog: the chat stays usable. -->
 <script lang="ts">
 	import Icon from "../../shared/icon/Icon.svelte";
 	import Document from "../Document.svelte";
 	import { getDocumentsStore } from "../documents.svelte.ts";
 	import type { Reader } from "../reader.svelte.ts";
+	import Strip from "./Strip.svelte";
 
 	const { reader }: { reader: Reader } = $props();
 
@@ -15,8 +16,8 @@
 		style.setProperty("--pane", "50vw");
 		return () => style.removeProperty("--pane");
 	}
-	const title = () => window.document.getElementById("docTitle")!;
-	/** Escape in the pane; elsewhere, such as in the message box, it leaves the document open. */
+	const title = () => window.document.getElementById("docTab")!;
+	/** Escape in the pane; elsewhere, such as in the message box, it leaves the documents open. */
 	function onkeydown(e: KeyboardEvent) {
 		if (e.key !== "Escape" || e.defaultPrevented) return;
 		e.preventDefault();
@@ -28,15 +29,15 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (✕ does the same) -->
-<section id="docPane" class="doc-pane doc-frame" aria-labelledby="docTitle" {onkeydown} {@attach takeRoom}>
-	{#key reader}
-		<div class="sheet-head doc-head">
-			<div class="grow">
-				<h2 id="docTitle" tabindex="-1" {@attach (h) => h.focus({ preventScroll: true })}>{reader.name}</h2>
-				<div class="subtitle">{reader.where}</div>
-			</div>
-			<button class="icon-btn" aria-label="Close {reader.name}" onclick={documents.close}><Icon name="x" /></button>
-		</div>
-		<Document {reader} {title} />
-	{/key}
+<section id="docPane" class="doc-pane" aria-label={reader.name} {onkeydown} {@attach takeRoom}>
+	<div class="doc-head">
+		<Strip />
+		<button class="icon-btn" aria-label="Close {reader.name}" onclick={() => documents.close()}><Icon name="x" /></button>
+	</div>
+	<div id="docPanel" class="doc-frame" role="tabpanel" aria-labelledby="docTab">
+		{#key reader}
+			<div class="subtitle">{reader.where}</div>
+			<Document {reader} {title} oncloseall={documents.tabs.length > 1 ? documents.closeAll : undefined} />
+		{/key}
+	</div>
 </section>

@@ -15,7 +15,7 @@
 // the computer),
 // picker (the voice picker from the menu and voice mode),
 // split (a document beside the chat at 1280 × 800 and 1000 × 700, whatever --width says: a question, reconnecting, a
-// long table, one that can't be read),
+// long table, tabs, one that can't be read),
 // machines (a second computer offered, added, listed, offline and back), scan (Add a computer's QR scan
 // sheet: a live camera reading a code that isn't pi's, through BarcodeDetector and through the vendored
 // jsQR, then camera access off and no camera), pairing (an unpaired Home Screen app beside a paired
@@ -1454,7 +1454,7 @@ async function session(theme, width, flow) {
 					};
 					return [
 						...[...document.querySelectorAll("header#top > *, .attention, #banner, .jump, #citeBtn, .prompt, #composer > *, .toast")].filter(out(chat)),
-						...[...document.querySelectorAll(".doc-head > *, .doc-body, .doc-fresh, .doc-actions > *")].filter(out(pane)),
+						...[...document.querySelectorAll(".doc-head > *, #docTab, .doc-body, .doc-fresh, .doc-actions > *")].filter(out(pane)),
 					].map((n) => n.id || n.className);
 				});
 			const look = async (name) => {
@@ -1477,7 +1477,7 @@ async function session(theme, width, flow) {
 					await page.waitForSelector(".doc-body table");
 					const at = await page.evaluate(() => ({ sheet: !document.querySelector("#sheet").hidden, focus: document.activeElement.id, halves: ["#app", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect().width) }));
 					report.checks[`${tag} document beside the chat`] = at;
-					if (at.sheet || at.focus !== "docTitle" || at.halves.some((w) => w !== size.width / 2)) throw new Error(JSON.stringify(at));
+					if (at.sheet || at.focus !== "docTab" || at.halves.some((w) => w !== size.width / 2)) throw new Error(JSON.stringify(at));
 					await look("w1-document");
 					await tap(".doc-actions .pill", "Contents");
 					await shot("w1b-contents");
@@ -1507,10 +1507,39 @@ async function session(theme, width, flow) {
 				});
 				await step("long table", async () => {
 					await say("doc table");
-					await openLast();
+					await openLast(); // it is open already, and offers the table unless it shows it
+					await page.evaluate(() => document.querySelector(".doc-fresh:not([hidden])")?.click());
 					await page.waitForFunction(() => document.querySelectorAll(".doc-body tr").length > 40);
 					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 600));
 					await look("w4-table");
+				});
+				await step("tabs", async () => {
+					const tabs = (n) => page.waitForFunction((n) => document.querySelectorAll("#docPane [role=tab]").length === n && !document.querySelector(".doc-note:not([hidden])"), {}, n);
+					const fromList = async (words) => {
+						await tap("#menuBtn");
+						await tap(".sheet-panel .row", "Documents");
+						await page.waitForSelector(".documents .row");
+						await tap(".documents .row", words);
+					};
+					await fromList("CHANGELOG.md");
+					await tabs(2);
+					await tap(".doc-more");
+					await look("w6-tabs");
+					await page.keyboard.press("Escape");
+					await say("doc more");
+					await page.evaluate(() => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === "Open docs/archive/rounding.md").click());
+					await tabs(3);
+					await look("w7-same-name");
+					await fromList("export.md");
+					await fromList("offline.md");
+					await tabs(5);
+					await look("w8-many-tabs");
+					await page.keyboard.press("ArrowLeft");
+					await sleep(300);
+					await look("w8b-tab-focused");
+					await tap(".doc-more");
+					await tap("#docActions .row", "Close all documents");
+					if (await page.$("#docPane")) throw new Error("documents are still open");
 				});
 				await step("can't be read", async () => {
 					await say("doc broken");
@@ -1518,7 +1547,7 @@ async function session(theme, width, flow) {
 					await page.waitForFunction(() => [...document.querySelectorAll(".doc-actions .pill")].some((b) => b.textContent === "Try again" && !b.hidden));
 					await look("w5-unreadable");
 					await say("doc");
-					await tap(".doc-head button");
+					await tap(".doc-head .icon-btn");
 					if (await page.$("#docPane")) throw new Error("✕ didn't close the document");
 				});
 			}

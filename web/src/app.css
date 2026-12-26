@@ -590,12 +590,23 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
 .sheet-panel.doc { height: 92dvh; max-height: 92dvh; --doc-pad: 16px; }
-/* A document beside the chat. Its head is as tall as the chat's header, so the lines under them meet. */
-.doc-pane { flex: none; display: flex; flex-direction: column; width: var(--pane); padding: calc(6px + var(--safe-t)) var(--doc-pad) calc(12px + var(--safe-b)); background: var(--surface); border-left: 1px solid var(--border); --doc-pad: 16px; }
+/* The documents beside the chat: their tabs, then the one on screen. Down to the text they are as tall as the chat's header, so the lines meet. */
+.doc-pane { flex: none; display: flex; flex-direction: column; width: var(--pane); padding: calc(2px + var(--safe-t)) var(--doc-pad) calc(12px + var(--safe-b)); background: var(--surface); border-left: 1px solid var(--border); --doc-pad: 16px; }
 html.kb .doc-pane { padding-bottom: 8px; }
-.doc-head { min-height: 50px; margin: 4px -8px 6px 0; }
-.doc-head h2 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.doc-head .subtitle { margin-top: 1px; }
+.doc-pane > .doc-frame { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.doc-pane .subtitle { margin: -1px 0 5px; font-size: 13px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
+.doc-head { display: flex; gap: 4px; margin: 0 calc(8px - var(--doc-pad)) 0 calc(4px - var(--doc-pad)); }
+/* The tabs scroll sideways when they don't fit; ✕ stays beside them. */
+.doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.doc-tab { flex: none; display: flex; align-items: center; max-width: min(260px, 100%); height: 44px; padding: 0 2px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.doc-tab > span { display: flex; min-width: 0; height: 32px; padding: 0 10px; line-height: 32px; border-radius: var(--r-s); }
+.doc-tab .name, .doc-tab .folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-tab .folder { flex-shrink: 3; min-width: 4ch; font-weight: 400; color: var(--muted); }
+.doc-tab[aria-selected="true"] { color: var(--text); }
+.doc-tab[aria-selected="true"] > span { background: var(--panel-2); }
+.doc-tab:active > span { background: var(--fill-2); }
+.doc-tab:focus-visible { outline: none; }
+.doc-tab:focus-visible > span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .doc-pane .doc-body { padding-inline: max(var(--doc-pad), (100% - var(--measure)) / 2); }
 /* The reader, in any frame: a flex column marked .doc-frame, whose padding at the sides is --doc-pad. The text and the lines around it reach its edges. */
 .doc-frame .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 calc(-1 * var(--doc-pad)); }
@@ -702,6 +713,7 @@ html.kb .doc-pane { padding-bottom: 8px; }
 	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .onboard, .banner,
 	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
 	.primary, .chips button[aria-pressed="true"], .seg button[aria-pressed="true"] { border-width: 3px; }
+	.doc-tab[aria-selected="true"] > span { border: 1px solid CanvasText; padding: 0 9px; line-height: 30px; }
 	.dot, .badge { forced-color-adjust: none; }
 	.switch { forced-color-adjust: none; background: GrayText; }
 	.switch::before { background: Canvas; }

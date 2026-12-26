@@ -13,8 +13,10 @@
 		shown: ShownDocument | null;
 		/** Opens the list of all documents. */
 		onall: () => void;
+		/** Closes all that are open, where there are several. */
+		oncloseall?: () => void;
 	}
-	const { shown, onall }: Props = $props();
+	const { shown, onall, oncloseall }: Props = $props();
 
 	const toasts = getToastsStore();
 	const part = $derived(shown?.truncated ? "Only the start" : undefined);
@@ -37,4 +39,5 @@
 		{#if navigator.clipboard}<Row lead="copy" title="Copy to clipboard" sub={part} onclick={() => choose(copy)} />{/if}
 		<Row lead="download" title="Download file" sub={part} onclick={() => choose(download)} />
 	{/if}
+	{#if oncloseall}<Row lead="x" title="Close all documents" onclick={() => choose(oncloseall)} />{/if}
 </Popover>

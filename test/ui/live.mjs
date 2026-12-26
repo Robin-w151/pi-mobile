@@ -1749,7 +1749,7 @@ const scenarios = {
 			await page.setViewport({ ...page.viewport(), width, height: 800, deviceScaleFactor: 1 });
 			await settled(page);
 		};
-		const shown = () => page.evaluate(() => ({ pane: document.querySelector("#docTitle")?.textContent ?? null, sheet: document.querySelector("#sheet").hidden ? null : live.title() }));
+		const shown = () => page.evaluate(() => ({ pane: document.querySelector("#docTab")?.textContent ?? null, sheet: document.querySelector("#sheet").hidden ? null : live.title() }));
 		const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.id);
 		const openIt = async () => {
 			await page.evaluate(() => (document.querySelector(".tool-open").focus(), document.querySelector(".tool-open").click()));
@@ -1767,15 +1767,17 @@ const scenarios = {
 		assert.equal(await page.$eval(".tool-open", (b) => b.getAttribute("aria-haspopup")), null);
 		await openIt();
 		assert.deepEqual(await shown(), { pane: "rounding.md", sheet: null });
-		assert.equal(await focused(), "docTitle");
+		assert.equal(await focused(), "docTab");
 		assert.deepEqual(await page.evaluate(() => [document.querySelector("#app"), document.querySelector("#docPane")].map((n) => [n.getBoundingClientRect().left, n.getBoundingClientRect().width])), [[0, 640], [640, 640]]);
 		await page.keyboard.press("Tab");
-		assert.equal(await focused(), "Close rounding.md", "Tab goes on from the title");
+		assert.equal(await focused(), "Close rounding.md", "Tab goes on from its tab");
 		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
 		await page.waitForSelector(".documents .row");
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
 		await page.waitForFunction(() => document.querySelector(".doc-body")?.textContent.includes("Totals add instead"));
-		assert.deepEqual([await shown(), await focused(), await page.$$eval(".doc-body", (l) => l.length)], [{ pane: "CHANGELOG.md", sheet: null }, "docTitle", 1], "another one replaces it");
+		assert.deepEqual([await shown(), await focused(), await page.$$eval(".doc-body", (l) => l.length)], [{ pane: "CHANGELOG.md", sheet: null }, "docTab", 1], "another one comes to the front");
+		await page.keyboard.press("Escape");
+		assert.deepEqual([await shown(), await focused()], [{ pane: "rounding.md", sheet: null }, "docTab"], "only the one on screen closes");
 		await page.keyboard.press("Escape");
 		assert.deepEqual([await shown(), await focused()], [{ pane: null, sheet: null }, "Menu"]);
 
@@ -1836,7 +1838,7 @@ const scenarios = {
 		await open("f-api");
 		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
 		await settled(page);
-		const now = () => page.evaluate(() => ({ pane: document.querySelector("#docTitle")?.textContent ?? null, chat: document.querySelector("#app").getBoundingClientRect().width, focus: document.activeElement.id }));
+		const now = () => page.evaluate(() => ({ pane: document.querySelector("#docTab")?.textContent ?? null, chat: document.querySelector("#app").getBoundingClientRect().width, focus: document.activeElement.id }));
 		const openIt = () => page.evaluate(() => (document.querySelector(".tool-open").focus(), document.querySelector(".tool-open").click()));
 		const closed = { pane: null, chat: 1280, focus: "sessionBtn" };
 
@@ -1866,7 +1868,7 @@ const scenarios = {
 		await openIt();
 		await page.waitForFunction(() => streams.held.length > 1);
 		await release();
-		assert.deepEqual(await page.evaluate(() => [document.querySelector("#docTitle").textContent, !!document.querySelector(".doc-body table"), document.querySelectorAll(".doc-body").length]), ["rounding.md", true, 1]);
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#docTab").textContent, !!document.querySelector(".doc-body table"), document.querySelectorAll(".doc-body").length]), ["rounding.md", true, 1]);
 
 		// The connection drops and comes back: the same session.
 		await page.evaluate(() => {
@@ -1888,6 +1890,181 @@ const scenarios = {
 		assert.deepEqual(await now(), closed, "it left");
 	},
 
+	/** Several documents beside the chat, in tabs: one for each file, each with its place and its newer version. */
+	async documentTabs({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+		await settled(page);
+		/** The tabs, the one on screen in brackets. */
+		const tabs = () => page.evaluate(() => [...document.querySelectorAll("#docPane [role=tab]")].map((t) => (t.getAttribute("aria-selected") === "true" ? `[${t.textContent}]` : t.textContent).replace(/\u00a0/g, " ")).join(" "));
+		const text = () => page.$eval(".doc-body", (b) => b.textContent);
+		const until = (words) => page.waitForFunction((w) => document.querySelector(".doc-body")?.textContent.includes(w), {}, words);
+		const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.id);
+		const note = () => page.evaluate(() => document.querySelector(".doc-note:not([hidden])")?.textContent ?? null);
+		const press = (key) => page.keyboard.press(key);
+		/** From the last step on a file. */
+		const fromStep = (path) => page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+		const fromList = async (words) => {
+			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+			await page.waitForFunction((w) => live.inSheet(w), {}, words);
+			await page.evaluate((w) => live.inSheet(w).click(), words);
+		};
+		const click = (name, button = "left") => page.evaluateHandle((n) => [...document.querySelectorAll("#docPane [role=tab]")].find((t) => t.textContent.includes(n)), name).then((t) => t.click({ button }));
+		const release = async () => {
+			await page.evaluate(() => (streams.held.splice(0).forEach((r) => r()), (streams.held = null)));
+			await sleep(300);
+		};
+		const PLAN = "docs/plans/rounding.md";
+
+		// One tab for a file, from the list, and from another step, which only knows its name.
+		await fromStep(PLAN);
+		await until("Round totals once");
+		assert.equal(await tabs(), "[rounding.md]");
+		await fromList("CHANGELOG.md");
+		await until("Totals add instead");
+		assert.equal(await tabs(), "rounding.md [CHANGELOG.md]");
+		await fromList("rounding.md");
+		await until("Round totals once");
+		assert.equal(await tabs(), "[rounding.md] CHANGELOG.md", "from the list");
+
+		// The place in each, with a change in the background.
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 333));
+		const y = () => page.evaluate(() => live.top(".doc-body table"));
+		const before = await y();
+		await click("CHANGELOG");
+		assert.deepEqual([await tabs(), await focused()], ["rounding.md [CHANGELOG.md]", "docTab"]);
+		await until("Totals add instead");
+		assert.equal(await page.$eval(".doc-body", (b) => b.scrollTop), 0);
+		say("doc");
+		await page.waitForFunction((p) => [...document.querySelectorAll(".tool-open")].filter((b) => b.getAttribute("aria-label") === `Open ${p}`).length > 1, {}, PLAN);
+		assert.equal(await page.$(".doc-fresh:not([hidden])"), null, "nothing on the one on screen");
+		await click("rounding");
+		assert.ok(Math.abs((await y()) - before) <= 2, `back at the same line: ${before}, ${await y()}`);
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		assert.equal(await page.$$eval(".doc-body .md-box.done", (l) => l.length), 1, "still the old text");
+		assert.ok(Math.abs((await y()) - before) <= 2, "offered");
+		await click("CHANGELOG");
+		await click("rounding");
+		assert.ok(await page.$(".doc-fresh:not([hidden])"), "still offered, before it is asked for again");
+		await page.click(".doc-fresh");
+		assert.equal(await page.$$eval(".doc-body .md-box.done", (l) => l.length), 2);
+		await click("CHANGELOG");
+		await fromStep(PLAN);
+		await page.waitForFunction(() => document.querySelectorAll("#docPane [role=tab]").length === 2);
+		assert.deepEqual([await tabs(), await focused()], ["[rounding.md] CHANGELOG.md", "docTab"], "from another step");
+		assert.ok(Math.abs((await y()) - before) <= 2);
+
+		// The same name in another folder, and more than fit. The keys go round them, and the one on screen is in view.
+		say("doc more");
+		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("offline")));
+		await fromStep("docs/archive/rounding.md");
+		await until("From docs/archive");
+		assert.equal(await tabs(), "rounding.md · docs/plans CHANGELOG.md [rounding.md · docs/archive]");
+		// In the middle of a long paragraph, whose lines are others once the window is narrower.
+		const at = (index) =>
+			page.evaluate((i) => {
+				const words = [...document.querySelectorAll(".doc-body p")].at(-1).firstChild;
+				const range = document.createRange();
+				range.setStart(words, i);
+				range.setEnd(words, i + 1);
+				return range.getBoundingClientRect().top - live.top(".doc-body");
+			}, index);
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop += [...document.querySelectorAll(".doc-body p")].at(-1).getBoundingClientRect().top - live.top(".doc-body") + 300));
+		let first = 0;
+		while ((await at(first)) < -5) first += 40;
+		assert.ok(first > 500);
+		const was = await at(first);
+		await fromList("export.md");
+		await page.setViewport({ ...page.viewport(), width: 1010 });
+		await settled(page);
+		await click("docs/archive");
+		assert.ok(Math.abs((await at(first)) - was) <= 26, `at another width: from ${was} to ${await at(first)}`);
+		await click("export");
+		await page.setViewport({ ...page.viewport(), width: 1280 });
+		await settled(page);
+		await click("docs/archive");
+		assert.ok(Math.abs((await at(first)) - was) <= 26, `and back: from ${was} to ${await at(first)}`);
+		await click("export");
+		await fromList("offline.md");
+		await until("offline.md");
+		const inView = () =>
+			page.evaluate(() => {
+				const [strip, tab, x, pane] = [".doc-tabs", "#docTab", ".doc-head .icon-btn", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect());
+				return tab.left >= strip.left - 1 && tab.right <= strip.right + 1 && x.left >= strip.right && x.right <= pane.right && document.querySelector(".doc-tabs").scrollWidth > strip.width;
+			});
+		assert.ok(await inView());
+		for (const [key, name] of [["Home", "rounding.md · docs/plans"], ["ArrowRight", "CHANGELOG.md"], ["ArrowLeft", "rounding.md · docs/plans"], ["ArrowLeft", "what-the-report-should-do-while-offline.md"], ["ArrowRight", "rounding.md · docs/plans"], ["End", "what-the-report-should-do-while-offline.md"], ["ArrowLeft", "export.md"]]) {
+			await press(key);
+			assert.ok((await tabs()).includes(`[${name}]`), `${key}: ${await tabs()}`);
+			assert.deepEqual([await inView(), await focused()], [true, "docTab"], key);
+		}
+
+		// Closing: to the right, else to the left; another one with a middle click; Escape and Delete.
+		await press("Tab");
+		assert.equal(await focused(), "Close export.md", "one Tab stop");
+		await press("Enter");
+		assert.deepEqual([(await tabs()).split(" ").at(-1), await focused()], ["[what-the-report-should-do-while-offline.md]", "docTab"]);
+		await press("Delete");
+		assert.equal(await tabs(), "rounding.md · docs/plans CHANGELOG.md [rounding.md · docs/archive]");
+		await page.focus("#input");
+		await click("CHANGELOG", "middle");
+		assert.deepEqual([await tabs(), await focused()], ["rounding.md · docs/plans [rounding.md · docs/archive]", "Message"]);
+		await page.focus(".doc-body");
+		await press("Escape");
+		assert.deepEqual([await tabs(), await focused()], ["[rounding.md]", "docTab"]);
+		const all = () => page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("Close all"))?.click() ?? "none");
+		assert.equal(await all(), "none", "only with several");
+		await fromList("CHANGELOG.md");
+		await page.click(".doc-more");
+		await page.waitForSelector("#docActions[data-open]");
+		await all();
+		assert.deepEqual([await page.$("#docPane"), await focused()], [null, "Menu"]);
+
+		// Answers that come late: after a change to another tab, and for one that turns out to be open already.
+		await fromList("CHANGELOG.md");
+		await until("Totals add instead");
+		await page.evaluate(() => (streams.held = []));
+		await fromStep(PLAN);
+		await page.waitForFunction(() => streams.held.length);
+		await click("CHANGELOG");
+		await release();
+		assert.deepEqual([await tabs(), (await text()).includes("Totals add instead")], ["[CHANGELOG.md] rounding.md", true]);
+		say("doc");
+		await sleep(300);
+		await page.evaluate(() => (streams.held = []));
+		await fromStep(PLAN);
+		await page.waitForFunction(() => streams.held.length);
+		assert.equal(await tabs(), "CHANGELOG.md rounding.md [rounding.md]");
+		await click("CHANGELOG");
+		await release();
+		assert.deepEqual([await tabs(), (await text()).includes("Totals add instead")], ["[CHANGELOG.md] rounding.md", true], "the second goes, unseen");
+		await page.evaluate(() => (streams.held = []));
+		await fromStep("docs/plans/export.md");
+		await page.waitForFunction(() => streams.held.length);
+		await press("Escape");
+		await release();
+		assert.deepEqual([await tabs(), (await text()).includes("Round totals once"), await note()], ["CHANGELOG.md [rounding.md]", true, null], "closed while it was loading");
+
+		// A new session in the same pi: the tabs stay. The file, written again, is still the one open.
+		await click("rounding");
+		await until("Round totals once");
+		say("renew");
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent.includes("no longer in this session"));
+		assert.equal(await tabs(), "CHANGELOG.md [rounding.md]");
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 100));
+		say("doc table");
+		await page.waitForSelector(".tool-open:not([hidden])");
+		await fromStep(PLAN);
+		await page.waitForFunction(() => document.querySelectorAll("#docPane [role=tab]").length === 2 && document.querySelector(".doc-fresh:not([hidden])"));
+		assert.deepEqual([await tabs(), await note(), (await text()).includes("Round totals once"), await focused()], ["CHANGELOG.md [rounding.md]", null, true, "docTab"]);
+		await open("f-web");
+		assert.equal(await page.$("#docPane"), null, "another session");
+	},
+
 	/** The chat beside a document: its width changes, but not what you read in it, and what floats over it stays over it. */
 	async splitChat({ page, say, open }) {
 		await page.evaluateOnNewDocument(network);
@@ -1897,7 +2074,7 @@ const scenarios = {
 		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
 		await settled(page);
 		const toggle = async (on) => {
-			await page.evaluate((on) => (on ? document.querySelector(".tool-open") : document.querySelector(".doc-head button")).click(), on);
+			await page.evaluate((on) => (on ? document.querySelector(".tool-open") : document.querySelector(".doc-head .icon-btn")).click(), on);
 			await sleep(200);
 			assert.equal(await page.evaluate(() => !!document.querySelector("#docPane")), on);
 		};
@@ -2005,9 +2182,9 @@ const scenarios = {
 		assert.equal(await page.$eval("#app", (n) => n.getBoundingClientRect().width), 999, "too narrow for both");
 	},
 
-	/** A document that can't be read: Try again goes away with the focus on it, which goes to the document's title. */
+	/** A document that can't be read: Try again goes away with the focus on it, which goes to the document's title or tab. */
 	async documentAgain({ page, say }) {
-		for (const [width, title] of [[390, "sheetTitle"], [1280, "docTitle"]]) {
+		for (const [width, title] of [[390, "sheetTitle"], [1280, "docTab"]]) {
 			await page.setViewport({ ...page.viewport(), width, height: 800 });
 			await settled(page);
 			say("doc broken");

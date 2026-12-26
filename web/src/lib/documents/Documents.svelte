@@ -9,6 +9,7 @@
 	import { getDocumentsStore } from "./documents.svelte.ts";
 	import { followSession } from "./follow.svelte.ts";
 	import { canRetry, documentError, documentSub, NOT_SHARED } from "./reading.ts";
+	import { keyOf } from "./tabs.ts";
 
 	const { agent }: { agent: string } = $props();
 
@@ -49,7 +50,6 @@
 	// The focus follows its document: a row that moves loses it.
 	let list: HTMLElement;
 	const title = () => document.getElementById("sheetTitle")!;
-	const keyOf = (d: DocumentRow) => `${d.folder}/${d.name}`;
 	const rows = () => [...list.querySelectorAll<HTMLElement>(".row")];
 	let focused: string | undefined;
 	$effect.pre(() => {

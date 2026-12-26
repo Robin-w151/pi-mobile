@@ -4,6 +4,7 @@
 	It doesn't know what it is in, only that it is marked .doc-frame (app.css).
 -->
 <script lang="ts">
+	import { untrack } from "svelte";
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 	import Icon from "../shared/icon/Icon.svelte";
 	import { doc } from "../shared/markdown/md.ts";
@@ -19,8 +20,10 @@
 		reader: Reader;
 		/** The document's title in the frame. It gets the focus when Try again goes away. */
 		title: () => HTMLElement;
+		/** Closes all documents, where there are several. */
+		oncloseall?: () => void;
 	}
-	const { reader, title }: Props = $props();
+	const { reader, title, oncloseall }: Props = $props();
 	// svelte-ignore state_referenced_locally (one frame shows one document)
 	const { agent } = reader;
 
@@ -48,6 +51,7 @@
 		if (body.scrollTop !== scrolled) body.scrollTop = scrolled;
 		before = { top: top(), scrolled };
 	});
+	$effect(() => untrack(() => reader.attach(body)));
 
 	function showLatest() {
 		reader.showLatest();
@@ -73,5 +77,5 @@
 <div class="doc-actions">
 	<Contents {text} body={() => body} cover={() => (reader.next ? fresh.offsetTop + fresh.offsetHeight : 0)} />
 	<button class="pill" hidden={!reader.canRetry} onclick={again}>Try again</button>
-	<Actions shown={reader.shown} onall={() => openDocuments(stores, agent)} />
+	<Actions shown={reader.shown} onall={() => openDocuments(stores, agent)} {oncloseall} />
 </div>

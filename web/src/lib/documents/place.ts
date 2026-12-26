@@ -49,7 +49,64 @@ export function topOf(view: HTMLElement): Range | null {
 	return range;
 }
 
-/** Does what `draw` does to the width of `view`. The text at its top stays there. */
+/** A place in a text, for when it is drawn anew, also at another width. It counts characters, not elements or pixels. */
+export interface Place {
+	/** Which block of the text, such as a paragraph or a table. */
+	readonly block: number;
+	/** Which character of the block. */
+	readonly character: number;
+	/** How far that is from the top of the view: next to nothing, or less than nothing for a line that is cut. */
+	readonly top: number;
+}
+
+/** The character of `text` at `at` or after it that isn't a space, as those may have no box; else the last before it; -1 when there is none. */
+export function inkAt(text: string, at: number): number {
+	const next = text.slice(at).search(/\S/);
+	return next < 0 ? text.trimEnd().length - 1 : at + next;
+}
+
+/** Character `at` of texts in a row: which of them has it, and its place there. */
+export function within(lengths: readonly number[], at: number): [text: number, character: number] {
+	let text = 0;
+	while (text < lengths.length - 1 && at >= lengths[text]) at -= lengths[text++];
+	return [text, at];
+}
+
+/** What is at a character of a block: that character, or the whole block when it has no text, such as a line. */
+function boxAt(block: Element, character: number): DOMRect {
+	const at = inkAt(block.textContent!, character);
+	if (at < 0) return block.getBoundingClientRect();
+	const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+	const texts: Text[] = [];
+	while (walker.nextNode()) texts.push(walker.currentNode as Text);
+	const [text, i] = within(texts.map((t) => t.length), at);
+	const range = document.createRange();
+	range.setStart(texts[text], i);
+	range.setEnd(texts[text], i + 1);
+	return range.getBoundingClientRect();
+}
+
+const fromTop = (view: HTMLElement, block: Element, character: number): number => boxAt(block, character).top - view.getBoundingClientRect().top;
+
+/** Where the reader is in `view`, which scrolls the blocks of `text`; null when nothing is there to read. */
+export function placeOf(view: HTMLElement, text: Element): Place | null {
+	const top = topOf(view);
+	const block = top ? [...text.children].findIndex((b) => top.intersectsNode(b)) : -1;
+	if (!top || block < 0) return null;
+	const before = document.createRange();
+	before.selectNodeContents(text.children[block]);
+	before.setEnd(top.startContainer, top.startOffset); // before the block's own start when it is the block: then nothing is before it
+	const character = before.toString().length;
+	return { block, character, top: fromTop(view, text.children[block], character) };
+}
+
+/** Scrolls `view` to a place in the same text. */
+export function goTo(view: HTMLElement, text: Element, { block, character, top }: Place): void {
+	const there = text.children[block];
+	if (there) view.scrollTop += fromTop(view, there, character) - top;
+}
+
+/** Does what `draw` does to the width of `view`. The text at its top stays there. For what keeps its elements. */
 export function keepTop(view: HTMLElement, draw: () => void): void {
 	const text = topOf(view);
 	const at = () => text!.getBoundingClientRect().top - view.getBoundingClientRect().top;

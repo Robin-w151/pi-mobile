@@ -77,7 +77,7 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 |---|-------|-------|------|------------|--------|
 | 01 | [Free the reader from the sheet](01-reader-without-sheet.md) | Claude | S | – | Done |
 | 02 | [Document pane beside the chat](02-document-pane.md) | Claude | L | 01 | Done |
-| 03 | [Document tabs](03-document-tabs.md) | Claude | M | 02 | Todo |
+| 03 | [Document tabs](03-document-tabs.md) | Claude | M | 02 | Done |
 | 04 | [Movable divider](04-movable-divider.md) | Claude | M | 03 | Todo |
 | 05 | [Resize and rotate](05-resize-and-rotate.md) | Claude | M | 03 | Todo |
 | 06 | [Cite from documents](06-cite-from-documents.md) | Claude | M | 04 | Todo |

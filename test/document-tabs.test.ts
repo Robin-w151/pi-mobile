@@ -1,0 +1,61 @@
+// The tabs of the documents beside the chat, and the place in each (web/src/lib/documents/tabs.ts and place.ts).
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { inkAt, within } from "../web/src/lib/documents/place.ts";
+import type { DocumentRef } from "../web/src/lib/documents/reading.ts";
+import { findTab, keyOf, labels, moveTo, nextAfter, type Tab, twinOf } from "../web/src/lib/documents/tabs.ts";
+
+/** Opened from a step, which knows only the file's name, and loaded or not. */
+const tab = (id: string, name: string, folder?: string): Tab => ({ doc: { id, i: 0, name }, shown: folder === undefined ? null : { id: `${id}-latest`, i: 0, name, folder } });
+const row = (id: string, name: string, folder: string): DocumentRef => ({ id, i: 0, name, folder, ts: 1 });
+
+test("a document that is open is found by its call, or by its file once that is known", () => {
+	const [plan, readme] = [tab("t1", "plan.md", "docs"), tab("t2", "README.md")];
+	const tabs = [plan, readme];
+	assert.equal(findTab(tabs, { id: "t1", i: 0, name: "plan.md" }), plan, "the same step");
+	assert.equal(findTab(tabs, { id: "t1-latest", i: 0, name: "plan.md" }), plan, "the step that changed it last");
+	assert.equal(findTab(tabs, row("t9", "plan.md", "docs")), plan, "the list");
+	assert.equal(findTab(tabs, row("t9", "plan.md", "notes")), undefined, "another folder");
+	assert.equal(findTab(tabs, { id: "t9", i: 0, name: "plan.md" }), undefined, "not known yet");
+	assert.equal(findTab(tabs, { id: "t2", i: 1, name: "other.md" }), undefined, "another file of the same call");
+	assert.equal(findTab(tabs, { id: "t9", i: 0, name: "README.md" }), undefined, "neither is known");
+	assert.equal(keyOf({ id: "t1", i: 0, name: "plan.md" }), undefined);
+	assert.equal(keyOf(row("t1", "plan.md", "")), "/plan.md", "the session's own folder");
+});
+
+test("a document that has loaded finds the other tab with its file", () => {
+	const [a, b, other] = [tab("t1", "plan.md", "docs"), tab("t2", "plan.md", "docs"), tab("t3", "plan.md", "notes")];
+	assert.equal(twinOf([a, other, b], b), a);
+	assert.equal(twinOf([a, other, b], a), b);
+	assert.equal(twinOf([a, other], a), undefined);
+	assert.equal(twinOf([a, tab("t2", "plan.md")], a), undefined, "the other one hasn't loaded");
+});
+
+test("after closing comes the tab to the right, else the one to the left", () => {
+	assert.equal(nextAfter(["a", "b", "c"], "b"), "c");
+	assert.equal(nextAfter(["a", "b", "c"], "c"), "b");
+	assert.equal(nextAfter(["a"], "a"), null);
+});
+
+test("only equal names show their folders", () => {
+	const says = (...tabs: Tab[]) => labels(tabs).map(({ name, folder }) => (folder ? `${name} · ${folder}` : name));
+	assert.deepEqual(says(tab("t1", "README.md", "docs/plans"), tab("t2", "a.md", "docs")), ["README.md", "a.md"]);
+	assert.deepEqual(says(tab("t1", "README.md", "docs/plans"), tab("t2", "README.md", ""), tab("t3", "README.md")), ["README.md · docs/plans", "README.md", "README.md"]);
+	assert.deepEqual(says(tab("t1", "README.md", "docs/plans"), tab("t2", "README.md")), ["README.md", "README.md"], "the second is loading, and may be the first");
+});
+
+test("the keys of the tabs", () => {
+	assert.deepEqual(["ArrowRight", "ArrowLeft", "Home", "End", "a"].map((k) => moveTo(k, 1, 3)), [2, 0, 0, 2, undefined]);
+	assert.deepEqual([moveTo("ArrowRight", 2, 3), moveTo("ArrowLeft", 0, 3), moveTo("ArrowRight", 0, 1)], [0, 2, 0]);
+});
+
+test("a place in a text", () => {
+	assert.equal(inkAt("one  two", 3), 5, "spaces may have no box");
+	assert.equal(inkAt("one\n", 3), 2, "nothing after it");
+	assert.equal(inkAt(" \n", 0), -1);
+	assert.equal(inkAt("", 0), -1);
+	assert.deepEqual(within([3, 0, 4], 2), [0, 2]);
+	assert.deepEqual(within([3, 0, 4], 3), [2, 0]);
+	assert.deepEqual(within([3, 0, 4], 6), [2, 3]);
+});
