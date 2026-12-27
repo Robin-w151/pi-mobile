@@ -1794,7 +1794,9 @@ const scenarios = {
 		const dir = mkdtempSync(join(tmpdir(), "pi-mobile-download-"));
 		try {
 			const cdp = await page.createCDPSession();
-			await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir });
+			await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir, eventsEnabled: true });
+			let complete = 0;
+			cdp.on("Browser.downloadProgress", (e) => void (e.state === "completed" && complete++));
 			await page.evaluate(() => {
 				window.copied = [];
 				navigator.clipboard.writeText = async (text) => void copied.push(text);
@@ -1807,8 +1809,10 @@ const scenarios = {
 			};
 			const choose = (words) => page.evaluate((w) => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes(w)).click(), words);
 			const closed = () => page.evaluate(() => [!document.querySelector("#docActions[data-open]"), document.activeElement.className.includes("doc-more"), !document.querySelector("#sheet").hidden]);
-			const saved = async (name) => {
-				for (let i = 0; i < 100 && !existsSync(join(dir, name)); i++) await sleep(50);
+			// Once Chrome says it is complete: the file is there a moment before its text.
+			const saved = async (name, count) => {
+				for (let i = 0; i < 100 && complete < count; i++) await sleep(50);
+				assert.equal(complete, count, "downloads that are complete");
 				return readFileSync(join(dir, name), "utf8");
 			};
 
@@ -1821,7 +1825,7 @@ const scenarios = {
 			await open();
 			await choose("Download file");
 			assert.deepEqual(await closed(), [true, true, true]);
-			const file = await saved("rounding.md");
+			const file = await saved("rounding.md", 1);
 			assert.match(file, /^---\nstatus: draft\n[^]*# Round totals once/);
 			assert.deepEqual(await page.evaluate(() => copied), [file], "both are the text on screen");
 
@@ -1829,7 +1833,9 @@ const scenarios = {
 			await page.evaluate(() => document.querySelector(".doc-fresh").click());
 			await open();
 			await choose("Download file");
-			assert.notEqual(await saved("rounding.md"), file, "the latest, once it is shown");
+			const latest = await saved("rounding.md", 2);
+			assert.match(latest, /# Round totals once/);
+			assert.notEqual(latest, file, "the latest, once it is shown");
 
 			say("quit");
 			await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent === "This session is no longer shared.");

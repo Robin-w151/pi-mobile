@@ -182,6 +182,12 @@ FAIL arrows: AssertionError [ERR_ASSERTION]: Expected values to be strictly deep
 
   **Changed on 2026-12-27, please run it again:** `node test/ui/live.mjs --only arrows`. The chat was at its end where the test had just scrolled up. That was right after swipes, which can go on by themselves after the finger lifts. It didn't happen in 20 runs on Linux, so this cause is likely, not proven. The swipes now come last, so the arrow's checks don't depend on them.
 
+  **Passed on the Mac** in the next run.
+
+- `documentActions` in `live.mjs` failed on the Mac in that run (57 of 58 passed): the downloaded file was empty.
+
+  **Fixed in the test:** it read the file as soon as it was there, which can be a moment before its text. Seen on Linux too, in 1 of 24 downloads. Now it waits until Chrome says the download is complete. The app didn't change.
+
 - T4: middle mouse click could not be verified, no mouse available
 
   **Covered by a test:** `documentTabs` in `live.mjs` closes a tab with a real middle click in Chrome.
