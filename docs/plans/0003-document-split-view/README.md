@@ -80,7 +80,7 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 | 03 | [Document tabs](03-document-tabs.md) | Claude | M | 02 | Done |
 | 04 | [Movable divider](04-movable-divider.md) | Claude | M | 03 | Done |
 | 05 | [Resize and rotate](05-resize-and-rotate.md) | Claude | M | 03 | Done |
-| 06 | [Cite from documents](06-cite-from-documents.md) | Claude | M | 04 | Todo |
+| 06 | [Cite from documents](06-cite-from-documents.md) | Claude | M | 04 | Done |
 | 07 | [Full-width reading](07-full-width-reading.md) | Claude | M | 05, 06 | Todo |
 | 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 07 | Todo |
 

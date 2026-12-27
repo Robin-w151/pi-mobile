@@ -1,30 +1,38 @@
 <!--
-	Cite: a button beside the text you selected in the transcript. It quotes that at the end of your message. The phone's own
-	menu (Copy, Look Up) stays; a page can't add to it, so the button goes below the selection, where that menu usually isn't.
+	Cite: a button beside the text you selected in `area`, to quote it in your message. The phone's own menu (Copy, Look Up)
+	stays; a page can't add to it, so the button goes below the selection, where that menu usually isn't.
+	The chat has one (transcript/CiteTranscript.svelte), and so has an open document (documents/CiteDocument.svelte). Each
+	shows only for text in its own area, so there is never more than one button.
 -->
 <script lang="ts">
 	import { flushSync, untrack } from "svelte";
-	import { getComposerStore } from "../../composer/composer.svelte.ts";
-	import { getConnectionStore } from "../../connection/connection.svelte.ts";
-	import { getSessionsStore } from "../../sessions/sessions.svelte.ts";
-	import Icon from "../../shared/icon/Icon.svelte";
-	import { getSheetStore } from "../../shared/sheet/sheet.svelte.ts";
-	import { getTranscriptStore } from "../transcript.svelte.ts";
+	import Icon from "../icon/Icon.svelte";
 	import { clean } from "./cite.ts";
 	import { citePosition, inView } from "./position.ts";
 	import { edgeOf, selectedIn } from "./selection.ts";
 
-	const sheets = getSheetStore();
-	const connection = getConnectionStore();
-	const sessions = getSessionsStore();
-	const transcript = getTranscriptStore();
-	const composer = getComposerStore();
+	interface Props {
+		id?: string;
+		/** What scrolls the text. The button stays inside it. */
+		area: () => HTMLElement;
+		/** There is a message to quote in, and nothing over the text. */
+		usable: boolean;
+		/** What the area shows: once it is something else, the button goes with the text it was for. */
+		shows: unknown;
+		/** Calls `listener` whenever the text may have moved: by scrolling, new content, another size. Returns how to stop. */
+		follow: (listener: () => void) => () => void;
+		/** What may lie over the area's top edge. The button stays below it while it shows. */
+		cover?: () => HTMLElement | null;
+		/** What else floats over the area. The button goes to its left. */
+		beside?: () => readonly (HTMLElement | null)[];
+		/** You chose it: quote `text`. Still in the tap, so a field can be focused. */
+		oncite: (text: string) => void;
+	}
+	const { id, area, usable, shows, follow, cover, beside, oncite }: Props = $props();
 
 	let pill: HTMLButtonElement;
 	let shown = $state(false);
 	let at = $state.raw<{ x: number; y: number } | null>(null);
-	/** There is a message to quote in, and nothing over it. */
-	const usable = $derived(!!transcript.view && !!connection.device && !!sessions.session && !sheets.current);
 
 	// Read once for each change of the selection; a frame only measures its two ends.
 	let text = "";
@@ -32,20 +40,17 @@
 	let changed = true;
 	/** A press on the button may clear the selection before its click, so meanwhile the button stays. */
 	let held = false;
-	let frame = 0;
+	let waiting = 0;
 
-	const boxOf = (id: string) => {
-		const node = document.getElementById(id);
-		return node && !node.hidden ? node.getBoundingClientRect() : undefined;
-	};
+	const boxOf = (node: HTMLElement | null | undefined) => (node && !node.hidden ? node.getBoundingClientRect() : undefined);
 
 	/** Shows, moves or hides the button for the selection now: once a frame. */
 	function place() {
 		if (!shown && getSelection()?.isCollapsed !== false) return; // nothing selected, nothing shown: no layout reads
-		cancelAnimationFrame(frame);
-		frame = requestAnimationFrame(() => {
+		cancelAnimationFrame(waiting);
+		waiting = requestAnimationFrame(() => {
 			if (held) return;
-			const scroller = document.getElementById("scroller")!;
+			const scroller = area();
 			const range = usable ? selectedIn(scroller) : null;
 			if (range && changed) {
 				changed = false;
@@ -59,36 +64,39 @@
 				shown = true;
 				flushSync(); // so it has a size
 			}
-			at = citePosition({
+			const { x, y } = citePosition({
 				first,
 				last,
 				view,
 				pill: { width: pill.offsetWidth, height: pill.offsetHeight },
 				// Clear of the selection's end handle: iOS's knob, and Android's taller teardrop under a touch.
 				gap: matchMedia("(pointer: coarse)").matches ? 28 : 14,
-				chip: boxOf("banner"),
-				arrows: ["jumpBtn", "prevBtn"].map(boxOf).filter((b) => b !== undefined),
+				cover: boxOf(cover?.()),
+				beside: (beside?.() ?? []).map(boxOf).filter((b) => b !== undefined),
 			});
+			// Its place is in the window, or in the frame it goes with (.doc-read).
+			const frame = pill.offsetParent?.getBoundingClientRect();
+			at = { x: x - (frame?.left ?? 0), y: y - (frame?.top ?? 0) };
 		});
 	}
 	function hide() {
-		cancelAnimationFrame(frame);
+		cancelAnimationFrame(waiting);
 		held = false;
 		shown = false;
 	}
 
-	// What it is on may have moved: by scrolling, new content, another size.
-	$effect(() => transcript.scroll.listen(place));
-	// It gives way to a sheet, and comes back for a selection that is still there.
+	$effect(() => follow(place));
+	// It gives way to what comes over the text, and comes back for a selection that is still there.
 	$effect(() => {
 		void usable;
 		untrack(place);
 	});
-	// A reload takes it away with the text it was for.
 	$effect(() => {
-		void transcript.view;
+		void shows;
 		untrack(hide);
 	});
+	// A document closes with its button.
+	$effect(() => hide);
 
 	function onselectionchange() {
 		changed = true;
@@ -109,7 +117,7 @@
 	}
 	function onclick() {
 		hide();
-		if (text) composer.cite(text);
+		if (text && usable) oncite(text);
 	}
 </script>
 
@@ -118,7 +126,7 @@
 
 <button
 	bind:this={pill}
-	id="citeBtn"
+	{id}
 	class="cite-btn"
 	type="button"
 	hidden={!shown}

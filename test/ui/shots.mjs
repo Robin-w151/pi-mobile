@@ -14,7 +14,7 @@
 // check, refining by voice with and without motion, editing as text, sending, keeping as text, lost by
 // the computer),
 // picker (the voice picker from the menu and voice mode),
-// split (a document beside the chat at 1280 × 800 and 1000 × 700, whatever --width says: a question, reconnecting, a
+// split (a document beside the chat at 1280 × 800 and 1000 × 700, whatever --width says: Cite, a question, reconnecting, a
 // long table, tabs, the divider, one that can't be read, and a tablet that is turned),
 // machines (a second computer offered, added, listed, offline and back), scan (Add a computer's QR scan
 // sheet: a live camera reading a code that isn't pi's, through BarcodeDetector and through the vendored
@@ -207,6 +207,24 @@ async function session(theme, width, flow) {
 				return out.stream;
 			};
 		}, on);
+	/** Selects a paragraph of the open document, as a finger does. */
+	const pickInDocument = async () => {
+		await page.evaluate(() => getSelection().selectAllChildren(document.querySelector(".doc-body .md > p")));
+		await sleep(300);
+	};
+	/** What Cite wrote from there, with the cursor after it. Empties the message box. */
+	const cited = async () => {
+		const field = await page.evaluate(() => {
+			const t = document.querySelector("#input");
+			const is = { value: t.value, focused: document.activeElement === t, atEnd: t.selectionStart === t.value.length };
+			t.value = "";
+			t.dispatchEvent(new Event("input"));
+			t.blur();
+			return is;
+		});
+		report.checks[`${tag} cited from a document`] = field;
+		if (!field.value.startsWith("From docs/plans/rounding.md:\n\n> The report rounds each line") || !field.focused || !field.atEnd) throw new Error(`cited: ${JSON.stringify(field)}`);
+	};
 	const openApi = async () => {
 		await tap("#sessionBtn");
 		await tap(".sheet-panel .row", "api");
@@ -1103,6 +1121,17 @@ async function session(theme, width, flow) {
 				if (!draft.toast.includes("Send the draft") || !draft.same) throw new Error(`cite with a draft: ${JSON.stringify(draft)}`);
 				if (reloaded) throw new Error("the cite pill outlived a reload");
 			});
+			// Text selected in a document: the button is over the sheet. Cite closes that, and the quote names the file.
+			await step("cite from a document", async () => {
+				await tap(".tool-open");
+				await page.waitForSelector(".doc-body table");
+				await pickInDocument();
+				await shot("15a6-cite-document");
+				await tap(".doc-read .cite-btn");
+				await shot("15a7-cited-document");
+				await cited();
+				if (await page.evaluate(() => !document.querySelector("#sheet").hidden)) throw new Error("the document is still over the quote");
+			});
 			// Your message opens Redo from here, Edit and redo, Cite, Copy; an edit is sent from where the message was.
 			await step("redo", async () => {
 				await tap("#sessionBtn");
@@ -1456,7 +1485,7 @@ async function session(theme, width, flow) {
 					};
 					return [
 						...[...document.querySelectorAll("header#top > *, .attention, #banner, .jump, #citeBtn, .prompt, #composer > *, .toast")].filter(out(chat)),
-						...[...document.querySelectorAll(".doc-head > *, #docTab, .doc-body, .doc-fresh, .doc-actions > *")].filter(out(pane)),
+						...[...document.querySelectorAll(".doc-head > *, #docTab, .doc-body, .doc-fresh, .doc-read .cite-btn, .doc-actions > *")].filter(out(pane)),
 					].map((n) => n.id || n.className);
 				});
 			const look = async (name) => {
@@ -1484,6 +1513,13 @@ async function session(theme, width, flow) {
 					await tap(".doc-actions .pill", "Contents");
 					await shot("w1b-contents");
 					await page.keyboard.press("Escape");
+				});
+				await step("cite", async () => {
+					await pickInDocument();
+					await look("w1c-cite");
+					await tap(".doc-read .cite-btn");
+					await look("w1d-cited");
+					await cited();
 				});
 				// A question with long names around it, another session's, and pi editing the document.
 				await step("question", async () => {

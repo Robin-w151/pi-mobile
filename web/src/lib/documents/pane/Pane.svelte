@@ -1,6 +1,7 @@
 <!-- The documents beside the chat, on a wide window: their tabs, and the one on screen. Not a dialog: the chat stays usable. -->
 <script lang="ts">
 	import Icon from "../../shared/icon/Icon.svelte";
+	import { getSheetStore } from "../../shared/sheet/sheet.svelte.ts";
 	import Document from "../Document.svelte";
 	import { getDocumentsStore } from "../documents.svelte.ts";
 	import type { Reader } from "../reader.svelte.ts";
@@ -10,6 +11,7 @@
 	const { reader }: { reader: Reader } = $props();
 
 	const documents = getDocumentsStore();
+	const sheets = getSheetStore();
 
 	/** What the pane takes of the window. What floats over the chat goes by it too (app.css). */
 	function takeRoom() {
@@ -39,7 +41,7 @@
 	<div id="docPanel" class="doc-frame" role="tabpanel" aria-labelledby="docTab">
 		{#key reader}
 			<div class="subtitle">{reader.where}</div>
-			<Document {reader} {title} oncloseall={documents.tabs.length > 1 ? documents.closeAll : undefined} />
+			<Document {reader} {title} oncloseall={documents.tabs.length > 1 ? documents.closeAll : undefined} covered={!!sheets.current} />
 		{/key}
 	</div>
 </section>

@@ -11,6 +11,7 @@
 	import Markdown from "../shared/markdown/Markdown.svelte";
 	import { getSheetStore } from "../shared/sheet/sheet.svelte.ts";
 	import Actions from "./Actions.svelte";
+	import CiteDocument from "./CiteDocument.svelte";
 	import Contents from "./Contents.svelte";
 	import { followSession } from "./follow.svelte.ts";
 	import { openDocuments } from "./open.ts";
@@ -22,8 +23,10 @@
 		title: () => HTMLElement;
 		/** Closes all documents, where there are several. */
 		oncloseall?: () => void;
+		/** Something lies over the frame. */
+		covered?: boolean;
 	}
-	const { reader, title, oncloseall }: Props = $props();
+	const { reader, title, oncloseall, covered = false }: Props = $props();
 	// svelte-ignore state_referenced_locally (one frame shows one document)
 	const { agent } = reader;
 
@@ -79,6 +82,7 @@
 	<div bind:this={body} class="doc-body" role="region" aria-label="Document" tabindex="0">
 		{#if text?.trim()}<Markdown {text} render={doc} />{:else if text !== undefined}<p class="note">This document is empty.</p>{/if}
 	</div>
+	<CiteDocument {reader} body={() => body} fresh={() => fresh} {covered} />
 </div>
 <div class="doc-actions">
 	<Contents {text} body={() => body} cover={() => (reader.next ? fresh.offsetTop + fresh.offsetHeight : 0)} />

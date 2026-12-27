@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, and Cite; and the sheets for
+// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, and Cite, also from a document; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -2799,6 +2799,195 @@ const scenarios = {
 		say("compact"); // the transcript loads again
 		await page.waitForFunction(() => document.querySelector("#citeBtn").hidden);
 		assert.equal(await below(), null);
+		// Three clicks on the last paragraph select up to the start of what comes after the transcript; words there don't count as its.
+		const upTo = (selector, offset) => page.evaluate((s, n) => getSelection().setBaseAndExtent(live.last(), 0, document.querySelector(s).firstChild, n), selector, offset);
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+		await upTo(".compose-box", 0);
+		assert.notEqual(await below(), null, "up to the message box");
+		say("ask");
+		await page.waitForSelector("#prompts .prompt");
+		await page.evaluate(() => document.querySelector("#prompts .prompt").firstElementChild.setAttribute("id", "words"));
+		await upTo("#words", 1);
+		assert.equal(await below(), null, "into pi's question");
+	},
+
+	/** Cite in an open document, beside the chat and in the sheet: the quote names the file, and only goes where its session is. */
+	async citingDocuments({ page, say, open }) {
+		await page.evaluateOnNewDocument(() => {
+			/** Selects what is in an element of the document: the words in it, or some of them. */
+			window.pick = (selector, block = "center", from = 0, to) => {
+				const node = [...document.querySelectorAll(`.doc-body ${selector}`)].at(-1);
+				if (block) node.scrollIntoView({ block });
+				if (to === undefined) getSelection().selectAllChildren(node);
+				else getSelection().setBaseAndExtent(node.firstChild, from, node.firstChild, to);
+			};
+			window.field = () => { const i = document.querySelector("#input"); return [i.value, document.activeElement === i, i.selectionStart === i.value.length]; };
+		});
+		/** Where the button is once it is at rest: how far below the selection (negative: above it), and what is wrong. Null while none shows. */
+		const button = async () => {
+			await settled(page);
+			await settled(page);
+			return page.evaluate(async () => {
+				const all = [...document.querySelectorAll(".cite-btn:not([hidden])")];
+				if (!all.length) return null;
+				await Promise.all(all[0].getAnimations().map((a) => a.finished));
+				const box = (n) => n?.getBoundingClientRect();
+				const [b, view, offer] = [all[0], document.querySelector(".doc-body"), document.querySelector(".doc-fresh:not([hidden])")].map(box);
+				const [body, range] = [document.querySelector(".doc-body"), getSelection().getRangeAt(0).cloneRange()];
+				if (!body.contains(range.endContainer)) range.setEnd(body, body.childNodes.length); // three clicks reach into what comes next
+				const words = [...range.getClientRects()].filter((r) => r.width);
+				const over = (r) => !!r && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+				const wrong = [all.length > 1 && "two buttons", !document.querySelector(".doc-read").contains(all[0]) && "not the document's", over(offer) && "over the offer", words.some(over) && "over the selection"];
+				if (b.left < view.left || b.right > view.right || b.top < view.top || b.bottom > view.bottom) wrong.push("not in the frame");
+				const [top, bottom] = [Math.min(...words.map((r) => r.top)), Math.max(...words.map((r) => r.bottom))];
+				return { by: Math.round(b.top >= bottom ? b.top - bottom : b.bottom - top), wrong: wrong.filter(Boolean).join() };
+			});
+		};
+		const near = async (by, what) => {
+			const at = await button();
+			assert.ok(at && !at.wrong && Math.abs(at.by - by) <= 1, `${what}: ${JSON.stringify(at)}, not ${by}`);
+		};
+		const PLAN = "docs/plans/rounding.md";
+		const fromStep = (path) => page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+		const openIt = async () => {
+			await fromStep(PLAN);
+			await page.waitForSelector(".doc-body table");
+		};
+		const isOpen = () => page.evaluate(() => [!!document.querySelector("#docPane"), !document.querySelector("#sheet").hidden]);
+		const write = (text) => page.evaluate((t) => live.write(t), text);
+
+		for (const [width, touch, frames] of [[390, true, [false, true]], [1280, false, [true, false]]]) {
+			const gap = touch ? 28 : 14;
+			await page.setViewport({ width, height: 560, deviceScaleFactor: 1, isMobile: touch, hasTouch: touch });
+			await page.reload(); // setViewport may do it by itself, later
+			await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+			await open("f-api");
+			say("doc");
+			await sleep(300);
+			await write("");
+			await openIt();
+			// While the sheet still slides in.
+			await page.evaluate(() => pick(".md > p strong"));
+			await page.evaluate(() => Promise.all(document.querySelector(".sheet-panel").getAnimations().map((a) => a.finished)));
+			await near(gap, `selected at ${width} px`);
+
+			// It goes with the text, also in a small scroll, and hides once that is out of view.
+			await page.evaluate(() => (document.querySelector(".doc-body").scrollTop += 20));
+			await near(gap, "scrolled a little");
+			const at = await page.$eval(".doc-body", (b) => b.scrollTop);
+			await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 9999));
+			assert.equal(await button(), null, "scrolled away");
+			await page.evaluate((t) => (document.querySelector(".doc-body").scrollTop = t), at);
+			await near(gap, "scrolled back");
+
+			// With a draft, nothing but a toast.
+			await page.evaluate(() => ((window.wasOpen = window.PiDraft.open), (window.PiDraft.open = () => true)));
+			await page.evaluate(() => document.querySelector(".doc-read .cite-btn").click());
+			assert.deepEqual([await page.evaluate(() => [live.toasts().includes("Send the draft or keep it as text first, then cite"), field()[0]]), await isOpen()], [[true, ""], frames], "with a draft");
+			await page.evaluate(() => (window.PiDraft.open = wasOpen));
+
+			// Quoted with its file, after what was there; the sheet closes, the pane stays.
+			const cite = async () => {
+				assert.equal((await button())?.wrong, "");
+				if (touch) await page.tap(".doc-read .cite-btn");
+				else await page.click(".doc-read .cite-btn");
+			};
+			await page.evaluate(() => pick(".md > p strong"));
+			await cite();
+			const quote = `From ${PLAN}:\n\n> each line\n\n`;
+			assert.deepEqual([await page.evaluate(() => field()), await isOpen()], [[quote, true, true], touch ? [false, false] : frames], `cited at ${width} px`);
+			assert.equal(await button(), null);
+			await write("Why this?");
+			if (touch) await openIt();
+			await page.evaluate(() => pick(".md > p strong"));
+			await cite();
+			assert.deepEqual(await page.evaluate(() => field()), [`Why this?\n\n${quote}`, true, true]);
+
+			// At the bottom: above it. At the right edge. Under the offer of a newer text, which comes while the button shows.
+			if (touch) await openIt();
+			await page.evaluate(() => pick("td:last-child", "end"));
+			assert.equal((await button())?.wrong, "", "at the right edge");
+			await page.evaluate(() => pick(".md > p", ""));
+			await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 9999));
+			await near(-gap, "at the bottom");
+			await page.evaluate(() => {
+				pick("h1", "");
+				document.querySelector(".doc-body").scrollTop = 0;
+			});
+			await near(gap, "at the top");
+			say("doc table");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			const under = await button();
+			assert.ok(under && !under.wrong, `under the offer: ${JSON.stringify(under)}`);
+
+			// The latest text takes it away.
+			await page.evaluate(() => document.querySelector(".doc-fresh").click());
+			await page.waitForFunction(() => document.querySelectorAll(".doc-body tr").length > 40);
+			assert.equal(await button(), null, "the latest");
+			await page.evaluate(() => pick("td"));
+			assert.equal((await button())?.wrong, "");
+			// Your own three clicks on a paragraph, also on the last one.
+			say("doc");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			await page.evaluate(() => document.querySelector(".doc-fresh").click());
+			await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 9999));
+			const last = await page.evaluate(() => { const { x, y } = [...document.querySelectorAll(".doc-body p")].at(-1).getBoundingClientRect(); return [x + 20, y + 8]; });
+			await page.mouse.click(...last, { count: 3 });
+			assert.equal((await button())?.wrong, "", "the last paragraph");
+			if (touch) await page.keyboard.press("Escape");
+		}
+
+		// The divider, by keyboard: beside the selection again. A menu over the document takes the button away for as long.
+		await page.evaluate(() => pick(".md > p strong"));
+		await near(14, "before");
+		await page.focus("#docDivider");
+		for (const key of ["End", "Home", "ArrowRight", "Enter"]) {
+			await page.keyboard.press(key);
+			await near(14, key);
+		}
+		await page.evaluate(() => document.querySelector("#menuBtn").click());
+		assert.equal(await button(), null, "under the menu");
+		await page.keyboard.press("Escape");
+		await near(14, "without it");
+
+		// From the chat into the document, or on past its end: neither has a button.
+		for (const [from, to] of [["#i-a3 .md p", ".doc-body h1"], [".doc-body h1", "#docPanel .subtitle"], ["#i-a3 .md p", "#docPanel .subtitle"]]) {
+			await page.evaluate((from, to) => { const [a, b] = [from, to].map((s) => document.querySelector(s).firstChild); getSelection().setBaseAndExtent(a, 0, b, 3); }, from, to);
+			assert.equal(await button(), null, `from ${from} to ${to}`);
+		}
+
+		// Another tab, and closing it. A file in the session's own folder has no other name than its own.
+		await page.evaluate(() => pick(".md > p strong"));
+		assert.ok(await button());
+		await page.evaluate(() => live.menu("Documents"));
+		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
+		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
+		await page.waitForFunction(() => document.querySelector(".doc-body").textContent.includes("Totals add instead"));
+		assert.equal(await button(), null, "another tab");
+		await write("");
+		await page.evaluate(() => pick("li"));
+		assert.equal((await button())?.wrong, "");
+		await page.evaluate(() => document.querySelector(".doc-read .cite-btn").click());
+		assert.deepEqual(await page.evaluate(() => field()), ["From CHANGELOG.md:\n\n> Totals add instead of subtract.\n\n", true, true]);
+		await page.evaluate(() => (pick("li"), document.querySelector(".doc-head .icon-btn").click()));
+		assert.equal(await button(), null, "closed");
+		await page.evaluate(() => pick(".md > p strong"));
+		assert.ok(await button());
+
+		// Only while your message goes to the document's session. In the sheet the text stays when that isn't on screen, or has left.
+		await page.focus(".doc-body"); // not the message box, or the document would wait
+		await page.setViewport({ width: 390, height: 560, deviceScaleFactor: 1 });
+		await settled(page);
+		assert.deepEqual(await isOpen(), [false, true]);
+		await page.evaluate(() => pick(".md > p strong"));
+		await near(14, "in the sheet");
+		await open("f-web");
+		assert.equal(await button(), null, "another session on screen");
+		await open("f-api");
+		await near(14, "back on screen");
+		say("quit");
+		await page.waitForFunction(() => window.PiMobile.S.view.agent !== "f-api");
+		assert.deepEqual([await button(), await isOpen(), await page.evaluate(() => String(getSelection()))], [null, [false, true], "each line"], "it left");
 	},
 
 	/** A computer offered by another one: the sheet says what you agree to, also when the offer ends while it is open. */

@@ -5,7 +5,7 @@ import type { ConnectionStoreInterface } from "../connection/connection.svelte.t
 import type { SessionsStoreInterface } from "../sessions/sessions.svelte.ts";
 import { nameOf } from "./open.ts";
 import { goTo, type Place, placeOf } from "./place.ts";
-import { about, canRetry, documentError, type DocumentRef, documentSub, isLost, NOT_SHARED, read, type Reading } from "./reading.ts";
+import { about, canRetry, documentError, type DocumentRef, documentSub, isLost, NOT_SHARED, pathOf, read, type Reading } from "./reading.ts";
 
 /** How long after you scroll your place is noted, at the latest. */
 const MARK_MS = 100;
@@ -35,6 +35,8 @@ export class Reader {
 	/** What is known about the file. */
 	private readonly file: DocumentRef = $derived(this.shown ?? this.doc);
 	name = $derived(this.file.name);
+	/** The file as pi knows it, from the session's folder. */
+	path = $derived(pathOf(this.file));
 	/** What to know about it, over the text. */
 	note = $derived(this.trouble || (this.shown ? about(this.shown) : "Loading…"));
 	private readonly session: () => string;

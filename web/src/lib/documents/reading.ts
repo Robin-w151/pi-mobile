@@ -42,6 +42,9 @@ export const canRetry = (message: string): boolean => message !== NOT_SHARED && 
 /** Whether an error says that the document itself is gone. Another one, e.g. a dropped connection, passes. */
 export const isLost = (message: string): boolean => /no longer in this session|was deleted/.test(message);
 
+/** "docs/plans/rounding.md"; only the name for a file in the session's own folder. */
+export const pathOf = ({ folder, name }: Pick<DocumentRef, "folder" | "name">): string => (folder ? `${folder}/${name}` : name);
+
 /** "Deleted · docs/plans · edited 5 min ago" */
 export function documentSub(d: Partial<DocumentRow>, now = Date.now()): string {
 	return [d.gone && "Deleted", d.folder, d.ts && `edited ${ago(d.ts, now)}`].filter(Boolean).join(" · ");

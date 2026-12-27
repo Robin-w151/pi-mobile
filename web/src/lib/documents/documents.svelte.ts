@@ -43,6 +43,9 @@ export interface DocumentsStoreInterface {
 	resize: (width: number) => void;
 	/** Gives chat and document half the window each. */
 	halve: () => void;
+
+	/** Quotes text you selected in a document at the end of your message. Call it in the tap: it focuses the message box. */
+	cite: (reader: Reader, text: string) => void;
 }
 
 const pane = () => document.getElementById("docPane");
@@ -149,6 +152,13 @@ class DocumentsStore implements DocumentsStoreInterface {
 		if (to !== this.width) this.divide(to / this.room);
 	};
 	halve = (): void => this.divide(HALF);
+
+	cite = (reader: Reader, text: string): void => {
+		if (!this.composer.canCite()) return; // what you read stays
+		// First what hides the message box goes: a sheet that closes gives the focus back, so it can't come after.
+		if (this.sheet?.reader === reader) this.sheet.it.close();
+		this.composer.cite(text, reader.path);
+	};
 
 	/** Lays chat and document out anew, at once. */
 	private divide(share: number): void {

@@ -1,9 +1,9 @@
-// Quoting selected text into the message box, and where the Cite pill goes (web/src/lib/transcript/cite/).
+// Quoting selected text into the message box, and where the Cite pill goes (web/src/lib/shared/cite/).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import * as C from "../web/src/lib/transcript/cite/cite.ts";
-import { type Around, citePosition, inView } from "../web/src/lib/transcript/cite/position.ts";
+import * as C from "../web/src/lib/shared/cite/cite.ts";
+import { type Around, citePosition, inView } from "../web/src/lib/shared/cite/position.ts";
 
 test("a selection becomes a Markdown quote, one > per line", () => {
 	assert.equal(C.quote("one line"), "> one line");
@@ -25,6 +25,12 @@ test("the quote goes after what is typed, with room for your words", () => {
 	assert.equal(C.appendQuote("typed ", "  \n "), "typed ");
 });
 
+test("a quote from a document names its file above it", () => {
+	assert.equal(C.appendQuote("", "one\n\ntwo", "docs/plans/rounding.md"), "From docs/plans/rounding.md:\n\n> one\n>\n> two\n\n");
+	assert.equal(C.appendQuote("Look:\n", "one", "README.md"), "Look:\n\nFrom README.md:\n\n> one\n\n");
+	assert.equal(C.appendQuote("typed ", " \n", "README.md"), "typed ", "nothing to quote");
+});
+
 /** A phone, 390 px wide, with the transcript from 60 to 700. The selection is one line. */
 const around = (top: number, right = 200, more: Partial<Around> = {}): Around => ({
 	first: { left: 20, right: 20, top, bottom: top + 20 },
@@ -32,7 +38,7 @@ const around = (top: number, right = 200, more: Partial<Around> = {}): Around =>
 	view: { left: 0, right: 390, top: 60, bottom: 700 },
 	pill: { width: 90, height: 44 },
 	gap: 28,
-	arrows: [],
+	beside: [],
 	...more,
 });
 const down = { left: 330, right: 374, top: 640, bottom: 684 };
@@ -58,15 +64,27 @@ test("inside the transcript's edges, also when the selection's end is above the 
 });
 
 test("beside an arrow, never under it", () => {
-	assert.deepEqual(citePosition(around(590, 380, { arrows: [down] })), { x: 330 - 90 - 8, y: 638 });
-	assert.equal(citePosition(around(300, 380, { arrows: [down] })).x, 292, "one further down doesn't matter");
-	assert.equal(citePosition(around(590, 100, { arrows: [down] })).x, 55, "nor one further right");
+	assert.deepEqual(citePosition(around(590, 380, { beside: [down] })), { x: 330 - 90 - 8, y: 638 });
+	assert.equal(citePosition(around(300, 380, { beside: [down] })).x, 292, "one further down doesn't matter");
+	assert.equal(citePosition(around(590, 100, { beside: [down] })).x, 55, "nor one further right");
 });
 
 test("under the connection chip", () => {
-	const chip = { left: 120, right: 270, top: 68, bottom: 100 };
-	assert.equal(citePosition(around(30, 200, { chip })).y, 108);
-	assert.equal(citePosition(around(300, 200, { chip })).y, 348);
+	const cover = { left: 120, right: 270, top: 68, bottom: 100 };
+	assert.equal(citePosition(around(30, 200, { cover })).y, 108);
+	assert.equal(citePosition(around(300, 200, { cover })).y, 348);
+});
+
+test("in a frame in the right half of the window, under what lies over its top", () => {
+	const view = { left: 640, right: 1280, top: 80, bottom: 720 };
+	const cover = { left: 870, right: 1050, top: 90, bottom: 134 };
+	const inFrame = (top: number, right: number) => citePosition(around(top, right, { view, cover }));
+	assert.deepEqual([650, 960, 1270].map((right) => inFrame(300, right).x), [648, 915, 1280 - 90 - 8]);
+	assert.equal(inFrame(82, 960).y, 142, "below the cover, not under it");
+	assert.equal(inFrame(100, 960).y, 148);
+	assert.equal(inFrame(690, 960).y, 690 - 28 - 44, "above, at the bottom");
+	// No room below, and above it would be under the cover: at the bottom.
+	assert.equal(citePosition({ ...around(690, 960, { view, cover }), first: { left: 660, right: 660, top: 200, bottom: 220 } }).y, 720 - 44 - 8);
 });
 
 test("there is no pill once the selection has left the view", () => {

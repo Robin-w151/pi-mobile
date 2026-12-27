@@ -8,7 +8,7 @@
 	import Onboard from "../notifications/Onboard.svelte";
 	import Attention from "../sessions/attention/Attention.svelte";
 	import Header from "../sessions/header/Header.svelte";
-	import Cite from "../transcript/cite/Cite.svelte";
+	import CiteTranscript from "../transcript/CiteTranscript.svelte";
 	import Transcript from "../transcript/Transcript.svelte";
 	import { getTranscriptStore } from "../transcript/transcript.svelte.ts";
 
@@ -22,7 +22,7 @@
 		<Banner onshow={transcript.scroll.underChip} />
 		<Attention />
 		<Onboard />
-		<Transcript><Cite /></Transcript>
+		<Transcript><CiteTranscript /></Transcript>
 		<Questions />
 		<Composer />
 	</div>
