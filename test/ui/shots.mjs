@@ -973,6 +973,10 @@ async function session(theme, width, flow) {
 				if (open.gap < 0 || open.gap > 8 || open.header !== 0) throw new Error(`keyboard: ${JSON.stringify(open)}`);
 				// A swipe down on the transcript puts the keyboard away, without its Done button.
 				const sb = await (await page.$("#scroller")).boundingBox();
+				await page.evaluate(() => {
+					const scroller = document.querySelector("#scroller");
+					scroller.addEventListener("scrollend", () => (scroller.dataset.rests = ""), { once: true });
+				});
 				await page.touchscreen.touchStart(sb.x + sb.width / 2, sb.y + 80);
 				await page.touchscreen.touchMove(sb.x + sb.width / 2, sb.y + 140);
 				await page.touchscreen.touchEnd();
@@ -980,6 +984,8 @@ async function session(theme, width, flow) {
 				const swiped = await page.evaluate(() => ({ focused: document.activeElement?.id === "input", kb: document.documentElement.classList.contains("kb") }));
 				report.checks[`${tag} swipe down puts the keyboard away`] = swiped;
 				if (swiped.focused || swiped.kb) throw new Error(`swipe down: ${JSON.stringify(swiped)}`);
+				// The transcript glides on after the swipe. Until it rests, Chrome takes a tap anywhere on the page to stop it, not as a click.
+				await page.waitForSelector("#scroller[data-rests]", { timeout: 5000 });
 				// A focus from code (after a dictation) with pi's question card on screen: the composer still sits on the keyboard.
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .row", "infra");
