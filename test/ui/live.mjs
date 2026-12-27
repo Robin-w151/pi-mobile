@@ -28,6 +28,8 @@ const CHROME =
 if (!CHROME) throw new Error("no Chrome found: set CHROME=/path/to/chrome");
 const FIXTURE = fileURLToPath(new URL("./fixture.ts", import.meta.url));
 const PARALLEL = 3;
+/** What Chrome itself logs about a computer that is switched off. Which of them depends on the moment the connection breaks. */
+const LOST = /net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED)|SOCKET_NOT_CONNECTED|EMPTY_RESPONSE|INCOMPLETE_CHUNKED_ENCODING)/;
 
 /** A phone that shows the first session ("api"), `say` for the fixture's commands, and `heard` for what it printed. */
 async function start(port) {
@@ -1190,7 +1192,7 @@ const scenarios = {
 		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Could not load the session: no answer"), { timeout: 15_000 });
 		await page.evaluate(() => (answers(), document.querySelector("#empty .btn").click()));
 		await page.waitForFunction(() => !window.PiMobile.S.view.loading);
-		assert.ok(errors.splice(0).every((e) => e.includes("ERR_CONNECTION_REFUSED") || e.includes("INCOMPLETE") || e.includes("ERR_EMPTY_RESPONSE")));
+		assert.deepEqual(errors.splice(0).filter((e) => !LOST.test(e)), []);
 	},
 
 	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when code writes the text. */
@@ -3756,7 +3758,7 @@ const scenarios = {
 		await page.evaluate(() => live.inSheet("Remove").click());
 		await page.waitForFunction(() => live.toasts().some((t) => t === "hetzner-box removed on this phone only. To revoke its access, run /remote devices there"));
 		assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem("pi-mobile-machines")).length, window.PiMobile.S.device.host, window.PiMobile.S.agents.has("f-deploy")]), [1, "MacBook Pro", false]);
-		assert.ok(errors.splice(0).every((e) => e.includes("ERR_CONNECTION_REFUSED") || e.includes("401") || e.includes("INCOMPLETE")));
+		assert.deepEqual(errors.splice(0).filter((e) => !LOST.test(e) && !e.includes("401")), []);
 	},
 
 	/** The camera is on only while the scan is open, however late it starts, and it is asked for inside the tap. */
