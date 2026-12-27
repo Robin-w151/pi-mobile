@@ -11,14 +11,14 @@ The document viewer opens only Markdown. After this epic it opens every text fil
 - G2: Source files are coloured by language, in light and dark, with readable contrast.
 - G3: Code blocks in Markdown documents are coloured when they name their language.
 - G4: Reading stays smooth. Colouring never blocks the page, moves the text or drops your selection, and the longest document (500 KB) can be scrolled without stutter.
-- G5: Markdown documents are still easy to find among many source files.
+- G5: A file is easy to find among many: the list of documents can be sorted and searched like the session list.
 - G6: The phone still names a tool call, never a path, so it can't open anything pi didn't write or edit in the session.
 
 ## Non-goals
 - Files pi only read, a file browser, or any other file on the computer.
 - Editing files, or showing what changed (the step's diff does that).
 - Colours in the chat: messages, diffs and tool output stay as they are.
-- Line numbers, search in a file, folding, and a switch for wrapping lines.
+- Line numbers, search in the text of files, folding, and a switch for wrapping lines.
 - Images, PDFs and other binary files.
 - Text in other encodings than UTF-8.
 
@@ -28,7 +28,7 @@ The document viewer opens only Markdown. After this epic it opens every text fil
 - **The reader** is `web/src/lib/documents/Document.svelte`. It always draws with `Markdown.svelte` and `doc()` of `web/src/lib/shared/markdown/md.ts`. `Reader` (`reader.svelte.ts`) finds the text by the class `.md`.
 - **`md.ts` drops the language of a code block** (```` ```python ````).
 - **One bundle:** `vite.config.js` sets `bundleStrategy: "single"`, so an open page never needs a file of an older build. The hub serves files uncompressed (`serveStatic` in `src/hub.ts`).
-- **Decided with the user on 2026-12-27:** highlight.js; only files pi wrote or edited; colours in files and in Markdown documents, not in the chat; source code scrolls sideways, plain text wraps.
+- **Decided with the user on 2026-12-27:** the list of documents gets sorting and search like the session list; highlight.js; only files pi wrote or edited; colours in files and in Markdown documents, not in the chat; source code scrolls sideways, plain text wraps.
 
 ### Measured on 2026-12-27
 Bundled with esbuild, run on this repository's source in Node 22. "Phone" is headless Chrome with the processor slowed down 4 times. A real iPhone was not measured.
@@ -71,10 +71,10 @@ Bundled with esbuild, run on this repository's source in Node 22. "Phone" is hea
 | 03 | [Coloured source files](03-coloured-source.md) | Claude | M | 01, 02 | Todo |
 | 04 | [Smooth scrolling in long files](04-smooth-long-files.md) | Claude | S | 03 | Todo |
 | 05 | [Coloured code in Markdown documents](05-coloured-markdown-code.md) | Claude | S | 03 | Todo |
-| 06 | [Find Markdown among many files](06-filter-documents.md) | Claude | S | 01 | Todo |
+| 06 | [Sort and search the documents](06-sort-and-search-documents.md) | Claude | M | 01 | Todo |
 | 07 | [Final review and test](07-final-review-and-test.md) | Human | M | 04, 05, 06 | Todo |
 
-**Size overview:** 3×S, 4×M. Claude: 3×S, 3×M. Human: 1×M. No L stories. Largest risks: story 02, because the app has no worker of this kind yet, and story 03, because the text is replaced while you read.
+**Size overview:** 2×S, 5×M. Claude: 2×S, 4×M. Human: 1×M. No L stories. Largest risks: story 02, because the app has no worker of this kind yet, and story 03, because the text is replaced while you read.
 
 ## Story order
 ```mermaid
@@ -83,7 +83,7 @@ flowchart TD
   S02["02 Highlighter in a worker - M"] --> S03
   S03 --> S04["04 Smooth scrolling in long files - S"]
   S03 --> S05["05 Coloured code in Markdown documents - S"]
-  S01 --> S06["06 Find Markdown among many files - S"]
+  S01 --> S06["06 Sort and search the documents - M"]
   S04 --> S07["07 Final review and test - M"]
   S05 --> S07
   S06 --> S07
@@ -104,7 +104,7 @@ flowchart TD
 ## Assumptions
 Not confirmed yet:
 - **The words "Document" and "Documents" stay** in the app, also for source files.
-- **The list gets a switch, All or Markdown** (story 06), because plans would get lost among source files. The story can be dropped without changing another one, apart from the final test.
+- **The list sorts by Recent, Name or Type,** and Recent is the default (story 06). The user asked for sorting and a filter like in the session list; Type takes the place of Status there.
 - **Files over 200 KB stay plain,** to limit what a phone has to draw. Story 03 checks this limit.
 - **HTML and SVG files show their source,** never the page or picture.
 

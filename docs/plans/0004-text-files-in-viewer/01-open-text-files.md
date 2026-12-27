@@ -65,4 +65,4 @@ As a user away from my computer, I want to open any text file pi wrote or edited
 - `docs/ui.md` §4 (Open a document, Documents), `README.md` line on documents. A minor changeset that says to update pi-mobile on all computers.
 
 ## Out of scope
-- Colours (story 03) and the switch in the list (story 06).
+- Colours (story 03) and sorting and searching the list (story 06).

@@ -36,7 +36,7 @@ Paths are in `web/src/lib/`, unless they start with another folder of the repo.
 | 03 Coloured source | `documents/Source.svelte`, `documents/reader.svelte.ts` | Answers that come late, `{@html}` only with the highlighter's answer |
 | 04 Long files | `shared/place.ts` | The chat uses it too |
 | 05 Markdown code | `shared/markdown/md.ts` | The language is escaped, `chat()` is unchanged |
-| 06 Filter | `documents/Documents.svelte`, `src/documents.ts` | The two limits of the list |
+| 06 Sort and search | `documents/Documents.svelte`, `documents/sorting.ts`, `shared/sheet/`, `src/documents.ts` | The search field is shared with the session list, the two limits of the list |
 | All | `test/ui/`, `docs/`, `.changeset/` | No check got looser, the changesets read well |
 
 #### 2. Set up a test environment
@@ -75,11 +75,11 @@ node test/ui/shots.mjs --only app,split --width 390
 | T5 | G4, 03 | Open three files, scroll in each, change between them and move the divider | Each keeps its place and its colours | |
 | T6 | G3, 05 | Open `rounding.md`. Then type `doc` and choose **Show latest**. | The Python block is coloured both times, and the text doesn't jump | |
 | T7 | G4, 04 | Type `doc source`, open the long source file it writes, and scroll fast. In Chrome's developer tools, set the processor to 4x slowdown, and do it again. | Scrolling stays smooth | |
-| T8 | G5, 06 | Open **⋯ → Documents**, choose **Markdown**, close it, reload and open it again | Only Markdown files, and the choice is remembered | |
+| T8 | G5, 06 | Open **⋯ → Documents**, and choose **Name**, then **Type**. Search for a part of a folder, then for something that doesn't exist, and press Escape. Reload and open the list again. | Sorted by name, then in sections with Markdown first. The search shows only what matches, and Escape brings all back. After the reload, Type is still chosen and the search is empty. | |
 | T9 | 01 | In a source file, choose **⋯ → Download file** and **Copy to clipboard** | The file has its own name, and the text is complete | |
 | T10 | G4, 03 | In Chrome's developer tools under Network, block requests to `*/workers/*`. Turn off the service worker under Application, and reload. Open a source file. | It is readable without colours, and nothing complains | |
 | T11 | Regression | Open a Markdown document: Contents, Cite, full width, `doc delete` | All as before | |
-| T12 | Regression | Look at messages with code, diffs and tool output in the chat | All as before, without new colours | |
+| T12 | Regression | Look at messages with code, diffs and tool output in the chat. Sort and search the session list. | All as before, without new colours | |
 
 **T13 to T19 with a real pi and the iPhone**, on the released version, as in [epic 0002, story 09](../0002-svelte-ui/09-iphone-check.md). Not with `pi -e`: the first pi that runs serves the app, so the phone could get the installed, older one.
 
