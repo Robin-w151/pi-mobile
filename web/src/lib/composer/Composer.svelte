@@ -56,10 +56,10 @@
 
 	onMount(watchKeyboard);
 
-	/** The composer grows and shrinks (work bar, dictation, attachments); floating controls follow it. */
+	/** The composer grows and shrinks (work bar, dictation, attachments, and only its padding with the keyboard); floating controls follow it. */
 	function measure(footer: HTMLElement) {
 		const sizes = new ResizeObserver(() => document.documentElement.style.setProperty("--composer-h", `${footer.offsetHeight || 0}px`));
-		sizes.observe(footer);
+		sizes.observe(footer, { box: "border-box" });
 		return () => sizes.disconnect();
 	}
 	function onkeydown(e: KeyboardEvent) {

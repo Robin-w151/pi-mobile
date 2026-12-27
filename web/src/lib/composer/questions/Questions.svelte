@@ -5,7 +5,7 @@
 
 	const sessions = getSessionsStore();
 
-	/** Beside a document, the transcript's arrow down stays above it (app.css). */
+	/** The transcript's arrow down stays above it (app.css). */
 	function measure(section: HTMLElement) {
 		const sizes = new ResizeObserver(() => document.documentElement.style.setProperty("--prompts-h", `${section.offsetHeight}px`));
 		sizes.observe(section);

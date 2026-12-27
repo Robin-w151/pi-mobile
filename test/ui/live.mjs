@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
+// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -1347,6 +1347,102 @@ const scenarios = {
 		await count(0);
 		assert.deepEqual(heard().match(/^answer .*/gm), ['answer f-api "main"', 'answer f-api "fix/cents"']);
 		assert.ok((await news()).length <= 1, "an answer from here is no news");
+	},
+
+	/** Further up in the chat when pi asks: the arrow down stays between the chat's top and the question, and gives way where that has no room. */
+	async arrows({ page, say }) {
+		const count = (n) => page.waitForFunction((n) => document.querySelectorAll("#prompts .prompt").length === n, {}, n);
+		const size = async (width, height) => {
+			await page.setViewport({ ...page.viewport(), width, height });
+			await page.evaluate(() => {
+				const s = live.scroller();
+				s.scrollTop = s.scrollHeight;
+			});
+			await settled(page);
+			await page.evaluate(() => (live.scroller().scrollTop -= 400));
+			await sleep(300);
+		};
+		/** Whether the arrow down shows, once the arrows and the cards rest. It never lies over anything but the chat. */
+		const down = async (when) => {
+			await settled(page);
+			await sleep(300);
+			const { arrow, up, chat, next } = await page.evaluate(() => {
+				const box = (s) => document.querySelector(s)?.getBoundingClientRect().toJSON();
+				return { arrow: box("#jumpBtn:not([hidden])"), up: box("#prevBtn:not([hidden])"), chat: box("#scroller"), next: box("#prompts .prompt") ?? box("#composer") };
+			});
+			if (!arrow) return false;
+			assert.ok(arrow.top >= (up?.bottom ?? chat.top) && arrow.bottom <= Math.min(chat.bottom, next.top), `${when}: ${JSON.stringify({ arrow, up, chat, next })}`);
+			assert.equal(Math.round(chat.bottom - arrow.bottom), 12, `${when}: just above what is below the chat`);
+			return true;
+		};
+		/** The keyboard as iOS reports it: only the visual viewport shrinks. */
+		const keyboard = (height) =>
+			page.evaluate((kb) => {
+				delete visualViewport.height;
+				const seen = innerHeight - kb;
+				if (kb) Object.defineProperty(visualViewport, "height", { configurable: true, get: () => seen });
+				document.querySelector("#input")[kb ? "focus" : "blur"]({ preventScroll: true });
+				visualViewport.dispatchEvent(new Event("resize"));
+			}, height);
+		const top = () => page.evaluate(() => live.top("#jumpBtn"));
+
+		for (const [width, height] of [[390, 844], [320, 700], [1280, 800]]) {
+			await size(width, height);
+			assert.equal(await down(`${width} px`), true);
+			const before = await top();
+			say("ask");
+			await count(1);
+			assert.equal(await down(`${width} px, asked`), true);
+			assert.ok((await top()) < before - 100, "it made room for the card");
+			say("answer");
+			await count(0);
+			assert.equal(await down(`${width} px, answered`), true);
+			assert.equal(await top(), before);
+		}
+
+		// Little room: the header, the other arrow and the card's buttons stay free, and it comes back with the room.
+		await size(844, 390);
+		const seen = [await down("landscape")];
+		say("ask");
+		await count(1);
+		seen.push(await down("landscape, asked"));
+		// The strip of the chat that is left still scrolls to the end.
+		const strip = await (await page.$("#scroller")).boundingBox();
+		for (let i = 0; i < 20 && (await page.evaluate(() => live.fromEnd() > 1)); i++) {
+			const y = strip.y + strip.height - 4;
+			await page.touchscreen.touchStart(400, y);
+			for (let d = 20; d <= 160; d += 20) await page.touchscreen.touchMove(400, y - d);
+			await page.touchscreen.touchEnd();
+			await sleep(150);
+		}
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "swiped to the end");
+		await page.evaluate(() => (live.scroller().scrollTop -= 400));
+		say("pick");
+		await count(2);
+		seen.push(await down("landscape, two questions"));
+		say("answer");
+		await count(1);
+		say("answer");
+		await count(0);
+		seen.push(await down("landscape, answered"));
+		assert.deepEqual(seen, [true, false, false, true]);
+
+		await size(390, 844);
+		await keyboard(336);
+		const typing = [await down("typing")];
+		say("ask");
+		await count(1);
+		typing.push(await down("typing, asked"));
+		say("pick");
+		await count(2);
+		typing.push(await down("typing, two questions"));
+		await keyboard(0);
+		typing.push(await down("two questions"));
+		say("answer");
+		await count(1);
+		assert.deepEqual(typing, [true, true, false, true]);
+		await page.tap("#jumpBtn");
+		await page.waitForFunction(() => document.querySelector("#jumpBtn").hidden && live.fromEnd() <= 1);
 	},
 
 	/** One of your messages with its sheet open: it is found again under its final id, and an edit stays when it can't be sent any more. */

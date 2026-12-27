@@ -2,7 +2,7 @@
 
 **Epic:** [0003 Documents beside the chat on large screens](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** In progress
 **Depends on:** 08
 **Size:** XS — one style rule that exists already, used everywhere
 
@@ -15,15 +15,17 @@ When you have scrolled up and pi asks something, the arrow down lies over the qu
 When there is little room, such as a phone in landscape or with the keyboard up, the arrow must not end up over the header or the arrow up.
 
 ## Acceptance criteria
-- [ ] Given a chat scrolled up at 390 px, when pi asks something, then the arrow down lies above the card and covers no part of it. The same goes for 320 px, and for 1280 px without a document.
-- [ ] Given the question is answered, then the arrow is back above the composer.
-- [ ] Given several questions, or a card so tall that there is no room above it, then the arrow doesn't lie over the header or the arrow up, and doesn't cover the card's buttons.
+- [x] Given a chat scrolled up at 390 px, when pi asks something, then the arrow down lies above the card and covers no part of it. The same goes for 320 px, and for 1280 px without a document.
+- [x] Given the question is answered, then the arrow is back above the composer.
+- [x] Given several questions, or a card so tall that there is no room above it, then the arrow doesn't lie over the header or the arrow up, and doesn't cover the card's buttons.
 - [ ] Given no question, then the arrow is where it was.
 - [ ] Of the shots at 390 and 320 px, only those with a question and the arrow change.
 
 ## Technical notes
 - In `web/src/app.css`, `.workspace.split .jump:not(.prev)` adds `--prompts-h`, which `composer/questions/Questions.svelte` measures at all times. Move it into `.jump`, and correct the comments there and in `Questions.svelte`.
-- `look()` in `transcript/scroll/scroll.svelte.ts` hides the arrow up when the transcript is lower than 140 px.
+- `look()` in `transcript/scroll/scroll.svelte.ts` hides the arrow up when the transcript is lower than 140 px. It now also hides the arrow down when the transcript is lower than 56 px: its 44 px and the gap below it. The transcript never gets lower than its own padding (44 px), as the questions shrink and scroll first, so you can still swipe to the end.
+- **The keyboard on iPhones** covers the page instead of shrinking it, so the arrow was under it, and would have come up over a tall question. `.jump` now also adds `--kb`. So with the keyboard up the arrow shows above the composer without a question too: this changes the shot `13e-keyboard`, which the last two criteria don't expect.
+- `--composer-h` missed a change of the composer's padding alone, which the keyboard makes: `Composer.svelte` now observes the border box.
 - Cite stays clear of the arrows by itself (`beside`).
 
 ## Testing

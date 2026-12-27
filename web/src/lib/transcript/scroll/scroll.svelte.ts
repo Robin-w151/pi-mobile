@@ -18,6 +18,10 @@ import { goBack, keep, type Kept, moved } from "../../documents/place.ts";
 
 /** Room between the transcript's edges and the arrows, and between the top edge and the message the up arrow goes to. */
 const NAV_GAP = 12;
+/** The least height of the transcript that has room for the arrow down. */
+const ROOM_DOWN = NAV_GAP + 44;
+/** ...and for both arrows. */
+const ROOM_BOTH = 140;
 /** How long after you scroll the text at the top is looked for, at the latest. Until then, the one from before says where you are. */
 const KEEP_MS = 100;
 
@@ -37,7 +41,7 @@ interface Mark {
 export type Place = readonly Mark[];
 
 export interface ScrollInterface {
-	/** Away from the end: the arrow down shows. */
+	/** Away from the end, with room for the arrow down: it shows. */
 	readonly awayFromEnd: boolean;
 	/** One of your messages is above the view: the arrow up shows. */
 	readonly hasPrevious: boolean;
@@ -299,7 +303,7 @@ export class Scroll implements ScrollInterface {
 	/**
 	 * Which arrows show, once a frame: after scrolling, pi's events, and whenever the transcript or its content changes
 	 * size (cards opening, images loading, the keyboard, rotating). On a transcript too short for both (landscape with
-	 * the keyboard up) the up arrow gives way.
+	 * the keyboard up) the up arrow gives way, and where pi's questions leave hardly any of it, so does the other.
 	 */
 	private look(): void {
 		this.note();
@@ -309,8 +313,8 @@ export class Scroll implements ScrollInterface {
 			const s = this.scroller;
 			if (!s) return;
 			const inUse = this.inUse();
-			this.awayFromEnd = inUse && s.scrollHeight - s.scrollTop - s.clientHeight >= 120;
-			this.hasPrevious = inUse && s.clientHeight >= 140 && !!this.previous();
+			this.awayFromEnd = inUse && s.clientHeight >= ROOM_DOWN && s.scrollHeight - s.scrollTop - s.clientHeight >= 120;
+			this.hasPrevious = inUse && s.clientHeight >= ROOM_BOTH && !!this.previous();
 		});
 	}
 	private atEnd(): boolean {

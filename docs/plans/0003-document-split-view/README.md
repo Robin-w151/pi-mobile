@@ -84,7 +84,7 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 | 07 | [Full-width reading](07-full-width-reading.md) | Claude | M | 05, 06 | Done |
 | 08 | [Steady keyboard step in the screenshots](08-steady-keyboard-shots.md) | Claude | S | 07 | Done |
 | 09 | [The chat keeps its place when the window changes](09-chat-place-on-resize.md) | Claude | M | 07 | Done |
-| 10 | [The down arrow stays above pi's question](10-arrow-above-questions.md) | Claude | XS | 08 | Todo |
+| 10 | [The down arrow stays above pi's question](10-arrow-above-questions.md) | Claude | XS | 08 | In progress |
 | 11 | [Final review and test](11-final-review-and-test.md) | Human | M | 09, 10 | Todo |
 
 Stories 08 to 10 were added on 2026-12-27, after stories 01 to 07 were built: the user decided to fix these three before the final review.
