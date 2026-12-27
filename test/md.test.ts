@@ -17,7 +17,7 @@ test("lists nest, and hold code and paragraphs", () => {
 	assert.equal(doc("- a\n  - b\n    - c\n- d"), "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ul>");
 	assert.equal(doc("1. a\n  - b\n2. c"), "<ol><li>a<ul><li>b</li></ul></li><li>c</li></ol>", "two spaces under a number");
 	assert.equal(doc("1. a\n  - b\n    - c\n    - d\n2. e"), "<ol><li>a<ul><li>b<ul><li>c</li><li>d</li></ul></li></ul></li><li>e</li></ol>", "and two more under that");
-	assert.equal(doc("1. run\n\n   ```sh\n   npm test\n\n     x\n   ```\n2. done"), "<ol><li><p>run</p><pre><code>npm test\n\n  x</code></pre></li><li><p>done</p></li></ol>");
+	assert.equal(doc("1. run\n\n   ```sh\n   npm test\n\n     x\n   ```\n2. done"), '<ol><li><p>run</p><pre data-lang="sh"><code>npm test\n\n  x</code></pre></li><li><p>done</p></li></ol>');
 	assert.equal(doc("- a\n  wrapped\nlazy\n\nafter"), "<ul><li>a wrapped lazy</li></ul><p>after</p>");
 	assert.equal(doc("- a\n\n- b"), "<ul><li><p>a</p></li><li><p>b</p></li></ul>");
 	assert.equal(doc("3. c\n4. d"), '<ol start="3"><li>c</li><li>d</li></ol>');
@@ -25,6 +25,24 @@ test("lists nest, and hold code and paragraphs", () => {
 	assert.equal(doc("- a\n\t- b"), "<ul><li>a<ul><li>b</li></ul></li></ul>", "tabs");
 	assert.equal(doc("made in\n2024. Then"), "<p>made in 2024. Then</p>");
 	assert.equal(doc("-\n- b"), "<ul><li></li><li>b</li></ul>");
+});
+
+test("a document's code blocks name their language: the first word after the fence", () => {
+	const x = (word: string) => `<pre data-lang="${word}"><code>x</code></pre>`;
+	const plain = "<pre><code>x</code></pre>";
+	assert.equal(doc("```python\nx\n```"), x("python"));
+	assert.equal(doc("```  ts title=\"a b\" {1,2}  \nx\n```"), x("ts"), "not what follows it");
+	assert.equal(doc("~~~~ c++\tx\nx\n~~~~"), x("c++"), "tildes");
+	assert.equal(doc("~~~ `sh`\nx\n~~~"), x("`sh`"));
+	assert.equal(doc("```\nx\n```"), plain);
+	assert.equal(doc("```  \nx\n```"), plain);
+	assert.equal(doc("    x"), plain, "indented");
+	assert.equal(doc("---\nx: 1\n---"), '<pre class="md-front"><code>x: 1</code></pre>', "front matter");
+	assert.equal(doc("- a\n  - b\n\n    ```go\n    x\n    ```"), `<ul><li><p>a</p><ul><li><p>b</p>${x("go")}</li></ul></li></ul>`, "in a list");
+	assert.equal(doc("> ```sql\n> x\n> ```"), `<blockquote>${x("sql")}</blockquote>`, "in a quote");
+	assert.equal(doc('```"><img src=x onerror=alert(1)>\nx\n```'), x("&quot;&gt;&lt;img"));
+	assert.equal(doc("```'\"&<pre\nx\n```"), x("&#39;&quot;&amp;&lt;pre"));
+	for (const info of ["python", " ts more", '"><img src=x onerror=alert(1)>']) assert.equal(chat(`\`\`\`${info}\nx\n\`\`\``), plain, "a message has no use for it");
 });
 
 test("task lists", () => {
@@ -58,7 +76,7 @@ test("quotes, alerts, tables, code", () => {
 	assert.equal(doc("> [!NOTE]\n> x"), "<blockquote><p><strong>Note</strong></p><p>x</p></blockquote>");
 	assert.equal(doc("a | b\n--|:-:\n`x|y` | 1 \\| 2"), "<table><thead><tr><th>a</th><th>b</th></tr></thead><tbody><tr><td><code>x|y</code></td><td>1 | 2</td></tr></tbody></table>");
 	assert.equal(doc("| a |\n|---|\n| `x\\|y`<br>z |"), "<table><thead><tr><th>a</th></tr></thead><tbody><tr><td><code>x|y</code><br>z</td></tr></tbody></table>");
-	assert.equal(doc("````md\n```\n````"), "<pre><code>```</code></pre>");
+	assert.equal(doc("````md\n```\n````"), '<pre data-lang="md"><code>```</code></pre>');
 	assert.equal(doc("p\n\n    code <x>"), "<p>p</p><pre><code>code &lt;x&gt;</code></pre>");
 });
 
@@ -85,13 +103,15 @@ test("nothing in the text becomes a tag, attribute or script link", () => {
 			'![" onerror="alert(1)](x)',
 			"<https://a\"onclick=alert(1)>",
 			"```\n</code><script>x</script>\n```",
+			'```"><img src=x onerror=alert(1)>\nx\n```',
+			"~~~'`<b>\nx\n~~~",
 			"| <b> |\n|---|\n| <i onclick=1> |",
 			"<!-- <b> <br onclick=1> [r][1]\n\n[1]: https://a\"onclick=alert(1)",
 			"- [ ] <u>\n  1. <s>",
 			"\u00000\u0000 `<b>` \u00001\u0000",
 		]) {
 			// Without the tags this file writes, and the text's own escapes, no angle bracket is left.
-			const rest = f(s).replace(/<\/?(p|br|a|pre|code|table|thead|tbody|tr|th|td|ul|ol|li|span|strong|em|del|h[1-6]|hr|blockquote)( (href="https:\/\/[^"<>]*"|target="_blank"|rel="noopener noreferrer"|class="[\w -]*"|role="img"|aria-label="[\w ]*"|start="\d+"))*>/g, "");
+			const rest = f(s).replace(/<\/?(p|br|a|pre|code|table|thead|tbody|tr|th|td|ul|ol|li|span|strong|em|del|h[1-6]|hr|blockquote)( (href="https:\/\/[^"<>]*"|target="_blank"|rel="noopener noreferrer"|class="[\w -]*"|data-lang="[^"<>]*"|role="img"|aria-label="[\w ]*"|start="\d+"))*>/g, "");
 			assert.ok(!/[<>]/.test(rest), `${JSON.stringify(s)} → ${f(s)}`);
 		}
 	}

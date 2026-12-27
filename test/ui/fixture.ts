@@ -20,6 +20,7 @@
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
 // `doc code` has pi edit the source file it wrote (src/report.ts). `doc languages` has it write files in several languages,
 // one with an unknown ending, and two around the size up to which source code is coloured.
+// `doc blocks` has it write a Markdown file with code blocks in several languages (docs/blocks.md), another text every second time.
 // `doc source` has it write a source file of nearly 500 KB (src/ledger.ts), about the longest the phone gets whole.
 // `doc long` has pi make it too long for the phone, `doc broken` puts a folder in its place, so it can't be read; `doc` repairs both.
 // `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
@@ -145,6 +146,47 @@ const FILES: [id: string, path: string, content: string][] = [
 	["t9m", "Makefile", "report: src/report.ts\n\tnode src/report.ts > web/report.html\n\n.PHONY: report\n"],
 	["t9e", "notes/empty.txt", ""],
 ];
+
+/** For `doc blocks`: code that names its language or doesn't, in a list, and with a line that scrolls sideways. */
+const BLOCKS = `---
+title: def front
+---
+
+# How totals are read
+
+Read the file, then add its lines.
+
+\`\`\`python title="totals.py"
+def total(lines):  # ${"exact, so nothing is rounded here; ".repeat(6)}
+    return sum(line.amount for line in lines)
+\`\`\`
+
+- In the app:
+
+  \`\`\`ts
+  export const total = (lines: Line[]) => lines.reduce((sum, { amount }) => sum + amount, 0); // <b>
+  \`\`\`
+
+~~~sh
+if [ -f report.csv ]; then echo "read it"; fi
+~~~
+
+\`\`\`
+if plain: return "no language"
+\`\`\`
+
+\`\`\`mermaid
+graph TD; A["return"] --> B
+\`\`\`
+
+    def indented(): return 1
+
+\`\`\`"><img src=x onerror=alert(1)>
+return "<b>"
+\`\`\`
+
+${"Then compare them with the old report, line by line.\n\n".repeat(20)}`;
+let rewritten = false;
 
 /** Whether the report has pi's edit. `doc code` again takes it back. */
 let edited = false;
@@ -924,6 +966,16 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 			emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
 			await wait(5); // the next one's id
 		}
+	}
+	if (cmd === "doc blocks") {
+		const id = `t${Date.now()}`;
+		const path = "docs/blocks.md";
+		const content = rewritten ? BLOCKS.replace("def total(lines):", "async def total_of(lines, places=2):").replace("Read the file", "Read the whole file") : BLOCKS;
+		rewritten = !rewritten;
+		writeFileSync(join(docDir, path), content);
+		docEntries.push(...wrote(id, "write", { path, content }, Date.now()));
+		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [fileStep(id, "write", path)] } });
+		emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
 	}
 	if (cmd === "doc two") {
 		const id = `t${Date.now()}`;

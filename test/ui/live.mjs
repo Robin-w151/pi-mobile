@@ -2237,6 +2237,178 @@ const scenarios = {
 		assert.deepEqual(errors, []);
 	},
 
+	/** The code blocks of a Markdown document get their colours one after the other, by the same rules as source code. */
+	async blockColours({ page, say, open: openSession, errors }) {
+		await page.evaluateOnNewDocument(highlighter);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.view && !window.PiMobile.S.view.loading);
+		await openSession("f-api");
+		// A message with a Python block is on screen: the highlighter isn't even started for it.
+		assert.deepEqual(await page.evaluate(() => [!!document.querySelector("#transcript .md pre"), document.querySelectorAll("#transcript pre[data-lang], #transcript .md pre span").length, worker.asked.length]), [true, 0, 0]);
+		await page.evaluate(() => {
+			window.blocks = () => [...document.querySelectorAll(".doc-body pre")];
+			/** Which of the document's blocks have colours. */
+			window.colours = () => blocks().flatMap((pre, i) => (pre.querySelector("[class^=hljs-]") ? [i] : [])).join();
+		});
+		const open = async (path = "docs/blocks.md") => {
+			await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+			await page.waitForFunction((name) => (document.querySelector("#docTab")?.textContent ?? live.title()) === name && document.querySelector(".doc-body pre"), {}, path.split("/").at(-1));
+		};
+		const close = async () => {
+			await page.evaluate(() => {
+				for (let button; (button = document.querySelector(".doc-head [aria-label^=Close]")); ) button.click();
+				document.querySelector(".sheet-close")?.click();
+			});
+			await page.waitForFunction(() => !document.querySelector(".doc-body"));
+		};
+		const hold = (on) => page.evaluate((h) => (worker.holding = h), on);
+		const answered = () => page.waitForFunction(() => worker.held.length === 1);
+		const release = () => page.evaluate(() => worker.held.shift()());
+		const until = (which) => page.waitForFunction((w) => colours() === w, {}, which);
+		const colours = () => page.evaluate(() => window.colours());
+		const text = () => page.evaluate(() => document.querySelector(".doc-text").textContent);
+		// 0 is the front matter, then: python, ts in a list, sh, no language, mermaid, indented, an attempt to break out.
+		const [PYTHON, ALL] = ["1", "1,2,3"];
+
+		for (const wide of [false, true]) {
+			const where = wide ? "beside the chat" : "in the sheet";
+			if (wide) {
+				await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+				await settled(page);
+			}
+			say("doc blocks");
+			await page.waitForFunction((n) => [...document.querySelectorAll('[aria-label="Open docs/blocks.md"]')].length === n, {}, wide ? 3 : 1);
+
+			// Scrolled down, and a block sideways, which has the focus: nothing moves.
+			await hold(true);
+			await page.evaluate(() => (worker.asked = []));
+			await open();
+			await answered();
+			const place = () => page.evaluate(() => {
+				const body = document.querySelector(".doc-body");
+				const from = body.getBoundingClientRect();
+				const boxes = [...document.querySelectorAll(".doc-text > *, .doc-body pre")].map((e) => e.getBoundingClientRect()).map((b) => [b.x - from.x, b.y - from.y, b.width, b.height]);
+				return { scrolled: body.scrollTop, sideways: blocks()[1].scrollLeft, focus: blocks().indexOf(document.activeElement), reachable: blocks().every((pre) => pre.tabIndex === 0), boxes, text: document.querySelector(".doc-text").textContent };
+			});
+			await page.evaluate(() => {
+				blocks()[1].focus();
+				blocks()[1].scrollLeft = 123;
+				document.querySelector(".doc-body").scrollTop = 90;
+			});
+			await settled(page);
+			const before = await place();
+			assert.deepEqual([before.scrolled, before.sideways, before.focus, before.reachable, await colours()], [90, 123, 1, true, ""], where);
+			await release();
+			await until(PYTHON); // shown while the next one is still waited for
+			await answered();
+			await hold(false);
+			await release();
+			await until(ALL);
+			await settled(page);
+			const { boxes, ...after } = await place();
+			assert.deepEqual({ ...after, boxes: before.boxes }, before, where);
+			const by = Math.max(...boxes.flat().map((n, i) => Math.abs(n - before.boxes.flat()[i])));
+			assert.ok(by < 0.01, `nothing moves ${where}: ${by} px`);
+			assert.deepEqual(await page.evaluate(() => [worker.asked.map((r) => r.language).join(), document.querySelectorAll(".doc-body img").length, blocks()[7].textContent]), ["python,typescript,bash", 0, 'return "<b>"'], where);
+			await close();
+
+			// A selection keeps only the block it touches waiting. Cite stays.
+			await hold(true);
+			await open();
+			await answered();
+			await page.evaluate(() => live.select(live.characters(blocks()[1], 4, 19)));
+			await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+			await hold(false);
+			await release();
+			await until("2,3");
+			const still = () => page.evaluate(() => [String(getSelection()), !document.querySelector(".doc-read .cite-btn").hidden]);
+			assert.deepEqual(await still(), ["total(lines):  ", true], `selected ${where}`);
+			await page.evaluate(() => getSelection().removeAllRanges());
+			await until(ALL);
+			await close();
+
+			// pi changes the file while the worker is busy with the old one: its colours don't get onto the new one.
+			await hold(true);
+			await open();
+			await answered();
+			const old = await text();
+			say("doc blocks");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			await page.evaluate(() => document.querySelector(".doc-fresh").click());
+			await page.waitForFunction((t) => document.querySelector(".doc-text").textContent !== t, {}, old);
+			const latest = await text();
+			await release();
+			await answered(); // about the new one
+			await settled(page);
+			assert.deepEqual([await colours(), await text()], ["", latest], `no colours of the old text ${where}`);
+			await hold(false);
+			await release();
+			await until(ALL);
+			assert.equal(await text(), latest);
+			await close();
+		}
+
+		// By mouse: only the block a selection starts in waits.
+		await hold(true);
+		await open();
+		await answered();
+		const at = await page.evaluate(() => {
+			const { left, top, height } = live.characters(blocks()[1], 4, 5).getBoundingClientRect();
+			return [left, top + height / 2];
+		});
+		await page.mouse.move(...at);
+		await page.mouse.down();
+		await hold(false);
+		await release();
+		await until("2,3");
+		await page.mouse.up();
+		await until(ALL);
+
+		// A tab left in the middle asks for no more, and has what it got when you come back. A finished one asks for nothing.
+		await close();
+		await hold(true);
+		await open();
+		await answered();
+		await release();
+		await until(PYTHON);
+		await answered();
+		await open("src/report.ts");
+		await page.evaluate(() => (worker.asked = []));
+		await release(); // of the tab that was left
+		await answered();
+		await hold(false);
+		await release();
+		await page.waitForFunction(() => code.coloured());
+		assert.deepEqual(await page.evaluate(() => worker.asked.splice(0).map((r) => r.language)), ["typescript"], "only the tab on screen");
+		await hold(true);
+		const tab = (name) => page.evaluate((n) => [...document.querySelectorAll(".doc-tab")].find((t) => t.textContent === n).click(), name);
+		await tab("blocks.md");
+		assert.equal(await colours(), PYTHON, "at once");
+		await answered();
+		await hold(false);
+		await release();
+		await until(ALL);
+		await tab("report.ts");
+		await page.evaluate(() => (worker.asked = []));
+		await tab("blocks.md");
+		assert.equal(await colours(), ALL, "at once");
+		await settled(page);
+		assert.equal(await page.evaluate(() => worker.asked.length), 0, "without asking again");
+		await close();
+
+		// Without the worker the document is readable, nothing is said, and it isn't started for each block.
+		await page.evaluate(() => ((worker.failing = "load"), worker.lose()));
+		await open();
+		await page.waitForFunction(() => worker.failed === 1);
+		await sleep(150);
+		assert.deepEqual(await page.evaluate(() => [worker.failed, colours(), document.querySelector(".doc-note").hidden, live.toasts().filter((t) => !/finished|blocks\.md/.test(t))]), [1, "", true, []]);
+		await page.evaluate(() => (worker.failing = null));
+		await close();
+		await open();
+		await until(ALL);
+		assert.deepEqual(errors, []);
+	},
+
 	/** A document beside the chat, on a wide window: the chat stays usable, and what becomes of the document meanwhile. */
 	async split({ page, say, heard }) {
 		const size = async (width) => {

@@ -11,6 +11,7 @@
 	import { highlight } from "../shared/highlight/highlighter.ts";
 	import { languageToColour } from "./kind.ts";
 	import type { Reader } from "./reader.svelte.ts";
+	import { whenUnselected } from "./unselected.svelte.ts";
 
 	/** `text` is what `reader` shows. `wrap`: for prose. */
 	const { reader, text, wrap }: { reader: Reader; text: string; wrap: boolean } = $props();
@@ -23,9 +24,8 @@
 	/** The colours that may be drawn. Coming back to a tab, those it had. */
 	let drawn = $state.raw(untrack(() => reader.coloured));
 	/** Never those of another text. */
-	const html = $derived(drawn?.text === shown ? drawn.html : undefined);
-	/** A press in the text: a selection may start with it. */
-	let pressed = false;
+	const html = $derived(drawn?.text === shown ? drawn.html[0] : undefined);
+	const draw = whenUnselected();
 
 	$effect(() => {
 		const code = shown;
@@ -33,26 +33,12 @@
 		let current = true;
 		void highlight(code, language).then((html) => {
 			if (!current || html === undefined) return;
-			reader.coloured = { text: code, html };
-			draw();
+			reader.coloured = { text: code, html: [html] };
+			draw(pre, () => void (drawn = reader.coloured));
 		});
 		// Another text, or it left the page.
 		return () => void (current = false);
 	});
-
-	/** Draws the colours that came, unless you are selecting. Called again when that is over. */
-	function draw() {
-		const selection = getSelection();
-		if (drawn === reader.coloured || pressed || (selection && !selection.isCollapsed && selection.containsNode(pre, true))) return;
-		drawn = reader.coloured;
-	}
-	function release() {
-		pressed = false;
-		draw();
-	}
 </script>
-
-<svelte:document onselectionchange={draw} />
-<svelte:window onpointerdown={(e) => (pressed = pre.contains(e.target as Node))} onpointerup={release} onpointercancel={release} />
 
 <div class={["doc-text", "source", { wrap }]}><pre bind:this={pre}>{#if html === undefined}{shown}{:else}{@html html}{/if}</pre></div>

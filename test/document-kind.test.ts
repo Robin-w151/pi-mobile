@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Kind, kindOf, languageToColour } from "../web/src/lib/documents/kind.ts";
+import { blocksToColour, Kind, kindOf, languageToColour } from "../web/src/lib/documents/kind.ts";
 
 test("Markdown, prose that wraps, and everything else as source", () => {
 	const names = {
@@ -18,4 +18,11 @@ test("source code is coloured by its name, up to 150,000 characters; the rest st
 	for (const [name, language] of Object.entries(names)) assert.equal(languageToColour(name, "a"), language, name);
 	assert.equal(languageToColour("app.ts", "a".repeat(150_000)), "typescript");
 	assert.equal(languageToColour("app.ts", "a".repeat(150_001)), undefined);
+});
+
+test("code blocks are coloured by the word after their fence, up to 150,000 characters together", () => {
+	const coloured = (...blocks: [word: string, length: number][]) => blocksToColour(blocks.map(([word, length], i) => ({ i, word, code: "a".repeat(length) }))).map(({ i, language }) => `${i} ${language}`);
+	assert.deepEqual(coloured(["python", 1], ["ts", 1], ["mermaid", 1], ["SH", 1], ['"><img', 1]), ["0 python", "1 typescript", "3 bash"]);
+	assert.deepEqual(coloured(["ts", 100_000], ["mermaid", 100_000], ["py", 50_000]), ["0 typescript", "2 python"], "plain ones don't count");
+	assert.deepEqual(coloured(["ts", 100_000], ["py", 50_001], ["sh", 1]), ["0 typescript"], "none beyond the limit");
 });

@@ -207,7 +207,7 @@ async function session(theme, width, flow) {
 				return out.stream;
 			};
 		}, on);
-	/** Source code in an open document, once it has its colours. They come later than its text. */
+	/** Code in an open document, once it has its colours. They come later than its text. */
 	const CODE = ".doc-body pre [class^=hljs-]";
 	/** Selects a paragraph of the open document, as a finger does. */
 	const pickInDocument = async () => {
@@ -565,6 +565,7 @@ async function session(theme, width, flow) {
 						// Where a line being read is on the screen: it may not move by itself.
 						y: Math.round(document.querySelector(".doc-body table")?.getBoundingClientRect().y),
 					}));
+				await page.waitForSelector(CODE);
 				await sleep(300);
 				const first = await look();
 				await shot("10a2-document");
@@ -649,6 +650,7 @@ async function session(theme, width, flow) {
 				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 260));
 				await shot("10a3-document-updated");
 				await tap(".doc-fresh");
+				await page.waitForSelector(CODE);
 				const latest = await look();
 				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 9999));
 				await shot("10a4-document-end");
@@ -1155,7 +1157,7 @@ async function session(theme, width, flow) {
 			// Text selected in a document: the button is over the sheet. Cite closes that, and the quote names the file.
 			await step("cite from a document", async () => {
 				await tap(".tool-open");
-				await page.waitForSelector(".doc-body table");
+				await page.waitForSelector(CODE);
 				await pickInDocument();
 				await shot("15a6-cite-document");
 				await tap(".doc-read .cite-btn");
@@ -1368,6 +1370,7 @@ async function session(theme, width, flow) {
 			await step("a document whose session is left", async () => {
 				await say("doc");
 				await tap(".tool-open");
+				await page.waitForSelector(CODE);
 				await sleep(300);
 				await say("renew");
 				await sleep(2500);
@@ -1538,7 +1541,7 @@ async function session(theme, width, flow) {
 				const openLast = () => lastOpen().then((b) => b.evaluate((b) => b.scrollIntoView({ block: "center" }))).then(() => sleep(100)).then(lastOpen).then((b) => b.tap()).then(() => sleep(500));
 				await step("document", async () => {
 					await openLast();
-					await page.waitForSelector(".doc-body table");
+					await page.waitForSelector(CODE);
 					const at = await page.evaluate(() => ({ sheet: !document.querySelector("#sheet").hidden, focus: document.activeElement.id, halves: ["#app", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect().width) }));
 					report.checks[`${tag} document beside the chat`] = at;
 					if (at.sheet || at.focus !== "docTab" || at.halves.some((w) => w !== size.width / 2)) throw new Error(JSON.stringify(at));

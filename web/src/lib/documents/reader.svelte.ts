@@ -17,8 +17,11 @@ export class Reader {
 	/** Whether asking again could help. */
 	canRetry = $state(false);
 	private now = $state(Date.now());
-	/** Its source code in colours: HTML, and the text it belongs to, which may be an older one by now. Kept for coming back to its tab. */
-	coloured = $state.raw<{ readonly text: string; readonly html: string } | null>(null);
+	/**
+	 * Its code in colours: HTML of a source file, or of each block of a Markdown file as far as they are coloured, and the
+	 * text it belongs to, which may be an older one by now. Kept for coming back to its tab.
+	 */
+	coloured = $state.raw<{ readonly text: string; readonly html: string[] } | null>(null);
 	/** What the computer is asked with. */
 	doc = $state.raw<DocumentRef>()!;
 	/** What scrolls the text, while it is on the page. */

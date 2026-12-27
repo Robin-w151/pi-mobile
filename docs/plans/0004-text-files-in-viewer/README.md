@@ -73,7 +73,7 @@ Bundled with esbuild, run on this repository's source in Node 22. "Phone" is hea
 | 02 | [Highlighter in a worker](02-highlighter-worker.md) | Claude | M | – | Done |
 | 03 | [Coloured source files](03-coloured-source.md) | Claude | M | 01, 02 | Done |
 | 04 | [Smooth scrolling in long files](04-smooth-long-files.md) | Claude | M | 03 | Done |
-| 05 | [Coloured code in Markdown documents](05-coloured-markdown-code.md) | Claude | S | 03 | Todo |
+| 05 | [Coloured code in Markdown documents](05-coloured-markdown-code.md) | Claude | S | 03 | Done |
 | 06 | [Sort and search the files](06-sort-and-search-files.md) | Claude | M | 01 | Todo |
 | 07 | [Documents become Files](07-rename-to-files.md) | Claude | S | 06 | Todo |
 | 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 04, 05, 07 | Todo |
