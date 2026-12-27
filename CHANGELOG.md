@@ -1,5 +1,21 @@
 # @robin-w151/pi-mobile
 
+## 0.10.0
+
+### Minor Changes
+
+- d24dc52: Cite now works in documents too, beside the chat and in the sheet on phones: select text and tap **Cite** to quote it at the end of your message. The quote names the file, so pi knows where it is from. Cite also shows when you select the last paragraph of a chat or a document with three clicks.
+- d24dc52: On a window at least 1000 px wide, a document opens beside the chat instead of over it. You can read it while you scroll the chat, answer pi and write. ✕ or Escape closes it, and so does switching to another session. Phones and narrow windows keep the sheet.
+- d24dc52: Several documents can be open beside the chat, in tabs. Each tab keeps your place and offers a newer version when you come back to it. ✕, Escape or a middle click closes one document, and **Close all documents** in ⋯ closes them all.
+- d24dc52: A document beside the chat can take the whole window: choose **Full width** next to ✕, and **Show chat** or Escape to go back. Wide tables and code get more room, and you stay where you were in both. While the chat is hidden, a bar over the document says when pi asks something, when another session needs you, and when the connection is lost.
+- d24dc52: You can move the line between the chat and a document beside it: drag it with the mouse, or by its grip with a finger, or use the arrow keys. A double click makes both the same width again. The position is remembered on this device, and you stay where you were reading in both.
+
+### Patch Changes
+
+- d24dc52: When you have scrolled up and pi asks something, the arrow down stays above the question instead of lying over it. On iPhones it also stays above the on-screen keyboard.
+- d24dc52: Turning the phone or tablet, or resizing the window, keeps the chat where you were reading, also in the middle of a long paragraph. At its end it stays at the end, also while pi writes. The message box fits its text again too.
+- d24dc52: Turning a tablet or resizing the window keeps your documents open: below 1000 px the one you read moves into the sheet, and once there is room again, it is back beside the chat with the other tabs, at the same place. While you write or dictate, no sheet opens over it, and the documents come back later.
+
 ## 0.9.1
 
 ### Patch Changes
