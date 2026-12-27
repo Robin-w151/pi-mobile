@@ -25,5 +25,5 @@ export function nameOf(sessions: SessionsStoreInterface, agent: string): () => s
 
 /** Every document of a session, latest change first. */
 export function openDocuments({ sheets, sessions }: Stores, agent: string): void {
-	sheets.open(Documents, { agent }, { title: "Documents", subtitle: nameOf(sessions, agent), cls: "col lift", focusTitle: true });
+	sheets.open(Documents, { agent }, { title: "Files", subtitle: nameOf(sessions, agent), cls: "col lift", focusTitle: true });
 }

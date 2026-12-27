@@ -65,11 +65,11 @@
 	role="separator"
 	tabindex="0"
 	aria-orientation="vertical"
-	aria-label="Divider between chat and document"
+	aria-label="Divider between chat and file"
 	aria-valuenow={share(width)}
 	aria-valuemin={share(ends.max)}
 	aria-valuemax={share(ends.min)}
-	aria-valuetext="Chat {share(width)} %, document {100 - share(width)} %"
+	aria-valuetext="Chat {share(width)} %, file {100 - share(width)} %"
 	style:translate={wanted === null ? undefined : `${documents.width - width}px`}
 	{onpointerdown}
 	{onpointermove}

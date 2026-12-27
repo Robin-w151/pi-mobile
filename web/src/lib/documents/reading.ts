@@ -34,8 +34,9 @@ export const NOT_SHARED = "This session is no longer shared.";
 
 /** An error in words. */
 export function documentError(message: string): string {
-	if (/unknown request document/.test(message)) return "Update pi-mobile in that pi to read its documents on the phone.";
-	return `${message.charAt(0).toUpperCase()}${message.slice(1).replace(/\.?$/, ".")}`;
+	if (/unknown request document/.test(message)) return "Update pi-mobile in that pi to read its files on the phone.";
+	const words = message.replace(/^that document is/, "that file is"); // an older pi
+	return `${words.charAt(0).toUpperCase()}${words.slice(1).replace(/\.?$/, ".")}`;
 }
 /** Whether asking again could help. */
 export const canRetry = (message: string): boolean => message !== NOT_SHARED && !/unknown request/.test(message);
@@ -53,5 +54,5 @@ export function documentSub(d: Partial<DocumentRow>, now = Date.now()): string {
 export function about(d: ShownDocument): string {
 	if (d.kept) return "Deleted on the computer. The text you opened stays here until you close it.";
 	if (d.gone) return `Deleted on the computer. This is how pi wrote it${d.older ? ", without its later edits" : ""}.`;
-	return d.truncated ? "Only the start: this document is too long to show here whole." : "";
+	return d.truncated ? "Only the start: this file is too long to show here whole." : "";
 }

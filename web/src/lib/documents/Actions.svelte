@@ -34,12 +34,12 @@
 	}
 </script>
 
-<Popover bind:this={popover} id="docActions" label="Document actions" buttonLabel="Document actions" buttonCls="only-icon doc-more" end>
+<Popover bind:this={popover} id="docActions" label="File actions" buttonLabel="File actions" buttonCls="only-icon doc-more" end>
 	{#snippet button()}<Icon name="more" class="md" />{/snippet}
-	<Row lead="file" title="All documents" onclick={() => choose(onall)} />
+	<Row lead="file" title="All files" onclick={() => choose(onall)} />
 	{#if shown}
 		{#if navigator.clipboard}<Row lead="copy" title="Copy to clipboard" sub={part} onclick={() => choose(copy)} />{/if}
 		<Row lead="download" title="Download file" sub={part} onclick={() => choose(download)} />
 	{/if}
-	{#if oncloseall}<Row lead="x" title="Close all documents" onclick={() => choose(oncloseall)} />{/if}
+	{#if oncloseall}<Row lead="x" title="Close all files" onclick={() => choose(oncloseall)} />{/if}
 </Popover>

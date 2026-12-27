@@ -54,7 +54,7 @@ test("each document once, latest change first; failed and unfinished writes left
 	]);
 	const home = await listDocuments(step("h", "write", { path: "~/pi-mobile-no-such/x.md", content: "" }, 1), cwd);
 	assert.equal(home[0].folder, homedir() === cwd ? "pi-mobile-no-such" : join("~", "pi-mobile-no-such"));
-	await assert.rejects(readDocument(entries, cwd, "6"), /no longer in this session/);
+	await assert.rejects(readDocument(entries, cwd, "6"), /that file is no longer in this session/);
 	await assert.rejects(readDocument(entries, cwd, "7"), /no longer in this session/);
 	await assert.rejects(readDocument(entries, cwd, "docs/a.md"), /no longer in this session/);
 	await assert.rejects(readDocument(entries, cwd, "1", 1), /no longer in this session/);

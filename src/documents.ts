@@ -162,7 +162,7 @@ export async function readDocument(
 ): Promise<DocumentText | { same: true }> {
 	const all = changes(entries, cwd);
 	const asked = all.findLast((c) => c.id === id && c.i === i);
-	if (!asked) throw new Error("that document is no longer in this session");
+	if (!asked) throw new Error("that file is no longer in this session");
 	const mine = all.filter((c) => c.path === asked.path);
 	const base = row(mine.at(-1)!, cwd);
 	const file = await fileAt(asked.path);

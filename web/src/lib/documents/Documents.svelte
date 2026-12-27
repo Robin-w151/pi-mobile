@@ -33,7 +33,7 @@
 	let trouble = $state("");
 	let retry = $state(false);
 	let now = $state(Date.now());
-	const note = $derived(trouble || (!docs ? "Loading documents…" : docs.length ? "" : "Files pi writes in this session appear here."));
+	const note = $derived(trouble || (!docs ? "Loading files…" : docs.length ? "" : "Files pi writes in this session appear here."));
 
 	let sort = $state(documentSort(store.get(SORT_KEY)));
 	let typed = $state("");

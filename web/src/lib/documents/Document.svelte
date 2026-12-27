@@ -83,14 +83,14 @@
 
 <p class="note doc-note" role="status" hidden={!reader.note}>{reader.note}</p>
 <!-- Said aloud too, as the focus stays in the text. -->
-<p class="sr-only" role="status">{reader.next ? "Document updated" : ""}</p>
+<p class="sr-only" role="status">{reader.next ? "File updated" : ""}</p>
 <div class="doc-read">
 	<button bind:this={fresh} class="pill primary doc-fresh" hidden={!reader.next} onclick={showLatest}><Icon name="refresh" class="sm" />Updated · Show latest</button>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so the keyboard must reach it) -->
-	<div bind:this={body} class="doc-body" role="region" aria-label="Document" tabindex="0">
+	<div bind:this={body} class="doc-body" role="region" aria-label="File" tabindex="0">
 		{#if text?.trim()}
 			{#if kind === Kind.Markdown}<Formatted {reader} {text} />{:else}<Source {reader} {text} wrap={kind === Kind.Text} />{/if}
-		{:else if text !== undefined}<p class="note">This document is empty.</p>{/if}
+		{:else if text !== undefined}<p class="note">This file is empty.</p>{/if}
 	</div>
 	<CiteDocument {reader} body={() => body} fresh={() => fresh} {covered} />
 </div>

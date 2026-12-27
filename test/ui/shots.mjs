@@ -6,7 +6,7 @@
 //   npm run shots -- --forced            forced colours (Windows high contrast)
 //   npm run shots -- --reduced           reduced motion
 //
-// Flows: app (unpaired, sessions, renaming one, transcript, tools, questions, documents, compaction, sheets), messages
+// Flows: app (unpaired, sessions, renaming one, transcript, tools, questions, files, compaction, sheets), messages
 // (the composer: commands, attachments, sending, the keyboard; focus ring, cite, redo, following the end, and what
 // happens to open views when the session is renewed, closed or leaves), voice (dictation and
 // every voice-mode state, settings, push to talk), draft (a long dictation forming into a draft with
@@ -626,7 +626,7 @@ async function session(theme, width, flow) {
 				await page.keyboard.press("Escape");
 				const escaped = await menu();
 				report.checks[`${tag} document actions`] = { actions, escaped };
-				if (!/^All documents,(Copy to clipboard,)?Download file$/.test(actions.rows) || !actions.inside || actions.focus !== "All documents" || escaped.rows || !escaped.sheet || escaped.focus !== "Document actions")
+				if (!/^All files,(Copy to clipboard,)?Download file$/.test(actions.rows) || !actions.inside || actions.focus !== "All files" || escaped.rows || !escaped.sheet || escaped.focus !== "File actions")
 					throw new Error(`document actions: ${JSON.stringify({ actions, escaped })}`);
 				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 260));
 				const reading = await look();
@@ -659,13 +659,13 @@ async function session(theme, width, flow) {
 				await sleep(1200);
 				const gone = await look();
 				await tap(".doc-more");
-				await tap("#docActions .row", "All documents");
+				await tap("#docActions .row", "All files");
 				await sleep(300);
 				await shot("10a5-documents");
 				const rows = await page.evaluate(() => [...document.querySelectorAll(".documents .row")].map((r) => [r.querySelector(".title").textContent, r.querySelector(".sub").textContent]));
 				await closeSheet();
 				await tap("#menuBtn");
-				await tap(".sheet-panel .row", "Documents");
+				await tap(".sheet-panel .row", "Files");
 				await tap(".documents .row", "first-look.md");
 				await sleep(300);
 				const deleted = await look();
@@ -674,7 +674,7 @@ async function session(theme, width, flow) {
 				report.checks[`${tag} documents`] = { opens, first, reading, changed, latest, end, gone, rows, deleted };
 				if (
 					opens.join() !== ["docs/plans/rounding.md", "src/report.ts", "notes/run.log", "web/report.html", "Makefile", "notes/empty.txt"].map((path) => `Open ${path}`).join() || first.title !== "rounding.md" || first.done !== 1 || first.fresh || first.note ||
-					changed.y !== reading.y || changed.heard !== "Document updated" || Math.abs(gone.y - end.y) > 1 || !changed.fresh || changed.done !== 1 || changed.top !== 260 || latest.fresh || latest.done !== 2 || latest.top !== 260 || gone.fresh || gone.done !== 2 || !gone.note.includes("stays here") ||
+					changed.y !== reading.y || changed.heard !== "File updated" || Math.abs(gone.y - end.y) > 1 || !changed.fresh || changed.done !== 1 || changed.top !== 260 || latest.fresh || latest.done !== 2 || latest.top !== 260 || gone.fresh || gone.done !== 2 || !gone.note.includes("stays here") ||
 					rows.map((r) => r[0]).join() !== "rounding.md,CHANGELOG.md,empty.txt,Makefile,report.html,run.log,report.ts,first-look.md" || !rows[0][1].startsWith("Deleted") || !deleted.note.startsWith("Deleted")
 				)
 					throw new Error(`documents: ${JSON.stringify(report.checks[`${tag} documents`])}`);
@@ -697,8 +697,8 @@ async function session(theme, width, flow) {
 				report.checks[`${tag} source and text files`] = files;
 				const list = Object.entries(files);
 				if (
-					!files["src/report.ts"].sideways || files["notes/run.log"].sideways || list.some(([, f]) => f.page || f.bar !== "Document actions") ||
-					!files["web/report.html"].text.startsWith("<!doctype html>") || files["notes/empty.txt"].text !== "This document is empty."
+					!files["src/report.ts"].sideways || files["notes/run.log"].sideways || list.some(([, f]) => f.page || f.bar !== "File actions") ||
+					!files["web/report.html"].text.startsWith("<!doctype html>") || files["notes/empty.txt"].text !== "This file is empty."
 				)
 					throw new Error(`source and text files: ${JSON.stringify(files)}`);
 			});
@@ -713,7 +713,7 @@ async function session(theme, width, flow) {
 					}));
 				try {
 					await tap("#menuBtn");
-					await tap(".sheet-panel .row", "Documents");
+					await tap(".sheet-panel .row", "Files");
 					await tap(".sheet-panel .seg button", "Type");
 					await shot("10a10-documents-type");
 					const byType = await list();
@@ -1367,7 +1367,7 @@ async function session(theme, width, flow) {
 					throw new Error(`stepping back: ${JSON.stringify({ first, second, focus, shown, renewed })}`);
 			});
 			// A document cut to its start: Copy and Download say so. One that can't be read: Try again beside ⋯, which
-			// has only All documents.
+			// has only All files.
 			await step("a document cut short, and one that can't be read", async () => {
 				const look = () =>
 					page.evaluate(() => ({
@@ -1391,8 +1391,8 @@ async function session(theme, width, flow) {
 				await closeSheet();
 				report.checks[`${tag} a document cut short, and one that can't be read`] = { cut, broken };
 				if (
-					!/^All documents,(Copy to clipboard: Only the start,)?Download file: Only the start$/.test(cut.rows) || cut.bar !== "Contents,Document actions" || !cut.oneRow ||
-					broken.rows !== "All documents" || broken.bar !== "Try again,Document actions" || !broken.oneRow
+					!/^All files,(Copy to clipboard: Only the start,)?Download file: Only the start$/.test(cut.rows) || cut.bar !== "Contents,File actions" || !cut.oneRow ||
+					broken.rows !== "All files" || broken.bar !== "Try again,File actions" || !broken.oneRow
 				)
 					throw new Error(JSON.stringify({ cut, broken }));
 			});
@@ -1410,7 +1410,7 @@ async function session(theme, width, flow) {
 				}));
 				await shot("15i-document-left");
 				await tap(".doc-more");
-				await tap("#docActions .row", "All documents");
+				await tap("#docActions .row", "All files");
 				await sleep(300);
 				const empty = await page.evaluate(() => document.querySelector(".sheet-panel .note:not([hidden])")?.textContent);
 				await shot("15j-no-documents");
@@ -1474,6 +1474,8 @@ async function session(theme, width, flow) {
 				await say("back");
 				await openApi();
 				await say("doc two");
+				const label = await page.$eval(".tool-open", (b) => b.getAttribute("aria-label"));
+				if (!label.startsWith("Open files: ")) throw new Error(`the step's button is called ${label}`);
 				await tap(".tool-open");
 				await sleep(300);
 				const rows = () =>
@@ -1494,7 +1496,7 @@ async function session(theme, width, flow) {
 				await openApi();
 				await say("old pi");
 				await tap("#menuBtn");
-				await tap(".sheet-panel .row", "Documents");
+				await tap(".sheet-panel .row", "Files");
 				await sleep(300);
 				const old = await rows();
 				await shot("19-documents-old-pi");
@@ -1669,7 +1671,7 @@ async function session(theme, width, flow) {
 					const tabs = (n) => page.waitForFunction((n) => document.querySelectorAll("#docPane [role=tab]").length === n && !document.querySelector(".doc-note:not([hidden])"), {}, n);
 					const fromList = async (words) => {
 						await tap("#menuBtn");
-						await tap(".sheet-panel .row", "Documents");
+						await tap(".sheet-panel .row", "Files");
 						await page.waitForSelector(".documents .row");
 						await tap(".documents .row", words);
 					};
@@ -1690,14 +1692,14 @@ async function session(theme, width, flow) {
 					await sleep(300);
 					await look("w8b-tab-focused");
 					await tap(".doc-more");
-					await tap("#docActions .row", "Close all documents");
+					await tap("#docActions .row", "Close all files");
 					if (await page.$("#docPane")) throw new Error("documents are still open");
 				});
 				// Files that aren't Markdown, beside the chat and in full width.
 				await step("source", async () => {
 					for (const [name, path] of [["wf-source", "report.ts"], ["wg-text", "run.log"]]) {
 						await tap("#menuBtn");
-						await tap(".sheet-panel .row", "Documents");
+						await tap(".sheet-panel .row", "Files");
 						await page.waitForSelector(".documents .row");
 						await tap(".documents .row", path);
 						await page.waitForSelector(path === "report.ts" ? CODE : ".doc-body .source");
@@ -1716,7 +1718,7 @@ async function session(theme, width, flow) {
 						await tap("#docFull");
 					}
 					await tap(".doc-more");
-					await tap("#docActions .row", "Close all documents");
+					await tap("#docActions .row", "Close all files");
 				});
 				await step("divider", async () => {
 					await say("doc table");
@@ -1775,7 +1777,7 @@ async function session(theme, width, flow) {
 				await turn(flat);
 				for (const path of ["CHANGELOG.md", "docs/plans/rounding.md"]) {
 					await tap("#menuBtn");
-					await tap(".sheet-panel .row", "Documents");
+					await tap(".sheet-panel .row", "Files");
 					await page.waitForSelector(".documents .row");
 					await tap(".documents .row", path.split("/").pop());
 				}
@@ -1788,7 +1790,7 @@ async function session(theme, width, flow) {
 				await turn(flat);
 				await look("x3-tablet-turned-back");
 				await tap(".doc-more");
-				await tap("#docActions .row", "Close all documents");
+				await tap("#docActions .row", "Close all files");
 			});
 		}
 

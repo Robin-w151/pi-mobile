@@ -3,7 +3,7 @@
 // you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code and its colours, and long files, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document, and the list of files, sorted and searched; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
-// against the scripted hub (fixture.ts). It takes about a minute and a half.
+// against the scripted hub (fixture.ts). It takes about three minutes.
 //
 //   npm run build && node test/ui/live.mjs
 //   node test/ui/live.mjs --only older --port 7961
@@ -1645,7 +1645,7 @@ const scenarios = {
 		await open("f-api");
 		const offered = async () => {
 			await page.evaluate(() => document.querySelector("#menuBtn").click());
-			const menu = await page.$$eval("#sheetBody .row .title", (l) => l.some((t) => t.textContent === "Documents"));
+			const menu = await page.$$eval("#sheetBody .row .title", (l) => l.some((t) => t.textContent === "Files"));
 			await page.evaluate(() => document.querySelector(".sheet-close").click());
 			return [menu, await page.$$eval("#transcript :is(.utext, .tool-open:not([hidden]))", (l) => l.length)];
 		};
@@ -1890,8 +1890,8 @@ const scenarios = {
 			await choose("Copy to clipboard");
 			assert.equal(await page.evaluate(() => copied.length), 2, "also when the session has left");
 			await open();
-			await choose("All documents");
-			assert.equal(await page.evaluate(() => live.title()), "Documents");
+			await choose("All files");
+			assert.equal(await page.evaluate(() => live.title()), "Files");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
@@ -1957,7 +1957,7 @@ const scenarios = {
 				await close();
 			}
 			await open("notes/empty.txt");
-			assert.equal(await page.evaluate(() => body().textContent.trim()), "This document is empty.");
+			assert.equal(await page.evaluate(() => body().textContent.trim()), "This file is empty.");
 			await close();
 
 			// Scrolled sideways, with text selected, as pi changes the file on the computer.
@@ -2434,12 +2434,13 @@ const scenarios = {
 		await openIt();
 		assert.deepEqual(await shown(), { pane: "rounding.md", sheet: null });
 		assert.equal(await focused(), "docTab");
+		assert.deepEqual(await page.evaluate(() => [".doc-tabs", ".doc-body"].map((q) => document.querySelector(q).getAttribute("aria-label"))), ["Open files", "File"]);
 		assert.deepEqual(await page.evaluate(() => [document.querySelector("#app"), document.querySelector("#docPane")].map((n) => [n.getBoundingClientRect().left, n.getBoundingClientRect().width])), [[0, 640], [640, 640]]);
 		await page.keyboard.press("Tab");
 		assert.equal(await focused(), "Full width", "Tab goes on from its tab");
 		await page.keyboard.press("Tab");
 		assert.equal(await focused(), "Close rounding.md");
-		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Files")));
 		await page.waitForSelector(".documents .row");
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
 		await page.waitForFunction(() => document.querySelector(".doc-body")?.textContent.includes("Totals add instead"));
@@ -2454,7 +2455,7 @@ const scenarios = {
 		await page.evaluate(() => (document.querySelector(".doc-more").focus(), document.querySelector(".doc-more").click()));
 		await page.waitForSelector("#docActions[data-open]");
 		await page.keyboard.press("Escape");
-		assert.deepEqual([await page.$("#docActions[data-open]"), (await shown()).pane, await focused()], [null, "rounding.md", "Document actions"]);
+		assert.deepEqual([await page.$("#docActions[data-open]"), (await shown()).pane, await focused()], [null, "rounding.md", "File actions"]);
 		await page.focus("#input");
 		await page.keyboard.press("Escape");
 		assert.equal((await shown()).pane, "rounding.md");
@@ -2501,7 +2502,7 @@ const scenarios = {
 	/** The list of files, sorted and searched, while pi changes them. */
 	async findingFiles({ page, say, open }) {
 		const openList = async () => {
-			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Files")));
 			await page.waitForSelector(".documents .row");
 		};
 		const names = () => page.$$eval(".documents .row .title", (l) => l.map((t) => t.textContent));
@@ -2660,7 +2661,7 @@ const scenarios = {
 		await page.keyboard.press("Escape");
 		await release();
 		assert.deepEqual([await now(), await page.evaluate(() => live.toasts().filter((t) => !t.startsWith("Paired")))], [{ ...closed, focus: "" }, []]);
-		await page.evaluate(() => live.menu("Documents"));
+		await page.evaluate(() => live.menu("Files"));
 		await page.waitForSelector(".documents .row");
 		await page.evaluate(() => (streams.held = []));
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
@@ -2708,7 +2709,7 @@ const scenarios = {
 		/** From the last step on a file. */
 		const fromStep = (path) => page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
 		const fromList = async (words) => {
-			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Files")));
 			await page.waitForFunction((w) => live.inSheet(w), {}, words);
 			await page.evaluate((w) => live.inSheet(w).click(), words);
 		};
@@ -3525,10 +3526,10 @@ const scenarios = {
 		await openBoth();
 		await size(800);
 		await click(".doc-more");
-		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All files")).click());
 		await page.waitForSelector(".documents .row");
 		await size(1280);
-		assert.deepEqual(await now(), { ...waiting, sheet: "Documents" });
+		assert.deepEqual(await now(), { ...waiting, sheet: "Files" });
 		await press("Escape");
 
 		// Opened in the sheet, it goes beside the chat, and its opener gets the focus after the last one.
@@ -3636,13 +3637,13 @@ const scenarios = {
 		await press("Tab");
 		await page.keyboard.up("Shift");
 		const says = () => page.evaluate(() => [document.activeElement.getAttribute("role"), ...["label", "valuemin", "valuenow", "valuemax", "valuetext"].map((a) => document.activeElement.getAttribute(`aria-${a}`))]);
-		assert.deepEqual(await says(), ["separator", "Divider between chat and document", "31", "50", "67", "Chat 50 %, document 50 %"]);
+		assert.deepEqual(await says(), ["separator", "Divider between chat and file", "31", "50", "67", "Chat 50 %, file 50 %"]);
 		for (const [key, chat] of [["ArrowLeft", 616], ["ArrowLeft", 592], ["ArrowRight", 616], ["Home", 400], ["ArrowLeft", 400], ["End", 860], ["ArrowRight", 860], ["Enter", 640]]) {
 			await press(key);
 			assert.deepEqual(await widths(), [chat, 1280 - chat], key);
 		}
 		await press("Home");
-		assert.deepEqual((await says()).slice(2), ["31", "31", "67", "Chat 31 %, document 69 %"]);
+		assert.deepEqual((await says()).slice(2), ["31", "31", "67", "Chat 31 %, file 69 %"]);
 
 		// Remembered as a share of the window, also where a smaller one leaves it less.
 		await page.keyboard.press("Escape");
@@ -4028,14 +4029,14 @@ const scenarios = {
 		await settled(page);
 		assert.equal((await now()).chat, 0, "Escape closes the popover first");
 		await page.click(".doc-more");
-		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All files")).click());
 		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
 		await page.evaluate(() => document.activeElement.blur());
 		await page.keyboard.press("Escape");
 		await settled(page);
 		assert.deepEqual([(await now()).chat, await page.$eval("#sheet", (n) => n.hidden)], [0, true], "Escape closes only the sheet");
 		await page.click(".doc-more");
-		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All files")).click());
 		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
 		await page.waitForFunction(() => document.querySelector(".doc-body").textContent.includes("Totals add instead"));
@@ -4497,7 +4498,7 @@ const scenarios = {
 		// Another tab, and closing it. A file in the session's own folder has no other name than its own.
 		await page.evaluate(() => pick(".md > p strong"));
 		assert.ok(await button());
-		await page.evaluate(() => live.menu("Documents"));
+		await page.evaluate(() => live.menu("Files"));
 		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
 		await page.waitForFunction(() => document.querySelector(".doc-body").textContent.includes("Totals add instead"));
