@@ -38,7 +38,7 @@ Paths are in `web/src/lib/`, unless they start with another folder of the repo.
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | 01 Reader without sheet | `documents/Document.svelte`, `web/src/app.css`                                                                                                           | Moved, not changed                                                               |
 | 02 Document pane        | `documents/documents.svelte.ts`, `documents/pane/`, `app/SessionPage.svelte`, `app/stores.ts`, `web/src/app.css`                                         | What closes the pane, `--pane`, the height with the keyboard up                  |
-| 03 Tabs                 | `documents/tabs.ts`, `documents/place.ts`, `documents/pane/`                                                                                             | Answers that come late, two tabs for one file                                    |
+| 03 Tabs                 | `documents/tabs.ts`, `shared/place.ts`, `documents/pane/`                                                                                             | Answers that come late, two tabs for one file                                    |
 | 04 Divider              | `documents/pane/Divider.svelte`, `documents/pane/width.ts`                                                                                               | Limits, a drag that is cancelled                                                 |
 | 05 Resize and rotate    | `documents/documents.svelte.ts`, `documents/reader.svelte.ts`                                                                                            | The sheet's `onGone`, no `flushSync` in an effect                                |
 | 06 Cite                 | `shared/cite/`, `composer/composer.svelte.ts`                                                                                                            | Quotes only go to the document's own session                                     |
@@ -159,7 +159,7 @@ What can't be tested well by hand is covered by scenarios in `live.mjs`: `splitS
 
 ## Findings
 
-- shots arrows failed:
+- `arrows` in `live.mjs` failed on the Mac:
 
 ```
 FAIL arrows: AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
@@ -180,7 +180,16 @@ FAIL arrows: AssertionError [ERR_ASSERTION]: Expected values to be strictly deep
   page errors: []
 ```
 
+  **Changed on 2026-12-27, please run it again:** `node test/ui/live.mjs --only arrows`. The chat was at its end where the test had just scrolled up. That was right after swipes, which can go on by themselves after the finger lifts. It didn't happen in 20 runs on Linux, so this cause is likely, not proven. The swipes now come last, so the arrow's checks don't depend on them.
+
 - T4: middle mouse click could not be verified, no mouse available
+
+  **Covered by a test:** `documentTabs` in `live.mjs` closes a tab with a real middle click in Chrome.
+
+- Code review on 2026-12-27, all fixed:
+  - After turning the phone near the end of the chat, what pi wrote next wasn't followed. `resizing` checks it.
+  - The message box kept its height when the window's width changed. `resizing` checks it.
+  - `place.ts` is in `shared/`, `dividerSpeed` goes by the median, a tab's tooltip has the folder, toasts leave the bar in full width free, and the shots of `split` are the same in each run.
 
 ## Acceptance criteria
 

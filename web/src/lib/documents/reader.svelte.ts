@@ -4,7 +4,7 @@
 import type { ConnectionStoreInterface } from "../connection/connection.svelte.ts";
 import type { SessionsStoreInterface } from "../sessions/sessions.svelte.ts";
 import { nameOf } from "./open.ts";
-import { goTo, type Place, placeOf } from "./place.ts";
+import { goTo, type Place, placeOf } from "../shared/place.ts";
 import { about, canRetry, documentError, type DocumentRef, documentSub, isLost, NOT_SHARED, pathOf, read, type Reading } from "./reading.ts";
 
 /** How long after you scroll your place is noted, at the latest. */

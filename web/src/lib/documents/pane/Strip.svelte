@@ -60,7 +60,7 @@
 			aria-selected={here}
 			aria-controls={here ? "docPanel" : undefined}
 			tabindex={here ? 0 : -1}
-			title={name}
+			title={reader.path}
 			onclick={() => documents.show(reader)}
 			onauxclick={(e) => onauxclick(e, reader)}
 			{onmousedown}

@@ -1,8 +1,8 @@
-// The tabs of the documents beside the chat, and the place in each (web/src/lib/documents/tabs.ts and place.ts).
+// The tabs of the documents beside the chat, and the place in each (web/src/lib/documents/tabs.ts and shared/place.ts).
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inkAt, within } from "../web/src/lib/documents/place.ts";
+import { inkAt, within } from "../web/src/lib/shared/place.ts";
 import type { DocumentRef } from "../web/src/lib/documents/reading.ts";
 import { findTab, keyOf, labels, moveTo, nextAfter, type Tab, twinOf } from "../web/src/lib/documents/tabs.ts";
 

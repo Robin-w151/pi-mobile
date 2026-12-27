@@ -727,6 +727,8 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .toasts { position: fixed; left: 0; right: var(--pane); top: calc(66px + var(--safe-t)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; z-index: 20; padding: 0 16px; }
 /* A document in full width has the chat's place. */
 .workspace.full ~ .toasts { right: 0; }
+/* ...and there they also leave the bar free that says what waits in the chat: its 48 px are under the tabs. */
+.workspace.full:has(.doc-waits > .attention:not([hidden])) ~ .toasts { top: calc(106px + var(--safe-t)); }
 .toast { display: inline-flex; align-items: center; gap: 8px; max-width: min(100%, 480px); padding: 10px 16px; border-radius: var(--r-l); background: var(--text); color: var(--bg); font-size: 14px; font-weight: 550; box-shadow: var(--shadow-2); animation: drop .22s var(--ease); }
 @keyframes drop { from { transform: translateY(-10px); opacity: 0; } }
 .toast .i { width: 18px; height: 18px; }

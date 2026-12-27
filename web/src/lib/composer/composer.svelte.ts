@@ -130,11 +130,21 @@ class ComposerStore implements ComposerStoreInterface {
 		this.listeners.add(listener);
 		return () => void this.listeners.delete(listener);
 	};
+	/** The field's width when it last got its height. */
+	private width = 0;
 	attach = (field: HTMLTextAreaElement): (() => void) => {
 		this.field = field;
 		// Not `oninput`, which Svelte hears only when the event bubbles: test/ui/shots.mjs sends ones that don't.
 		field.addEventListener("input", this.autosize);
+		// Its lines wrap differently in another window. Not with a ResizeObserver: the transcript has one, which scrolls to
+		// its end, and that comes after this event. When a document changes the width, the documents store says so.
+		const onresize = () => {
+			// Not while it is hidden, or when only the height changes, as with a keyboard.
+			if (field.clientWidth && field.clientWidth !== this.width) this.autosize();
+		};
+		window.addEventListener("resize", onresize);
 		return () => {
+			window.removeEventListener("resize", onresize);
 			field.removeEventListener("input", this.autosize);
 			this.field = undefined;
 		};
@@ -145,6 +155,7 @@ class ComposerStore implements ComposerStoreInterface {
 		if (!t) return;
 		t.style.height = "auto";
 		t.style.height = `${Math.min(t.scrollHeight, window.innerHeight * 0.4)}px`;
+		this.width = t.clientWidth;
 		this.text = t.value;
 		flushSync();
 	};

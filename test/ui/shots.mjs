@@ -1541,8 +1541,10 @@ async function session(theme, width, flow) {
 					await say("done");
 					await tap(".doc-fresh");
 				});
+				/** The chat is somewhere else after each reconnect: the same place again, so the shots of two runs can be compared. */
+				const chatBack = () => page.evaluate(() => (document.querySelector("#scroller").scrollTop = 500));
 				await step("reconnecting", async () => {
-					await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 500));
+					await chatBack();
 					await page.evaluate(() => window.setOffline(true));
 					await page.waitForFunction(() => !document.querySelector("#banner").hidden);
 					await look("w3-reconnecting");
@@ -1555,6 +1557,7 @@ async function session(theme, width, flow) {
 					await page.evaluate(() => document.querySelector(".doc-fresh:not([hidden])")?.click());
 					await page.waitForFunction(() => document.querySelectorAll(".doc-body tr").length > 40);
 					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 600));
+					await chatBack();
 					await look("w4-table");
 				});
 				// The document without the chat, which waits hidden: what the bar over it says, and a table that needs more room than the text.
@@ -1592,9 +1595,11 @@ async function session(theme, width, flow) {
 					await tap("#docActions .row", "Copy to clipboard");
 					await page.waitForSelector(".toast");
 					await lookFull("wc-full-question", "pi asks: Allow file change?");
+					if (await page.evaluate(() => document.querySelector(".toast").getBoundingClientRect().top < document.querySelector(".doc-waits > .attention").getBoundingClientRect().bottom)) throw new Error("the toast lies over the bar");
 					await tap(".doc-fresh");
 					await shot("wd-full-text");
 					await tap(".doc-waits button");
+					await chatBack();
 					await look("we-question");
 					if (!(await page.evaluate(() => document.activeElement.matches("#prompts .prompt")))) throw new Error("the bar didn't lead to the question");
 					await tap(".prompt .pact button", "Yes");

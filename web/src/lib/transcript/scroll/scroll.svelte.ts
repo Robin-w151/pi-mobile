@@ -10,11 +10,12 @@
 // view stays there. When the window changes, the page is laid out anew before anything here hears of it, and what is at
 // the top then isn't what you read. So that text is noted while you read (`note`), with the width it was at, and at
 // another width nothing counts before the view is back there (`goBack`), also no scroll the browser made by itself.
+// A text that got shorter may end on screen then: what is new is followed from there (`ended`).
 //
 // While a document has the whole window, the transcript is hidden and has no size (`hide`, `show`). It goes on: what
 // would scroll it then is remembered instead, and done once it shows again.
 
-import { goBack, keep, type Kept, moved } from "../../documents/place.ts";
+import { goBack, keep, type Kept, moved } from "../../shared/place.ts";
 
 /** Room between the transcript's edges and the arrows, and between the top edge and the message the up arrow goes to. */
 const NAV_GAP = 12;
@@ -92,6 +93,8 @@ export class Scroll implements ScrollInterface {
 	private keeping: ReturnType<typeof setTimeout> | undefined;
 	/** How far it was scrolled after its width changed, until you scroll: at the end of a shorter text, that isn't where you went. */
 	private wrapped = -1;
+	/** That is its end. The old width still brings you back to where you were, but once something new comes, it follows. */
+	private ended = false;
 	/** While it is hidden: where you were (`place`), and how to go back there. That it follows the end is in `on`, as always. */
 	private away: { readonly place: Place | null; readonly back: () => void } | null = null;
 	private readonly listeners = new Set<() => void>();
@@ -111,7 +114,7 @@ export class Scroll implements ScrollInterface {
 	}
 
 	get following(): boolean {
-		return this.on && !this.touching;
+		return (this.on || this.ended) && !this.touching;
 	}
 
 	toEnd = (): void => {
@@ -184,7 +187,7 @@ export class Scroll implements ScrollInterface {
 	};
 	place = (): Place | null => {
 		const s = this.scroller;
-		if (!s || this.on) return null;
+		if (!s || this.on || this.ended) return null;
 		if (this.away) return this.away.place;
 		const from = s.getBoundingClientRect().top;
 		const marks: Mark[] = [];
@@ -241,9 +244,13 @@ export class Scroll implements ScrollInterface {
 		const s = this.scroller!;
 		this.top = s.scrollTop;
 		this.width = s.clientWidth;
-		this.wrapped = -1;
+		this.leaveWrapped();
 		this.kept = null;
 		this.look();
+	}
+	private leaveWrapped(): void {
+		this.wrapped = -1;
+		this.ended = false;
 	}
 	/** Its width changed. */
 	private wrap(): void {
@@ -258,6 +265,7 @@ export class Scroll implements ScrollInterface {
 		this.stopKeeping();
 		this.kept &&= goBack(s, this.kept);
 		this.top = this.wrapped = s.scrollTop;
+		this.ended = !this.on && this.atEnd();
 		this.width = s.clientWidth;
 		return !!this.kept;
 	}
@@ -348,7 +356,7 @@ export class Scroll implements ScrollInterface {
 			if (s.clientWidth !== this.width) return this.wrap();
 			// Heard of only now: where `goBack` scrolled to.
 			if (s.scrollTop === this.wrapped) return;
-			this.wrapped = -1;
+			this.leaveWrapped();
 			// At the very end (also when shrinking content clamps scrollTop there) it follows again; any move up, by
 			// finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone.
 			if (this.atEnd()) this.on = true;
@@ -357,7 +365,7 @@ export class Scroll implements ScrollInterface {
 			this.look();
 		});
 		on(s, "wheel", (e) => {
-			if (e.deltaY < 0) this.on = false;
+			if (e.deltaY < 0) this.on = this.ended = false;
 		});
 		// The end of a touch goes to the node it started on, also once that node has left the page, and then it no
 		// longer reaches the scroller: streamed text is redrawn every 80 ms and a step replaces the call pi was
@@ -379,7 +387,7 @@ export class Scroll implements ScrollInterface {
 			(e) => {
 				const d = (e.target as Element).closest("summary")?.parentElement as HTMLDetailsElement | undefined;
 				if (d?.tagName !== "DETAILS" || d.open) return;
-				this.on = false;
+				this.on = this.ended = false;
 				on(d, "toggle", () => requestAnimationFrame(() => this.atEnd() && (this.on = true)), { once: true });
 			},
 			{ capture: true },

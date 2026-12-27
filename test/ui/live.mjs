@@ -1408,17 +1408,6 @@ const scenarios = {
 		say("ask");
 		await count(1);
 		seen.push(await down("landscape, asked"));
-		// The strip of the chat that is left still scrolls to the end.
-		const strip = await (await page.$("#scroller")).boundingBox();
-		for (let i = 0; i < 20 && (await page.evaluate(() => live.fromEnd() > 1)); i++) {
-			const y = strip.y + strip.height - 4;
-			await page.touchscreen.touchStart(400, y);
-			for (let d = 20; d <= 160; d += 20) await page.touchscreen.touchMove(400, y - d);
-			await page.touchscreen.touchEnd();
-			await sleep(150);
-		}
-		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "swiped to the end");
-		await page.evaluate(() => (live.scroller().scrollTop -= 400));
 		say("pick");
 		await count(2);
 		seen.push(await down("landscape, two questions"));
@@ -1428,6 +1417,20 @@ const scenarios = {
 		await count(0);
 		seen.push(await down("landscape, answered"));
 		assert.deepEqual(seen, [true, false, false, true]);
+		// The strip of the chat that is left beside a question still scrolls to the end. Last, as a swipe may go on by itself.
+		say("ask");
+		await count(1);
+		const strip = await (await page.$("#scroller")).boundingBox();
+		for (let i = 0; i < 20 && (await page.evaluate(() => live.fromEnd() > 1)); i++) {
+			const y = strip.y + strip.height - 4;
+			await page.touchscreen.touchStart(400, y);
+			for (let d = 20; d <= 160; d += 20) await page.touchscreen.touchMove(400, y - d);
+			await page.touchscreen.touchEnd();
+			await sleep(150);
+		}
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "swiped to the end");
+		say("answer");
+		await count(0);
 
 		await size(390, 844);
 		await keyboard(336);
@@ -2425,12 +2428,13 @@ const scenarios = {
 		await settled(page);
 
 		// Near the end: at the end of a shorter text there is no more to scroll. That isn't where you wanted to go.
-		await page.evaluate(() => {
+		const end = () => page.evaluate(() => {
 			const long = document.createElement("p");
 			long.id = "ending";
 			long.textContent = Array.from({ length: 600 }, (_, i) => `word${i}`).join(" ");
 			document.querySelector("#transcript").append(long);
 		});
+		await end();
 		for (const anchor of ["auto", "none"]) {
 			await anchoring(anchor);
 			await size(390, 800);
@@ -2445,8 +2449,40 @@ const scenarios = {
 			const is = await page.evaluate(() => live.scroller().scrollTop);
 			assert.ok(Math.abs(is - was) <= 2, `near the end, anchoring ${anchor}: from ${was} to ${is}`);
 		}
-
 		await page.evaluate(() => document.querySelector("#ending").remove());
+		// But what pi writes at that end is followed: there is no more to scroll, and no arrow to say so.
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			await end();
+			await size(390, 800);
+			await toEnd();
+			await page.evaluate(() => (live.scroller().scrollTop -= 150));
+			await sleep(200);
+			await size(1280);
+			assert.ok((await fromEnd()) <= 1);
+			const height = await page.evaluate(() => live.scroller().scrollHeight);
+			say("write");
+			await page.waitForFunction((was) => live.scroller().scrollHeight > was + 300, {}, height);
+			await settled(page);
+			assert.ok((await fromEnd()) <= 1, `what is new at the end of a shorter text, anchoring ${anchor}: ${await fromEnd()}`);
+			await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
+			await settled(page);
+			await page.evaluate(() => document.querySelector("#ending").remove());
+		}
+
+		// The message box is as high as its text needs at the new width, also when a document changed the width before.
+		await page.evaluate(() => live.write("a sentence that takes some room in the box ".repeat(8).trim()));
+		const box = () => page.evaluate(() => [window.PiMobile.input().clientHeight, window.PiMobile.input().scrollHeight]);
+		const heights = [];
+		for (const width of [390, 844, 390, 1280, 1000]) {
+			await size(width);
+			const [height, needs] = await box();
+			await page.evaluate(() => window.PiMobile.autosize());
+			assert.deepEqual([height, needs], await box(), `the message box at ${width} px`);
+			heights.push(height);
+		}
+		assert.ok(heights[0] > heights[1] && heights[0] === heights[2], `${heights}`);
+		await page.evaluate(() => live.write(""));
 
 		// At its end it stays there, whatever the browser does by itself, and follows.
 		for (const anchor of ["auto", "none"]) {
@@ -3425,7 +3461,8 @@ const scenarios = {
 			await settled(page);
 			assert.equal(await page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left), x - 5 + by);
 		}
-		assert.ok(Math.min(...longest) <= 50, `the longest frame of each drag: ${longest.map(Math.round)} ms`);
+		const typical = longest.toSorted((a, b) => a - b)[longest.length >> 1]; // one may meet a busy computer
+		assert.ok(typical <= 50, `the longest frame of each drag: ${longest.map(Math.round)} ms`);
 	},
 
 	/** A document that can't be read: Try again goes away with the focus on it, which goes to the document's title or tab. */

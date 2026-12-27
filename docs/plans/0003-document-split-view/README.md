@@ -53,7 +53,7 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 - **Breakpoint: 1000 px, width only.** That covers laptops and landscape iPads (1024 px and more), but no phone in landscape. No minimum height, because the on-screen keyboard changes the height and would close the pane.
 - **Widths.** Half each at first. The chat gets at least 400 px, the document at least 420 px.
 - **Only the active document is mounted.** Each tab has its own `Reader`, which keeps its text and any newer version. A tab loads when you open it or go back to it, so background tabs cost no requests.
-- **Your place is a position in the text, not in pixels.** Lines wrap differently at another width, and a long paragraph can start far above the view. So `documents/place.ts` keeps which character of which block is at the top of the view. The rule for chat and document: the text at the top stays within one line of it. Tabs, the divider, rotating and full width all use it.
+- **Your place is a position in the text, not in pixels.** Lines wrap differently at another width, and a long paragraph can start far above the view. So `shared/place.ts` keeps which character of which block is at the top of the view. The rule for chat and document: the text at the top stays within one line of it. Tabs, the divider, rotating and full width all use it.
 
 | Situation | What happens |
 |---|---|
