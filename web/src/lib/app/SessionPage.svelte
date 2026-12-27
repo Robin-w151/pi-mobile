@@ -1,4 +1,4 @@
-<!-- The page: the session on screen, from its name at the top to the text field; and beside it, on a wide window, a document. -->
+<!-- The page: the session on screen, from its name at the top to the text field; and beside it, or in its place, on a wide window, a document. -->
 <script lang="ts">
 	import Composer from "../composer/Composer.svelte";
 	import Questions from "../composer/questions/Questions.svelte";
@@ -16,11 +16,11 @@
 	const documents = getDocumentsStore();
 </script>
 
-<div class={["workspace", { split: documents.current }]}>
-	<div id="app">
+<div class={["workspace", { split: documents.current, full: documents.full }]}>
+	<div id="app" hidden={documents.full}>
 		<Header />
 		<Banner onshow={transcript.scroll.underChip} />
-		<Attention />
+		<Attention id="attention" />
 		<Onboard />
 		<Transcript><CiteTranscript /></Transcript>
 		<Questions />

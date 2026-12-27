@@ -23,10 +23,12 @@
 		title: () => HTMLElement;
 		/** Closes all documents, where there are several. */
 		oncloseall?: () => void;
+		/** What the frame shows above the text, besides what is here: when it changes, the text's top may move. Call `hold` before. */
+		above?: unknown;
 		/** Something lies over the frame. */
 		covered?: boolean;
 	}
-	const { reader, title, oncloseall, covered = false }: Props = $props();
+	const { reader, title, oncloseall, above, covered = false }: Props = $props();
 	// svelte-ignore state_referenced_locally (one frame shows one document)
 	const { agent } = reader;
 
@@ -38,15 +40,19 @@
 	const text = $derived(reader.shown?.text);
 	const refresh = followSession(agent, () => reader.load());
 
-	// The note, or a second line in the head, takes room above the text: scroll as far, so the lines you are reading stay
+	// The note, a second line in the head, or a bar over it takes room above the text: scroll as far, so the lines you are reading stay
 	// put. The latest text starts where you were in the one before.
-	const redrawn = () => [reader.note, reader.where, text];
+	const redrawn = () => [reader.note, reader.where, above, text];
 	/** Where the text's top is in the frame, however the frame itself moves. */
 	const top = () => body.getBoundingClientRect().top - body.closest(".doc-frame")!.getBoundingClientRect().top;
 	let before: { top: number; scrolled: number } | null = null;
+	let held: number | null = null;
+	/** The frame is about to change what is above the text. Once it has, a text at its end may have scrolled by itself already. */
+	export const hold = (): void => void (held = body.scrollTop);
 	$effect.pre(() => {
 		redrawn();
-		if (before) before.scrolled = body.scrollTop;
+		if (before) before.scrolled = held ?? body.scrollTop;
+		held = null;
 	});
 	$effect(() => {
 		redrawn();

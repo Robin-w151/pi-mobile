@@ -1,5 +1,6 @@
 // The documents you read: on a wide window in tabs in a pane beside the chat (pane/Pane.svelte), else one in a sheet over
-// it, while the others wait for a wide window. Only this store decides which, also when the window changes under them.
+// it, while the others wait for a wide window. In the pane, one can have the whole window for a while, without the chat.
+// Only this store decides which, also when the window changes under them.
 
 import { flushSync, getContext, setContext, tick, untrack } from "svelte";
 import { getComposerStore } from "../composer/composer.svelte.ts";
@@ -31,6 +32,8 @@ export interface DocumentsStoreInterface {
 	/** The window's width, and what the pane takes of it, both in pixels. */
 	readonly room: number;
 	readonly width: number;
+	/** The pane has the whole window, and the chat is hidden. `width` stays what the pane takes beside it. */
+	readonly full: boolean;
 
 	/** Opens a document of a session to read: in its tab or a new one, or in place of the sheet that is open. */
 	open: (doc: DocumentRef, agent: string) => void;
@@ -43,14 +46,21 @@ export interface DocumentsStoreInterface {
 	resize: (width: number) => void;
 	/** Gives chat and document half the window each. */
 	halve: () => void;
+	/** Gives the pane the whole window. Not while the microphone is on: what stops it would be hidden. */
+	fill: () => void;
+	/** Shows the chat beside it again, with the focus on what `to` finds there, by default on the button that hid it. */
+	showChat: (to?: () => HTMLElement | null) => void;
 
 	/** Quotes text you selected in a document at the end of your message. Call it in the tap: it focuses the message box. */
 	cite: (reader: Reader, text: string) => void;
 }
 
 const pane = () => document.getElementById("docPane");
-const focusTab = () => document.getElementById("docTab")?.focus({ preventScroll: true });
+const focusTab = () => focus(document.getElementById("docTab"));
 const windowWidth = () => document.documentElement.clientWidth; // unlike innerWidth, the same when you zoom in with two fingers
+const focus = (node: HTMLElement | null) => node?.focus({ preventScroll: true });
+/** Closes one in the pane: it is placed once, where its button was. */
+const closePopover = () => pane()?.querySelector<HTMLElement>("[popover][data-open]")?.hidePopover();
 /** Whether what has the focus is for writing. The pane has nothing of the kind. */
 const isWriting = () => !!document.activeElement?.matches("input, textarea");
 /** Whether the focus goes with what is in the pane. Safari doesn't focus a button you click: then nothing has it. */
@@ -83,6 +93,7 @@ class DocumentsStore implements DocumentsStoreInterface {
 	current = $derived(this.wide ? this.front : null);
 	room = $state(windowWidth());
 	width = $derived(fit(this.share * this.room, this.room));
+	full = $state(false);
 
 	constructor() {
 		// For as long as the app is open.
@@ -99,10 +110,19 @@ class DocumentsStore implements DocumentsStoreInterface {
 			untrack(() => {
 				if (!this.front || this.front.agent === agent) return;
 				const back = this.current && this.focusBack();
+				const { full } = this;
 				this.tabs = [];
 				this.front = null;
-				if (back) void tick().then(back);
+				this.full = false;
+				void tick().then(() => {
+					if (full) this.transcript.scroll.show(this.composer.autosize);
+					back?.();
+				});
 			});
+		});
+		// The microphone came on after all, e.g. because the browser asked first. Not here: `showChat` draws at once.
+		$effect(() => {
+			if (this.full && this.dictation.recording) void tick().then(() => this.showChat());
 		});
 	}
 
@@ -152,14 +172,31 @@ class DocumentsStore implements DocumentsStoreInterface {
 		if (to !== this.width) this.divide(to / this.room);
 	};
 	halve = (): void => this.divide(HALF);
+	fill = (): void => {
+		if (!this.current || this.full || this.dictation.recording) return;
+		closePopover();
+		this.draw(this.front, this.tabs, this.wide, true);
+		focus(document.getElementById("docFull")); // Safari doesn't by itself
+	};
+	showChat = (to?: () => HTMLElement | null): void => {
+		if (!this.full) return;
+		this.uncover();
+		focus(to?.() ?? document.getElementById("docFull"));
+	};
 
 	cite = (reader: Reader, text: string): void => {
 		if (!this.composer.canCite()) return; // what you read stays
 		// First what hides the message box goes: a sheet that closes gives the focus back, so it can't come after.
 		if (this.sheet?.reader === reader) this.sheet.it.close();
+		this.uncover();
 		this.composer.cite(text, reader.path);
 	};
 
+	private uncover(): void {
+		if (!this.full) return;
+		closePopover();
+		this.draw(this.front, this.tabs, this.wide, false);
+	}
 	/** Lays chat and document out anew, at once. */
 	private divide(share: number): void {
 		store.set(WIDTH_KEY, share);
@@ -168,8 +205,7 @@ class DocumentsStore implements DocumentsStoreInterface {
 			flushSync();
 		};
 		if (!this.current || fit(share * this.room, this.room) === this.width) return change();
-		// A popover is placed once, where its button was.
-		pane()?.querySelector<HTMLElement>("[popover][data-open]")?.hidePopover();
+		closePopover();
 		this.current.rewrap(() => this.rewrap(change, true));
 	}
 
@@ -240,26 +276,41 @@ class DocumentsStore implements DocumentsStoreInterface {
 			this.draw(null, []);
 		});
 	}
-	/** Draws the pane with a document on screen, or takes it away, at once. On a narrow window there is none, whatever `front` is. */
-	private draw(front: Reader | null, tabs = this.tabs, wide = this.wide): void {
+	/**
+	 * Draws the pane with a document on screen, or takes it away, at once. On a narrow window there is none, whatever
+	 * `front` is. `full` ends with the pane: opened again, it is beside the chat.
+	 */
+	private draw(front: Reader | null, tabs = this.tabs, wide = this.wide, full = this.full): void {
+		const { current } = this;
+		const { scroll } = this.transcript;
+		const next = wide ? front : null;
+		const before = this.full;
+		const after = full && !!next;
 		const change = () => {
 			this.tabs = tabs;
 			this.front = front;
 			this.wide = wide;
+			this.full = after;
 			flushSync();
 		};
-		const { current } = this;
-		const next = wide ? front : null;
 		if (next !== current) current?.leave();
-		if (!next === !current) return change();
-		this.rewrap(change); // the pane comes or goes
+		const drawChat = () => {
+			if (after) before ? change() : scroll.hide(change);
+			else if (before) scroll.show(() => this.withText(change));
+			else if (!next === !current) change();
+			else this.rewrap(change); // the pane comes or goes
+		};
+		if (next && next === current && after !== before) next.rewrap(drawChat);
+		else drawChat();
 	}
 	/** Does what `change` does to the chat's width. What you read in it stays; with `on`, also over several changes. */
 	private rewrap(change: () => void, on = false): void {
-		this.transcript.scroll.rewrap(() => {
-			change();
-			this.composer.autosize(); // your text wraps differently too
-		}, on);
+		this.transcript.scroll.rewrap(() => this.withText(change), on);
+	}
+	/** Your text in the message box wraps differently too. */
+	private withText(change: () => void): void {
+		change();
+		this.composer.autosize();
 	}
 	/** Call it before the pane goes: how to give the focus back afterwards, if it goes with the pane. */
 	private focusBack(): () => void {

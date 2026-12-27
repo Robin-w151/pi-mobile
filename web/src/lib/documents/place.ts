@@ -106,6 +106,21 @@ export function goTo(view: HTMLElement, text: Element, { block, character, top }
 	if (there) view.scrollTop += fromTop(view, there, character) - top;
 }
 
+/**
+ * Notes the text at the top of `view`. Returns how to go back to it, at any width, once the view was hidden for a while;
+ * that answers false when the text has left the page.
+ */
+export function noteTop(view: HTMLElement): () => boolean {
+	const at = (text: Range) => text.getBoundingClientRect().top - view.getBoundingClientRect().top;
+	const text = topOf(view);
+	const top = text ? at(text) : 0;
+	return () => {
+		if (!text || text.collapsed || !view.contains(text.startContainer)) return false;
+		view.scrollTop += at(text) - top;
+		return true;
+	};
+}
+
 /** What `keepTop` kept in a view: the text, where it was meant to be, and where it got to. That differs at the end of a text, which can't scroll further. */
 interface Kept {
 	readonly text: Range;

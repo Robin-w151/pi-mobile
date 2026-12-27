@@ -1770,7 +1770,9 @@ const scenarios = {
 		assert.equal(await focused(), "docTab");
 		assert.deepEqual(await page.evaluate(() => [document.querySelector("#app"), document.querySelector("#docPane")].map((n) => [n.getBoundingClientRect().left, n.getBoundingClientRect().width])), [[0, 640], [640, 640]]);
 		await page.keyboard.press("Tab");
-		assert.equal(await focused(), "Close rounding.md", "Tab goes on from its tab");
+		assert.equal(await focused(), "Full width", "Tab goes on from its tab");
+		await page.keyboard.press("Tab");
+		assert.equal(await focused(), "Close rounding.md");
 		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
 		await page.waitForSelector(".documents .row");
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
@@ -1992,7 +1994,7 @@ const scenarios = {
 		await until("offline.md");
 		const inView = () =>
 			page.evaluate(() => {
-				const [strip, tab, x, pane] = [".doc-tabs", "#docTab", ".doc-head .icon-btn", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect());
+				const [strip, tab, x, pane] = [".doc-tabs", "#docTab", ".doc-head .icon-btn:last-child", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect());
 				return tab.left >= strip.left - 1 && tab.right <= strip.right + 1 && x.left >= strip.right && x.right <= pane.right && document.querySelector(".doc-tabs").scrollWidth > strip.width;
 			});
 		assert.ok(await inView());
@@ -2004,7 +2006,9 @@ const scenarios = {
 
 		// Closing: to the right, else to the left; another one with a middle click; Escape and Delete.
 		await press("Tab");
-		assert.equal(await focused(), "Close export.md", "one Tab stop");
+		assert.equal(await focused(), "Full width", "one Tab stop");
+		await press("Tab");
+		assert.equal(await focused(), "Close export.md");
 		await press("Enter");
 		assert.deepEqual([(await tabs()).split(" ").at(-1), await focused()], ["[what-the-report-should-do-while-offline.md]", "docTab"]);
 		await press("Delete");
@@ -2074,7 +2078,7 @@ const scenarios = {
 		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
 		await settled(page);
 		const toggle = async (on) => {
-			await page.evaluate((on) => (on ? document.querySelector(".tool-open") : document.querySelector(".doc-head .icon-btn")).click(), on);
+			await page.evaluate((on) => (on ? document.querySelector(".tool-open") : document.querySelector(".doc-head .icon-btn:last-child")).click(), on);
 			await sleep(200);
 			assert.equal(await page.evaluate(() => !!document.querySelector("#docPane")), on);
 		};
@@ -2689,6 +2693,306 @@ const scenarios = {
 		assert.deepEqual(await widths(), [590, 690]);
 	},
 
+	/** A document in the whole window: your places in it and in the hidden chat, which goes on, and what the bar over it says. */
+	async fullWidth({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.evaluateOnNewDocument(microphone);
+		await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await page.evaluate(() => {
+			const last = () => [...document.querySelectorAll(".doc-body p")].at(-1).firstChild;
+			const at = (text, index) => {
+				const range = document.createRange();
+				range.setStart(text, index);
+				range.setEnd(text, index + 1);
+				return range.getBoundingClientRect().top;
+			};
+			window.reading = {
+				/** Into a long paragraph of the document, or of the chat. */
+				doc: (by = 300) => (document.querySelector(".doc-body").scrollTop += at(last(), 0) - live.top(".doc-body") + by),
+				chat: () => (live.scroller().scrollTop += at(document.querySelector("#i-a3 .md p").firstChild, 0) - live.top("#scroller") + 500),
+				/** Marks the line at the top of a view, or says how far it is from there now. */
+				line: (view, mark) => {
+					const text = view === ".doc-body" ? last() : document.querySelector("#i-a3 .md p").firstChild;
+					const from = live.top(view);
+					if (mark) for (reading[view] = 0; at(text, reading[view]) - from < -5; ) reading[view] += 5;
+					return at(text, reading[view]) - from;
+				},
+				/** Where the marked line is in the window. */
+				where: () => at(last(), reading[".doc-body"]),
+			};
+		});
+		const line = (view, mark = false) => page.evaluate((v, m) => reading.line(v, m), view, mark);
+		const near = (is, was, what, within = 26) => assert.ok(Math.abs(is - was) <= within, `${what}: from ${was} to ${is}`);
+		const now = () =>
+			page.evaluate(() => {
+				const wide = (s) => Math.round(document.querySelector(s)?.getBoundingClientRect().width ?? 0);
+				return { chat: wide("#app"), document: wide("#docPane"), focus: document.activeElement.id };
+			});
+		const bar = () => page.evaluate(() => document.querySelector(".doc-waits")?.textContent.replace(/\s+/g, " ").trim() ?? null);
+		const says = (words) => page.waitForFunction((w) => (document.querySelector(".doc-waits")?.textContent.replace(/\s+/g, " ").trim() ?? null) === w, { timeout: 5000 }, words);
+		const toggle = async () => {
+			await page.click("#docFull");
+			await settled(page);
+		};
+		const fromStep = async (path, words) => {
+			await page.evaluate((p) => { const b = [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`); b.focus(); b.click(); }, path);
+			await page.waitForFunction((w) => document.querySelector(".doc-body")?.textContent.includes(w), {}, words);
+			await settled(page);
+		};
+		const PLAN = ["docs/plans/rounding.md", "Round totals once"];
+		const LONG = ["docs/archive/rounding.md", "From docs/archive"];
+		const INFRA = "infra needs you";
+		const ASKS = "pi asks: Allow file change?";
+		const full = { chat: 0, document: 1280, focus: "docFull" };
+		const split = { chat: 616, document: 664, focus: "docFull" };
+
+		say("keep");
+		say("doc more");
+		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("offline")));
+		await page.evaluate(() => (document.querySelector("#i-a3 .md p").textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ")));
+		await fromStep(...PLAN);
+		await fromStep(...LONG);
+		await page.focus("#docDivider");
+		await page.keyboard.press("ArrowLeft");
+		await settled(page);
+
+		// Both ways: the lines at the top of both stay, with the browser's own scroll anchoring and without it (Safari).
+		for (const anchor of ["auto", "none"]) {
+			await page.evaluate((a) => {
+				for (const view of [live.scroller(), document.querySelector(".doc-body")]) view.style.overflowAnchor = a;
+				live.scroller().scrollTop = live.scroller().scrollHeight;
+			}, anchor);
+			await settled(page);
+			await page.evaluate(() => (reading.doc(), reading.chat()));
+			await sleep(200); // the document's place is noted
+			const [doc, chat] = [await line(".doc-body", true), await line("#scroller", true)];
+			assert.ok((await page.evaluate(() => Math.min(reading[".doc-body"], reading["#scroller"]))) > 400);
+			await toggle();
+			assert.deepEqual([await now(), await bar()], [full, INFRA]);
+			near(await line(".doc-body"), doc, `full width, anchoring ${anchor}`);
+			assert.deepEqual(await page.evaluate(() => [document.querySelector("#docFull").getAttribute("aria-label"), !!document.querySelector("#docDivider"), getComputedStyle(document.querySelector("#app")).display]), ["Show chat", false, "none"]);
+			await sleep(200);
+			if (anchor === "auto") await toggle();
+			else await page.keyboard.press("Escape");
+			await settled(page);
+			assert.deepEqual([await now(), await bar()], [split, ""]);
+			near(await line(".doc-body"), doc, `the document, anchoring ${anchor}`, 2);
+			near(await line("#scroller"), chat, `the chat, anchoring ${anchor}`, 2);
+		}
+		await page.waitForFunction(() => !document.querySelector("#jumpBtn").hidden);
+
+		// pi writes meanwhile. You weren't at the end: you are where you were. The keyboard only reaches the document.
+		const chat = await line("#scroller");
+		await toggle();
+		say("work");
+		await page.waitForSelector("#t-t9 .live");
+		for (let i = 0; i < 12; i++) {
+			await page.keyboard.press("Tab");
+			assert.ok(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest("#docPane")), "the focus in the hidden chat");
+		}
+		say("done");
+		await page.waitForFunction(() => document.querySelector("#t-t9 .result")?.textContent.includes("pull/918"));
+		await page.evaluate(() => document.activeElement.blur()); // Escape works also when nothing has the focus
+		await page.keyboard.press("Escape");
+		await settled(page);
+		near(await line("#scroller"), chat, "the chat after new items", 2);
+		// At the end: at its end, also in the middle of what pi writes, and after its transcript loaded again.
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+		await settled(page);
+		await toggle();
+		say("write");
+		await page.waitForFunction(() => live.last().textContent.includes("Part 2"));
+		await toggle();
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "at the end while pi writes");
+		await toggle();
+		await page.waitForFunction(() => live.last().textContent.includes("Part 6"));
+		await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "idle");
+		await toggle();
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "at the end");
+		await page.waitForFunction(() => document.querySelector("#jumpBtn").hidden);
+		// The connection drops meanwhile: the transcript loads again, and you are where you were reading.
+		const drop = () =>
+			page.evaluate(() => {
+				streams.offline = true;
+				for (const c of streams.open) c.abort();
+			});
+		const back = async () => {
+			await page.evaluate(() => (streams.offline = false));
+			await page.waitForFunction(() => window.PiMobile.S.online && !window.PiMobile.S.view.loading, { timeout: 20000 });
+			await settled(page);
+		};
+		await page.evaluate(() => (live.scroller().scrollTop -= 700));
+		await settled(page);
+		const top = () => page.evaluate(() => Math.round(live.last().getBoundingClientRect().top));
+		const was = await top();
+		await toggle();
+		await drop();
+		await says("Reconnecting…");
+		const loaded = await page.evaluateHandle(() => window.PiMobile.S.view);
+		await back();
+		await says(INFRA);
+		assert.ok(await page.evaluate((v) => v !== window.PiMobile.S.view, loaded), "loaded again");
+		await toggle();
+		near(await top(), was, "the chat after a reconnect", 2);
+
+		// The bar comes and goes: the lines you read stay where they are, also at the document's very end. First without any.
+		await page.evaluate(() => window.PiMobile.openAgent("f-infra")); // it has no messages
+		await page.waitForFunction(() => !window.PiMobile.S.view.loading && document.querySelector("#prompts .prompt"));
+		await page.evaluate(() => document.querySelector("#prompts .prompt .pact button").click());
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+		await open("f-api");
+		assert.equal((await now()).document, 0);
+		await fromStep(...PLAN);
+		await fromStep(...LONG);
+		assert.deepEqual({ ...(await now()), focus: "" }, { ...split, focus: "" }, "opened again: beside the chat");
+		await toggle();
+		assert.equal(await bar(), "");
+		for (const [what, by] of [["in the middle", 300], ["at the end", 9999]]) {
+			await page.evaluate((by) => reading.doc(by), by);
+			await sleep(200);
+			await line(".doc-body", true);
+			const y = await page.evaluate(() => reading.where());
+			const stays = async (when) => {
+				await settled(page);
+				near(await page.evaluate(() => reading.where()), y, `${what}, ${when}`, 1);
+			};
+			const asked = Date.now();
+			say("ask");
+			await says(ASKS);
+			assert.ok(Date.now() - asked < 1000);
+			assert.deepEqual(await page.evaluate(() => [document.querySelector(".doc-waits").getAttribute("aria-live"), document.querySelector(".doc-waits button").getAttribute("aria-label")]), ["assertive", "pi asks: Allow file change? Show the question"]);
+			await stays("asked");
+			await drop();
+			await page.waitForFunction(() => !window.PiMobile.S.online);
+			await settled(page);
+			assert.equal(await bar(), ASKS, "the question comes first");
+			await back();
+			await page.focus(".doc-waits button");
+			say("answer");
+			await says("");
+			await stays("answered elsewhere");
+			assert.equal((await now()).focus, "docTab", "from the bar that went");
+			await drop();
+			await says("Reconnecting…");
+			await stays("reconnecting");
+			assert.equal(await page.$(".doc-waits button"), null);
+			await back();
+			await says("");
+			await stays("reconnected");
+		}
+
+		// To the question.
+		say("ask");
+		await says(ASKS);
+		await page.click(".doc-waits button");
+		await settled(page);
+		assert.deepEqual([(await now()).chat, await page.evaluate(() => document.activeElement.getAttribute("aria-label"))], [split.chat, "pi asks: Allow file change?"]);
+		say("answer");
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+
+		// Another tab, and closing one, stay in full width. A sheet, and the list from it, too. After the last one the chat is back.
+		await toggle();
+		await page.focus("#docTab");
+		await page.keyboard.press("ArrowLeft");
+		await page.waitForSelector(".doc-body table");
+		assert.deepEqual(await now(), { ...full, focus: "docTab" });
+		await page.click(".doc-more");
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.equal((await now()).chat, 0, "Escape closes the popover first");
+		await page.click(".doc-more");
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
+		await page.evaluate(() => document.activeElement.blur());
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.deepEqual([(await now()).chat, await page.$eval("#sheet", (n) => n.hidden)], [0, true], "Escape closes only the sheet");
+		await page.click(".doc-more");
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
+		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
+		await page.waitForFunction(() => document.querySelector(".doc-body").textContent.includes("Totals add instead"));
+		assert.deepEqual(await now(), { ...full, focus: "docTab" });
+		for (const left of [2, 1]) {
+			await page.keyboard.press("Delete");
+			await settled(page);
+			assert.deepEqual([(await now()).chat, await page.$$eval("[role=tab]", (l) => l.length)], [0, left]);
+		}
+		await page.keyboard.press("Delete");
+		await settled(page);
+		assert.deepEqual(await now(), { chat: 1280, document: 0, focus: "sessionBtn" }, "closed; the step that opened it was drawn again");
+		await fromStep(...PLAN);
+		assert.deepEqual(await now(), { ...split, focus: "docTab" });
+
+		// Cite: the chat is back, with the quote and the cursor after it.
+		await toggle();
+		await page.evaluate(() => getSelection().selectAllChildren([...document.querySelectorAll(".doc-body .md > p strong")].at(0)));
+		await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+		await sleep(250);
+		await page.click(".doc-read .cite-btn");
+		assert.deepEqual([await now(), await page.evaluate(() => { const i = document.querySelector("#input"); return [i.value, i.selectionStart === i.value.length, i.offsetHeight > 60]; })], [{ ...split, focus: "input" }, ["From docs/plans/rounding.md:\n\n> each line\n\n", true, true]]);
+		await page.evaluate(() => live.write(""));
+
+		// Not while the microphone records. It comes on after all if the browser still asked as you chose it: then the chat is back.
+		const { down, up, until, click } = dictation(page);
+		const lock = () => page.$eval("#docFull", (b) => [b.disabled, b.title]);
+		assert.deepEqual(await lock(), [false, "Full width"]);
+		await down();
+		await up();
+		await until("rec");
+		assert.deepEqual(await lock(), [true, "Finish your dictation first"]);
+		await click("#dictBar .rec-x");
+		await until(null);
+		assert.deepEqual(await lock(), [false, "Full width"]);
+		await page.evaluate(() => (mic.asking = true));
+		await down();
+		await up();
+		await toggle();
+		assert.equal((await now()).chat, 0);
+		await page.evaluate(() => ((mic.asking = false), mic.allow()));
+		await until("rec");
+		await settled(page);
+		assert.equal((await now()).chat, split.chat, "it records");
+		await click("#dictBar .rec-x");
+		await until(null);
+
+		// Narrow: in the sheet. Wide again: beside the chat. The session starts anew meanwhile: the document stays.
+		const size = async (width) => {
+			await page.setViewport({ width, height: 800, deviceScaleFactor: 1 });
+			await settled(page);
+		};
+		await toggle();
+		await size(800);
+		assert.deepEqual([(await now()).chat, await page.evaluate(() => live.title()), await page.$eval("#sheet", (n) => n.hidden)], [800, "rounding.md", false]);
+		await size(1280);
+		assert.deepEqual({ ...(await now()), focus: "" }, { ...split, focus: "" }, "wide again");
+		await toggle();
+		say("renew");
+		await page.waitForFunction(() => window.PiMobile.S.view && !window.PiMobile.S.view.loading && !document.querySelector("#transcript > *"));
+		await settled(page);
+		assert.equal((await now()).chat, 0);
+		say("work");
+		await page.waitForSelector("#t-t9 .live");
+		await toggle();
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+
+		// Another session needs you: a tap opens it, at its end, and the documents close.
+		await toggle();
+		await page.evaluate(() => {
+			const web = window.PiMobile.S.agents.get("f-web");
+			window.PiMobile.S.agents.set("f-web", { ...web, status: "waiting" });
+		});
+		await says("web needs you");
+		await page.click(".doc-waits button");
+		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-web" && !window.PiMobile.S.view.loading);
+		await settled(page);
+		assert.deepEqual(await now(), { chat: 1280, document: 0, focus: "sessionBtn" });
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+	},
+
 	/** Dragging the divider beside a chat of 500 items: no frame may take longer than 50 ms. */
 	async dividerSpeed({ page, say }) {
 		await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
@@ -2969,7 +3273,7 @@ const scenarios = {
 		assert.equal((await button())?.wrong, "");
 		await page.evaluate(() => document.querySelector(".doc-read .cite-btn").click());
 		assert.deepEqual(await page.evaluate(() => field()), ["From CHANGELOG.md:\n\n> Totals add instead of subtract.\n\n", true, true]);
-		await page.evaluate(() => (pick("li"), document.querySelector(".doc-head .icon-btn").click()));
+		await page.evaluate(() => (pick("li"), document.querySelector(".doc-head .icon-btn:last-child").click()));
 		assert.equal(await button(), null, "closed");
 		await page.evaluate(() => pick(".md > p strong"));
 		assert.ok(await button());

@@ -623,6 +623,18 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .doc-tab:focus-visible { outline: none; }
 .doc-tab:focus-visible > span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .doc-pane .doc-body { padding-inline: max(var(--doc-pad), (100% - var(--measure)) / 2); }
+/* Full width: the document has the window, and the chat is hidden. The text stays as wide as it is, in the middle; tables and
+   code get more when they need it. A code block grows from the text's width to both sides, and so does a table, which starts
+   at the text's left edge while it is narrower: 100% is its own width in `translate`. */
+.workspace.full { --wide: 1100px; }
+.workspace.full .doc-pane { border-left: 0; }
+.workspace.full .doc-body { padding-inline: max(var(--doc-pad), (100% - var(--wide)) / 2); }
+.workspace.full .doc-body > .md > *, .workspace.full .doc-body > .note { max-width: var(--measure); margin-inline: auto; }
+.workspace.full .doc-body > .md > pre { width: fit-content; min-width: min(100%, var(--measure)); max-width: 100%; }
+.workspace.full .doc-body > .md > table { max-width: 100%; margin-left: max(0px, (100% - var(--measure)) / 2); translate: min(0px, (var(--measure) - 100%) / 2); }
+/* What waits in the hidden chat, as wide as the text below. */
+.doc-waits .attention { width: 100%; max-width: var(--measure); margin: 4px auto 10px; }
+.attention.offline { background: var(--panel-2); border-color: var(--border); color: var(--text-2); }
 /* The reader, in any frame: a flex column marked .doc-frame, whose padding at the sides is --doc-pad. The text and the lines around it reach its edges. */
 .doc-frame .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 calc(-1 * var(--doc-pad)); }
 .doc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px var(--doc-pad) 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
@@ -714,6 +726,8 @@ html.kb .doc-pane { padding-bottom: 8px; }
 /* ── toasts ───────────────────────────────────────────────────────────────────── */
 /* Toasts drop in under the header, so they never cover the composer or pi's questions, and lie over the chat, not across the line to a document. */
 .toasts { position: fixed; left: 0; right: var(--pane); top: calc(66px + var(--safe-t)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; z-index: 20; padding: 0 16px; }
+/* A document in full width has the chat's place. */
+.workspace.full ~ .toasts { right: 0; }
 .toast { display: inline-flex; align-items: center; gap: 8px; max-width: min(100%, 480px); padding: 10px 16px; border-radius: var(--r-l); background: var(--text); color: var(--bg); font-size: 14px; font-weight: 550; box-shadow: var(--shadow-2); animation: drop .22s var(--ease); }
 @keyframes drop { from { transform: translateY(-10px); opacity: 0; } }
 .toast .i { width: 18px; height: 18px; }

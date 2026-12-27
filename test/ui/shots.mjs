@@ -15,7 +15,7 @@
 // the computer),
 // picker (the voice picker from the menu and voice mode),
 // split (a document beside the chat at 1280 × 800 and 1000 × 700, whatever --width says: Cite, a question, reconnecting, a
-// long table, tabs, the divider, one that can't be read, and a tablet that is turned),
+// long table, full width, tabs, the divider, one that can't be read, and a tablet that is turned),
 // machines (a second computer offered, added, listed, offline and back), scan (Add a computer's QR scan
 // sheet: a live camera reading a code that isn't pi's, through BarcodeDetector and through the vendored
 // jsQR, then camera access off and no camera), pairing (an unpaired Home Screen app beside a paired
@@ -1551,6 +1551,49 @@ async function session(theme, width, flow) {
 					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 600));
 					await look("w4-table");
 				});
+				// The document without the chat, which waits hidden: what the bar over it says, and a table that needs more room than the text.
+				await step("full width", async () => {
+					const lookFull = async (name, words) => {
+						await shot(name);
+						const at = await page.evaluate(() => {
+							const box = (n) => n.getBoundingClientRect();
+							const middle = (n) => Math.round(box(n).left + box(n).width / 2);
+							return {
+								chat: document.querySelector("#app").offsetWidth,
+								pane: box(document.querySelector("#docPane")).width,
+								bar: document.querySelector(".doc-waits").textContent.replace(/\s+/g, " ").trim(),
+								middles: [...document.querySelectorAll(".doc-waits > *, .doc-body .md > h1, .toast")].map(middle),
+								table: { left: box(document.querySelector(".doc-body table")).left, width: box(document.querySelector(".doc-body table")).width },
+								out: [...document.querySelectorAll(".doc-head > *, .doc-waits > *, .doc-body, .doc-body table, .doc-actions > *")].filter((n) => box(n).width && (box(n).left < 0 || box(n).right > innerWidth)).map((n) => n.className || n.tagName),
+							};
+						});
+						const table = Math.min(1100, size.width - 32) >= at.table.width && Math.abs(at.table.left + at.table.width / 2 - size.width / 2) <= 8 && at.table.width > 720;
+						if (at.chat || at.pane !== size.width || at.bar !== words || at.out.length || at.middles.some((x) => Math.abs(x - size.width / 2) > 8) || !table) throw new Error(`${name}: ${JSON.stringify(at)}`);
+					};
+					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 0));
+					await tap("#docFull");
+					await lookFull("wa-full-width", "infra asks: Allow tofu apply?");
+					await page.evaluate(() => window.setOffline(true));
+					await page.waitForFunction(() => document.querySelector(".doc-waits").textContent.includes("Reconnecting"));
+					await lookFull("wb-full-reconnecting", "Reconnecting…");
+					await page.evaluate(() => window.setOffline(false));
+					await page.waitForFunction(() => !document.querySelector(".doc-waits").textContent.includes("Reconnecting") && !window.PiMobile.S.view.loading, { timeout: 20000 });
+					await say("ask");
+					await say("doc");
+					await page.waitForSelector(".doc-fresh:not([hidden])");
+					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 600));
+					await tap(".doc-more");
+					await tap("#docActions .row", "Copy to clipboard");
+					await page.waitForSelector(".toast");
+					await lookFull("wc-full-question", "pi asks: Allow file change?");
+					await tap(".doc-fresh");
+					await shot("wd-full-text");
+					await tap(".doc-waits button");
+					await look("we-question");
+					if (!(await page.evaluate(() => document.activeElement.matches("#prompts .prompt")))) throw new Error("the bar didn't lead to the question");
+					await tap(".prompt .pact button", "Yes");
+					await say("done");
+				});
 				await step("tabs", async () => {
 					const tabs = (n) => page.waitForFunction((n) => document.querySelectorAll("#docPane [role=tab]").length === n && !document.querySelector(".doc-note:not([hidden])"), {}, n);
 					const fromList = async (words) => {
@@ -1613,7 +1656,7 @@ async function session(theme, width, flow) {
 					await at(size.width / 2);
 					await tap(".prompt .pact button", "Yes");
 					await say("done");
-					await tap(".doc-head .icon-btn");
+					await tap(".doc-head .icon-btn:last-child");
 				});
 				await step("can't be read", async () => {
 					await say("doc broken");
@@ -1621,7 +1664,7 @@ async function session(theme, width, flow) {
 					await page.waitForFunction(() => [...document.querySelectorAll(".doc-actions .pill")].some((b) => b.textContent === "Try again" && !b.hidden));
 					await look("w5-unreadable");
 					await say("doc");
-					await tap(".doc-head .icon-btn");
+					await tap(".doc-head .icon-btn:last-child");
 					if (await page.$("#docPane")) throw new Error("✕ didn't close the document");
 				});
 			}

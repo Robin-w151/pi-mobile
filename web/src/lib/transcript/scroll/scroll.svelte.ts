@@ -5,8 +5,11 @@
 // slow scroll up back down before it got 120 px away. Any move up lets go, and so does opening thinking or a tool card
 // that then reaches past the screen (it is read from its start); coming back to the very end, or the arrow down, picks
 // it up again. A finger on the transcript holds it still: setting scrollTop under a drag fights the drag.
+//
+// While a document has the whole window, the transcript is hidden and has no size (`hide`, `show`). It goes on: what
+// would scroll it then is remembered instead, and done once it shows again.
 
-import { keepTop } from "../../documents/place.ts";
+import { keepTop, noteTop } from "../../documents/place.ts";
 
 /** Room between the transcript's edges and the arrows, and between the top edge and the message the up arrow goes to. */
 const NAV_GAP = 12;
@@ -47,6 +50,10 @@ export interface ScrollInterface {
 	keepPlace: (draw: () => void) => void;
 	/** Does what `draw` does to the view's width: the text at its top stays there, or its end in view if it follows. With `on` it goes on from the time before (`keepTop`). */
 	rewrap: (draw: () => void, on?: boolean) => void;
+	/** Does what `draw` does, which hides the transcript. */
+	hide: (draw: () => void) => void;
+	/** Does what `draw` does, which shows it again: at its end if it follows, else where you were, or where it was to go meanwhile. */
+	show: (draw: () => void) => void;
 	/** Draws something that may change the size of `node`: the end stays in view if it follows, and so does what you read below it. */
 	resize: (node: HTMLElement, draw: () => void) => void;
 	/** Where the reader is, to go back to with `restore`; null when the view follows the end. */
@@ -67,6 +74,8 @@ export class Scroll implements ScrollInterface {
 	private top = 0;
 	private touching = false;
 	private frame = 0;
+	/** While it is hidden: where you were (`place`), and how to go back there. That it follows the end is in `on`, as always. */
+	private away: { readonly place: Place | null; readonly back: () => void } | null = null;
 	private readonly listeners = new Set<() => void>();
 	/** Whether a session is on screen; without one no arrow shows. */
 	private readonly inUse: () => boolean;
@@ -112,8 +121,9 @@ export class Scroll implements ScrollInterface {
 		const s = this.scroller;
 		const node = document.getElementById(id);
 		if (!s || !node) return;
-		node.scrollIntoView({ block: "center" });
 		this.on = false;
+		if (this.away) return void (this.away = { place: null, back: () => this.holdOn(id) });
+		node.scrollIntoView({ block: "center" });
 		this.top = s.scrollTop;
 		this.look();
 	};
@@ -136,6 +146,25 @@ export class Scroll implements ScrollInterface {
 		this.top = s.scrollTop;
 		this.look();
 	};
+	hide = (draw: () => void): void => {
+		const s = this.scroller;
+		if (s && !this.away) {
+			const place = this.place();
+			const toText = noteTop(s);
+			this.away = { place, back: () => void (toText() || (place && this.restore(place))) };
+		}
+		draw();
+	};
+	show = (draw: () => void): void => {
+		draw();
+		const { away, scroller: s } = this;
+		if (!away || !s) return;
+		this.away = null;
+		if (this.on) return this.toEnd();
+		away.back();
+		this.top = s.scrollTop;
+		this.look();
+	};
 	resize = (node: HTMLElement, draw: () => void): void => {
 		const s = this.scroller;
 		if (!s?.contains(node)) return draw();
@@ -148,6 +177,7 @@ export class Scroll implements ScrollInterface {
 	place = (): Place | null => {
 		const s = this.scroller;
 		if (!s || this.on) return null;
+		if (this.away) return this.away.place;
 		const from = s.getBoundingClientRect().top;
 		const marks: Mark[] = [];
 		for (const node of s.querySelector("#transcript")!.children as HTMLCollectionOf<HTMLElement>) {
@@ -171,6 +201,11 @@ export class Scroll implements ScrollInterface {
 			const message = document.getElementById(id) ?? (ts ? s.querySelector(`#transcript > .assistant[data-ts="${ts}"], #transcript > .user[data-ts="${ts}"]`) : null);
 			const node = part === undefined ? message : message?.children[part];
 			if (!node) continue;
+			if (this.away) {
+				this.away = { place, back: () => void this.restore(place) };
+				this.on = false;
+				return true;
+			}
 			const now = node.getBoundingClientRect();
 			// An opened step you were in the middle of: not further than its end.
 			const move = bottom > 0 ? now.top - Math.max(top, -now.height) : now.bottom - bottom;
@@ -244,6 +279,7 @@ export class Scroll implements ScrollInterface {
 		for (const n of [s, ...s.querySelectorAll("#transcript, #liveTools")]) sizes.observe(n);
 
 		on(s, "scroll", () => {
+			if (this.away) return; // one from before it was hidden
 			// At the very end (also when shrinking content clamps scrollTop there) it follows again; any move up, by
 			// finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone.
 			if (this.atEnd()) this.on = true;
