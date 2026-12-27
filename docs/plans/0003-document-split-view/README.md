@@ -14,7 +14,7 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 - G5: A document can take the full width, without hiding that pi asks something.
 - G6: Switching to another session closes all documents in the pane.
 - G7: Resizing the window or rotating a tablet keeps the open documents and your place.
-- G8: Below 1000 px, everything works as before, apart from Cite in the document sheet.
+- G8: Below 1000 px, everything works as before, apart from Cite in the document sheet, the chat's place when the width changes, and the down arrow, which no longer covers pi's question.
 
 ## Non-goals
 - A permanent document or file panel, or documents that open by themselves.
@@ -82,9 +82,14 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 | 05 | [Resize and rotate](05-resize-and-rotate.md) | Claude | M | 03 | Done |
 | 06 | [Cite from documents](06-cite-from-documents.md) | Claude | M | 04 | Done |
 | 07 | [Full-width reading](07-full-width-reading.md) | Claude | M | 05, 06 | Done |
-| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 07 | In progress |
+| 08 | [Steady keyboard step in the screenshots](08-steady-keyboard-shots.md) | Claude | S | 07 | Todo |
+| 09 | [The chat keeps its place when the window changes](09-chat-place-on-resize.md) | Claude | M | 07 | Todo |
+| 10 | [The down arrow stays above pi's question](10-arrow-above-questions.md) | Claude | XS | 08 | Todo |
+| 11 | [Final review and test](11-final-review-and-test.md) | Human | M | 09, 10 | Todo |
 
-**Size overview:** 1×S, 6×M, 1×L. Claude: 1×S, 5×M, 1×L. Human: 1×M. Largest risk: story 02, because it changes the layout around the chat, including the parts that float over it.
+Stories 08 to 10 were added on 2026-12-27, after stories 01 to 07 were built: the user decided to fix these three before the final review.
+
+**Size overview:** 1×XS, 2×S, 7×M, 1×L. Claude: 1×XS, 2×S, 6×M, 1×L. Human: 1×M. Largest risk: story 02, because it changes the layout around the chat, including the parts that float over it.
 
 ## Story order
 ```mermaid
@@ -96,11 +101,15 @@ flowchart TD
   S04 --> S06["06 Cite from documents - M"]
   S05 --> S07["07 Full-width reading - M"]
   S06 --> S07
-  S07 --> S08["08 Final review and test - M"]
+  S07 --> S08["08 Steady keyboard step in the screenshots - S"]
+  S07 --> S09["09 The chat keeps its place when the window changes - M"]
+  S08 --> S10["10 The down arrow stays above the question - XS"]
+  S09 --> S11["11 Final review and test - M"]
+  S10 --> S11
   classDef claude fill:#e8f0fe,stroke:#4a6fd1,color:#1a1a1a
   classDef human fill:#fff4e5,stroke:#d18a00,color:#1a1a1a
-  class S01,S02,S03,S04,S05,S06,S07 claude
-  class S08 human
+  class S01,S02,S03,S04,S05,S06,S07,S08,S09,S10 claude
+  class S11 human
 ```
 
 ## Risks & open questions
@@ -122,7 +131,7 @@ Confirmed by the user on 2026-12-26:
 - **Narrow again:** the document on screen moves into the sheet, and the other tabs come back once the window is wide. Closing the sheet closes them all. While you write or dictate, or something else is open, no sheet opens: all documents wait.
 
 ## Definition of done
-- All stories done, including the final human checkpoint ([08 Final review and test](08-final-review-and-test.md)) passed and signed off by the user.
+- All stories done, including the final human checkpoint ([11 Final review and test](11-final-review-and-test.md)) passed and signed off by the user.
 - CI is green: `check` and `shots`.
 - `docs/ui.md`, `docs/design-principles.md`, `AGENTS.md` and `README.md` describe the pane.
 - Each story that users notice has a changeset. The release itself is merging "Version Packages", as always.
