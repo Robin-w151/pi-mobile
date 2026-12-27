@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, and Cite; and the sheets for
+// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, and Cite; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -1759,9 +1759,9 @@ const scenarios = {
 		await size(999);
 		await openIt();
 		assert.deepEqual(await shown(), { pane: null, sheet: "rounding.md" }, "999 px");
-		await size(1280);
-		assert.deepEqual(await shown(), { pane: null, sheet: "rounding.md" }, "a sheet stays one");
 		await page.keyboard.press("Escape");
+		await size(1280);
+		assert.deepEqual(await shown(), { pane: null, sheet: null }, "what you closed stays closed");
 
 		// The step in the chat, then the list, whose sheet goes.
 		assert.equal(await page.$eval(".tool-open", (b) => b.getAttribute("aria-haspopup")), null);
@@ -2180,6 +2180,267 @@ const scenarios = {
 		await page.setViewport({ ...page.viewport(), width: 999 });
 		await page.waitForFunction(() => !document.querySelector("#docPane"));
 		assert.equal(await page.$eval("#app", (n) => n.getBoundingClientRect().width), 999, "too narrow for both");
+	},
+
+	/** The window gets narrow and wide again, as a tablet is turned: the documents go between pane and sheet, or wait, and what you read stays. */
+	async rotate({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.evaluateOnNewDocument(microphone);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		const resize = (width, height = 800) => page.setViewport({ ...page.viewport(), width, height, deviceScaleFactor: 1 });
+		const size = async (width, height) => {
+			await resize(width, height);
+			await settled(page);
+		};
+		/** The tabs beside the chat, the one on screen in brackets, or null; and the open sheet's title. */
+		const now = () =>
+			page.evaluate(() => ({
+				pane: document.querySelector("#docPane") && [...document.querySelectorAll("#docPane [role=tab]")].map((t) => (t.getAttribute("aria-selected") === "true" ? `[${t.textContent}]` : t.textContent).replace(/\u00a0/g, " ")).join(" "),
+				sheet: document.querySelector("#sheet").hidden ? null : live.title() ?? "",
+				views: document.querySelectorAll(".doc-body").length,
+			}));
+		const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.id);
+		const until = (words) => page.waitForFunction((w) => document.querySelector(".doc-body")?.textContent.includes(w), {}, words);
+		const fromStep = (path) => page.evaluate((p) => { const b = [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`); b.focus(); b.click(); }, path);
+		const press = (key) => page.keyboard.press(key);
+		const click = (selector) => page.$eval(selector, (b) => b.click());
+		const [PLAN, ARCHIVE] = ["docs/plans/rounding.md", "docs/archive/rounding.md"];
+		const both = "rounding.md · docs/plans [rounding.md · docs/archive]";
+		const beside = { pane: both, sheet: null, views: 1 };
+		const over = { pane: null, sheet: "rounding.md", views: 1 };
+		const waiting = { pane: null, sheet: null, views: 0 };
+		const openBoth = async () => {
+			await fromStep(PLAN);
+			await until("Round totals once");
+			await fromStep(ARCHIVE);
+			await until("From docs/archive");
+			await settled(page);
+		};
+		/** The line at the top of a long paragraph: marks it, or says where it is now. */
+		const line = (mark = false) =>
+			page.evaluate((mark) => {
+				const text = [...document.querySelectorAll(".doc-body p")].at(-1).firstChild;
+				const at = (index) => {
+					const range = document.createRange();
+					range.setStart(text, index);
+					range.setEnd(text, index + 1);
+					return range.getBoundingClientRect().top - live.top(".doc-body");
+				};
+				if (mark) for (window.marked = 0; at(marked) < -5; ) marked += 5;
+				return at(marked);
+			}, mark);
+		/** To the middle of that paragraph, with the browser's own scroll anchoring or without it (Safari). */
+		const read = async (anchor) => {
+			await page.evaluate((a) => {
+				const body = document.querySelector(".doc-body");
+				body.style.overflowAnchor = a;
+				body.scrollTop += [...document.querySelectorAll(".doc-body p")].at(-1).getBoundingClientRect().top - live.top(".doc-body") + 300;
+			}, anchor);
+			await sleep(200); // it is noted
+			const top = await line(true);
+			assert.ok((await page.evaluate(() => marked)) > 400);
+			return top;
+		};
+		const near = async (was, what, within = 26) => {
+			const is = await line();
+			assert.ok(Math.abs(is - was) <= within, `${what}: from ${was} to ${is}`);
+		};
+
+		// Both ways, as an iPad is turned, and by mouse: the same tabs, the same line, the focus in the document's frame.
+		await size(1280);
+		say("doc more");
+		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("offline")));
+		await openBoth();
+		assert.deepEqual(await now(), beside);
+		for (const anchor of ["auto", "none"]) {
+			const was = await read(anchor);
+			await page.focus(".doc-body");
+			await size(800);
+			await page.evaluate((a) => (document.querySelector(".doc-body").style.overflowAnchor = a), anchor);
+			assert.deepEqual([await now(), await focused()], [over, "sheetTitle"]);
+			await near(was, `into the sheet, anchoring ${anchor}`);
+			await size(1280);
+			assert.deepEqual([await now(), await focused()], [beside, "docTab"]);
+			await near(was, `and back, anchoring ${anchor}`, 2);
+			// In steps, as a window is resized by its edge.
+			for (const width of [1200, 1100, 1010, 990, 900, 700, 600]) await size(width);
+			await near(was, `in steps, anchoring ${anchor}`);
+			await sleep(200);
+			for (const width of [900, 1000, 1150, 1280]) await size(width);
+			await near(was, `in steps and back, anchoring ${anchor}`, 2);
+		}
+		// While you still scroll, nothing older than a moment counts.
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop += 200));
+		await settled(page);
+		const scrolled = await line(true);
+		await size(800);
+		await sleep(200);
+		await size(1280);
+		assert.deepEqual(await now(), beside);
+		assert.ok(Math.abs((await line()) - scrolled) <= 226);
+
+		// Several times quickly.
+		await Promise.all([800, 1280, 999, 1000, 700, 1180, 820].map((width) => resize(width)));
+		await settled(page);
+		assert.deepEqual(await now(), over);
+		await Promise.all([1280, 800, 1280].map((width) => resize(width)));
+		await settled(page);
+		assert.deepEqual(await now(), beside);
+
+		// A newer version stays offered.
+		await page.evaluate(() => [...document.querySelectorAll("#docPane [role=tab]")][0].click());
+		await until("Round totals once");
+		say("doc");
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		const text = await page.$eval(".doc-body", (b) => b.textContent);
+		for (const width of [800, 1280]) {
+			await size(width);
+			assert.deepEqual([(await now()).views, !!(await page.$(".doc-fresh:not([hidden])")), await page.$eval(".doc-body", (b) => b.textContent)], [1, true, text], `offered at ${width} px`);
+		}
+		await page.click(".doc-fresh");
+		await size(800);
+		assert.equal(await page.$$eval(".doc-body .md-box.done", (l) => l.length), 2, "the latest goes too");
+		await size(1280);
+		assert.equal((await now()).pane, "[rounding.md · docs/plans] rounding.md · docs/archive");
+		await page.evaluate(() => [...document.querySelectorAll("#docPane [role=tab]")][1].click());
+
+		// Where a sheet would cover what you do, all of them wait: the menu, your message, a question, an image, voice mode, dictation.
+		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), document.querySelector("#menuBtn").click()));
+		const menu = (await now()).sheet;
+		await size(800);
+		assert.deepEqual(await now(), { ...waiting, sheet: menu }, "the menu stays");
+		await size(1280);
+		assert.deepEqual(await now(), { ...beside, sheet: menu });
+		await size(800);
+		await press("Escape");
+		assert.deepEqual([await now(), await focused()], [waiting, "Menu"]);
+		await size(1280);
+		assert.deepEqual([await now(), await focused()], [beside, "Menu"]);
+
+		await page.focus("#input");
+		await page.keyboard.type("Round the totals");
+		await page.evaluate(() => document.querySelector("#input").setSelectionRange(5, 9));
+		const field = () => page.$eval("#input", (i) => [document.activeElement === i, i.value, i.selectionStart, i.selectionEnd]);
+		for (const [width, is] of [[800, waiting], [1280, beside]]) {
+			await size(width);
+			assert.deepEqual([await now(), await field()], [is, [true, "Round the totals", 5, 9]], `writing at ${width} px`);
+		}
+
+		say("type");
+		await page.waitForSelector("#prompts input");
+		await page.focus("#prompts input");
+		await page.keyboard.type("cents");
+		for (const [width, is] of [[800, waiting], [1280, beside]]) {
+			await size(width);
+			assert.deepEqual([await now(), await page.evaluate(() => document.activeElement.closest("#prompts") && document.activeElement.value)], [is, "cents"], `answering at ${width} px`);
+		}
+		say("answer");
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+
+		const viewing = () => page.evaluate(() => !!document.querySelector(".viewer-stage")?.checkVisibility());
+		await click("#transcript .thumbs button");
+		assert.equal(await viewing(), true);
+		await size(800);
+		assert.deepEqual([await now(), await viewing()], [waiting, true], "looking at an image");
+		await size(1280);
+		await press("Escape");
+		assert.deepEqual(await now(), beside);
+
+		const d = dictation(page);
+		await d.down();
+		await d.until("rec");
+		await page.evaluate(() => (document.querySelector(".doc-body").focus(), document.activeElement.id));
+		for (const [width, is] of [[800, waiting], [1280, beside]]) {
+			await size(width);
+			assert.deepEqual([await now(), await page.evaluate(() => [mic.now().strip, mic.on() > 0])], [is, ["rec", true]], `dictating at ${width} px`);
+		}
+		await d.click("#dictBar .rec-x");
+		await d.up();
+		await page.waitForFunction(() => mic.now().strip !== "rec");
+
+		await page.evaluate(() => live.write(""));
+		const v = await voice(page);
+		await v.start();
+		for (const [width, is] of [[800, waiting], [1280, beside]]) {
+			await size(width);
+			assert.deepEqual([await now(), (await v.has()).open], [is, true], `voice mode at ${width} px`);
+		}
+		await v.click("#vEnd");
+		await page.waitForFunction(() => document.querySelector("#voice").hidden);
+
+		// Opening one while they wait adds it to them; one that waits comes to the front, also when that is known only later.
+		await page.focus("#input");
+		await size(800);
+		await fromStep("docs/plans/export.md");
+		await page.waitForFunction(() => live.title() === "export.md" && document.querySelector(".doc-note[hidden]"));
+		await size(1280);
+		assert.equal((await now()).pane, "rounding.md · docs/plans rounding.md · docs/archive [export.md]");
+		await page.focus("#input");
+		await size(800);
+		say("doc");
+		await sleep(300);
+		await fromStep(PLAN);
+		await until("Round totals once");
+		await settled(page);
+		assert.deepEqual(await now(), over);
+		await size(1280);
+		assert.equal((await now()).pane, "[rounding.md · docs/plans] rounding.md · docs/archive export.md", "one tab for a file");
+
+		// Closing the sheet closes them all, and so does the list. The focus goes back to what opened the document.
+		await size(800);
+		await press("Escape");
+		assert.deepEqual([await now(), await focused()], [waiting, `Open ${PLAN}`]);
+		await size(1280);
+		assert.deepEqual(await now(), waiting, "no pane");
+		await openBoth();
+		await size(800);
+		await click(".doc-more");
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.waitForSelector(".documents .row");
+		await size(1280);
+		assert.deepEqual(await now(), { ...waiting, sheet: "Documents" });
+		await press("Escape");
+
+		// Opened in the sheet, it goes beside the chat, and its opener gets the focus after the last one.
+		await size(800);
+		await fromStep(ARCHIVE);
+		await until("From docs/archive");
+		assert.deepEqual(await now(), over);
+		const opened = await read("none");
+		await size(1280);
+		assert.deepEqual([await now(), await focused()], [{ pane: "[rounding.md]", sheet: null, views: 1 }, "docTab"]);
+		await near(opened, "opened in the sheet");
+		await press("Escape");
+		assert.deepEqual([await now(), await focused()], [waiting, `Open ${ARCHIVE}`]);
+
+		// The on-screen keyboard changes only the height.
+		await openBoth();
+		for (const [height, kb] of [[450, true], [800, false]]) {
+			await page.evaluate((on) => (document.documentElement.classList.toggle("kb", on), document.documentElement.style.setProperty("--kb", on ? "350px" : "0px")), kb);
+			await size(1280, height);
+			assert.deepEqual(await now(), beside, `${height} px high`);
+		}
+
+		// Another session: those that wait are gone. One in the sheet stays there, as its session isn't on screen.
+		await page.focus("#input");
+		await size(800);
+		assert.deepEqual(await now(), waiting);
+		await open("f-web");
+		await size(1280);
+		assert.deepEqual(await now(), waiting, "another session");
+		await open("f-api");
+		await size(800);
+		await fromStep(PLAN);
+		await until("Round totals once");
+		await open("f-web");
+		await size(1280);
+		assert.deepEqual(await now(), over, "of a session that isn't on screen");
+		await size(800);
+		await size(1280);
+		await press("Escape");
+		assert.deepEqual(await now(), waiting);
 	},
 
 	/** The line between chat and document: by mouse, finger and keyboard, within its limits, remembered, and what you read stays. */

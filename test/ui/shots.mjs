@@ -15,7 +15,7 @@
 // the computer),
 // picker (the voice picker from the menu and voice mode),
 // split (a document beside the chat at 1280 × 800 and 1000 × 700, whatever --width says: a question, reconnecting, a
-// long table, tabs, the divider, one that can't be read),
+// long table, tabs, the divider, one that can't be read, and a tablet that is turned),
 // machines (a second computer offered, added, listed, offline and back), scan (Add a computer's QR scan
 // sheet: a live camera reading a code that isn't pi's, through BarcodeDetector and through the vendored
 // jsQR, then camera access off and no camera), pairing (an unpaired Home Screen app beside a paired
@@ -77,6 +77,8 @@ const camera = join(tmpdir(), "pi-mobile-camera-qr.y4m");
 
 /** The windows of the flow `split`: it runs in both, once for each theme. */
 const WIDE = [{ width: 1280, height: 800 }, { width: 1000, height: 700 }];
+/** ...and, last, in the two directions of an iPad. */
+const TABLET = [{ width: 1180, height: 820 }, { width: 820, height: 1180 }];
 
 const report = { errors: [], axe: {}, checks: {} };
 
@@ -1587,6 +1589,32 @@ async function session(theme, width, flow) {
 					if (await page.$("#docPane")) throw new Error("✕ didn't close the document");
 				});
 			}
+			// A tablet, turned and turned back: two tabs beside the chat, one of them in the sheet, and both again.
+			await step("tablet", async () => {
+				const turn = async ({ width, height }) => {
+					tag = tagOf(width);
+					await page.setViewport({ ...page.viewport(), width, height });
+					await sleep(500);
+				};
+				const [flat, upright] = TABLET;
+				await turn(flat);
+				for (const path of ["CHANGELOG.md", "docs/plans/rounding.md"]) {
+					await tap("#menuBtn");
+					await tap(".sheet-panel .row", "Documents");
+					await page.waitForSelector(".documents .row");
+					await tap(".documents .row", path.split("/").pop());
+				}
+				await page.waitForSelector(".doc-body table");
+				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 200));
+				await look("x1-tablet");
+				await turn(upright);
+				if (await page.evaluate(() => !!document.querySelector("#docPane") || document.querySelector("#sheet").hidden)) throw new Error("the document isn't in the sheet");
+				await shot("x2-tablet-turned");
+				await turn(flat);
+				await look("x3-tablet-turned-back");
+				await tap(".doc-more");
+				await tap("#docActions .row", "Close all documents");
+			});
 		}
 
 		if (flow === "voice") {

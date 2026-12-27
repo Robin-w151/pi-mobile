@@ -1,13 +1,16 @@
 // The documents you read: on a wide window in tabs in a pane beside the chat (pane/Pane.svelte), else one in a sheet over
-// it. Only this store decides which.
+// it, while the others wait for a wide window. Only this store decides which, also when the window changes under them.
 
 import { flushSync, getContext, setContext, tick, untrack } from "svelte";
 import { getComposerStore } from "../composer/composer.svelte.ts";
 import { getConnectionStore } from "../connection/connection.svelte.ts";
 import { getSessionsStore } from "../sessions/sessions.svelte.ts";
-import { getSheetStore } from "../shared/sheet/sheet.svelte.ts";
+import { getSheetStore, type OpenSheet } from "../shared/sheet/sheet.svelte.ts";
 import { store } from "../shared/storage.ts";
+import { getImagesStore } from "../transcript/images/images.svelte.ts";
 import { getTranscriptStore } from "../transcript/transcript.svelte.ts";
+import { getDictationStore } from "../voice/dictation/dictation.svelte.ts";
+import { getVoiceModeStore } from "../voice/mode/voice-mode.svelte.ts";
 import Document from "./Document.svelte";
 import { fit, HALF, shareFrom } from "./pane/width.ts";
 import { Reader } from "./reader.svelte.ts";
@@ -21,15 +24,15 @@ const WIDTH_KEY = "pi-mobile-document-width";
 export interface DocumentsStoreInterface {
 	/** The window has room for a pane beside the chat. */
 	readonly wide: boolean;
-	/** The documents in the pane, one for each file, all of the session on screen. */
+	/** The open documents, one for each file, all of the session on screen. On a narrow window they wait, but for the one in the sheet. */
 	readonly tabs: readonly Reader[];
-	/** The one of them on screen; null while there is no pane. */
+	/** The one of them in the pane; null while there is no pane. */
 	readonly current: Reader | null;
 	/** The window's width, and what the pane takes of it, both in pixels. */
 	readonly room: number;
 	readonly width: number;
 
-	/** Opens a document of a session to read: in its tab, in a new one, or in place of the sheet that is open. */
+	/** Opens a document of a session to read: in its tab or a new one, or in place of the sheet that is open. */
 	open: (doc: DocumentRef, agent: string) => void;
 	/** Goes to an open document, with the focus on its tab. */
 	show: (reader: Reader) => void;
@@ -45,6 +48,8 @@ export interface DocumentsStoreInterface {
 const pane = () => document.getElementById("docPane");
 const focusTab = () => document.getElementById("docTab")?.focus({ preventScroll: true });
 const windowWidth = () => document.documentElement.clientWidth; // unlike innerWidth, the same when you zoom in with two fingers
+/** Whether what has the focus is for writing. The pane has nothing of the kind. */
+const isWriting = () => !!document.activeElement?.matches("input, textarea");
 /** Whether the focus goes with what is in the pane. Safari doesn't focus a button you click: then nothing has it. */
 function focusInPane(): boolean {
 	const focused = document.activeElement;
@@ -56,49 +61,64 @@ class DocumentsStore implements DocumentsStoreInterface {
 	private readonly connection = getConnectionStore();
 	private readonly sessions = getSessionsStore();
 	private readonly transcript = getTranscriptStore();
+	private readonly images = getImagesStore();
 	private readonly composer = getComposerStore();
+	private readonly dictation = getDictationStore();
+	private readonly voiceMode = getVoiceModeStore();
 	private readonly query = matchMedia(WIDE);
 	/** What had the focus when the document was opened. */
 	private opener: Element | null = null;
+	/** The sheet with a document. A document of another session's is none of the tabs. */
+	private sheet: { readonly reader: Reader; readonly it: OpenSheet } | null = null;
 	/** The share of the window you gave the pane. The limits may leave it less or more: `width` is what it takes. */
 	private share = $state(shareFrom(store.get(WIDTH_KEY)));
 
 	wide = $state(this.query.matches);
 	tabs = $state.raw<readonly Reader[]>([]);
-	current = $state.raw<Reader | null>(null);
+	/** The tab you read, or would if it didn't wait; null when there are no tabs. */
+	private front = $state.raw<Reader | null>(null);
+	current = $derived(this.wide ? this.front : null);
 	room = $state(windowWidth());
 	width = $derived(fit(this.share * this.room, this.room));
 
 	constructor() {
 		// For as long as the app is open.
 		window.addEventListener("resize", () => (this.room = windowWidth()));
+		// Not in an effect: the sheet draws at once.
 		this.query.addEventListener("change", ({ matches }) => {
-			this.wide = matches;
-			if (!matches) this.closeAll();
+			if (matches === this.wide) return;
+			if (matches) this.widen();
+			else this.narrow();
 		});
 		// Another session came on screen, whatever the reason. The chat loads anew then: no place in it to keep.
 		$effect(() => {
 			const agent = this.sessions.current;
 			untrack(() => {
-				if (!this.current || this.current.agent === agent) return;
-				const back = this.focusBack();
+				if (!this.front || this.front.agent === agent) return;
+				const back = this.current && this.focusBack();
 				this.tabs = [];
-				this.current = null;
-				void tick().then(back);
+				this.front = null;
+				if (back) void tick().then(back);
 			});
 		});
 	}
 
 	open = (doc: DocumentRef, agent: string): void => {
 		// The list of documents can outlast its session on screen.
-		if (!this.wide || agent !== this.sessions.current) return this.openSheet(new Reader(this.connection, this.sessions, doc, agent));
+		if (agent !== this.sessions.current) return this.openSheet(this.read(doc, agent));
+		const tab = findTab(this.tabs, doc);
+		if (!this.wide) {
+			const reader = tab ?? this.read(doc, agent);
+			tab?.refer(doc);
+			this.draw(reader, tab ? this.tabs : [...this.tabs, reader]);
+			return this.openSheet(reader);
+		}
 		this.sheets.close(); // the list it was chosen from
 		const from = document.activeElement;
 		if (!pane()?.contains(from)) this.opener = from;
-		const tab = findTab(this.tabs, doc);
 		if (tab) this.goBackTo(tab, doc);
 		else {
-			const reader = new Reader(this.connection, this.sessions, doc, agent, this.identify);
+			const reader = this.read(doc, agent);
 			this.draw(reader, [...this.tabs, reader]);
 		}
 		focusTab();
@@ -142,6 +162,31 @@ class DocumentsStore implements DocumentsStoreInterface {
 		pane()?.querySelector<HTMLElement>("[popover][data-open]")?.hidePopover();
 		this.current.rewrap(() => this.rewrap(change, true));
 	}
+
+	/** The window has room for the pane: the document in the sheet goes there, with the tabs that waited. */
+	private widen(): void {
+		const { sheet } = this;
+		if (!sheet || sheet.reader.agent !== this.sessions.current) return this.draw(this.front, this.tabs, true);
+		const { reader, it } = sheet;
+		reader.leave();
+		this.sheet = null; // it moves: that doesn't close it
+		it.close();
+		if (document.activeElement !== document.body) this.opener = document.activeElement;
+		this.draw(reader, this.tabs.includes(reader) ? this.tabs : [...this.tabs, reader], true);
+		focusTab();
+	}
+	/** It has no room any more: the document on screen goes into the sheet. Where that would cover what you do, all tabs wait. */
+	private narrow(): void {
+		const reader = this.current;
+		const waits = !!this.sheets.current || !!this.images.viewing || !!this.voiceMode.view || this.dictation.recording || isWriting();
+		const goes = focusInPane();
+		const held = !!pane()?.contains(document.activeElement);
+		this.draw(this.front, this.tabs, false);
+		if (!reader) return;
+		if (waits) return void (held && this.focusOpener());
+		if (goes) this.focusOpener(); // which gets it back from the sheet
+		this.openSheet(reader);
+	}
 	/** Brings a tab to the front, or lets it stay there, and looks for a newer text with the call it was opened from now. */
 	private goBackTo(tab: Reader, doc: DocumentRef): void {
 		tab.refer(doc);
@@ -156,31 +201,47 @@ class DocumentsStore implements DocumentsStoreInterface {
 		const twin = this.tabs.includes(reader) && reader.shown && twinOf(this.tabs, reader);
 		if (!twin) return;
 		const tabs = this.tabs.filter((t) => t !== reader);
-		if (reader === this.current) {
+		twin.refer(reader.shown!);
+		if (reader === this.front) {
 			const focused = focusInPane();
-			twin.refer(reader.shown!);
 			this.draw(twin, tabs);
-			if (focused) focusTab();
+			if (this.sheet?.reader === reader) this.openSheet(twin);
+			else if (focused) focusTab();
 		} else {
-			this.draw(this.current, tabs);
-			if (twin === this.current) this.goBackTo(twin, reader.shown!);
-			else twin.refer(reader.shown!);
+			this.draw(this.front, tabs);
+			if (twin === (this.current ?? this.sheet?.reader)) void twin.load();
 		}
 	};
+	private read(doc: DocumentRef, agent: string): Reader {
+		return new Reader(this.connection, this.sessions, doc, agent, this.identify);
+	}
 
+	/** Closing it, or going from it to another sheet, closes the tabs that wait. */
 	private openSheet(reader: Reader): void {
 		const title = () => document.getElementById("sheetTitle")!;
-		this.sheets.open(Document, { reader, title }, { title: reader.name, subtitle: () => reader.where, cls: "col doc doc-frame", focusTitle: true });
+		this.sheet = null; // the one it replaces isn't closed
+		const it = this.sheets.open(Document, { reader, title }, { title: reader.name, subtitle: () => reader.where, cls: "col doc doc-frame", focusTitle: true });
+		this.sheet = { reader, it };
+		it.onGone(() => {
+			if (this.sheet?.it !== it) return;
+			this.sheet = null;
+			if (!this.tabs.includes(reader)) return;
+			this.opener = null;
+			this.draw(null, []);
+		});
 	}
-	/** Draws the pane with a document on screen, or takes it away, at once. */
-	private draw(reader: Reader | null, tabs = this.tabs): void {
+	/** Draws the pane with a document on screen, or takes it away, at once. On a narrow window there is none, whatever `front` is. */
+	private draw(front: Reader | null, tabs = this.tabs, wide = this.wide): void {
 		const change = () => {
 			this.tabs = tabs;
-			this.current = reader;
+			this.front = front;
+			this.wide = wide;
 			flushSync();
 		};
-		if (reader !== this.current) this.current?.leave();
-		if (reader && this.current) return change();
+		const { current } = this;
+		const next = wide ? front : null;
+		if (next !== current) current?.leave();
+		if (!next === !current) return change();
 		this.rewrap(change); // the pane comes or goes
 	}
 	/** Does what `change` does to the chat's width. What you read in it stays; with `on`, also over several changes. */
@@ -192,14 +253,16 @@ class DocumentsStore implements DocumentsStoreInterface {
 	}
 	/** Call it before the pane goes: how to give the focus back afterwards, if it goes with the pane. */
 	private focusBack(): () => void {
-		const { opener } = this;
-		this.opener = null;
-		if (!focusInPane()) return () => {};
+		const goes = focusInPane();
 		return () => {
-			(opener as HTMLElement | null)?.focus?.({ preventScroll: true });
-			// The step may have been drawn again, or its session has left.
-			if (document.activeElement === document.body) document.getElementById("sessionBtn")?.focus({ preventScroll: true });
+			if (goes) this.focusOpener();
+			this.opener = null;
 		};
+	}
+	private focusOpener(): void {
+		(this.opener as HTMLElement | null)?.focus?.({ preventScroll: true });
+		// The step may have been drawn again, or its session has left.
+		if (document.activeElement === document.body) document.getElementById("sessionBtn")?.focus({ preventScroll: true });
 	}
 }
 
