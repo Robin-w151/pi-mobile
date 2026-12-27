@@ -31,6 +31,13 @@
 	--add-ink: #14632f;
 	--del: #fcebea;
 	--del-ink: #9b1c1c;
+	/* Coloured code. Muted, so nothing in it looks like a link (blue) or a warning (amber). */
+	--hl-comment: #5d6066;
+	--hl-keyword: #7d3c6e;
+	--hl-string: #47672a;
+	--hl-number: #8a4a3a;
+	--hl-name: #33606c;
+	--hl-tag: #6b5830;
 	--shadow-1: 0 1px 2px rgba(17, 18, 20, .06);
 	--shadow-2: 0 10px 30px rgba(17, 18, 20, .14), 0 2px 6px rgba(17, 18, 20, .06);
 	--scrim: rgba(17, 18, 20, .38);
@@ -94,6 +101,12 @@
 	--d-add-ink: #86efac;
 	--d-del: #2d1516;
 	--d-del-ink: #fca5a5;
+	--d-hl-comment: #9a9da4;
+	--d-hl-keyword: #d6a3cb;
+	--d-hl-string: #a9c48b;
+	--d-hl-number: #dfa594;
+	--d-hl-name: #90c1cb;
+	--d-hl-tag: #cbbb8e;
 	--d-shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
 	--d-shadow-2: 0 14px 40px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4);
 	--d-scrim: rgba(0, 0, 0, .55);
@@ -140,6 +153,12 @@
 		--add-ink: var(--d-add-ink);
 		--del: var(--d-del);
 		--del-ink: var(--d-del-ink);
+		--hl-comment: var(--d-hl-comment);
+		--hl-keyword: var(--d-hl-keyword);
+		--hl-string: var(--d-hl-string);
+		--hl-number: var(--d-hl-number);
+		--hl-name: var(--d-hl-name);
+		--hl-tag: var(--d-hl-tag);
 		--shadow-1: var(--d-shadow-1);
 		--shadow-2: var(--d-shadow-2);
 		--scrim: var(--d-scrim);
@@ -430,6 +449,16 @@ pre.diff span { display: block; padding: 0 14px; }
 pre.diff .a { background: var(--add); color: var(--add-ink); }
 pre.diff .d { background: var(--del); color: var(--del-ink); }
 pre.diff .h { color: var(--muted); }
+/* Coloured code: the classes highlight.js writes (lib/shared/highlight/). Only colours: a change of weight or slant could move the text. */
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--hl-comment); }
+.hljs-keyword, .hljs-selector-pseudo, .hljs-variable.language_ { color: var(--hl-keyword); }
+.hljs-string, .hljs-regexp, .hljs-link, .hljs-code { color: var(--hl-string); }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-variable.constant_ { color: var(--hl-number); }
+.hljs-title, .hljs-type, .hljs-built_in, .hljs-section { color: var(--hl-name); }
+.hljs-tag, .hljs-name, .hljs-attr, .hljs-attribute, .hljs-selector-tag, .hljs-selector-id, .hljs-selector-class, .hljs-selector-attr, .hljs-variable, .hljs-template-variable { color: var(--hl-tag); }
+.hljs-subst { color: var(--text); }
+.hljs-addition { color: var(--add-ink); }
+.hljs-deletion { color: var(--del-ink); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 

@@ -221,7 +221,7 @@ function neededBy(app) {
 	return [...new Set(["/", ...named])].sort();
 }
 /** The build's own files, without those the app starts without. */
-const shellOf = (app) => [...app.keys()].filter((f) => !["/index.html", "/sw.js", "/qr.js", "/qr.LICENSE", "/_app/version.json"].includes(f)).concat("/").sort();
+const shellOf = (app) => [...app.keys()].filter((f) => !["/index.html", "/sw.js", "/qr.js", "/qr.LICENSE", "/highlight.LICENSE", "/_app/version.json"].includes(f)).concat("/").sort();
 
 async function oneCopy(phone, app, not = []) {
 	let copies = [];
@@ -235,6 +235,9 @@ async function oneCopy(phone, app, not = []) {
 	return name;
 }
 
+/** Some code as the highlighter colours it. The page has just loaded, so this starts its worker. */
+const coloured = (phone) => phone.page.evaluate(async () => (await window.PiMobile.highlight("const a = 1;", "typescript")) ?? "plain");
+
 // ── scenarios: each has its own computer and its own browser profile ──────────────
 
 const scenarios = {
@@ -245,6 +248,7 @@ const scenarios = {
 		await phone.paired();
 		await phone.settled();
 		await oneCopy(phone, build);
+		assert.match(await coloured(phone), /hljs-keyword/, "the highlighter's worker runs under the hub's content security policy");
 		for (const f of neededBy(build)) assert.ok(shellOf(build).includes(f), `${f}, which the page names, is in the copy`);
 
 		// A second visit goes through the worker: every file, and no call to the API.
@@ -263,6 +267,7 @@ const scenarios = {
 		await phone.open(`${computer.origin}/?agent=whatever`);
 		await phone.page.waitForFunction(() => !document.querySelector("#banner").hidden && /Reconnecting/.test(document.querySelector("#banner").innerText));
 		assert.deepEqual(phone.errors.filter((e) => !/ERR_CONNECTION_REFUSED/.test(e)), []);
+		assert.match(await coloured(phone), /hljs-keyword/, "the highlighter's worker starts offline");
 		// Even an address under /api/ that would answer with a file isn't in the copy.
 		assert.equal(await phone.page.evaluate(() => fetch("/api/stream").then(() => "answered", () => "failed")), "failed");
 

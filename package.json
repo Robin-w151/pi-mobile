@@ -41,7 +41,7 @@
   },
   "scripts": {
     "build": "cd web && vite build",
-    "check": "cd web && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.sw.json",
+    "check": "cd web && svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && tsc -p tsconfig.sw.json && tsc -p tsconfig.worker.json",
     "dev": "cd web && vite dev",
     "prepack": "npm run build",
     "pretest": "npm run build",
@@ -80,6 +80,7 @@
     "@types/qrcode": "^1.5.5",
     "@vite-pwa/sveltekit": "^2.0.6",
     "axe-core": "^4.14.0",
+    "highlight.js": "^11.13.0",
     "puppeteer-core": "^24.43.1",
     "svelte": "^5.63.0",
     "svelte-check": "^4.8.2",

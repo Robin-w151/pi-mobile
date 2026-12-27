@@ -11,6 +11,7 @@
 // Find elements by their ID and class. Add something here only for what a test can't see or do on the page.
 
 import type { Stores } from "../app/stores.ts";
+import { highlight } from "./highlight/highlighter.ts";
 
 function hooks({ connection, sessions, transcript, composer }: Stores) {
 	return {
@@ -37,6 +38,8 @@ function hooks({ connection, sessions, transcript, composer }: Stores) {
 		/** The text field. After writing to it, call `autosize`. */
 		input: () => document.getElementById("input"),
 		autosize: composer.autosize,
+		/** Colours code in its worker: sw.mjs starts it offline. */
+		highlight,
 	};
 }
 
