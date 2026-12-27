@@ -106,42 +106,43 @@ export function goTo(view: HTMLElement, text: Element, { block, character, top }
 	if (there) view.scrollTop += fromTop(view, there, character) - top;
 }
 
-/**
- * Notes the text at the top of `view`. Returns how to go back to it, at any width, once the view was hidden for a while;
- * that answers false when the text has left the page.
- */
-export function noteTop(view: HTMLElement): () => boolean {
-	const at = (text: Range) => text.getBoundingClientRect().top - view.getBoundingClientRect().top;
-	const text = topOf(view);
-	const top = text ? at(text) : 0;
-	return () => {
-		if (!text || text.collapsed || !view.contains(text.startContainer)) return false;
-		view.scrollTop += at(text) - top;
-		return true;
-	};
-}
-
-/** What `keepTop` kept in a view: the text, where it was meant to be, and where it got to. That differs at the end of a text, which can't scroll further. */
-interface Kept {
+/** The text at the top of a view, for when its lines wrap differently. For what keeps its elements, unlike a `Place`. */
+export interface Kept {
 	readonly text: Range;
+	/** How far it is meant to be from the top of the view, and how far it is. That differs at the end of a text, which can't scroll further. */
 	readonly top: number;
-	readonly got: number;
+	readonly at: number;
 }
-const kept = new WeakMap<HTMLElement, Kept>();
+
+/** How far a text is from the top of `view` now; null when it has left the page, or is in a step that was closed. */
+function distance(view: HTMLElement, text: Range): number | null {
+	const node = text.startContainer;
+	const element = node instanceof Element ? node : node.parentElement;
+	if (text.collapsed || !view.contains(node) || !element?.checkVisibility()) return null;
+	return text.getBoundingClientRect().top - view.getBoundingClientRect().top;
+}
+
+/** Notes the text at the top of `view` now. */
+export function keep(view: HTMLElement): Kept | null {
+	const text = topOf(view);
+	const at = text && distance(view, text);
+	return text && at !== null ? { text, top: at, at } : null;
+}
+
+/** The same text where it is now, as you scrolled or something above it grew; `kept` itself when it hasn't moved. */
+export function moved(view: HTMLElement, kept: Kept): Kept | null {
+	const at = distance(view, kept.text);
+	if (at === null) return null;
+	return Math.abs(at - kept.at) < 1 ? kept : { text: kept.text, top: at, at };
+}
 
 /**
- * Does what `draw` does to the width of `view`. The text at its top stays there. For what keeps its elements.
- * With `on` it goes on from the time before, unless you scrolled: it goes by the same text, so many small changes don't
- * add up, and at the old width you are back at the old place.
+ * Scrolls `view` to what was kept, at any width; null when that isn't there any more. Go on with the answer, not with
+ * another text: then many small changes don't add up, and at the old width you are back at the old place.
  */
-export function keepTop(view: HTMLElement, draw: () => void, on = false): void {
-	const at = (text: Range) => text.getBoundingClientRect().top - view.getBoundingClientRect().top;
-	const last = on ? kept.get(view) : undefined;
-	const still = last && !last.text.collapsed && view.contains(last.text.startContainer) && Math.abs(at(last.text) - last.got) < 1;
-	const text = still ? last.text : topOf(view);
-	const top = still ? last.top : text && at(text);
-	draw();
-	if (!text || top === null) return void kept.delete(view);
-	view.scrollTop += at(text) - top;
-	kept.set(view, { text, top, got: at(text) });
+export function goBack(view: HTMLElement, { text, top }: Kept): Kept | null {
+	const at = distance(view, text);
+	if (at === null) return null;
+	view.scrollTop += at - top;
+	return { text, top, at: distance(view, text)! };
 }

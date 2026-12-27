@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, and Cite, also from a document; and the sheets for
+// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -2186,6 +2186,269 @@ const scenarios = {
 		assert.equal(await page.$eval("#app", (n) => n.getBoundingClientRect().width), 999, "too narrow for both");
 	},
 
+	/** The window's width changes, as a phone is turned or a window resized: the chat stays where you read it, or at its end, also while pi writes. */
+	async resizing({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		say("keep");
+		const resize = (width, height = page.viewport().height) => page.setViewport({ ...page.viewport(), width, height, deviceScaleFactor: 1 });
+		const size = async (width, height) => {
+			await resize(width, height);
+			await settled(page);
+		};
+		const lengthen = () =>
+			page.evaluate(() => {
+				const p = document.querySelector("#i-a3 .md p");
+				p.textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ");
+				const at = (text, index) => {
+					const range = document.createRange();
+					range.setStart(text, index);
+					range.setEnd(text, index + 1);
+					return range.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top;
+				};
+				window.reading = {
+					/** Into a text, `px` below its start. */
+					into: (px, text = p.firstChild) => (live.scroller().scrollTop += at(text, 0) + px),
+					/** Marks the line at the top, or says where it is now. */
+					line: (mark, text = p.firstChild) => {
+						if (mark) for (reading.text = text, reading.index = 0; at(text, reading.index) < -5; ) reading.index += 5;
+						return at(reading.text, reading.index);
+					},
+				};
+			});
+		const line = (mark = false) => page.evaluate((m) => reading.line(m), mark);
+		const near = async (was, what, within = 26) => {
+			const is = await line();
+			assert.ok(Math.abs(is - was) <= within, `${what}: from ${was} to ${is}`);
+		};
+		const anchoring = (how) => page.evaluate((a) => void (live.scroller().style.overflowAnchor = a), how);
+		const fromEnd = () => page.evaluate(() => live.fromEnd());
+		const toEnd = async () => {
+			await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+			await settled(page);
+		};
+		/** To the middle of the long paragraph. */
+		const read = async (px = 900) => {
+			await page.evaluate((px) => reading.into(px), px);
+			await sleep(200);
+			const top = await line(true);
+			assert.ok((await page.evaluate(() => reading.index)) > 400);
+			return top;
+		};
+		await lengthen();
+
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			// A phone and a tablet turned, a window resized: the same line, and back at the old width the same place.
+			for (const [[width, height], other] of [[[1280, 800], [800, 800]], [[800, 800], [1280, 800]], [[390, 844], [844, 390]], [[844, 390], [390, 844]], [[1180, 820], [820, 1180]]]) {
+				await size(width, height);
+				const was = await read();
+				await size(...other);
+				await near(was, `from ${width} to ${other[0]} px, anchoring ${anchor}`);
+				await sleep(200);
+				await size(width, height);
+				await near(was, `and back to ${width} px, anchoring ${anchor}`, 2);
+			}
+			// In steps, as a window is resized by its edge: they don't add up.
+			await size(1280, 800);
+			const was = await read();
+			for (let width = 1270; width >= 400; width -= 87) await size(width);
+			await near(was, `in steps, anchoring ${anchor}`);
+			await Promise.all([700, 1100, 500, 900].map((width) => resize(width)));
+			for (let width = 430; width <= 1280; width += 85) await size(width);
+			await near(was, `in steps and back, anchoring ${anchor}`, 2);
+			// Only the height, as with the on-screen keyboard: nothing moves.
+			const top = await page.evaluate(() => live.scroller().scrollTop);
+			for (const height of [450, 800]) {
+				await size(1280, height);
+				assert.equal(await page.evaluate(() => live.scroller().scrollTop), top, `${height} px high`);
+			}
+
+			// What changed since you stopped doesn't count: a step above opens, and a moment later the width changes.
+			await page.evaluate(() => {
+				const step = document.createElement("div");
+				step.id = "opened";
+				document.querySelector("#i-a3").before(step);
+			});
+			await read();
+			for (const height of ["700px", "0px"]) {
+				await page.evaluate((h) => (document.querySelector("#opened").style.height = h), height);
+				await settled(page);
+				const now = await line(true);
+				await size(500);
+				await near(now, `with ${height} more above, anchoring ${anchor}`);
+				await size(1280);
+				await near(now, `with ${height} more above and back, anchoring ${anchor}`, 2);
+			}
+			await page.evaluate(() => document.querySelector("#opened").remove());
+			// Just scrolled: it goes by where you are, not by where you were.
+			await read();
+			for (const by of [60, 250, 2500, -1800]) {
+				await page.evaluate((by) => (live.scroller().scrollTop += by), by);
+				await settled(page);
+				const now = await line(true);
+				await size(500);
+				const is = await line();
+				assert.ok(Math.abs(is - now) <= Math.min(Math.abs(by), 450) + 26, `just scrolled by ${by}, anchoring ${anchor}: from ${now} to ${is}`);
+				await size(1280);
+				await near(now, `just scrolled by ${by} and back, anchoring ${anchor}`, 2);
+			}
+		}
+
+		// With a document that goes from the pane to the sheet and back.
+		await page.evaluate(() => document.querySelector(".tool-open").click());
+		await page.waitForFunction(() => document.querySelector("#docPane .doc-body")?.textContent.includes("Round totals once"));
+		await settled(page);
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			const was = await read();
+			for (const [width, within] of [[990, 26], [1280, 2], [800, 26], [600, 26], [1010, 26], [1280, 2]]) {
+				await size(width);
+				assert.equal(await page.evaluate(() => !!document.querySelector("#docPane")), width >= 1000);
+				await near(was, `at ${width} px with a document, anchoring ${anchor}`, within);
+			}
+			// Beside each other again after full width, in which the window changed.
+			await page.click("#docFull");
+			await size(1100);
+			await sleep(150);
+			await page.click("#docFull");
+			await settled(page);
+			await near(was, `after full width, anchoring ${anchor}`);
+			await page.click("#docFull");
+			await size(1280);
+			await size(800);
+			await near(was, `narrow in full width, anchoring ${anchor}`);
+			await size(1280);
+			await near(was, `and back beside the chat, anchoring ${anchor}`, 2);
+		}
+		await page.click("#docPane .doc-head .icon-btn:last-child");
+		await settled(page);
+
+		// Near the end: at the end of a shorter text there is no more to scroll. That isn't where you wanted to go.
+		await page.evaluate(() => {
+			const long = document.createElement("p");
+			long.id = "ending";
+			long.textContent = Array.from({ length: 600 }, (_, i) => `word${i}`).join(" ");
+			document.querySelector("#transcript").append(long);
+		});
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			await size(390, 800);
+			await toEnd();
+			await page.evaluate(() => (live.scroller().scrollTop -= 150));
+			await sleep(200);
+			const was = await page.evaluate(() => live.scroller().scrollTop);
+			await size(1280);
+			assert.ok((await fromEnd()) <= 1);
+			await sleep(200);
+			await size(390);
+			const is = await page.evaluate(() => live.scroller().scrollTop);
+			assert.ok(Math.abs(is - was) <= 2, `near the end, anchoring ${anchor}: from ${was} to ${is}`);
+		}
+
+		await page.evaluate(() => document.querySelector("#ending").remove());
+
+		// At its end it stays there, whatever the browser does by itself, and follows.
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			await toEnd();
+			for (const [width, height] of [[1280, 800], [800, 800], [390, 844], [844, 390], [390, 844], [1280, 800], [390, 800]]) {
+				await size(width, height);
+				assert.ok((await fromEnd()) <= 1, `at the end at ${width} px, anchoring ${anchor}: ${await fromEnd()}`);
+			}
+			// Its own scroll can be heard of before the new width.
+			await page.evaluate(() => {
+				document.querySelector("#app").style.maxWidth = "300px";
+				live.scroller().scrollTop -= 200;
+				live.scroller().dispatchEvent(new Event("scroll"));
+			});
+			await settled(page);
+			assert.ok((await fromEnd()) <= 1, "a scroll before the new width");
+			await page.evaluate(() => (document.querySelector("#app").style.maxWidth = ""));
+			await settled(page);
+			say("write");
+			await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "working" && live.last().textContent.includes("Part 1"));
+			for (const [width, height] of [[390, 844], [844, 390], [390, 844], [1280, 800], [390, 800]]) {
+				await size(width, height);
+				assert.ok((await fromEnd()) <= 1, `while pi writes at ${width} px, anchoring ${anchor}: ${await fromEnd()}`);
+				await sleep(120);
+			}
+			// You read further up meanwhile, also in what pi is writing: there you stay.
+			await page.waitForFunction(() => live.last().textContent.includes("Part 4"));
+			await page.evaluate(() => {
+				const heading = [...live.last().querySelectorAll("h2, h3, h4")][0];
+				reading.into(3, heading.firstChild);
+			});
+			await sleep(200);
+			for (const [px, what] of [[null, "in what pi writes"], [900, "further up"]]) {
+				const was = px ? await read(px) : await page.evaluate(() => reading.line(true, [...live.last().querySelectorAll("h2, h3, h4")][0].firstChild));
+				for (const width of [844, 390, 1280, 390]) {
+					await size(width);
+					await near(was, `${what} at ${width} px, anchoring ${anchor}`);
+				}
+				await near(was, `${what} and back, anchoring ${anchor}`, 2);
+			}
+			assert.equal(await page.evaluate(() => window.PiMobile.S.agents.get("f-api").status), "working");
+			await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
+			await settled(page);
+			assert.ok((await fromEnd()) > 500, "it doesn't follow");
+		}
+
+		// The connection drops, and the transcript loads again: what you read stays, and then again at another width.
+		await anchoring("none");
+		await page.evaluate(() => (live.scroller().scrollTop += live.top("#i-u1") - live.top("#scroller") + 20));
+		await settled(page);
+		await size(844);
+		const view = await page.evaluateHandle(() => {
+			streams.offline = true;
+			for (const c of streams.open) c.abort();
+			window.before = live.top("#i-u1") - live.top("#scroller");
+			return window.PiMobile.S.view;
+		});
+		await page.waitForFunction(() => !window.PiMobile.S.online);
+		await settled(page);
+		await page.evaluate(() => (streams.offline = false));
+		await page.waitForFunction((v) => window.PiMobile.S.online && window.PiMobile.S.view !== v && !window.PiMobile.S.view.loading, {}, view);
+		await settled(page);
+		const moved = () => page.evaluate(() => Math.abs(live.top("#i-u1") - live.top("#scroller") - before));
+		assert.ok((await moved()) <= 1, "after a reconnect");
+		await size(390);
+		await size(844);
+		assert.ok((await moved()) <= 2, "after a reconnect and a change of the width");
+
+		// Earlier messages load above, and at once the width changes.
+		say("long");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-long"));
+		await open("f-long");
+		await page.evaluate(() => (live.scroller().scrollTop = 0));
+		await sleep(200);
+		await page.evaluate(() => {
+			window.first = document.querySelector("#transcript .msg.user");
+			window.items = document.querySelectorAll("#transcript > *").length;
+			document.querySelector("#olderBtn").click();
+		});
+		await page.waitForFunction(() => document.querySelectorAll("#transcript > *").length > items);
+		const place = () => page.evaluate(() => first.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top);
+		const old = await place();
+		await size(390);
+		assert.ok(Math.abs((await place()) - old) <= 60, `earlier messages: from ${old} to ${await place()}`);
+		await size(844);
+		assert.ok(Math.abs((await place()) - old) <= 2, `earlier messages and back: from ${old} to ${await place()}`);
+
+		// A new session is at its end, as always.
+		await open("f-api");
+		await page.evaluate(() => (live.scroller().scrollTop -= 500));
+		await sleep(200);
+		say("resume");
+		await page.waitForSelector("#i-l71u");
+		await settled(page);
+		assert.equal(await fromEnd(), 0);
+		await size(390);
+		assert.ok((await fromEnd()) <= 1, "a session that came later");
+	},
+
 	/** The window gets narrow and wide again, as a tablet is turned: the documents go between pane and sheet, or wait, and what you read stays. */
 	async rotate({ page, say, open }) {
 		await page.evaluateOnNewDocument(network);
@@ -2252,28 +2515,58 @@ const scenarios = {
 			assert.ok(Math.abs(is - was) <= within, `${what}: from ${was} to ${is}`);
 		};
 
-		// Both ways, as an iPad is turned, and by mouse: the same tabs, the same line, the focus in the document's frame.
+		/** The same in the chat, in which a paragraph is made long. */
+		await page.evaluate(() => {
+			const p = document.querySelector("#i-a3 .md p");
+			p.textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ");
+			const at = (index) => {
+				const range = document.createRange();
+				range.setStart(p.firstChild, index);
+				range.setEnd(p.firstChild, index + 1);
+				return range.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top;
+			};
+			window.chat = {
+				read: (anchor) => {
+					live.scroller().style.overflowAnchor = anchor;
+					live.scroller().scrollTop += at(0) + 900;
+					for (chat.index = 0; at(chat.index) < -5; ) chat.index += 5;
+					return at(chat.index);
+				},
+				line: () => at(chat.index),
+			};
+		});
+		const chatNear = async (was, what, within = 26) => {
+			const is = await page.evaluate(() => chat.line());
+			assert.ok(Math.abs(is - was) <= within, `the chat ${what}: from ${was} to ${is}`);
+		};
+
+		// Both ways, as an iPad is turned, and by mouse: the same tabs, the same lines, the focus in the document's frame.
 		await size(1280);
 		say("doc more");
 		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("offline")));
 		await openBoth();
 		assert.deepEqual(await now(), beside);
 		for (const anchor of ["auto", "none"]) {
+			const chat = await page.evaluate((a) => window.chat.read(a), anchor);
 			const was = await read(anchor);
 			await page.focus(".doc-body");
 			await size(800);
 			await page.evaluate((a) => (document.querySelector(".doc-body").style.overflowAnchor = a), anchor);
 			assert.deepEqual([await now(), await focused()], [over, "sheetTitle"]);
 			await near(was, `into the sheet, anchoring ${anchor}`);
+			await chatNear(chat, `into the sheet, anchoring ${anchor}`);
 			await size(1280);
 			assert.deepEqual([await now(), await focused()], [beside, "docTab"]);
 			await near(was, `and back, anchoring ${anchor}`, 2);
+			await chatNear(chat, `and back, anchoring ${anchor}`, 2);
 			// In steps, as a window is resized by its edge.
 			for (const width of [1200, 1100, 1010, 990, 900, 700, 600]) await size(width);
 			await near(was, `in steps, anchoring ${anchor}`);
+			await chatNear(chat, `in steps, anchoring ${anchor}`);
 			await sleep(200);
 			for (const width of [900, 1000, 1150, 1280]) await size(width);
 			await near(was, `in steps and back, anchoring ${anchor}`, 2);
+			await chatNear(chat, `in steps and back, anchoring ${anchor}`, 2);
 		}
 		// While you still scroll, nothing older than a moment counts.
 		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop += 200));

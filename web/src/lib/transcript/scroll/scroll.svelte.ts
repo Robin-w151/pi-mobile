@@ -6,13 +6,20 @@
 // that then reaches past the screen (it is read from its start); coming back to the very end, or the arrow down, picks
 // it up again. A finger on the transcript holds it still: setting scrollTop under a drag fights the drag.
 //
+// When its width changes, the lines wrap differently: it stays at its end if it follows, else the text at the top of the
+// view stays there. When the window changes, the page is laid out anew before anything here hears of it, and what is at
+// the top then isn't what you read. So that text is noted while you read (`note`), with the width it was at, and at
+// another width nothing counts before the view is back there (`goBack`), also no scroll the browser made by itself.
+//
 // While a document has the whole window, the transcript is hidden and has no size (`hide`, `show`). It goes on: what
 // would scroll it then is remembered instead, and done once it shows again.
 
-import { keepTop, noteTop } from "../../documents/place.ts";
+import { goBack, keep, type Kept, moved } from "../../documents/place.ts";
 
 /** Room between the transcript's edges and the arrows, and between the top edge and the message the up arrow goes to. */
 const NAV_GAP = 12;
+/** How long after you scroll the text at the top is looked for, at the latest. Until then, the one from before says where you are. */
+const KEEP_MS = 100;
 
 /** A message, step or part of pi's message, found again after the transcript has loaded again. */
 interface Mark {
@@ -48,7 +55,7 @@ export interface ScrollInterface {
 	holdOn: (id: string) => void;
 	/** Does what `draw` does above the view; what is on screen stays in place. */
 	keepPlace: (draw: () => void) => void;
-	/** Does what `draw` does to the view's width: the text at its top stays there, or its end in view if it follows. With `on` it goes on from the time before (`keepTop`). */
+	/** Does what `draw` does to the view's width: the text at its top stays there, or its end in view if it follows. With `on` it goes on from the time before, unless you scrolled. The window's width it notices by itself. */
 	rewrap: (draw: () => void, on?: boolean) => void;
 	/** Does what `draw` does, which hides the transcript. */
 	hide: (draw: () => void) => void;
@@ -74,6 +81,13 @@ export class Scroll implements ScrollInterface {
 	private top = 0;
 	private touching = false;
 	private frame = 0;
+	/** The text at the top of the view, or the last one that was and where it is now; null while it follows the end. */
+	private kept: Kept | null = null;
+	/** The width at which `kept` was noted, or gone back to. */
+	private width = 0;
+	private keeping: ReturnType<typeof setTimeout> | undefined;
+	/** How far it was scrolled after its width changed, until you scroll: at the end of a shorter text, that isn't where you went. */
+	private wrapped = -1;
 	/** While it is hidden: where you were (`place`), and how to go back there. That it follows the end is in `on`, as always. */
 	private away: { readonly place: Place | null; readonly back: () => void } | null = null;
 	private readonly listeners = new Set<() => void>();
@@ -101,8 +115,7 @@ export class Scroll implements ScrollInterface {
 		if (!s) return;
 		s.scrollTop = s.scrollHeight;
 		this.on = true;
-		this.top = s.scrollTop;
-		this.look();
+		this.landed();
 	};
 	toPrevious = (): void => {
 		const s = this.scroller;
@@ -110,8 +123,7 @@ export class Scroll implements ScrollInterface {
 		if (!s || !message) return this.look();
 		this.on = false;
 		s.scrollTop += message.getBoundingClientRect().top - s.getBoundingClientRect().top - NAV_GAP;
-		this.top = s.scrollTop;
-		this.look();
+		this.landed();
 	};
 	follow = (): void => {
 		if (this.following) this.toEnd();
@@ -124,8 +136,7 @@ export class Scroll implements ScrollInterface {
 		this.on = false;
 		if (this.away) return void (this.away = { place: null, back: () => this.holdOn(id) });
 		node.scrollIntoView({ block: "center" });
-		this.top = s.scrollTop;
-		this.look();
+		this.landed();
 	};
 	keepPlace = (draw: () => void): void => {
 		const s = this.scroller;
@@ -136,33 +147,26 @@ export class Scroll implements ScrollInterface {
 		this.look();
 	};
 	rewrap = (draw: () => void, on = false): void => {
-		const s = this.scroller;
-		if (!s) return draw();
-		if (this.on) {
-			draw();
-			return this.toEnd();
-		}
-		keepTop(s, draw, on);
-		this.top = s.scrollTop;
-		this.look();
+		if (!this.scroller) return draw();
+		if (!on || this.keeping || !this.kept) this.keepNow();
+		draw();
+		this.wrap();
 	};
 	hide = (draw: () => void): void => {
-		const s = this.scroller;
-		if (s && !this.away) {
+		if (this.scroller && !this.away) {
+			if (this.keeping || !this.kept) this.keepNow();
 			const place = this.place();
-			const toText = noteTop(s);
-			this.away = { place, back: () => void (toText() || (place && this.restore(place))) };
+			this.away = { place, back: () => void (this.goBack() || (place && this.restore(place))) };
 		}
 		draw();
 	};
 	show = (draw: () => void): void => {
 		draw();
-		const { away, scroller: s } = this;
-		if (!away || !s) return;
+		const { away } = this;
+		if (!away || !this.scroller) return;
 		this.away = null;
 		if (this.on) return this.toEnd();
 		away.back();
-		this.top = s.scrollTop;
 		this.look();
 	};
 	resize = (node: HTMLElement, draw: () => void): void => {
@@ -211,8 +215,7 @@ export class Scroll implements ScrollInterface {
 			const move = bottom > 0 ? now.top - Math.max(top, -now.height) : now.bottom - bottom;
 			s.scrollTop += move - s.getBoundingClientRect().top;
 			this.on = false;
-			this.top = s.scrollTop;
-			this.look();
+			this.landed();
 			return true;
 		}
 		return false;
@@ -228,6 +231,60 @@ export class Scroll implements ScrollInterface {
 		if (top > 0) s.scrollTop = top + pad() - before;
 		this.moved();
 	};
+
+	/** After it was scrolled somewhere else from here: only that counts. */
+	private landed(): void {
+		const s = this.scroller!;
+		this.top = s.scrollTop;
+		this.width = s.clientWidth;
+		this.wrapped = -1;
+		this.kept = null;
+		this.look();
+	}
+	/** Its width changed. */
+	private wrap(): void {
+		if (this.away) return;
+		if (this.on) return this.toEnd();
+		this.goBack();
+		this.look();
+	}
+	/** Scrolls to the text it noted; false when that has left the page. */
+	private goBack(): boolean {
+		const s = this.scroller!;
+		this.stopKeeping();
+		this.kept &&= goBack(s, this.kept);
+		this.top = this.wrapped = s.scrollTop;
+		this.width = s.clientWidth;
+		return !!this.kept;
+	}
+	/**
+	 * Notes where you are, whenever something may have moved. Looking for the text at the top takes a while in a long
+	 * transcript, so mostly it only looks where the one from before went: that is true at once.
+	 */
+	private note(): void {
+		const s = this.scroller;
+		if (!s || this.away || s.clientWidth !== this.width) return; // what is noted is from the width before
+		if (this.on) {
+			this.stopKeeping();
+			this.kept = null;
+			return;
+		}
+		const now = this.kept && moved(s, this.kept);
+		if (now && now === this.kept) return;
+		this.kept = now;
+		// Far away, too much between them would wrap differently.
+		if (!now || Math.abs(now.at) > s.clientHeight) this.keepNow();
+		else this.keeping ??= setTimeout(this.keepNow, KEEP_MS);
+	}
+	private keepNow = (): void => {
+		this.stopKeeping();
+		const s = this.scroller;
+		if (s && !this.on && !this.away && s.clientWidth === this.width) this.kept = keep(s);
+	};
+	private stopKeeping(): void {
+		clearTimeout(this.keeping);
+		this.keeping = undefined;
+	}
 
 	/**
 	 * Your message above the top of the view: the last whose top is above it (a long one you are in the middle of
@@ -245,6 +302,7 @@ export class Scroll implements ScrollInterface {
 	 * the keyboard up) the up arrow gives way.
 	 */
 	private look(): void {
+		this.note();
 		this.moved();
 		this.frame ||= requestAnimationFrame(() => {
 			this.frame = 0;
@@ -262,6 +320,7 @@ export class Scroll implements ScrollInterface {
 
 	attach = (s: HTMLElement): (() => void) => {
 		this.scroller = s;
+		this.width = s.clientWidth;
 		const gone = new AbortController();
 		const on = <K extends keyof HTMLElementEventMap>(node: Element, type: K, listener: (e: HTMLElementEventMap[K]) => void, options: AddEventListenerOptions = {}) =>
 			node.addEventListener(type, listener as EventListener, { signal: gone.signal, passive: true, ...options });
@@ -273,13 +332,19 @@ export class Scroll implements ScrollInterface {
 		root.setProperty("--nav-gap", `${NAV_GAP}px`);
 		const sizes = new ResizeObserver(() => {
 			root.setProperty("--scroller-top", `${s.offsetTop}px`);
-			this.look();
+			if (s.clientWidth !== this.width) this.wrap();
+			else this.look();
 		});
 		// Content growing or shrinking without a scroll (a card opening, an image loading) moves the end too.
 		for (const n of [s, ...s.querySelectorAll("#transcript, #liveTools")]) sizes.observe(n);
 
 		on(s, "scroll", () => {
 			if (this.away) return; // one from before it was hidden
+			// The browser moved it by itself at a new width, which `sizes` hears of only later.
+			if (s.clientWidth !== this.width) return this.wrap();
+			// Heard of only now: where `goBack` scrolled to.
+			if (s.scrollTop === this.wrapped) return;
+			this.wrapped = -1;
 			// At the very end (also when shrinking content clamps scrollTop there) it follows again; any move up, by
 			// finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone.
 			if (this.atEnd()) this.on = true;
@@ -318,6 +383,7 @@ export class Scroll implements ScrollInterface {
 		return () => {
 			gone.abort();
 			sizes.disconnect();
+			this.stopKeeping();
 			cancelAnimationFrame(this.frame);
 			this.frame = 0;
 			this.scroller = undefined;
