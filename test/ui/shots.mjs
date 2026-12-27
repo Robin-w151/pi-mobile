@@ -669,11 +669,34 @@ async function session(theme, width, flow) {
 				await closeSheet();
 				report.checks[`${tag} documents`] = { opens, first, reading, changed, latest, end, gone, rows, deleted };
 				if (
-					opens.join() !== "Open docs/plans/rounding.md" || first.title !== "rounding.md" || first.done !== 1 || first.fresh || first.note ||
+					opens.join() !== ["docs/plans/rounding.md", "src/report.ts", "notes/run.log", "web/report.html", "Makefile", "notes/empty.txt"].map((path) => `Open ${path}`).join() || first.title !== "rounding.md" || first.done !== 1 || first.fresh || first.note ||
 					changed.y !== reading.y || changed.heard !== "Document updated" || Math.abs(gone.y - end.y) > 1 || !changed.fresh || changed.done !== 1 || changed.top !== 260 || latest.fresh || latest.done !== 2 || latest.top !== 260 || gone.fresh || gone.done !== 2 || !gone.note.includes("stays here") ||
-					rows.map((r) => r[0]).join() !== "rounding.md,CHANGELOG.md,first-look.md" || !rows[0][1].startsWith("Deleted") || !deleted.note.startsWith("Deleted")
+					rows.map((r) => r[0]).join() !== "rounding.md,CHANGELOG.md,empty.txt,Makefile,report.html,run.log,report.ts,first-look.md" || !rows[0][1].startsWith("Deleted") || !deleted.note.startsWith("Deleted")
 				)
 					throw new Error(`documents: ${JSON.stringify(report.checks[`${tag} documents`])}`);
+			});
+			// Files that aren't Markdown, as they are: source code scrolls sideways, a log wraps. Neither has Contents.
+			await step("source and text files", async () => {
+				const files = {};
+				for (const [path, name] of [["src/report.ts", "10a7-source"], ["notes/run.log", "10a8-text"], ["web/report.html", ""], ["Makefile", ""], ["notes/empty.txt", "10a9-empty"]]) {
+					await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].find((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+					await page.waitForSelector(".doc-body > *");
+					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = document.querySelector(".doc-text")?.classList.contains("wrap") ? 9999 : 0));
+					await sleep(300);
+					if (name) await shot(name);
+					files[path] = await page.evaluate(() => {
+						const body = document.querySelector(".doc-body");
+						return { sideways: body.scrollWidth > body.clientWidth, page: document.documentElement.scrollWidth > innerWidth, bar: [...document.querySelectorAll(".doc-actions .pill")].filter((b) => b.offsetWidth).map((b) => b.getAttribute("aria-label") ?? b.textContent).join(), text: body.textContent.trim().slice(0, 40) };
+					});
+					await closeSheet();
+				}
+				report.checks[`${tag} source and text files`] = files;
+				const list = Object.entries(files);
+				if (
+					!files["src/report.ts"].sideways || files["notes/run.log"].sideways || list.some(([, f]) => f.page || f.bar !== "Document actions") ||
+					!files["web/report.html"].text.startsWith("<!doctype html>") || files["notes/empty.txt"].text !== "This document is empty."
+				)
+					throw new Error(`source and text files: ${JSON.stringify(files)}`);
 			});
 			// Compaction from the menu: while pi summarises, the header, the work bar and a still line at the end
 			// say so; when it's done the transcript draws the line where the kept messages start, dims what's
@@ -1508,7 +1531,9 @@ async function session(theme, width, flow) {
 				tag = tagOf(size.width);
 				await page.setViewport({ ...page.viewport(), ...size });
 				await sleep(300);
-				const openLast = () => page.evaluate(() => [...document.querySelectorAll(".tool-open")].at(-1).scrollIntoView({ block: "center" })).then(() => sleep(100)).then(() => page.evaluateHandle(() => [...document.querySelectorAll(".tool-open")].at(-1))).then((b) => b.tap()).then(() => sleep(500));
+				/** The last step that wrote rounding.md. */
+				const lastOpen = () => page.evaluateHandle(() => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label").includes("docs/plans/rounding.md")));
+				const openLast = () => lastOpen().then((b) => b.evaluate((b) => b.scrollIntoView({ block: "center" }))).then(() => sleep(100)).then(lastOpen).then((b) => b.tap()).then(() => sleep(500));
 				await step("document", async () => {
 					await openLast();
 					await page.waitForSelector(".doc-body table");
@@ -1632,6 +1657,31 @@ async function session(theme, width, flow) {
 					await tap(".doc-more");
 					await tap("#docActions .row", "Close all documents");
 					if (await page.$("#docPane")) throw new Error("documents are still open");
+				});
+				// Files that aren't Markdown, beside the chat and in full width.
+				await step("source", async () => {
+					for (const [name, path] of [["wf-source", "report.ts"], ["wg-text", "run.log"]]) {
+						await tap("#menuBtn");
+						await tap(".sheet-panel .row", "Documents");
+						await page.waitForSelector(".documents .row");
+						await tap(".documents .row", path);
+						await page.waitForSelector(".doc-body .source");
+						await chatBack();
+						await look(name);
+						await tap("#docFull");
+						await shot(`${name}-full`);
+						const at = await page.evaluate(() => {
+							const [body, text] = [".doc-body", ".doc-body pre"].map((s) => document.querySelector(s));
+							const { left, width } = text.getBoundingClientRect();
+							return { left, width, sideways: body.scrollWidth > body.clientWidth, page: document.documentElement.scrollWidth > innerWidth };
+						});
+						report.checks[`${tag} ${path} in full width`] = at;
+						const source = path === "report.ts";
+						if (at.page || at.sideways !== source || (source ? Math.abs(at.left - Math.max(16, (size.width - 1100) / 2)) > 8 : at.width !== 720)) throw new Error(`${path}: ${JSON.stringify(at)}`);
+						await tap("#docFull");
+					}
+					await tap(".doc-more");
+					await tap("#docActions .row", "Close all documents");
 				});
 				await step("divider", async () => {
 					await say("doc table");

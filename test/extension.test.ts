@@ -481,19 +481,27 @@ test("the phone lists and reads the documents pi wrote", async () => {
 	const was = h.ctx.cwd;
 	h.ctx.cwd = cwd;
 	writeFileSync(join(cwd, "plan.md"), "# Plan\n");
+	writeFileSync(join(cwd, "app.ts"), "\tif (a < b) {}\n");
 	h.branch.push(
 		{ type: "message", id: "d1", message: { role: "assistant", content: [{ type: "toolCall", id: "w1", name: "write", arguments: { path: "plan.md", content: "# Plan\n" } }], timestamp: 3 } },
 		{ type: "message", id: "d2", message: { role: "toolResult", toolCallId: "w1", toolName: "write", content: [], timestamp: 4 } },
+		{ type: "message", id: "d3", message: { role: "assistant", content: ["app.ts", "logo.png"].map((path, n) => ({ type: "toolCall", id: `w${n + 2}`, name: "write", arguments: { path, content: "" } })), timestamp: 5 } },
+		{ type: "message", id: "d4", message: { role: "toolResult", toolCallId: "w2", toolName: "write", content: [], timestamp: 6 } },
+		{ type: "message", id: "d5", message: { role: "toolResult", toolCallId: "w3", toolName: "write", content: [], timestamp: 7 } },
 	);
 	try {
-		assert.equal((await call("snapshot")).items.at(-2).blocks[0].docs, 1, "its row can offer Open");
-		assert.deepEqual(await call("documents"), { documents: [{ id: "w1", i: 0, name: "plan.md", folder: "", ts: 4 }] });
+		const blocks = (await call("snapshot")).items.slice(-5).flatMap((x: any) => x.blocks ?? []);
+		assert.deepEqual(blocks.map((b: any) => [b.title, b.docs]), [["plan.md", 1], ["app.ts", 1], ["logo.png", undefined]], "which rows can offer Open");
+		assert.deepEqual(await call("documents"), { documents: [{ id: "w2", i: 0, name: "app.ts", folder: "", ts: 6 }, { id: "w1", i: 0, name: "plan.md", folder: "", ts: 4 }] });
 		const d = await call("document", { id: "w1", i: 0 });
 		assert.equal(d.text, "# Plan\n");
+		assert.equal((await call("document", { id: "w2", i: 0 })).text, "\tif (a < b) {}\n");
+		await assert.rejects(call("document", { id: "w3" }), /no longer in this session/);
+		await assert.rejects(call("document", { id: "app.ts" }), /no longer in this session/);
 		assert.deepEqual(await call("document", { id: "w1", since: d.version }), { same: true });
 		await assert.rejects(call("document", { id: "/etc/passwd" }), /no longer in this session/);
 	} finally {
-		h.branch.splice(-2);
+		h.branch.splice(-5);
 		h.ctx.cwd = was;
 		rmSync(cwd, { recursive: true, force: true });
 	}

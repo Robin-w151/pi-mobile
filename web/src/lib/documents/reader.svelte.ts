@@ -112,7 +112,7 @@ export class Reader {
 	private mark = (): void => {
 		this.stopMarking();
 		const { view } = this;
-		const text = view?.querySelector(".md");
+		const text = view?.querySelector(".doc-text");
 		if (!view || !text || view.clientWidth !== this.width) return;
 		if (this.place && Math.abs(view.scrollTop - this.scrolled) < 1) return;
 		this.place = placeOf(view, text);
@@ -128,7 +128,7 @@ export class Reader {
 	private goBack(): void {
 		const { view, place } = this;
 		if (!view) return;
-		const text = view.querySelector(".md");
+		const text = view.querySelector(".doc-text");
 		if (text && place) goTo(view, text, place);
 		this.width = view.clientWidth;
 		this.scrolled = view.scrollTop;

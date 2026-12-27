@@ -14,8 +14,10 @@
 	import CiteDocument from "./CiteDocument.svelte";
 	import Contents from "./Contents.svelte";
 	import { followSession } from "./follow.svelte.ts";
+	import { Kind, kindOf } from "./kind.ts";
 	import { openDocuments } from "./open.ts";
 	import type { Reader } from "./reader.svelte.ts";
+	import Source from "./Source.svelte";
 
 	interface Props {
 		reader: Reader;
@@ -38,6 +40,7 @@
 	let fresh: HTMLElement;
 
 	const text = $derived(reader.shown?.text);
+	const kind = $derived(kindOf(reader.name));
 	const refresh = followSession(agent, () => reader.load());
 
 	// The note, a second line in the head, or a bar over it takes room above the text: scroll as far, so the lines you are reading stay
@@ -86,7 +89,9 @@
 	<button bind:this={fresh} class="pill primary doc-fresh" hidden={!reader.next} onclick={showLatest}><Icon name="refresh" class="sm" />Updated · Show latest</button>
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so the keyboard must reach it) -->
 	<div bind:this={body} class="doc-body" role="region" aria-label="Document" tabindex="0">
-		{#if text?.trim()}<Markdown {text} render={doc} />{:else if text !== undefined}<p class="note">This document is empty.</p>{/if}
+		{#if text?.trim()}
+			{#if kind === Kind.Markdown}<Markdown {text} render={doc} cls="doc-text" />{:else}<Source {text} wrap={kind === Kind.Text} />{/if}
+		{:else if text !== undefined}<p class="note">This document is empty.</p>{/if}
 	</div>
 	<CiteDocument {reader} body={() => body} fresh={() => fresh} {covered} />
 </div>

@@ -1,4 +1,4 @@
-// The Markdown files pi wrote, listed and read for the phone (src/documents.ts).
+// The text files pi wrote, listed and read for the phone (src/documents.ts).
 
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from "node:fs";
@@ -17,13 +17,21 @@ const step = (id: string, name: string, args: object, ts: number, isError = fals
 ];
 const read = async (entries: any[], id: string, i = 0) => (await readDocument(entries, cwd, id, i)) as Exclude<Awaited<ReturnType<typeof readDocument>>, { same: true }>;
 
-test("documentPaths: Markdown that a write or edit names, nothing else", () => {
+test("documentPaths: the files a write or edit names, nothing else", () => {
 	assert.deepEqual(documentPaths("write", { path: "a.md" }), ["a.md"]);
 	assert.deepEqual(documentPaths("edit", { file_path: "A.MARKDOWN" }), ["A.MARKDOWN"]);
-	assert.deepEqual(documentPaths("multi_edit", { edits: [{ path: "a.md" }, { path: "b.ts" }, { path: "c.md" }, { path: "a.md" }, null] }), ["a.md", "c.md"]);
-	assert.deepEqual(documentPaths("write", { path: "a.ts", content: "a.md" }), []);
+	assert.deepEqual(documentPaths("multi_edit", { edits: [{ path: "a.md" }, { path: "b.ts" }, { path: "c.md" }, { path: "a.md" }, null] }), ["a.md", "b.ts", "c.md"]);
+	assert.deepEqual(documentPaths("write", { path: "a.ts", content: "a.md" }), ["a.ts"]);
+	assert.deepEqual(documentPaths("write", { path: "" }), []);
 	assert.deepEqual(documentPaths("read", { path: "a.md" }), []);
 	assert.deepEqual(documentPaths("write", undefined), []);
+});
+
+test("documentPaths: not the files whose ending says that they are binary", () => {
+	const named = (paths: string[]) => paths.filter((path) => documentPaths("write", { path }).length);
+	const text = ["src/app.ts", "Makefile", "LICENSE", ".env", ".gitignore", "logo.svg", "run.log", "data", "a.xyz", "server.key", "go.mod", "graph.dot", "png", "png.txt", "archive.zip/notes"];
+	assert.deepEqual(named(text), text);
+	assert.deepEqual(named(["logo.png", "a/PHOTO.JPG", "x.jpeg", "x.heic", "x.mp3", "x.mp4", "x.woff2", "x.ttf", "x.zip", "x.tar.gz", "x.tgz", "x.pdf", "x.docx", "x.xls", "x.pptx", "x.pyc", "x.wasm", "x.so", "x.sqlite", "x.db"]), []);
 });
 
 test("each document once, latest change first; failed and unfinished writes left out", async () => {
@@ -81,6 +89,8 @@ test("too long is cut at a line end; binaries and folders are refused", async ()
 	assert.ok(long.text.length < DOCUMENT_MAX && long.text.endsWith("9é"));
 	writeFileSync(join(cwd, "bin.md"), Buffer.from([1, 0, 2]));
 	await assert.rejects(readDocument(step("1", "edit", { path: "bin.md" }, 1), cwd, "1"), /not a text file/);
+	writeFileSync(join(cwd, "data"), Buffer.from("text\0more"));
+	await assert.rejects(readDocument(step("1", "write", { path: "data", content: "" }, 1), cwd, "1"), /data is not a text file/);
 	mkdirSync(join(cwd, "dir.md"));
 	await assert.rejects(readDocument(step("1", "edit", { path: "dir.md" }, 1), cwd, "1"), /not a file/);
 });

@@ -1,4 +1,4 @@
-// Documents pi wrote: the Markdown files its write and edit calls touched, listed and read for the phone.
+// Documents: the text files that pi's write and edit calls touched, listed and read for the phone.
 // The phone names a tool call, never a path, so it can open only what pi itself wrote in this session.
 
 import { open, stat } from "node:fs/promises";
@@ -9,10 +9,27 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 export const DOCUMENT_MAX = 500_000;
 /** The most documents listed, newest first. */
 const LIST_MAX = 200;
-const MARKDOWN = /\.(md|markdown|mdown|mdx)$/i;
+/**
+ * Files that hold no text, by their ending: images (SVG is text), audio, video, fonts, archives, PDF and Office files, what
+ * a compiler wrote, databases. An ending that text files have too, such as `.key`, `.dot` or `.mod`, isn't here: readDocument
+ * refuses what turns out to be binary.
+ */
+const BINARY = new RegExp(
+	`\\.(${[
+		"png|jpe?g|gif|webp|avif|jxl|hei[cf]|bmp|ico|icns|cur|tiff?|psd|svgz",
+		"mp3|m4a|aac|wav|aiff?|flac|og[ag]|opus|wma|midi?",
+		"mp4|m4v|mov|avi|mkv|webm|og[mv]|mpe?g|wmv|flv|3gp",
+		"woff2?|[ot]tf|ttc|eot",
+		"zip|tar|t?gz|t?bz2?|t?xz|zst|lz4|7z|rar|jar|war|apk|aab|ipa|whl|deb|rpm|dmg|iso|img",
+		"pdf|epub|doc[xm]?|dot[xm]|xl[st][xmb]?|pp[ts][xm]?|od[tspg]",
+		"exe|dll|so|dylib|o|a|class|py[co]|wasm|node|bin",
+		"db|db3|sqlite3?|mdb|accdb|parquet",
+	].join("|")})$`,
+	"i",
+);
 const WRITES = /^write$|edit|patch/;
 
-/** One Markdown file pi changed: the call that last did, and which of that call's documents it is. */
+/** One file pi changed: the call that last did, and which of that call's documents it is. */
 export interface DocumentRow {
 	/** The tool call's id. */
 	id: string;
@@ -39,14 +56,14 @@ export interface DocumentText extends DocumentRow {
 
 type Args = Record<string, unknown>;
 
-/** The Markdown files a write or edit call names, as pi wrote the paths; none for other tools. */
+/** The files a write or edit call names, as pi wrote the paths, without the binary ones; none for other tools. */
 export function documentPaths(tool: string, args: unknown): string[] {
 	if (!WRITES.test(tool) || !args || typeof args !== "object") return [];
 	const a = args as Args;
 	const found = new Set<string>();
 	const add = (o: Args) => {
 		const p = o.path ?? o.file_path;
-		if (typeof p === "string" && MARKDOWN.test(p)) found.add(p);
+		if (typeof p === "string" && p.trim() && !BINARY.test(p)) found.add(p);
 	};
 	add(a);
 	for (const v of Object.values(a)) if (Array.isArray(v)) for (const o of v) if (o && typeof o === "object") add(o as Args);
@@ -77,7 +94,7 @@ interface Change {
 	content?: string;
 }
 
-/** Every successful change to a Markdown file, oldest first, on every branch: files stay when you go back in a session. */
+/** Every successful change to a file, oldest first, on every branch: files stay when you go back in a session. */
 function changes(entries: readonly any[], cwd: string): Change[] {
 	const calls = new Map<string, { name: string; args: any }>();
 	const out: Change[] = [];

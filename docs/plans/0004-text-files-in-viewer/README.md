@@ -1,6 +1,6 @@
 # Epic 0004: Text files and coloured code in the document viewer
 
-**Status:** Planned
+**Status:** In progress
 **Created:** 2026-12-27
 
 ## Summary
@@ -69,7 +69,7 @@ Bundled with esbuild, run on this repository's source in Node 22. "Phone" is hea
 ## Stories
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
-| 01 | [Open every text file](01-open-text-files.md) | Claude | M | – | Todo |
+| 01 | [Open every text file](01-open-text-files.md) | Claude | M | – | Done |
 | 02 | [Highlighter in a worker](02-highlighter-worker.md) | Claude | M | – | Todo |
 | 03 | [Coloured source files](03-coloured-source.md) | Claude | M | 01, 02 | Todo |
 | 04 | [Smooth scrolling in long files](04-smooth-long-files.md) | Claude | M | 03 | Todo |

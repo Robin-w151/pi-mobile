@@ -6,6 +6,7 @@
 	import Popover from "../shared/popover/Popover.svelte";
 	import Row from "../shared/sheet/Row.svelte";
 	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
+	import { Kind, kindOf } from "./kind.ts";
 	import type { ShownDocument } from "./reading.ts";
 
 	interface Props {
@@ -24,7 +25,8 @@
 	let popover: Popover;
 
 	const copy = () => copyText(shown!.text, toasts);
-	const download = () => downloadText(shown!.text, shown!.name);
+	/** Only Markdown says what it is: a browser may add an ending that fits the type, e.g. ".txt" to "Makefile". */
+	const download = () => downloadText(shown!.text, shown!.name, kindOf(shown!.name) === Kind.Markdown ? "text/markdown" : "application/octet-stream");
 	/** Closes first, which gives the focus back to what had it. */
 	function choose(action: () => void) {
 		popover.close();

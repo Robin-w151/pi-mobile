@@ -6,8 +6,8 @@
 	import { chat } from "./md.ts";
 	import { scrollable } from "./scrollable.ts";
 
-	/** `render`: `doc` of md.ts for a whole document. */
-	const { text, render = chat }: { text: string; render?: (src: string) => string } = $props();
+	/** `render`: `doc` of md.ts for a whole document. `cls`: more classes. */
+	const { text, render = chat, cls }: { text: string; render?: (src: string) => string; cls?: string } = $props();
 </script>
 
-<div class="md">{@html scrollable(render(text))}</div>
+<div class={["md", cls]}>{@html scrollable(render(text))}</div>

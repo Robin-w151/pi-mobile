@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
+// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -1850,6 +1850,138 @@ const scenarios = {
 		}
 	},
 
+	/** Files that aren't Markdown: they show character by character, source code scrolls sideways, and your place, Cite and a change work as in Markdown. */
+	async documentSource({ page, say }) {
+		const dir = mkdtempSync(join(tmpdir(), "pi-mobile-download-"));
+		try {
+			const cdp = await page.createCDPSession();
+			await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir, eventsEnabled: true });
+			let complete = 0;
+			cdp.on("Browser.downloadProgress", (e) => void (e.state === "completed" && complete++));
+			await page.evaluate(() => {
+				window.copied = [];
+				navigator.clipboard.writeText = async (text) => void copied.push(text);
+				window.body = () => document.querySelector(".doc-body");
+				window.pre = () => document.querySelector(".doc-body pre");
+				/** The text of the line at the top, where no line wraps. */
+				window.lineAtTop = () => pre().textContent.split("\n")[Math.floor((body().getBoundingClientRect().top + 2 - pre().getBoundingClientRect().top) / parseFloat(getComputedStyle(pre()).lineHeight))];
+				/** Selects from the start of the line with `from` to the end of `to`, and brings it into view. */
+				window.pickCode = (from, to) => {
+					const text = pre().firstChild;
+					const start = text.data.lastIndexOf("\n", text.data.indexOf(from)) + 1;
+					getSelection().setBaseAndExtent(text, start, text, text.data.indexOf(to, start) + to.length);
+					body().scrollTop += getSelection().getRangeAt(0).getBoundingClientRect().top - body().getBoundingClientRect().top - 100;
+				};
+			});
+			const open = async (path) => {
+				await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+				await page.waitForFunction((name) => (document.querySelector("#docTab")?.textContent ?? live.title()) === name && document.querySelector(".doc-body > *"), {}, path.split("/").at(-1));
+			};
+			const close = () => page.evaluate(() => document.querySelector(".sheet-close").click());
+			const choose = (words) =>
+				page.evaluate((w) => {
+					document.querySelector(".doc-more").click();
+					[...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes(w)).click();
+				}, words);
+			const look = () => page.evaluate(() => ({ lines: Math.round(pre().offsetHeight / parseFloat(getComputedStyle(pre()).lineHeight)), written: pre().textContent.trimEnd().split("\n").length, sideways: body().scrollWidth - body().clientWidth, page: document.documentElement.scrollWidth - innerWidth, own: pre().scrollWidth - pre().clientWidth, texts: pre().childNodes.length }));
+
+			// In the sheet: the characters are the file's, also in the copy and the download, which keeps the name.
+			const files = { "src/report.ts": ["// The page may hold no <script> of", '.replaceAll("&", "&amp;")'], "notes/run.log": ["<script> & # title are plain characters here"], "web/report.html": ['<title>Totals &amp; accounts</title>', '<script>document.title = "# title";</script>'], Makefile: ["\tnode src/report.ts > web/report.html"] };
+			for (const [n, [path, words]] of Object.entries(files).entries()) {
+				await open(path);
+				const shown = await page.evaluate(() => pre().textContent);
+				for (const w of words) assert.ok(shown.includes(w), `${path}: ${w}`);
+				await choose("Copy to clipboard");
+				const file = await page.evaluate(() => copied.at(-1));
+				assert.equal(shown, file.replace("\uFEFF", "").replaceAll("\r\n", "\n"), path);
+				assert.equal(file.startsWith("\uFEFF") && file.includes("\r\n"), path === "web/report.html");
+				await choose("Download file");
+				for (let i = 0; i < 100 && complete <= n; i++) await sleep(50);
+				// Read without decoding, which would drop the byte order mark.
+				assert.ok(readFileSync(join(dir, path.split("/").at(-1))).equals(Buffer.from(file)), `${path}, saved under its name`);
+				const { lines, written, sideways, ...rest } = await look();
+				assert.deepEqual(rest, { page: 0, own: 0, texts: 1 }, path);
+				if (path === "notes/run.log") assert.ok(lines > written && sideways === 0, `the log wraps: ${lines} lines of ${written}`);
+				else assert.equal(lines, written, `${path}: no line wraps`);
+				if (path === "src/report.ts") {
+					assert.ok(sideways > 1500, `its longest line is ${sideways} px wider than the view`);
+					assert.equal(await page.evaluate(() => body().scrollWidth - pre().offsetWidth), 32, "room on both sides of it");
+				}
+				await close();
+			}
+			await open("notes/empty.txt");
+			assert.equal(await page.evaluate(() => body().textContent.trim()), "This document is empty.");
+			await close();
+
+			// Scrolled sideways, with text selected, as pi changes the file on the computer.
+			await open("src/report.ts");
+			const at = await page.evaluate(() => {
+				body().scrollTo(300, 400);
+				return [lineAtTop(), body().scrollTop, body().scrollLeft];
+			});
+			assert.equal(at[2], 300);
+			await page.evaluate(() => {
+				const text = pre().firstChild;
+				getSelection().setBaseAndExtent(text, 500, text, 540);
+				window.selected = String(getSelection());
+			});
+			say("doc code");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			assert.deepEqual(await page.evaluate(() => [lineAtTop(), body().scrollTop, body().scrollLeft]), at);
+			assert.ok(await page.evaluate(() => !!selected && String(getSelection()) === selected && !pre().textContent.includes("at the very end")), "still what you read");
+			await page.evaluate(() => document.querySelector(".doc-fresh").click()); // under the toasts
+			await page.waitForFunction(() => pre().textContent.includes("at the very end"));
+			assert.deepEqual(await page.evaluate(() => [lineAtTop(), body().scrollTop, body().scrollLeft]), at, "the latest");
+
+			// Cite keeps the indentation, and names the file.
+			await page.evaluate(() => pickCode("return lines.reduce", "\n}"));
+			await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+			await page.evaluate(() => document.querySelector(".doc-read .cite-btn").click());
+			assert.equal(await page.$eval("#input", (i) => i.value), "From src/report.ts:\n\n> \treturn lines.reduce((sum, line) => sum + line.amount, 0);\n> }\n\n");
+
+			// Beside the chat: the line at the top stays, whatever becomes of the width or the frame.
+			await page.evaluate(() => (live.write(""), document.activeElement.blur()));
+			const size = async (width) => {
+				await page.setViewport({ ...page.viewport(), width, height: 800, deviceScaleFactor: 1 });
+				await settled(page);
+				await settled(page);
+			};
+			await size(1280);
+			await open("src/report.ts");
+			const LINE = "export function readMarch(folder: string): Line[] {";
+			await page.evaluate((line) => (body().scrollTop = pre().textContent.split("\n").indexOf(line) * parseFloat(getComputedStyle(pre()).lineHeight) + 14), LINE);
+			await sleep(200); // your place is noted
+			const stays = async (what) => assert.equal(await page.evaluate(() => lineAtTop()), LINE, what);
+			await stays("scrolled there");
+			await open("notes/run.log");
+			await page.evaluate(() => (body().scrollTop = 300));
+			await open("src/report.ts");
+			await settled(page);
+			await stays("another tab and back");
+			await page.focus("#docDivider");
+			for (const key of ["End", "Home", "ArrowRight", "Enter"]) {
+				await page.keyboard.press(key);
+				await settled(page);
+				await stays(`divider: ${key}`);
+			}
+			await page.click("#docFull");
+			await settled(page);
+			await stays("full width");
+			await page.click("#docFull");
+			await settled(page);
+			await stays("beside the chat again");
+			await page.focus(".doc-body");
+			await size(800);
+			assert.deepEqual(await page.evaluate(() => [!!document.querySelector("#docPane"), live.title()]), [false, "report.ts"]);
+			await stays("in the sheet");
+			await size(1280);
+			assert.ok(await page.$("#docPane"));
+			await stays("beside the chat once more");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	},
+
 	/** A document beside the chat, on a wide window: the chat stays usable, and what becomes of the document meanwhile. */
 	async split({ page, say, heard }) {
 		const size = async (width) => {
@@ -3440,8 +3572,8 @@ const scenarios = {
 		}
 		assert.ok(await page.evaluate(() => document.querySelector("#transcript").textContent.includes("Part 1:")), "all of it");
 		say("doc");
-		await page.waitForSelector(".tool-open:not([hidden])");
-		await page.click(".tool-open");
+		await page.waitForSelector('[aria-label="Open docs/plans/rounding.md"]:not([hidden])');
+		await page.click('[aria-label="Open docs/plans/rounding.md"]');
 		await page.waitForSelector(".doc-body table");
 		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight / 2));
 		await sleep(500);

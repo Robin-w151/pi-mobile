@@ -1,5 +1,5 @@
 <!--
-	A step that wrote or edited Markdown gets Open beside its card (a sibling: a summary can't hold a button), once it
+	A step that wrote or edited a text file gets Open beside its card (a sibling: a summary can't hold a button), once it
 	succeeded.
 -->
 <script lang="ts">

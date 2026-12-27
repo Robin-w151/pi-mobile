@@ -1,4 +1,4 @@
-// The Markdown files pi wrote or edited in a session (src/documents.ts): whether there are any, and the list of them. One
+// The files pi wrote or edited in a session (src/documents.ts): whether there are any, and the list of them. One
 // to read is opened by the store (documents.svelte.ts).
 
 import type { ConnectionStoreInterface } from "../connection/connection.svelte.ts";

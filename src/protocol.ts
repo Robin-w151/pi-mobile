@@ -45,7 +45,7 @@ export type CompactReason = "manual" | "threshold" | "overflow";
 export type Block =
 	| { t: "text"; text: string }
 	| { t: "thinking"; text: string }
-	/** `docs`: how many Markdown files a write or edit names, which the phone can open once it succeeded. */
+	/** `docs`: how many files a write or edit names, without binary ones, which the phone can open once it succeeded. */
 	| { t: "tool"; id: string; name: string; title: string; args: string; docs?: number };
 
 export type Item = (

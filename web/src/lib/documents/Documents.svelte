@@ -1,4 +1,4 @@
-<!-- The Markdown files pi wrote or edited in a session, latest change first. -->
+<!-- The files pi wrote or edited in a session, latest change first. -->
 <script lang="ts">
 	import type { DocumentRow } from "../../../../src/documents.ts";
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
@@ -22,7 +22,7 @@
 	let trouble = $state("");
 	let retry = $state(false);
 	let now = $state(Date.now());
-	const note = $derived(trouble || (!docs ? "Loading documents…" : docs.length ? "" : "Markdown files pi writes in this session appear here."));
+	const note = $derived(trouble || (!docs ? "Loading documents…" : docs.length ? "" : "Files pi writes in this session appear here."));
 
 	// svelte-ignore state_referenced_locally (one sheet is about one session)
 	const refresh = followSession(agent, async () => {
