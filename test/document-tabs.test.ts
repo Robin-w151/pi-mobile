@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { inkAt, within } from "../web/src/lib/shared/place.ts";
+import { firstBelow, inkAt, within } from "../web/src/lib/shared/place.ts";
 import type { DocumentRef } from "../web/src/lib/documents/reading.ts";
 import { findTab, keyOf, labels, moveTo, nextAfter, type Tab, twinOf } from "../web/src/lib/documents/tabs.ts";
 
@@ -58,4 +58,15 @@ test("a place in a text", () => {
 	assert.deepEqual(within([3, 0, 4], 2), [0, 2]);
 	assert.deepEqual(within([3, 0, 4], 3), [2, 0]);
 	assert.deepEqual(within([3, 0, 4], 6), [2, 3]);
+});
+
+test("the first of many below the top of the view, asking only a few", () => {
+	const bottoms = Array.from({ length: 10_000 }, (_, i) => i >> 2); // four on each line
+	let asked = 0;
+	const below = (y: number, from = 0, to = bottoms.length) => firstBelow(from, to, (_, last) => (asked++, bottoms[last] > y));
+	assert.deepEqual([-1, 0, 1234, 2498].map((y) => below(y)), [0, 4, 4940, 9996]);
+	assert.ok(asked <= 4 * 14, `${asked}`);
+	assert.equal(below(2499), 10_000, "none");
+	assert.equal(firstBelow(0, 0, () => true), 0, "nothing there");
+	assert.equal(firstBelow(0, 9, (from, last) => (assert.ok(from <= last), last >= 5)), 5);
 });

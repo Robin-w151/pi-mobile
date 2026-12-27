@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code and its colours, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
+// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code and its colours, and long files, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -3856,6 +3856,115 @@ const scenarios = {
 		}
 		const typical = longest.toSorted((a, b) => a - b)[longest.length >> 1]; // one may meet a busy computer
 		assert.ok(typical <= 50, `the longest frame of each drag: ${longest.map(Math.round)} ms`);
+	},
+
+	/** Long files, source plain and coloured, and Markdown with thousands of paragraphs: they scroll without a long task on a slow phone, and your place stays. */
+	async longFiles({ page, say }) {
+		const FILES = [["src/ledger.ts", 490_000], ["src/long.ts", 149_000], ["docs/plans/rounding.md", 400_000]];
+		say("doc languages");
+		say("doc source");
+		say("doc long");
+		await page.waitForFunction((paths) => paths.every((p) => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label") === `Open ${p}`)), {}, FILES.map(([path]) => path));
+		const open = async ([path, length]) => {
+			await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+			await page.waitForFunction((l) => document.querySelector(".doc-text")?.textContent.length >= l, {}, length);
+			if (path === "src/long.ts") await page.waitForSelector(".doc-text .hljs-keyword");
+			await settled(page);
+		};
+		const scrollTo = (part) => page.evaluate((f) => {
+			const body = document.querySelector(".doc-body");
+			body.scrollTop = (body.scrollHeight - body.clientHeight) * f;
+		}, part);
+
+		// Finding your place, up to every 100 ms while you scroll, takes at most 50 ms with the processor slowed down 4 times: then
+		// there is no long task at all, which begins there. One may come from elsewhere, but not each time you scroll on.
+		const cdp = await page.createCDPSession();
+		await page.evaluate(() => {
+			window.tasks = [];
+			new PerformanceObserver((list) => tasks.push(...list.getEntries().map((e) => Math.round(e.duration)))).observe({ entryTypes: ["longtask"] });
+		});
+		for (const file of FILES) {
+			await open(file);
+			await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+			for (const part of [0, 0.5, 0.98]) {
+				await scrollTo(part);
+				await sleep(300);
+				const longest = await page.evaluate(async () => {
+					const each = [];
+					for (let i = 0; i < 5; i++) {
+						tasks.length = 0;
+						document.querySelector(".doc-body").scrollTop += 70;
+						await new Promise((r) => setTimeout(r, 150));
+						each.push(Math.max(0, ...tasks));
+					}
+					return each;
+				});
+				assert.equal(longest.toSorted((a, b) => a - b)[2], 0, `${file[0]}, at ${part}: tasks of ${longest} ms`);
+			}
+			await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+			await page.click(".sheet-close");
+			await page.waitForFunction(() => !document.querySelector(".doc-body"));
+		}
+
+		// Beside the chat: each keeps the line you read, when you go to its tab, move the divider, and turn to the sheet and back.
+		const size = async (width) => {
+			await page.setViewport({ ...page.viewport(), width, height: 800, deviceScaleFactor: 1 });
+			await settled(page);
+		};
+		await size(1280);
+		await page.evaluate(() => {
+			/** The start of the line at the top of the view, or the paragraph there; and how far one is from the top. */
+			window.line = {
+				mark: () => {
+					const [top, text] = [live.top(".doc-body"), document.querySelector(".doc-text")];
+					if (!text.matches(".source")) return [...text.querySelectorAll(":scope > p")].findIndex((p) => p.getBoundingClientRect().bottom > top + 1);
+					const [pre, lines] = [text.querySelector("pre"), text.textContent.split("\n")];
+					let n = Math.floor((top - pre.getBoundingClientRect().top) / parseFloat(getComputedStyle(pre).lineHeight));
+					while (!lines[n].trim()) n++;
+					return lines.slice(0, n).join("\n").length + 1 + lines[n].search(/\S/);
+				},
+				y: (at) => {
+					const text = document.querySelector(".doc-text");
+					const what = text.matches(".source") ? live.characters(text, at, at + 1) : text.querySelectorAll(":scope > p")[at];
+					return what.getBoundingClientRect().top - live.top(".doc-body");
+				},
+			};
+		});
+		const read = [];
+		for (const [i, file] of FILES.entries()) {
+			await open(file);
+			await scrollTo(0.4 + i * 0.2);
+			await sleep(200); // it is noted
+			const at = await page.evaluate(() => line.mark());
+			assert.ok(at > 5000, `${at}`);
+			read.push({ name: file[0].split("/").at(-1), length: file[1], at, was: await page.evaluate((at) => line.y(at), at) });
+		}
+		for (const [i, { name, length, at, was }] of read.entries()) {
+			const same = async (what) => {
+				const is = await page.evaluate((at) => line.y(at), at);
+				assert.ok(Math.abs(is - was) <= 2, `${name}, ${what}: from ${was} to ${is}`);
+			};
+			await page.evaluate((n) => [...document.querySelectorAll("#docPane [role=tab]")].find((t) => t.textContent.includes(n)).click(), name);
+			await page.waitForFunction((n, l) => document.querySelector("#docTab")?.textContent.includes(n) && document.querySelector(".doc-text")?.textContent.length >= l, {}, name, length);
+			await settled(page);
+			await same("in its tab");
+			const x = (await page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left)) + 5;
+			await page.mouse.move(x, 300);
+			await page.mouse.down();
+			await page.mouse.move(x + (i % 2 ? -120 : 120), 300, { steps: 4 });
+			await page.mouse.up();
+			await settled(page);
+			assert.notEqual((await page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left)) + 5, x);
+			await same("the divider moved");
+			await size(390);
+			await page.waitForFunction((n) => live.title() === n && document.querySelector(".doc-text"), {}, name);
+			await settled(page);
+			await same("in the sheet");
+			await size(1280);
+			await page.waitForSelector("#docPane .doc-text");
+			await settled(page);
+			await same("beside the chat again");
+		}
 	},
 
 	/** A document that can't be read: Try again goes away with the focus on it, which goes to the document's title or tab. */

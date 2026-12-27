@@ -1,51 +1,103 @@
 // Your place in a text that scrolls: which character is at the top of the view. Not a distance in pixels, as at another
 // width the lines wrap differently, and a long paragraph can start far above the view.
 
-/** What has a box of its own on the page: an element, or a text. */
-function boxOf(node: Node): DOMRect {
-	if (node instanceof Element) return node.getBoundingClientRect();
+/**
+ * The first of the things from `from` on, up to `to`, that ends below the top of the view; `to` when none before it does. Each
+ * must end as low as those before it, or lower. `reaches`: whether one of `from` to `last` does.
+ */
+export function firstBelow(from: number, to: number, reaches: (from: number, last: number) => boolean): number {
+	while (from < to) {
+		const middle = (from + to) >> 1;
+		if (reaches(from, middle)) to = middle;
+		else from = middle + 1;
+	}
+	return from;
+}
+
+/** The box of the characters of `text` from `start` up to `end`. */
+function charactersBox(text: Text, start: number, end: number): DOMRect {
 	const range = document.createRange();
-	range.selectNodeContents(node);
+	range.setStart(text, start);
+	range.setEnd(text, end);
 	return range.getBoundingClientRect();
 }
 
-/** The first character of `text` that ends below `y`. */
-function characterAt(text: Text, y: number): Range {
-	const range = document.createRange();
-	range.setStart(text, 0);
-	let [from, to] = [0, text.length - 1];
-	while (from < to) {
-		const middle = (from + to) >> 1;
-		range.setEnd(text, middle + 1);
-		if (range.getBoundingClientRect().bottom > y) to = middle;
-		else from = middle + 1;
+/**
+ * Whether one of the characters `from` to `last` of `text` ends below `y`; undefined when they don't say. The last one does, or
+ * those before it when its box has no width, as at a line's end. Not all of them together: that box takes long in a long text,
+ * as it is put together from all its lines. Characters without a width only count where the text starts with them.
+ */
+function textReaches(text: Text, y: number, from: number, last: number): boolean | undefined {
+	for (let count = 1; ; count *= 8) {
+		const start = Math.max(from, last + 1 - count);
+		const { width, height, bottom } = charactersBox(text, start, last + 1);
+		if (width > 0 && height > 0) return bottom > y;
+		if (start === from) return from === 0 && height > 0 ? bottom > y : undefined;
 	}
-	range.setStart(text, from);
-	range.setEnd(text, from + 1);
-	return range;
+}
+
+/** Whether a child ends below `y`; undefined when it has no box. */
+function childReaches(child: Node, y: number): boolean | undefined {
+	if (child instanceof Text) return textReaches(child, y, 0, child.length - 1);
+	if (!(child instanceof Element)) return undefined;
+	const { height, bottom } = child.getBoundingClientRect();
+	return height > 0 ? bottom > y : undefined;
+}
+
+/** The first child of `node` that ends below `y`. */
+function childAt(node: Node, y: number, column: boolean): Node | undefined {
+	const children = node.childNodes;
+	if (column) {
+		const first = firstBelow(0, children.length, (from, last) => {
+			let reaches: boolean | undefined;
+			while (last >= from && reaches === undefined) reaches = childReaches(children[last--], y);
+			return !!reaches;
+		});
+		return children[first];
+	}
+	const closed = node instanceof HTMLDetailsElement && !node.open;
+	return [...children].find((child) => {
+		if (closed && !(child instanceof Element && child.matches("summary"))) return false;
+		if (child instanceof HTMLTableSectionElement && child.matches("thead")) return false; // it stays in view while its table scrolls (app.css)
+		return childReaches(child, y);
+	});
 }
 
 /**
- * The character at the top of `view`, or what is there instead, such as an image; null when nothing is. It is found by
- * where things are, not by a point on the screen, over which a button may lie.
+ * What is at the top of `view`: a text, or an element without any, such as an image; `view` itself when nothing is. It is
+ * found by where things are, not by a point on the screen, over which a button may lie.
+ *
+ * `column` has blocks one below the other, and maybe thousands. So have lists and tables, and code and output are the lines
+ * of one text, whatever elements colour them: there only a few are asked where they are. Not in a table's row, for example.
  */
-export function topOf(view: HTMLElement): Range | null {
-	const y = view.getBoundingClientRect().top + 1;
+function nodeAt(view: HTMLElement, y: number, column?: Element): Node {
 	let found: Node = view;
 	for (let next: Node | undefined = view; next; ) {
 		found = next;
-		const closed = found instanceof HTMLDetailsElement && !found.open;
-		next = [...found.childNodes].find((n) => {
-			if (!(n instanceof Element ? !closed || n.matches("summary") : n instanceof Text && !closed)) return false;
-			if (n instanceof HTMLTableSectionElement && n.matches("thead")) return false; // it stays in view while its table scrolls (app.css)
-			const { height, bottom } = boxOf(n);
-			return height > 0 && bottom > y;
-		});
+		next = childAt(found, y, found === column || (found instanceof Element && found.matches("pre, pre > code, ul, ol, tbody")));
 	}
+	return found;
+}
+
+/** The first character of `text` that ends below `y`: where it is in the text. */
+const characterAt = (text: Text, y: number): number => firstBelow(0, text.length - 1, (from, last) => !!textReaches(text, y, from, last));
+
+/** Just below the top edge of `view`. */
+const edgeOf = (view: HTMLElement): number => view.getBoundingClientRect().top + 1;
+
+/** The character at the top of `view`, or what is there instead, such as an image; null when nothing is. */
+export function topOf(view: HTMLElement): Range | null {
+	const y = edgeOf(view);
+	const found = nodeAt(view, y);
 	if (found === view) return null;
-	if (found instanceof Text) return characterAt(found, y);
 	const range = document.createRange();
-	range.selectNode(found);
+	if (!(found instanceof Text)) {
+		range.selectNode(found);
+		return range;
+	}
+	const character = characterAt(found, y);
+	range.setStart(found, character);
+	range.setEnd(found, character + 1);
 	return range;
 }
 
@@ -80,30 +132,34 @@ function boxAt(block: Element, character: number): DOMRect {
 	const texts: Text[] = [];
 	while (walker.nextNode()) texts.push(walker.currentNode as Text);
 	const [text, i] = within(texts.map((t) => t.length), at);
-	const range = document.createRange();
-	range.setStart(texts[text], i);
-	range.setEnd(texts[text], i + 1);
-	return range.getBoundingClientRect();
+	return charactersBox(texts[text], i, i + 1);
 }
 
-const fromTop = (view: HTMLElement, block: Element, character: number): number => boxAt(block, character).top - view.getBoundingClientRect().top;
+const fromTop = (view: HTMLElement, box: DOMRect): number => box.top - view.getBoundingClientRect().top;
 
 /** Where the reader is in `view`, which scrolls the blocks of `text`; null when nothing is there to read. */
 export function placeOf(view: HTMLElement, text: Element): Place | null {
-	const top = topOf(view);
-	const block = top ? [...text.children].findIndex((b) => top.intersectsNode(b)) : -1;
-	if (!top || block < 0) return null;
+	const y = edgeOf(view);
+	const found = nodeAt(view, y, text);
+	if (!text.contains(found)) return null;
+	let block = found === text ? text.firstElementChild : found;
+	while (block && block.parentNode !== text) block = block.parentNode;
+	if (!(block instanceof Element)) return null;
+	const at = found instanceof Text ? characterAt(found, y) : 0;
 	const before = document.createRange();
-	before.selectNodeContents(text.children[block]);
-	before.setEnd(top.startContainer, top.startOffset); // before the block's own start when it is the block: then nothing is before it
+	before.setStart(block, 0);
+	if (block.contains(found)) before.setEnd(found, at);
 	const character = before.toString().length;
-	return { block, character, top: fromTop(view, text.children[block], character) };
+	// Mostly the text that was found has it: looking for it in the whole block takes a while in coloured code.
+	const ink = found instanceof Text ? inkAt(found.data, at) : -1;
+	const box = found instanceof Text && ink >= at ? charactersBox(found, ink, ink + 1) : boxAt(block, character);
+	return { block: [...text.children].indexOf(block), character, top: fromTop(view, box) };
 }
 
 /** Scrolls `view` to a place in the same text. */
 export function goTo(view: HTMLElement, text: Element, { block, character, top }: Place): void {
 	const there = text.children[block];
-	if (there) view.scrollTop += fromTop(view, there, character) - top;
+	if (there) view.scrollTop += fromTop(view, boxAt(there, character)) - top;
 }
 
 /** The text at the top of a view, for when its lines wrap differently. For what keeps its elements, unlike a `Place`. */
