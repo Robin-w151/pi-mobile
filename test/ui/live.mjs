@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code and its colours, and long files, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
+// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code and its colours, and long files, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document, and the list of files, sorted and searched; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -2496,6 +2496,138 @@ const scenarios = {
 		await page.focus(".doc-body");
 		await page.keyboard.press("Escape");
 		assert.equal(await focused(), `${await page.$eval("#sessionBtn", (b) => b.getAttribute("aria-label"))}`, "what opened it is gone");
+	},
+
+	/** The list of files, sorted and searched, while pi changes them. */
+	async findingFiles({ page, say, open }) {
+		const openList = async () => {
+			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+			await page.waitForSelector(".documents .row");
+		};
+		const names = () => page.$$eval(".documents .row .title", (l) => l.map((t) => t.textContent));
+		const sections = () => page.$$eval(".documents .section", (l) => l.map((s) => s.textContent));
+		const sort = (words) => page.evaluate((w) => [...document.querySelectorAll(".sheet-controls .seg button")].find((b) => b.textContent === w).click(), words);
+		const controls = () => page.evaluate(() => [document.querySelector(".sheet-controls .seg [aria-pressed=true]")?.textContent ?? null, document.querySelector(".sheet-search input").offsetParent ? document.querySelector(".sheet-search input").value : null]);
+		const said = () => page.$eval(".sheet-controls [role=status]", (s) => s.textContent);
+		const focused = () => page.evaluate(() => document.activeElement.dataset.key ?? document.activeElement.getAttribute("aria-label") ?? document.activeElement.id);
+		const focusRow = (key) => page.evaluate((k) => document.querySelector(`.documents [data-key="${k}"]`).focus(), key);
+		const first = (key) => page.waitForFunction((k) => document.querySelector(".documents .row")?.dataset.key === k, {}, key);
+		const top = () => page.evaluate(() => live.top(".sheet-panel"));
+
+		// pi changes a file: it goes to the front, and the focus with it.
+		await openList();
+		assert.deepEqual([await controls(), await names(), await focused()], [["Recent", ""], ["CHANGELOG.md", "empty.txt", "Makefile", "report.html", "run.log", "report.ts", "rounding.md", "first-look.md"], "sheetTitle"]);
+		await focusRow("src/report.ts");
+		say("doc code");
+		await first("src/report.ts");
+		assert.equal(await focused(), "src/report.ts");
+		await sort("Type");
+		assert.deepEqual([await sections(), await names()], [["Markdown· 3", "Code· 3", "Text· 2"], ["CHANGELOG.md", "rounding.md", "first-look.md", "report.ts", "Makefile", "report.html", "empty.txt", "run.log"]]);
+		await focusRow("docs/plans/rounding.md");
+		say("doc");
+		await first("docs/plans/rounding.md");
+		assert.equal(await focused(), "docs/plans/rounding.md", "in its section");
+
+		// While you search: what you typed, the focus and the sheet stay.
+		const before = await page.evaluate(async () => (await Promise.all(document.querySelector(".sheet-panel").getAnimations().map((a) => a.finished)), live.top(".sheet-panel")));
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("report");
+		assert.deepEqual([await sections(), await names(), await said(), await top()], [["Code· 2"], ["report.ts", "report.html"], "2 files", before]);
+		await sort("Recent");
+		await page.focus(".sheet-search input");
+		await page.evaluate(() => (document.querySelector(".sheet-search input").value = ""));
+		await page.keyboard.type("O .MD");
+		assert.deepEqual([await names(), await said()], [["rounding.md", "CHANGELOG.md", "first-look.md"], "3 files"]);
+		say("doc two");
+		await first("/CHANGELOG.md");
+		assert.deepEqual([await names(), await controls(), await focused(), await top()], [["CHANGELOG.md", "rounding.md", "first-look.md"], ["Recent", "O .MD"], "Search files", before]);
+
+		// Nothing found, then Escape: first the words, then the sheet.
+		await page.keyboard.type("x");
+		assert.deepEqual([await page.$eval(".documents", (d) => d.textContent.trim()), await said(), await top()], ["No file matches “O .MDx”.", "No file matches", before]);
+		await page.keyboard.press("Escape");
+		assert.deepEqual([(await names()).length, await controls(), await said(), await focused()], [8, ["Recent", ""], "", "Search files"]);
+		await sort("Name");
+		assert.deepEqual(await names(), ["CHANGELOG.md", "empty.txt", "first-look.md", "Makefile", "report.html", "report.ts", "rounding.md", "run.log"]);
+		await page.focus(".sheet-search input");
+		await page.keyboard.press("Escape");
+		assert.equal(await page.$eval("#sheet", (s) => s.hidden), true);
+
+		// The sort is remembered, the search isn't: opened again, in another session, and after a reload.
+		await openList();
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("plans/round");
+		assert.deepEqual(await names(), ["rounding.md"]);
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		await openList();
+		assert.deepEqual(await controls(), ["Name", ""]);
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		say("doc web 4");
+		await open("f-web");
+		await openList();
+		assert.deepEqual([await controls(), await names()], [["Name", null], ["first-look.md", "report.ts", "rounding.md", "run.log"]], "4 files");
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		say("doc web 5");
+		await sleep(100);
+		await openList();
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("notes");
+		assert.deepEqual([await controls(), await names()], [["Name", "notes"], ["first-look.md", "run.log"]], "5 files");
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		say("doc web 1");
+		await sleep(100);
+		await openList();
+		assert.deepEqual([await controls(), await page.$eval(".sheet-controls", (c) => c.offsetHeight), await names()], [[null, null], 0, ["first-look.md"]], "1 file");
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await openList();
+		assert.deepEqual(await controls(), ["Name", ""]);
+
+		// Many source files: the plan stays. The focus goes to the row that takes the place of one that is gone, or into the search.
+		await focusRow("src/report.ts");
+		say("doc many");
+		await page.waitForFunction(() => document.querySelectorAll(".documents .row").length > 100);
+		assert.deepEqual([(await names()).filter((n) => !n.startsWith("part-")), (await names()).length], [["CHANGELOG.md", "first-look.md", "rounding.md"], 203]);
+		assert.match(await focused(), /^src\/parts\/part-/);
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("part-51");
+		await focusRow("src/parts/part-51.ts"); // the oldest: one more pushes it out
+		say("doc code");
+		await page.waitForFunction(() => document.querySelector(".documents").textContent.includes("No file matches"));
+		assert.equal(await focused(), "Search files");
+		await page.keyboard.press("Escape");
+
+		// A small phone, without and with the on-screen keyboard: only the list scrolls, all of it, and it starts again at its top.
+		for (const kb of [0, 260]) {
+			await page.setViewport({ width: 320, height: 568, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+			await page.evaluate((kb) => {
+				Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - kb });
+				document.querySelector(".sheet-search input").focus();
+				visualViewport.dispatchEvent(new Event("resize"));
+			}, kb);
+			await settled(page);
+			const fit = await page.evaluate((kb) => {
+				const [panel, list] = [".sheet-panel", ".documents"].map((s) => document.querySelector(s));
+				const inside = (e) => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().bottom <= innerHeight - kb;
+				list.scrollTop = 99999;
+				return { moves: panel.scrollHeight - panel.clientHeight, sideways: panel.scrollWidth - panel.clientWidth, controls: [...document.querySelectorAll(".sheet-controls button, .sheet-search input")].every(inside), last: inside([...list.querySelectorAll(".row")].at(-1)), scrolls: list.scrollTop > 0 };
+			}, kb);
+			assert.deepEqual(fit, { moves: 0, sideways: 0, controls: true, last: true, scrolls: true }, `keyboard: ${kb} px`);
+			await sort(kb ? "Recent" : "Type");
+			assert.equal(await page.$eval(".documents", (l) => l.scrollTop), 0, "a sort starts at the top");
+		}
+		await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+
+		// The session leaves: what is listed can be sorted and searched, but not opened.
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("docs");
+		say("quit");
+		await page.waitForFunction(() => document.querySelector("#sheet .note:not([hidden])")?.textContent === "This session is no longer shared.");
+		assert.deepEqual([await names(), await controls(), await focused()], [["rounding.md"], ["Recent", "docs"], "Search files"]);
+		await page.keyboard.press("Escape");
+		await sort("Type");
+		assert.deepEqual([(await names()).slice(0, 3), await page.$$eval(".documents .row", (l) => l.every((r) => r.disabled))], [["CHANGELOG.md", "rounding.md", "first-look.md"], true]);
 	},
 
 	/** The document beside the chat closes when another session comes on screen, and lets go of what was on its way. */

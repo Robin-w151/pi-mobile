@@ -612,12 +612,16 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-head h2 { margin: 6px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
 .sheet-head h2:focus { outline: none; }
 .sheet-head .subtitle { font-size: 13px; color: var(--muted); margin-top: 2px; }
-/* A sheet whose middle scrolls by itself (the session list), so what's above and below it stays in reach.
+/* A sheet whose middle scrolls by itself (a list), so what's above and below it stays in reach.
    The middle keeps two rows' room; on a shorter screen the whole sheet scrolls again. */
 .sheet-panel.col { display: flex; flex-direction: column; }
 .sheet-panel.col > #sheetBody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .sheet-panel.col > :where(#sheetBody) > * { flex: none; }
-.sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
+.sheet-panel.col > #sheetBody > .sheet-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
+/* With .lift, its content fits above the on-screen keyboard, so the end of the list isn't under it. On a small screen the
+   sheet then gets the room up to the top. */
+html.kb .sheet-panel.lift { max-height: max(88dvh, min(100dvh - 8px - var(--safe-t), var(--kb) + 320px)); padding-bottom: calc(8px + var(--kb)); }
+html.kb .sheet-panel.lift > #sheetBody > .sheet-list { min-height: 80px; }
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
 .sheet-panel.doc { height: 92dvh; max-height: 92dvh; --doc-pad: 16px; }
 /* The documents beside the chat: their tabs, then the one on screen. Down to the text they are as tall as the chat's header, so the lines meet. */
@@ -693,9 +697,10 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .doc-actions .pill { height: 44px; padding: 0 16px; }
 .doc-actions .pill.only-icon { width: 44px; padding: 0; }
 .doc-actions .doc-more { margin-left: auto; }
-.documents { margin-top: 10px; }
-.sessions-controls { display: grid; gap: 8px; margin: 4px 0 6px; }
-.sessions-list > .group:first-child { margin-top: 10px; }
+.sheet-controls { display: grid; gap: 8px; margin: 4px 0 6px; }
+.sheet-list > .group:first-child { margin-top: 10px; }
+/* While a search finds little, the list is as tall as before it (--held). On a screen that got smaller it still shrinks. */
+.sheet-list::before { content: ""; float: left; height: calc(var(--held, 4px) - 4px); }
 .sheet-search { position: relative; display: block; }
 .sheet-search > .i { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; margin-top: -9px; color: var(--muted); pointer-events: none; }
 .sheet-search input { display: block; width: 100%; min-height: 48px; padding: 12px 14px 12px 42px; border-radius: var(--r-s); border: 1px solid transparent; background: var(--panel-2); font-size: 16px; color: var(--text); -webkit-appearance: none; appearance: none; }

@@ -702,6 +702,36 @@ async function session(theme, width, flow) {
 				)
 					throw new Error(`source and text files: ${JSON.stringify(files)}`);
 			});
+			// The list of files by type and searched, as the session list.
+			await step("files sorted and searched", async () => {
+				const list = () =>
+					page.evaluate(() => ({
+						rows: [...document.querySelectorAll(".documents .row .title")].map((e) => e.textContent).join(),
+						sections: [...document.querySelectorAll(".documents .section")].map((e) => e.firstChild.textContent.trim()).join(),
+						heard: document.querySelector(".sheet-controls [role=status]").textContent,
+						top: Math.round(document.querySelector(".sheet-panel").getBoundingClientRect().top),
+					}));
+				try {
+					await tap("#menuBtn");
+					await tap(".sheet-panel .row", "Documents");
+					await tap(".sheet-panel .seg button", "Type");
+					await shot("10a10-documents-type");
+					const byType = await list();
+					await tap(".sheet-search input");
+					await page.keyboard.type("report");
+					await shot("10a11-documents-search");
+					const found = await list();
+					await page.keyboard.type(" plan");
+					await shot("10a12-documents-no-match");
+					const none = await list();
+					report.checks[`${tag} files sorted and searched`] = { byType, found, none };
+					if (byType.sections !== "Markdown,Code,Text" || found.rows !== "report.html,report.ts" || found.heard !== "2 files" || none.rows || none.heard !== "No file matches" || found.top !== byType.top || none.top !== byType.top)
+						throw new Error(JSON.stringify({ byType, found, none }));
+				} finally {
+					await closeSheet();
+					await page.evaluate(() => localStorage.removeItem("pi-mobile-document-sort"));
+				}
+			});
 			// Compaction from the menu: while pi summarises, the header, the work bar and a still line at the end
 			// say so; when it's done the transcript draws the line where the kept messages start, dims what's
 			// above it and shows the line green for a moment. pi compacting by itself, and failing, read the same.

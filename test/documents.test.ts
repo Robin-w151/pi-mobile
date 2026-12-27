@@ -60,6 +60,16 @@ test("each document once, latest change first; failed and unfinished writes left
 	await assert.rejects(readDocument(entries, cwd, "1", 1), /no longer in this session/);
 });
 
+test("the list has 200 Markdown files and 200 others, the newest of each", async () => {
+	const many = (ending: string, from: number) => Array.from({ length: 250 }, (_, n) => step(`${ending}${n}`, "write", { path: `many/${n}.${ending}`, content: "" }, from + n)).flat();
+	const listed = async (entries: any[]) => (await listDocuments(entries, cwd)).map((d) => d.name);
+	const plan = step("plan", "write", { path: "docs/PLAN.MD", content: "" }, 1);
+	const code = await listed([...plan, ...many("ts", 10)]);
+	assert.deepEqual([code.length, code[0], code.at(-2), code.at(-1)], [201, "249.ts", "50.ts", "PLAN.MD"]);
+	const docs = await listed([...step("s", "write", { path: "a.ts", content: "" }, 1), ...many("md", 10), ...many("log", 500)]);
+	assert.deepEqual([docs.length, docs[0], docs[199], docs[200], docs.at(-1)], [400, "249.log", "50.log", "249.md", "50.md"]);
+});
+
 test("reading: what is on disk now, and `same` until it changes", async () => {
 	const f = join(cwd, "live.md");
 	writeFileSync(f, "one");

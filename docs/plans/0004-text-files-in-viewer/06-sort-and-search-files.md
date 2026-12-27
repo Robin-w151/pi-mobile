@@ -2,7 +2,7 @@
 
 **Epic:** [0004 Text files and coloured code in the document viewer](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** 01
 **Size:** M — follows the session list closely, but shares its search field, changes the sheet's layout and touches the computer's limit
 
@@ -40,26 +40,26 @@ The list of files (**Documents**, renamed in story 07) gets the same controls as
 **On the computer:** the list has at most 200 files, newest first. An older plan must not drop out because pi changed many source files later. So Markdown and other files count separately, 200 each.
 
 ## Acceptance criteria
-- [ ] Given a plan and later source files, when choosing **Type**, then the plan is at the top, in the section Markdown.
-- [ ] Given **Name**, then the files are sorted by name, and two with the same name by folder.
-- [ ] Given a sort was chosen, when opening the list again, also in another session or after a reload, then it is still chosen.
-- [ ] Given 5 files, when typing part of a name or folder, then only matching files show, in the chosen order.
-- [ ] Given a search without a match, then the list says so, and Escape brings all files back without closing the sheet.
-- [ ] Given 1 file, then there are no controls. Given 4 files, then there is only the sort.
-- [ ] Given a search, when pi changes a matching file, then the search and the focus stay, and the list updates.
-- [ ] Given the session leaves, then the listed files stay, can't be opened, and can still be sorted and searched.
-- [ ] Given 250 source files changed after a plan, then the plan is still in the list.
-- [ ] Given a screen reader, then sort and search have names, and it says how many files a search found.
-- [ ] At 320 px with 200 files, also with the keyboard open, the controls stay on screen and nothing is cut off.
-- [ ] The session list looks and works as before.
+- [x] Given a plan and later source files, when choosing **Type**, then the plan is at the top, in the section Markdown.
+- [x] Given **Name**, then the files are sorted by name, and two with the same name by folder.
+- [x] Given a sort was chosen, when opening the list again, also in another session or after a reload, then it is still chosen.
+- [x] Given 5 files, when typing part of a name or folder, then only matching files show, in the chosen order.
+- [x] Given a search without a match, then the list says so, and Escape brings all files back without closing the sheet.
+- [x] Given 1 file, then there are no controls. Given 4 files, then there is only the sort.
+- [x] Given a search, when pi changes a matching file, then the search and the focus stay, and the list updates.
+- [x] Given the session leaves, then the listed files stay, can't be opened, and can still be sorted and searched.
+- [x] Given 250 source files changed after a plan, then the plan is still in the list.
+- [x] Given a screen reader, then sort and search have names, and it says how many files a search found.
+- [x] At 320 px with 200 files, also with the keyboard open, the controls stay on screen and nothing is cut off.
+- [x] The session list looks and works as before.
 
 ## Technical notes
 - **Model:** `web/src/lib/sessions/list/Sessions.svelte`, and `sorting.ts` beside it. Follow them for the thresholds, the remembered sort, `height` against jumping, Escape, and the hidden `role="status"`.
 - New `web/src/lib/documents/sorting.ts` without runes: the sort as a const object, groups and matching. `kindOf` from story 01 gives the type.
-- Remember the sort under a key of its own, e.g. `pi-mobile-document-sort`.
-- `shared/sheet/Segmented.svelte` is shared already. Move the search field (`.sheet-search`) from `Sessions.svelte` into `shared/sheet/`, and use it in both. Use `Section.svelte` for the types.
-- The controls and the scrolling list need the layout of `.sessions-controls` and `.sessions-list`. Give the two lists shared classes instead of copying the CSS. `shots.mjs` and `live.mjs` look for the present names.
-- `openDocuments` in `documents/open.ts` opens the sheet, and may need the same `cls` as the session list.
+- Remember the sort under a key of its own, `pi-mobile-document-sort`.
+- `shared/sheet/Segmented.svelte` is shared already. The search field moved from `Sessions.svelte` into `shared/sheet/Search.svelte`, and comparing names and matching words into `words.ts` beside it. Use `Section.svelte` for the types.
+- The controls and the scrolling list need the layout of `.sessions-controls` and `.sessions-list`. Both lists have the shared classes `.sheet-controls` and `.sheet-list`; the present names stay beside them for `shots.mjs` and `live.mjs`. The height against jumping is `--held` instead of a `min-height`, so the list still shrinks when the screen does.
+- `openDocuments` in `documents/open.ts` opens the sheet with `cls: "col lift"`. `lift` is new: iOS lays the on-screen keyboard over a sheet, so the end of the list was under it. The session list stays as it is.
 - `Documents.svelte` already keeps the focus on its row by `data-key`. Check it with sections and search, where the row may be gone: then the search field gets it, if you were typing, and otherwise the row that takes its place.
 - `listDocuments` in `src/documents.ts` has the limit (`LIST_MAX`).
 
@@ -71,3 +71,4 @@ The list of files (**Documents**, renamed in story 07) gets the same controls as
 
 ## Out of scope
 - Searching the text of files, and remembering a search.
+- Keeping the session list above the on-screen keyboard while you search: on iOS its last rows are probably under it, as before. The files have `lift` for that.

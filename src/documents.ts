@@ -7,8 +7,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 
 /** The most of a document the phone gets (bytes); a longer one is cut at a line end. */
 export const DOCUMENT_MAX = 500_000;
-/** The most documents listed, newest first. */
+/** The most documents listed, newest first: this many Markdown files and this many others, so that a plan stays when pi changes much code after it. */
 const LIST_MAX = 200;
+/** As in web/src/lib/documents/kind.ts. */
+const MARKDOWN = /\.(md|markdown|mdown|mdx)$/i;
 /**
  * Files that hold no text, by their ending: images (SVG is text), audio, video, fonts, archives, PDF and Office files, what
  * a compiler wrote, databases. An ending that text files have too, such as `.key`, `.dot` or `.mod`, isn't here: readDocument
@@ -133,7 +135,11 @@ export async function listDocuments(entries: readonly any[], cwd: string): Promi
 		last.delete(c.path); // so the map's order is that of the last change
 		last.set(c.path, c);
 	}
-	const newest = [...last.values()].reverse().sort((a, b) => b.ts - a.ts).slice(0, LIST_MAX);
+	let [markdown, others] = [0, 0];
+	const newest = [...last.values()]
+		.reverse()
+		.sort((a, b) => b.ts - a.ts)
+		.filter((c) => (MARKDOWN.test(c.path) ? ++markdown : ++others) <= LIST_MAX);
 	return Promise.all(
 		newest.map(async (c) => {
 			// One that can't be looked at is still listed; opening it says why.
