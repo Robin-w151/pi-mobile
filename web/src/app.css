@@ -449,7 +449,7 @@ pre.diff span { display: block; padding: 0 14px; }
 pre.diff .a { background: var(--add); color: var(--add-ink); }
 pre.diff .d { background: var(--del); color: var(--del-ink); }
 pre.diff .h { color: var(--muted); }
-/* Coloured code: the classes highlight.js writes (lib/shared/highlight/). Only colours: a change of weight or slant could move the text. */
+/* Coloured code: the classes highlight.js writes (lib/shared/highlight/). highlight.ts leaves out some without a colour. Only colours: a change of weight or slant could move the text. */
 .hljs-comment, .hljs-quote, .hljs-meta { color: var(--hl-comment); }
 .hljs-keyword, .hljs-selector-pseudo, .hljs-variable.language_ { color: var(--hl-keyword); }
 .hljs-string, .hljs-regexp, .hljs-link, .hljs-code { color: var(--hl-string); }

@@ -90,7 +90,7 @@
 	<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so the keyboard must reach it) -->
 	<div bind:this={body} class="doc-body" role="region" aria-label="Document" tabindex="0">
 		{#if text?.trim()}
-			{#if kind === Kind.Markdown}<Markdown {text} render={doc} cls="doc-text" />{:else}<Source {text} wrap={kind === Kind.Text} />{/if}
+			{#if kind === Kind.Markdown}<Markdown {text} render={doc} cls="doc-text" />{:else}<Source {reader} {text} wrap={kind === Kind.Text} />{/if}
 		{:else if text !== undefined}<p class="note">This document is empty.</p>{/if}
 	</div>
 	<CiteDocument {reader} body={() => body} fresh={() => fresh} {covered} />

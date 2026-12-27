@@ -207,6 +207,8 @@ async function session(theme, width, flow) {
 				return out.stream;
 			};
 		}, on);
+	/** Source code in an open document, once it has its colours. They come later than its text. */
+	const CODE = ".doc-body pre [class^=hljs-]";
 	/** Selects a paragraph of the open document, as a finger does. */
 	const pickInDocument = async () => {
 		await page.evaluate(() => getSelection().selectAllChildren(document.querySelector(".doc-body .md > p")));
@@ -680,7 +682,7 @@ async function session(theme, width, flow) {
 				const files = {};
 				for (const [path, name] of [["src/report.ts", "10a7-source"], ["notes/run.log", "10a8-text"], ["web/report.html", ""], ["Makefile", ""], ["notes/empty.txt", "10a9-empty"]]) {
 					await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].find((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
-					await page.waitForSelector(".doc-body > *");
+					await page.waitForSelector(["notes/run.log", "notes/empty.txt"].includes(path) ? ".doc-body > *" : CODE);
 					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = document.querySelector(".doc-text")?.classList.contains("wrap") ? 9999 : 0));
 					await sleep(300);
 					if (name) await shot(name);
@@ -1665,7 +1667,7 @@ async function session(theme, width, flow) {
 						await tap(".sheet-panel .row", "Documents");
 						await page.waitForSelector(".documents .row");
 						await tap(".documents .row", path);
-						await page.waitForSelector(".doc-body .source");
+						await page.waitForSelector(path === "report.ts" ? CODE : ".doc-body .source");
 						await chatBack();
 						await look(name);
 						await tap("#docFull");

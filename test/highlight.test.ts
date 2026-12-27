@@ -106,6 +106,17 @@ test("each language colours its own code", () => {
 	assert.match(highlight(code.diff, Language.Diff)!, /hljs-addition.*\n.*hljs-deletion/);
 });
 
+test("spans without a colour are left out, and what is in them stays", () => {
+	const code = "function add(a: string, b = 1) {\n\treturn a.length + Math.max(b, `${b}`);\n}\n";
+	const html = highlight(code, Language.TypeScript)!;
+	assert.equal(textOf(html), code);
+	assert.match(html, /^<span class="hljs-keyword">function<\/span> <span class="hljs-title function_">add<\/span>\(<span class="hljs-attr">a<\/span>: <span class="hljs-built_in">string<\/span>, b = <span class="hljs-number">1<\/span>\) /);
+	assert.match(html, /a\.length \+/);
+	assert.equal(html.split("<span").length, html.split("</span>").length);
+	const css = readFileSync(new URL("../web/src/app.css", import.meta.url), "utf8");
+	for (const name of ["property", "params", "function", "operator", "punctuation"]) assert.ok(!css.includes(`.hljs-${name}`), `${name} has a colour, so highlight.ts must keep it`);
+});
+
 test("Windows line ends and empty code keep their characters", () => {
 	const code = "// a\r\nconst b = `c\r\nd`;\r\n";
 	for (const language of Object.values(Language)) {

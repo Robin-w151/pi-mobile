@@ -97,7 +97,7 @@ node test/ui/shots.mjs --only app,split --width 390
 | T11 | Regression | Open a Markdown document: Contents, Cite, full width, `doc delete` | All as before | |
 | T12 | Regression | Look at messages with code, diffs and tool output in the chat. Sort and search the session list. | All as before, without new colours | |
 | T13 | 07 | Look at the menu, the list, ⋯ with several tabs open, the tabs, and the empty file `notes/empty.txt` | They say Files everywhere, never Documents | |
-| T14 | 03 | Open a source file over 200 KB, e.g. the one from `doc source` | It is readable, and stays without colours | |
+| T14 | 03 | Open a source file over 150 KB, e.g. the one from `doc source` | It is readable, and stays without colours | |
 
 **T15 to T21 with a real pi and the iPhone**, on the released version, as in [epic 0002, story 09](../0002-svelte-ui/09-iphone-check.md). Not with `pi -e`: the first pi that runs serves the app, so the phone could get the installed, older one.
 

@@ -15,7 +15,7 @@ As a user reading a plan, I want its code examples coloured, so that they are as
 - The document shows at once, and the blocks get their colours when the worker has answered. All rules of story 03 apply: nothing moves, a selection stays, old answers are dropped.
 - A selection keeps only the blocks it touches from being coloured. The others don't wait.
 - Blocks keep their sideways scroll position and stay reachable by keyboard.
-- The limit of 200 KB (200,000 characters, as in story 03) applies to all blocks of a document together. Blocks beyond it stay plain.
+- The limit of 150 KB (150,000 characters, as in story 03) applies to all blocks of a document together. Blocks beyond it stay plain.
 
 ## Acceptance criteria
 - [ ] Given a document with blocks in `python`, `ts` and `sh`, when opened, then all three are coloured.

@@ -18,7 +18,8 @@
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
-// `doc code` has pi edit the source file it wrote (src/report.ts).
+// `doc code` has pi edit the source file it wrote (src/report.ts). `doc languages` has it write files in several languages,
+// one with an unknown ending, and two around the size up to which source code is coloured.
 // `doc long` has pi make it too long for the phone, `doc broken` puts a folder in its place, so it can't be read; `doc` repairs both.
 // `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
 // `doc more`: pi writes three more, one with the name of the first in another folder, and one with a long name.
@@ -142,6 +143,22 @@ const FILES: [id: string, path: string, content: string][] = [
 	["t8", "web/report.html", `\uFEFF<!doctype html>\n<html lang="en">\n\t<head>\n\t\t<title>Totals &amp; accounts</title>\n\t\t<script>document.title = "# title";</script>\n\t</head>\n\t<body>\n\t\t<h1>Totals</h1>\n\t</body>\n</html>\n`.replaceAll("\n", "\r\n")],
 	["t9m", "Makefile", "report: src/report.ts\n\tnode src/report.ts > web/report.html\n\n.PHONY: report\n"],
 	["t9e", "notes/empty.txt", ""],
+];
+
+/** Whether the report has pi's edit. `doc code` again takes it back. */
+let edited = false;
+/** Exactly 150,000 characters are coloured, one more isn't. */
+const LONG = REPORT.repeat(Math.ceil(150_001 / REPORT.length));
+/** For `doc languages`. */
+const LANGUAGES: [path: string, content: string][] = [
+	["src/app.ts", 'export const total: number = 1; // <b> & "c"\n'],
+	["src/app.py", "def total(lines):\n\treturn sum(lines)  # once\n"],
+	["web/App.svelte", '<script lang="ts">\n\tlet total = 1;\n</script>\n\n{#if total}<p class="total">{total}</p>{/if}\n'],
+	["config.toml", '# Totals\n[report]\nname = "monthly"\n'],
+	["Dockerfile", "FROM node:22\nRUN npm ci\n"],
+	["report.xyz", "const plain = 1;\n"],
+	["src/long.ts", LONG.slice(0, 150_000)],
+	["src/longer.ts", LONG.slice(0, 150_001)],
 ];
 
 const items: Item[] = [
@@ -888,10 +905,22 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	}
 	if (cmd === "doc code") {
 		const id = `t${Date.now()}`;
-		writeFileSync(join(docDir, "src/report.ts"), REPORT.replace("rounds once at the end.", "rounds once, at the very end."));
+		edited = !edited;
+		writeFileSync(join(docDir, "src/report.ts"), edited ? REPORT.replace("rounds once at the end.", "rounds once, at the very end.") : REPORT);
 		docEntries.push(...wrote(id, "edit", { path: "src/report.ts", edits: [] }, Date.now()));
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [fileStep(id, "edit", "src/report.ts")] } });
 		emit(api, { type: "item", item: { k: "tool", id, name: "edit", output: "", isError: false, truncated: false, ts: Date.now() } });
+	}
+	if (cmd === "doc languages") {
+		for (const [path, content] of LANGUAGES) {
+			const id = `t${Date.now()}`;
+			mkdirSync(join(docDir, path, ".."), { recursive: true });
+			writeFileSync(join(docDir, path), content);
+			docEntries.push(...wrote(id, "write", { path, content }, Date.now()));
+			emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [fileStep(id, "write", path)] } });
+			emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
+			await wait(5); // the next one's id
+		}
 	}
 	if (cmd === "doc two") {
 		const id = `t${Date.now()}`;
@@ -974,4 +1003,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc broken | doc two | doc more | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc broken | doc two | doc more | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

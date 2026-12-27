@@ -23,7 +23,7 @@ The time grows with the length of the text. Likely causes, to be measured first:
 The place that is found must stay on the same line as today.
 
 ## Acceptance criteria
-- [ ] Given 500 KB of plain source, 200 KB of coloured source, and 500 KB of Markdown with thousands of paragraphs, with the processor slowed down 4 times, then `placeOf` takes at most 50 ms at the start, middle and end.
+- [ ] Given 500 KB of plain source, 150 KB of coloured source, and 500 KB of Markdown with thousands of paragraphs, with the processor slowed down 4 times, then `placeOf` takes at most 50 ms at the start, middle and end.
 - [ ] Given the same files, then going to a tab, moving the divider and turning to the sheet still land on the same line.
 - [ ] Given the chat, or a Markdown document with lists, tables, images and code, then the place is on the same line as before, and `perf.mjs` reports no more time for `open` and `long`, within its limit of 10 %.
 

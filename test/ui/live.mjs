@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
+// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code and its colours, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -109,6 +109,17 @@ function helpers() {
 		subtitle: () => document.querySelector("#sheet .subtitle")?.textContent ?? null,
 		/** A row or button of the open sheet. */
 		inSheet: (words) => [...document.querySelectorAll("#sheetBody .row, #sheetBody .btn")].find((b) => b.textContent.includes(words)),
+		/** Characters `from` to `to` of an element's text, also in coloured code, where many elements share it. */
+		characters: (node, from, to) => {
+			const range = document.createRange();
+			const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+			for (let at = 0, text; (text = texts.nextNode()); at += text.length) {
+				if (from >= at && from < at + text.length) range.setStart(text, from - at);
+				if (to > at && to <= at + text.length) return range.setEnd(text, to - at), range;
+			}
+			throw new Error(`no characters ${from} to ${to}`);
+		},
+		select: (range) => (getSelection().removeAllRanges(), getSelection().addRange(range)),
 		/** What the open sheet says stopped being possible. */
 		gone: () => document.querySelector("#sheetBody .sheet-gone:not([hidden])")?.textContent ?? null,
 		/** Clicks: a tap can miss what is still sliding in. */
@@ -129,6 +140,42 @@ function network() {
 		init.signal?.addEventListener("abort", () => ctrl.abort());
 		const answer = fetch(url, { ...init, signal: ctrl.signal });
 		return streams.held && url.includes("rpc") ? new Promise((r) => streams.held.push(() => r(answer))) : answer;
+	};
+}
+
+/**
+ * For the pages, before they load: the highlighter's worker, whose answers wait in `held` while it is `holding`. It has five
+ * seconds for one, then the app gives up on it. It fails at what `failing` says.
+ */
+function highlighter() {
+	const Real = window.Worker;
+	const worker = (window.worker = { asked: [], held: [], holding: false, failing: null, failed: 0, lose: () => {} });
+	const fail = () => void worker.failed++;
+	window.Worker = class extends Real {
+		constructor(...a) {
+			if (worker.failing === "start") throw (fail(), new Error("no worker"));
+			super(...a);
+			worker.lose = () => this.onerror(new Event("error", { cancelable: true }));
+			this.lost = worker.failing === "load";
+			if (this.lost) setTimeout(() => (fail(), worker.lose()));
+		}
+		set onmessage(listener) {
+			super.onmessage = (e) => {
+				if (this.lost) return;
+				if (e.data.kind !== "answer") return listener(e);
+				if (worker.failing === "answer") return fail(), listener({ data: { ...e.data, html: undefined } });
+				worker.holding ? worker.held.push(() => listener(e)) : listener(e);
+			};
+		}
+		postMessage(request) {
+			worker.asked.push(request);
+			super.postMessage(request);
+		}
+	};
+	/** The code of the open document. */
+	window.code = {
+		pre: () => document.querySelector(".doc-body pre"),
+		coloured: () => !!document.querySelector(".doc-body pre [class^=hljs-]"),
 	};
 }
 
@@ -1867,9 +1914,9 @@ const scenarios = {
 				window.lineAtTop = () => pre().textContent.split("\n")[Math.floor((body().getBoundingClientRect().top + 2 - pre().getBoundingClientRect().top) / parseFloat(getComputedStyle(pre()).lineHeight))];
 				/** Selects from the start of the line with `from` to the end of `to`, and brings it into view. */
 				window.pickCode = (from, to) => {
-					const text = pre().firstChild;
-					const start = text.data.lastIndexOf("\n", text.data.indexOf(from)) + 1;
-					getSelection().setBaseAndExtent(text, start, text, text.data.indexOf(to, start) + to.length);
+					const text = pre().textContent;
+					const start = text.lastIndexOf("\n", text.indexOf(from)) + 1;
+					live.select(live.characters(pre(), start, text.indexOf(to, start) + to.length));
 					body().scrollTop += getSelection().getRangeAt(0).getBoundingClientRect().top - body().getBoundingClientRect().top - 100;
 				};
 			});
@@ -1883,7 +1930,7 @@ const scenarios = {
 					document.querySelector(".doc-more").click();
 					[...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes(w)).click();
 				}, words);
-			const look = () => page.evaluate(() => ({ lines: Math.round(pre().offsetHeight / parseFloat(getComputedStyle(pre()).lineHeight)), written: pre().textContent.trimEnd().split("\n").length, sideways: body().scrollWidth - body().clientWidth, page: document.documentElement.scrollWidth - innerWidth, own: pre().scrollWidth - pre().clientWidth, texts: pre().childNodes.length }));
+			const look = () => page.evaluate(() => ({ lines: Math.round(pre().offsetHeight / parseFloat(getComputedStyle(pre()).lineHeight)), written: pre().textContent.trimEnd().split("\n").length, sideways: body().scrollWidth - body().clientWidth, page: document.documentElement.scrollWidth - innerWidth, own: pre().scrollWidth - pre().clientWidth, blocks: pre().querySelectorAll(":not(span)").length }));
 
 			// In the sheet: the characters are the file's, also in the copy and the download, which keeps the name.
 			const files = { "src/report.ts": ["// The page may hold no <script> of", '.replaceAll("&", "&amp;")'], "notes/run.log": ["<script> & # title are plain characters here"], "web/report.html": ['<title>Totals &amp; accounts</title>', '<script>document.title = "# title";</script>'], Makefile: ["\tnode src/report.ts > web/report.html"] };
@@ -1900,7 +1947,7 @@ const scenarios = {
 				// Read without decoding, which would drop the byte order mark.
 				assert.ok(readFileSync(join(dir, path.split("/").at(-1))).equals(Buffer.from(file)), `${path}, saved under its name`);
 				const { lines, written, sideways, ...rest } = await look();
-				assert.deepEqual(rest, { page: 0, own: 0, texts: 1 }, path);
+				assert.deepEqual(rest, { page: 0, own: 0, blocks: 0 }, path);
 				if (path === "notes/run.log") assert.ok(lines > written && sideways === 0, `the log wraps: ${lines} lines of ${written}`);
 				else assert.equal(lines, written, `${path}: no line wraps`);
 				if (path === "src/report.ts") {
@@ -1921,8 +1968,7 @@ const scenarios = {
 			});
 			assert.equal(at[2], 300);
 			await page.evaluate(() => {
-				const text = pre().firstChild;
-				getSelection().setBaseAndExtent(text, 500, text, 540);
+				live.select(live.characters(pre(), 500, 540));
 				window.selected = String(getSelection());
 			});
 			say("doc code");
@@ -1980,6 +2026,215 @@ const scenarios = {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	},
+
+	/** Source code gets its colours later than its text. Nothing moves then, what you selected stays, and colours never land on another text. */
+	async documentColours({ page, say, open: openSession, errors }) {
+		await page.evaluateOnNewDocument(highlighter);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.view && !window.PiMobile.S.view.loading);
+		await openSession("f-api");
+		say("doc languages");
+		await page.waitForFunction(() => document.querySelector('[aria-label="Open src/longer.ts"]'));
+
+		const open = async (path) => {
+			await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+			await page.waitForFunction((name) => (document.querySelector("#docTab")?.textContent ?? live.title()) === name && document.querySelector(".doc-body pre"), {}, path.split("/").at(-1));
+		};
+		const close = async () => {
+			await page.evaluate(() => {
+				for (let button; (button = document.querySelector(".doc-head [aria-label^=Close]")); ) button.click();
+				document.querySelector(".sheet-close")?.click();
+			});
+			await page.waitForFunction(() => !document.querySelector(".doc-body"));
+		};
+		/** Waits for an answer of the worker that is held. */
+		const answered = () => page.waitForFunction(() => worker.held.length === 1);
+		const release = () => page.evaluate(() => worker.held.shift()());
+		const coloured = () => page.waitForFunction(() => code.coloured());
+		const text = () => page.evaluate(() => code.pre().textContent);
+		/** Where the view, the text and one of its characters are, and what has the focus. From the view's corner, as the sheet still slides in. */
+		const place = () => page.evaluate(() => {
+			const [body, pre] = [document.querySelector(".doc-body"), code.pre()];
+			const from = body.getBoundingClientRect();
+			const boxes = [pre.getBoundingClientRect(), live.characters(pre, 900, 901).getBoundingClientRect()].map(({ x, y, width, height }) => [x - from.x, y - from.y, width, height]);
+			return { at: [body.scrollTop, body.scrollLeft], boxes, size: [body.scrollWidth, body.scrollHeight], focus: document.activeElement === body, text: pre.textContent };
+		});
+
+		// By name. The text that is read aloud is the same, before and after.
+		await page.evaluate(() => (worker.holding = true));
+		for (const [path, cls] of [["src/app.ts", "keyword"], ["src/app.py", "keyword"], ["web/App.svelte", "tag"], ["config.toml", "section"], ["Dockerfile", "keyword"]]) {
+			await open(path);
+			await answered();
+			const read = () => page.evaluate(() => [code.coloured(), code.pre().textContent, code.pre().innerText]);
+			const aloud = async () => JSON.stringify((await page.accessibility.snapshot({ root: await page.$(".doc-body"), interestingOnly: false })), (key, value) => (["elementHandle", "loaderId", "backendNodeId"].includes(key) ? undefined : value)).match(/"role":"StaticText","name":"((?:[^"\\]|\\.)*)"/g).map((n) => JSON.parse(`{${n}}`).name).join("");
+			const [before, spoken] = [await read(), await aloud()];
+			assert.equal(before[0], false, `${path} is there before its colours`);
+			await release();
+			await coloured();
+			assert.deepEqual(await read(), [true, before[1], before[2]], path);
+			assert.equal(await aloud(), spoken, path);
+			assert.ok(spoken.length > 10);
+			assert.ok(await page.$(`.doc-body pre .hljs-${cls}`), `${path}: ${cls}`);
+			await close();
+		}
+		await page.evaluate(() => (worker.holding = false));
+
+		// An unknown ending, plain text and more than 150,000 characters: the worker isn't asked. Exactly that many are coloured.
+		await page.evaluate(() => (worker.asked = []));
+		for (const path of ["report.xyz", "notes/run.log", "src/longer.ts"]) {
+			await open(path);
+			await sleep(100);
+			assert.deepEqual(await page.evaluate(() => [worker.asked.length, code.coloured(), document.querySelector(".doc-note").hidden]), [0, false, true], path);
+			if (path === "src/longer.ts") assert.equal((await text()).length, 150_001);
+			await close();
+		}
+		await open("src/long.ts");
+		await coloured();
+		assert.equal((await text()).length, 150_000);
+		await close();
+
+		for (const wide of [false, true]) {
+			const where = wide ? "beside the chat" : "in the sheet";
+			await page.evaluate(() => (worker.holding = false));
+			if (wide) {
+				await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+				await settled(page);
+			}
+			// Scrolled both ways, and to the very end of both.
+			for (const end of [false, true]) {
+				await page.evaluate(() => (worker.holding = true));
+				await open("src/report.ts");
+				await page.evaluate((e) => {
+					const body = document.querySelector(".doc-body");
+					body.focus();
+					body.scrollTo(e ? 99_999 : 301, e ? 99_999 : 405);
+				}, end);
+				await settled(page);
+				await answered();
+				const before = await place();
+				assert.ok(before.at.every((n) => n > 0) && before.focus, where);
+				assert.equal(await page.evaluate(() => code.coloured()), false);
+				await release();
+				await coloured();
+				await settled(page);
+				// Each element's width is rounded to 1/64 of a pixel, so in a long line that adds up to a part of one.
+				const after = await place();
+				const by = [after, before].map((p) => [...p.at, ...p.boxes.flat(), ...p.size]).reduce((a, b) => Math.max(...a.map((n, i) => Math.abs(n - b[i]))));
+				assert.ok(by < 0.5, `nothing moves ${where}, end: ${end}: ${by} px`);
+				assert.deepEqual([after.focus, after.text === before.text], [true, true]);
+				await close();
+			}
+
+			// With text selected the colours wait. Cite stays.
+			await open("src/report.ts");
+			await page.evaluate(() => live.select(live.characters(code.pre(), 60, 95)));
+			await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+			await answered();
+			const selected = await page.evaluate(() => String(getSelection()));
+			assert.equal(selected.length, 35);
+			await release();
+			await sleep(150);
+			const still = () => page.evaluate(() => [String(getSelection()), !document.querySelector(".doc-read .cite-btn").hidden, code.coloured()]);
+			assert.deepEqual(await still(), [selected, true, false], `selected ${where}`);
+			await page.evaluate(() => getSelection().removeAllRanges());
+			await coloured();
+			// They are kept: selecting now changes nothing.
+			await page.evaluate(() => live.select(live.characters(code.pre(), 60, 95)));
+			await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+			assert.deepEqual(await still(), [selected, true, true]);
+			await page.evaluate(() => getSelection().removeAllRanges());
+			await close();
+
+			// pi changes the file while the worker is busy: what it says about the old text is dropped.
+			await open("src/report.ts");
+			await answered();
+			const old = await text();
+			say("doc code");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			await page.evaluate(() => document.querySelector(".doc-fresh").click());
+			await page.waitForFunction((t) => code.pre().textContent !== t, {}, old);
+			await release();
+			await answered(); // about the new one
+			await settled(page);
+			assert.equal(await page.evaluate(() => code.coloured()), false, `no colours of the old text ${where}`);
+			const latest = await text();
+			await release();
+			await coloured();
+			assert.equal(await text(), latest);
+			// Changed when it has its colours: plain, then coloured.
+			await page.evaluate(() => (worker.holding = false));
+			await close();
+
+			// Closed before the answer.
+			await page.evaluate(() => (worker.holding = true));
+			await open("src/report.ts");
+			await answered();
+			await close();
+			await release();
+			await settled(page);
+		}
+
+		// By mouse: the colours that come while a selection starts wait for its end.
+		await open("src/report.ts");
+		await answered();
+		const box = await page.evaluate(() => {
+			const { left, top, height } = live.characters(code.pre(), 10, 11).getBoundingClientRect();
+			return [left, top + height / 2];
+		});
+		await page.mouse.move(...box);
+		await page.mouse.down();
+		await release();
+		await settled(page);
+		assert.equal(await page.evaluate(() => code.coloured()), false, "pressed");
+		await page.mouse.move(box[0] + 120, box[1], { steps: 4 });
+		await page.mouse.up();
+		await settled(page);
+		const dragged = await page.evaluate(() => [String(getSelection()), code.coloured()]);
+		assert.ok(dragged[0].length > 5 && (await text()).slice(9, 60).includes(dragged[0]) && !dragged[1], `dragged: ${dragged}`);
+		await page.mouse.click(box[0], box[1] + 200);
+		await coloured();
+		await close();
+
+		// Two tabs, one left before its answer: each has its own text and colours, and keeps them.
+		await open("src/app.py");
+		await answered();
+		await open("src/app.ts");
+		await release(); // of the first
+		await answered();
+		await settled(page);
+		assert.deepEqual([await page.evaluate(() => code.coloured()), (await text()).includes("export const")], [false, true], "not the other tab's");
+		await page.evaluate(() => (worker.holding = false));
+		await release();
+		await coloured();
+		const tab = (name) => page.evaluate((n) => [...document.querySelectorAll(".doc-tab")].find((t) => t.textContent === n).click(), name);
+		await tab("app.py");
+		await coloured();
+		assert.ok((await text()).startsWith("def total"));
+		await page.evaluate(() => (worker.asked = []));
+		for (const [name, start] of [["app.ts", "export const"], ["app.py", "def total"]]) {
+			await tab(name);
+			assert.deepEqual(await page.evaluate((s) => [code.coloured(), code.pre().textContent.startsWith(s)], start), [true, true], `${name}: at once`);
+		}
+		await settled(page);
+		assert.equal(await page.evaluate(() => worker.asked.length), 0, "without asking again");
+		await close();
+
+		// The worker fails while it loads, can't start, or has no answer: the text stays, and nothing is said. The next file is coloured.
+		for (const [i, failing] of ["load", "start", "answer"].entries()) {
+			await page.evaluate((f) => (worker.failing = f), failing);
+			if (i < 2) await page.evaluate(() => worker.lose());
+			await open("src/report.ts");
+			await page.waitForFunction((n) => worker.failed === n, {}, i + 1);
+			await settled(page);
+			assert.deepEqual(await page.evaluate(() => [code.coloured(), code.pre().textContent.length > 2000, document.querySelector(".doc-note").hidden, live.toasts().filter((t) => !/finished|report\.ts/.test(t))]), [false, true, true, []], failing);
+			await close();
+			await page.evaluate(() => (worker.failing = null));
+			await open("src/app.ts");
+			await coloured();
+			await close();
+		}
+		assert.deepEqual(errors, []);
 	},
 
 	/** A document beside the chat, on a wide window: the chat stays usable, and what becomes of the document meanwhile. */

@@ -48,5 +48,19 @@ export function highlight(code: string, language: Language): string | undefined 
 	const { value, errorRaised } = hljs.highlight(code, { language, ignoreIllegals: true });
 	if (errorRaised) return undefined;
 	// The browser reads \r\n in HTML as \n, and the text would no longer be the file's.
-	return value.replaceAll("\r", "&#13;");
+	return withoutPlain(value).replaceAll("\r", "&#13;");
+}
+
+/** What highlight.js marks most often of all that app.css has no colour for. */
+const PLAIN = /class="hljs-(property|params|function|operator|punctuation)[" ]/;
+
+/** Leaves out the spans without a colour: with fewer elements the page draws a long file faster. */
+function withoutPlain(html: string): string {
+	const left: boolean[] = [];
+	return html.replace(/<span [^>]*>|<\/span>/g, (tag) => {
+		if (tag === "</span>") return left.pop() ? "" : tag;
+		const plain = PLAIN.test(tag);
+		left.push(plain);
+		return plain ? "" : tag;
+	});
 }
