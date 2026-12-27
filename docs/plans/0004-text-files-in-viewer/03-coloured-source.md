@@ -15,7 +15,7 @@ As a user reading code on my phone, I want it coloured as in my editor, so that 
 - **Text you have selected stays selected:** while the selection touches the text, the colours wait until it is gone.
 - **Only the newest answer counts.** An answer for an older text, a tab that was left or a closed document is dropped.
 - **Show latest** shows the new text plain, then coloured. Going back to a tab whose text hasn't changed shows its colours at once, without asking again.
-- **Files over 200 KB stay plain.** Measure the time to draw coloured text with the processor slowed down 4 times. It should stay under about 400 ms at the limit; change the limit if needed, and update the epic.
+- **Files over 200 KB stay plain,** as the user decided, and the worker isn't asked. Nothing in the view says so. Check that a file just under the limit is drawn with its colours in about 400 ms or less with the processor slowed down 4 times. If it takes longer, ask the user before lowering the limit.
 - Cite, Copy and Download give the plain text, exactly as before.
 
 ## Acceptance criteria
@@ -26,7 +26,7 @@ As a user reading code on my phone, I want it coloured as in my editor, so that 
 - [ ] Given two tabs, when switching before the first answer, then each shows its own text and colours.
 - [ ] Given pi changes the file while the worker is busy, then no colours of an old text appear on a new one.
 - [ ] Given the worker fails, then the file is readable, and there is no message.
-- [ ] Given a 500 KB source file, then it opens plain.
+- [ ] Given a source file over 200 KB, then it opens and stays plain, and the worker gets no request. Given one just under it, then it is coloured.
 - [ ] The accessible text is the same with and without colours, and axe finds nothing in light and dark.
 
 ## Technical notes

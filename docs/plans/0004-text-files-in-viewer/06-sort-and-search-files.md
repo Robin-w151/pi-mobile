@@ -1,4 +1,4 @@
-# 06: Sort and search the documents
+# 06: Sort and search the files
 
 **Epic:** [0004 Text files and coloured code in the document viewer](README.md)
 **Owner:** Claude
@@ -10,7 +10,7 @@
 As a user looking for one of the files pi changed, I want to sort and search the list as I do with my sessions, so that I find a plan among many source files.
 
 ## Description
-**Documents** gets the same controls as the session list, in the same place and with the same look: the sort, and under it a search field.
+The list of files (**Documents**, renamed in story 07) gets the same controls as the session list, in the same place and with the same look: the sort, and under it a search field.
 
 **Sort**
 
@@ -27,7 +27,7 @@ As a user looking for one of the files pi changed, I want to sort and search the
 - The field shows from 5 files, or while it has words in it.
 - Every word typed must be in the file's name or folder, case ignored. The two count as one path, so `plans/round` finds `docs/plans/rounding.md`, and `.md` finds the Markdown files.
 - It filters while you type, and works together with every sort.
-- When nothing matches: "No document matches “…”."
+- When nothing matches: "No file matches “…”."
 - The search is not remembered. It is empty when the list opens again.
 - Escape with words in the field clears them, and only then closes the sheet.
 
@@ -48,7 +48,7 @@ As a user looking for one of the files pi changed, I want to sort and search the
 - [ ] Given a search, when pi changes a matching file, then the search and the focus stay, and the list updates.
 - [ ] Given the session leaves, then the listed files stay, can't be opened, and can still be sorted and searched.
 - [ ] Given 250 source files changed after a plan, then the plan is still in the list.
-- [ ] Given a screen reader, then sort and search have names, and it says how many documents a search found.
+- [ ] Given a screen reader, then sort and search have names, and it says how many files a search found.
 - [ ] At 320 px with 200 files, also with the keyboard open, the controls stay on screen and nothing is cut off.
 - [ ] The session list looks and works as before.
 

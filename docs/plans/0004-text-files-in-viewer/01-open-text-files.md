@@ -27,7 +27,7 @@ As a user away from my computer, I want to open any text file pi wrote or edited
 - **Contents** shows only for Markdown, as other files have no headings.
 - Cite, Copy, tabs, "Updated · Show latest", deleted files and "Only the start" work as for Markdown.
 - **Download** keeps the file's name. Only Markdown is saved as `text/markdown`; the rest as `application/octet-stream`, so that a browser doesn't add an ending.
-- An empty file says "This document is empty."
+- An empty file says so, as today.
 - Text shown must be exactly the file's text, apart from line ends (`\r\n` becomes `\n`) and a byte order mark, which is dropped.
 - The empty list says "Files pi writes in this session appear here."
 
