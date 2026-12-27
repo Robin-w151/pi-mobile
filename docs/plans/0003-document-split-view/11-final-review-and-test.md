@@ -2,7 +2,7 @@
 
 **Epic:** [0003 Documents beside the chat on large screens](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** In progress
 **Depends on:** 09, 10
 **Size:** M — one feature, but on several window sizes, with mouse, touch and keyboard, plus a check of the phone
 
@@ -40,7 +40,7 @@ Paths are in `web/src/lib/`, unless they start with another folder of the repo.
 | 07 Full width | `documents/pane/`, `documents/documents.svelte.ts`, `documents/Document.svelte`, `transcript/scroll/scroll.svelte.ts`, `connection/connection.svelte.ts` | Questions are never hidden, the chat's place while it is hidden (`hide`, `show`) |
 | 08 Keyboard step | `test/ui/shots.mjs` | No check got looser |
 | 09 Chat's place | `transcript/scroll/scroll.svelte.ts` | A place noted earlier never pulls the view back while pi writes |
-| 10 Down arrow | `web/src/app.css` | Little room: landscape, keyboard up |
+| 10 Down arrow | `web/src/app.css`, `transcript/scroll/scroll.svelte.ts`, `composer/Composer.svelte` | Little room: landscape, keyboard up |
 | All | `.github/workflows/ci.yml`, `test/ui/`, `docs/`, `.changeset/` | Actions are still pinned to commits, the changesets read well |
 
 #### 2. Set up a test environment
@@ -67,7 +67,7 @@ node test/ui/shots.mjs --only split --width 390
 
 **Expected:** all succeed. Look at the images in `shots/`, in light and dark.
 
-What can't be tested well by hand is covered by scenarios in `live.mjs`: `splitSwitching` (a late answer), `splitChat` (the chat's place), `documentTabs` (closing while loading), `divider` (a cancelled drag, broken storage), `dividerSpeed`, `rotate` (the keyboard's height, many changes in a row), `citingDocuments` (the button's position), `fullWidth` (a question answered elsewhere). Check that each is in the list of passed scenarios.
+What can't be tested well by hand is covered by scenarios in `live.mjs`: `splitSwitching` (a late answer), `splitChat` (the chat's place), `documentTabs` (closing while loading), `divider` (a cancelled drag, broken storage), `dividerSpeed`, `rotate` (the keyboard's height, many changes in a row), `citingDocuments` (the button's position), `fullWidth` (a question answered elsewhere), `resizing` (the chat's place, also while pi writes), `arrows` (the down arrow with little room). Check that each is in the list of passed scenarios.
 
 #### 4. Manual test cases
 **T1 to T23 on the computer, with the scripted hub:** run `npm run ui`, and open the link it prints in Chrome. Make the window at least 1280 px wide. Commands such as `doc` are typed into the terminal where it runs. If documents or steps are missing, stop it with Ctrl+C, start it again and open the new link.
@@ -129,7 +129,7 @@ What can't be tested well by hand is covered by scenarios in `live.mjs`: `splitS
 | T25 | G8, regression | iPhone: open a document, use Contents, ⋯ and **All documents**, close it | As before | |
 | T26 | G4, 06 | iPhone: select text in a document, choose **Cite** | The sheet closes, the quote is in the message, the keyboard comes up | |
 | T27 | G8, regression | iPhone: read a chat, use the arrows, cite from the chat, answer a question | As before | |
-| T28 | G8, 10 | iPhone: scroll up in a chat, and have pi ask something | The down arrow is above the question, not over it | |
+| T28 | G8, 10 | iPhone: scroll up in a chat, and tap the message box so that the keyboard comes up. Then have pi ask something, with the keyboard up and without. | The down arrow is above the message box, then above the question, never over it. If there is no room for it, it hides. | |
 | T29 | G7, 09 | iPhone: in the middle of a long answer, turn the phone and turn it back (without its rotation lock) | You read the same text each time | |
 
 **Rollback:** if the new version is unusable, repeat steps 2 to 5 with the version from the prerequisites.
