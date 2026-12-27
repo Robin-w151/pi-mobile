@@ -29,7 +29,7 @@ As a user away from my computer, I want to open any text file pi wrote or edited
 - **Download** keeps the file's name. Only Markdown is saved as `text/markdown`; the rest as `application/octet-stream`, so that a browser doesn't add an ending.
 - An empty file says so, as today.
 - Text shown must be exactly the file's text, apart from line ends (`\r\n` becomes `\n`) and a byte order mark, which is dropped.
-- The empty list says "Files pi writes in this session appear here."
+- The empty list says "Files pi writes in this session appear here." The line under **Documents** in the menu says "Text files pi wrote in this session".
 
 ## Acceptance criteria
 - [ ] Given pi wrote `src/app.ts`, when its step is done, then the step has **Open**, and the file is in **Documents**.
@@ -42,7 +42,7 @@ As a user away from my computer, I want to open any text file pi wrote or edited
 - [ ] Given selected code, when choosing **Cite**, then the quote has the file's path and keeps the indentation.
 - [ ] Given `Makefile` or `app.ts`, when downloading, then Chrome saves it under that name.
 - [ ] Given a request with a path instead of a tool call's ID, then it is refused as today.
-- [ ] Markdown documents look and behave as before, shown by unchanged screenshots.
+- [ ] Markdown documents look and behave as before: pictures of an open one are unchanged. Pictures of the chat and the list differ only by the added files and the menu's new line.
 - [ ] `node test/ui/perf.mjs <before> <after>` reports at most 10 % more for `open` and for `long`.
 
 ## Technical notes
@@ -56,7 +56,7 @@ As a user away from my computer, I want to open any text file pi wrote or edited
 - CSS in `web/src/app.css` next to `.doc-body`, and the rules for `.workspace.full`. Use only tokens and the two radii.
 - `Actions.svelte` calls `downloadText`, which already takes a type.
 - `test/documents.test.ts` expects that `a.ts` is left out: change that on purpose.
-- `test/ui/fixture.ts`: add source files to `docEntries` and to steps, among them a long line, a text file, a file without an ending and an HTML file. Its steps carry `docs` by hand. `shots.mjs` checks the exact list of Open buttons and rows (step `documents`), and `live.mjs` counts `.tool-open`.
+- `test/ui/fixture.ts`: add files to `docEntries` and to steps: `src/report.ts` with a line of 300 characters, `notes/run.log` with such a line, `web/report.html`, `Makefile` and an empty `notes/empty.txt`. The final test names them. Its steps carry `docs` by hand. `shots.mjs` checks the exact list of Open buttons and rows (step `documents`), and `live.mjs` counts `.tool-open`.
 
 ## Testing
 - **Unit:** `test/documents.test.ts` (which files, binary endings, a refused binary without an ending), a new `test/document-kind.test.ts`, and the document test in `test/extension.test.ts` with a source file.

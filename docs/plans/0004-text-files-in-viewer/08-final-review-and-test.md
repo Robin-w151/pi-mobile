@@ -34,7 +34,7 @@ Paths are in `web/src/lib/`, unless they start with another folder of the repo.
 | 01 Text files | `src/documents.ts`, `documents/kind.ts`, `documents/Source.svelte`, `documents/reader.svelte.ts` | The phone still names only a tool call, never a path |
 | 02 Highlighter | `shared/highlight/`, `web/static/highlight.LICENSE`, `package.json`, `web/src/app.css` | Escaping and its test, the time limit, the content security policy is unchanged |
 | 03 Coloured source | `documents/Source.svelte`, `documents/reader.svelte.ts` | Answers that come late, `{@html}` only with the highlighter's answer |
-| 04 Long files | `shared/place.ts` | The chat uses it too |
+| 04 Long files | `shared/place.ts` | The chat uses it too, tables and lists still find the right line |
 | 05 Markdown code | `shared/markdown/md.ts` | The language is escaped, `chat()` is unchanged |
 | 06 Sort and search | `documents/Documents.svelte`, `documents/sorting.ts`, `shared/sheet/`, `src/documents.ts` | The search field is shared with the session list, the two limits of the list |
 | 07 Rename | `documents/`, `menu/Menu.svelte`, `src/documents.ts` | Only words changed: requests, features and stored settings keep their names |
@@ -64,24 +64,39 @@ node test/ui/shots.mjs --only app,split --width 390
 
 **Expected:** all succeed. Look at the pictures of documents in `shots/`, in light and dark.
 
+**Covered by tests, not by hand.** Check that each is in the list of passed tests. TODO: confirm, Claude adds the names of the scenarios and tests after story 07.
+
+| Story | What | Where |
+|---|---|---|
+| 01 | Binary content is refused, also without an ending; a path instead of an ID is refused | `npm test` |
+| 01 | The step's button and the time to load long sessions | `perf.mjs`, result in story 01 |
+| 02 | Escaping in every language, the time limits, a worker that fails and is started again, unknown languages, what is packed | `npm test` |
+| 02 | The worker is in the offline copy | `sw.mjs` |
+| 02, 03 | Contrast of the colours | `shots.mjs` (axe) |
+| 03, 05 | A change on disk while colours load, a selection while they arrive, answers for a tab that was left | `live.mjs` |
+| 04 | `placeOf` within 50 ms, in source and Markdown | `live.mjs` |
+| 05 | A hostile language name after the fence, `chat()` unchanged | `npm test` |
+| 06 | The limits of 200, when sort and search show, the session leaves, the focus | `npm test`, `live.mjs` |
+| 07 | An older pi: its list, its error; the divider's position | `npm test`, `live.mjs` |
+
 #### 4. Manual test cases
 **T1 to T14 on the computer, with the scripted hub:** run `npm run ui`, and open the link it prints in Chrome, at least 1280 px wide. Commands such as `doc` are typed into the terminal where it runs.
 
 | # | Covers | Steps | Expected | Result |
 |---|---|---|---|---|
-| T1 | G1, G2, happy path | In the session "api", choose **Open** on a step that wrote a source file. Scroll, select a few lines, choose **Cite** and send. | The file is beside the chat and coloured. The message names the file and keeps the indentation. | |
-| T2 | 01 | Open a file with long lines, and scroll sideways with the mouse, also in **Full width** | The horizontal scroll bar can be reached without going to the end of the file | |
-| T3 | 01 | Open a text file and an HTML file | The text wraps. The HTML file shows its source. | |
+| T1 | G1, G2, happy path | In the session "api", choose **Open** on the step that wrote `src/report.ts`. Scroll, select a few lines, choose **Cite** and send. | The file is beside the chat and coloured. The message names the file and keeps the indentation. | |
+| T2 | 01 | Open `src/report.ts`, and scroll sideways with the mouse, also in **Full width** | The horizontal scroll bar can be reached without going to the end of the file | |
+| T3 | 01 | Open `notes/run.log` and `web/report.html` | The log wraps. The HTML file shows its source. | |
 | T4 | G2, 03 | Switch the system between light and dark with a source file open | The colours are easy to read in both | |
 | T5 | G4, 03 | Open three files, scroll in each, change between them and move the divider | Each keeps its place and its colours | |
 | T6 | G3, 05 | Open `rounding.md`. Then type `doc` and choose **Show latest**. | The Python block is coloured both times, and the text doesn't jump | |
-| T7 | G4, 04 | Type `doc source`, open the long source file it writes, and scroll fast. In Chrome's developer tools, set the processor to 4x slowdown, and do it again. | Scrolling stays smooth | |
+| T7 | G4, 04 | Type `doc source`, open the long source file it writes, and scroll fast. Do the same with `rounding.md` after typing `doc long`. In Chrome's developer tools, set the processor to 4x slowdown, and do both again. | Scrolling stays smooth | |
 | T8 | G5, 06 | Open **⋯ → Files**, and choose **Name**, then **Type**. Search for a part of a folder, then for something that doesn't exist, and press Escape. Reload and open the list again. | Sorted by name, then in sections with Markdown first. The search shows only what matches, and Escape brings all back. After the reload, Type is still chosen and the search is empty. | |
-| T9 | 01 | In a source file, choose **⋯ → Download file** and **Copy to clipboard** | The file has its own name, and the text is complete | |
-| T10 | G4, 03 | In Chrome's developer tools under Network, block requests to `*/workers/*`. Turn off the service worker under Application, and reload. Open a source file. | It is readable without colours, and nothing complains | |
+| T9 | 01 | In `Makefile`, choose **⋯ → Download file** and **Copy to clipboard** | The file has its own name, and the text is complete | |
+| T10 | G4, 03 | In Chrome's developer tools under Network, block requests to `*/workers/*`. Select **Bypass for network** under **Application → Service workers**, and reload. Open a source file. | It is readable without colours, and nothing complains | |
 | T11 | Regression | Open a Markdown document: Contents, Cite, full width, `doc delete` | All as before | |
 | T12 | Regression | Look at messages with code, diffs and tool output in the chat. Sort and search the session list. | All as before, without new colours | |
-| T13 | 07 | Look at the menu, the list, ⋯ with several tabs open, an empty file and the tabs | They say Files everywhere, never Documents | |
+| T13 | 07 | Look at the menu, the list, ⋯ with several tabs open, the tabs, and the empty file `notes/empty.txt` | They say Files everywhere, never Documents | |
 | T14 | 03 | Open a source file over 200 KB, e.g. the one from `doc source` | It is readable, and stays without colours | |
 
 **T15 to T21 with a real pi and the iPhone**, on the released version, as in [epic 0002, story 09](../0002-svelte-ui/09-iphone-check.md). Not with `pi -e`: the first pi that runs serves the app, so the phone could get the installed, older one.
@@ -101,7 +116,7 @@ node test/ui/shots.mjs --only app,split --width 390
 |---|---|---|---|---|
 | T15 | G1, G2 | Ask pi to write a small TypeScript, a Python and a Svelte file. Open each on the iPhone. | Coloured, and easy to read | |
 | T16 | 01 | Scroll a file with long lines sideways and up and down | It follows your finger, and the page behind doesn't move | |
-| T17 | G4, 04 | Ask pi to edit one line of a large source file (more than 5000 lines), then open and scroll it | Smooth, and your place stays after turning the phone | |
+| T17 | G4, 04 | Ask pi to edit one line of a large source file (more than 5000 lines), then open and scroll it | Smooth, and your place stays after turning the phone. Over 200 KB, it has no colours. | |
 | T18 | 03 | Select code right after opening a file, and choose **Cite** | The selection stays, and the quote is in your message | |
 | T19 | 01 | Download a `.ts` file and a `Makefile` | They keep their names in the iPhone's own Files app | |
 | T20 | G6 | Ask pi to read a file it never wrote, and one to write a PNG | Neither has **Open** or is in **Files** | |

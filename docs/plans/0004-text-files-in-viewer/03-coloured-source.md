@@ -15,7 +15,7 @@ As a user reading code on my phone, I want it coloured as in my editor, so that 
 - **Text you have selected stays selected:** while the selection touches the text, the colours wait until it is gone.
 - **Only the newest answer counts.** An answer for an older text, a tab that was left or a closed document is dropped.
 - **Show latest** shows the new text plain, then coloured. Going back to a tab whose text hasn't changed shows its colours at once, without asking again.
-- **Files over 200 KB stay plain,** as the user decided, and the worker isn't asked. Nothing in the view says so. Check that a file just under the limit is drawn with its colours in about 400 ms or less with the processor slowed down 4 times. If it takes longer, ask the user before lowering the limit.
+- **Files over 200 KB stay plain,** as the user decided: more than 200,000 characters (`text.length`), and the worker isn't asked. Nothing in the view says so. Check that a file just under the limit is drawn with its colours in about 400 ms or less with the processor slowed down 4 times. If it takes longer, ask the user before lowering the limit.
 - Cite, Copy and Download give the plain text, exactly as before.
 
 ## Acceptance criteria
@@ -34,13 +34,13 @@ As a user reading code on my phone, I want it coloured as in my editor, so that 
 - Keep the coloured HTML with the `Reader`, together with the text it belongs to, as it lives as long as the tab.
 - `Reader` keeps the place as a character count in a block, so it stays true when spans replace the text. `showLatest` and `leave` need no change.
 - `CiteDocument.svelte` observes the children of the body. If the `<pre>` stays and only what is in it changes, that keeps working.
-- To see the waiting state in a test, let the highlighter wait through a hook in `web/src/lib/shared/testing.ts`.
+- To test waiting and failing, `live.mjs` replaces `window.Worker` before the page loads, with one that delays its answers or fails. The app needs no hook, and `web/src/lib/shared/testing.ts` stays as it is.
 
 ## Testing
 - **`live.mjs`:** a scenario for place, selection, changing tabs, a change on disk and a failing worker, in pane and sheet.
 - **Shots:** coloured source in light and dark at 390 px, and in `split`. Wait for the colours before the picture is taken, or it differs from run to run.
 - **Unit:** what decides whether an answer still counts, if it is a function of its own.
-- `docs/ui.md` §4, `README.md`. A minor changeset.
+- `docs/ui.md` §4, `README.md`, and in `AGENTS.md`, Testing, what the new scenario checks. A minor changeset.
 
 ## Out of scope
 - Code blocks in Markdown (story 05), and the speed of scrolling (story 04).

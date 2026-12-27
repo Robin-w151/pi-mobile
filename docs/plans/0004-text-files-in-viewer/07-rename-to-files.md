@@ -14,7 +14,7 @@ Everything a user reads or hears says "file" instead of "document". New texts fr
 
 | Where | Now | New |
 |---|---|---|
-| Menu | Documents · Markdown files pi wrote in this session | Files · Text files pi wrote in this session |
+| Menu | Documents | Files (the line under it is right since story 01) |
 | The list's title | Documents | Files |
 | The list while loading | Loading documents… | Loading files… |
 | ⋯ | All documents, Close all documents | All files, Close all files |

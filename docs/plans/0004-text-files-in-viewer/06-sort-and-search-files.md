@@ -24,7 +24,8 @@ The list of files (**Documents**, renamed in story 07) gets the same controls as
 - The sort shows from 2 files, and is remembered on this device for all sessions.
 
 **Search**
-- The field shows from 5 files, or while it has words in it.
+- The field says "Search files".
+- It shows from 5 files, or while it has words in it.
 - Every word typed must be in the file's name or folder, case ignored. The two count as one path, so `plans/round` finds `docs/plans/rounding.md`, and `.md` finds the Markdown files.
 - It filters while you type, and works together with every sort.
 - When nothing matches: "No file matches “…”."
