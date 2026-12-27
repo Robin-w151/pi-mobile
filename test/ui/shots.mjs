@@ -15,7 +15,7 @@
 // the computer),
 // picker (the voice picker from the menu and voice mode),
 // split (a document beside the chat at 1280 × 800 and 1000 × 700, whatever --width says: a question, reconnecting, a
-// long table, tabs, one that can't be read),
+// long table, tabs, the divider, one that can't be read),
 // machines (a second computer offered, added, listed, offline and back), scan (Add a computer's QR scan
 // sheet: a live camera reading a code that isn't pi's, through BarcodeDetector and through the vendored
 // jsQR, then camera access off and no camera), pairing (an unpaired Home Screen app beside a paired
@@ -1540,6 +1540,42 @@ async function session(theme, width, flow) {
 					await tap(".doc-more");
 					await tap("#docActions .row", "Close all documents");
 					if (await page.$("#docPane")) throw new Error("documents are still open");
+				});
+				await step("divider", async () => {
+					await say("doc table");
+					await openLast();
+					await page.waitForFunction(() => document.querySelectorAll(".doc-body tr").length > 40);
+					await say("ask");
+					const at = async (width) => {
+						const now = await page.evaluate(() => ["#app", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect().width));
+						if (now[1] !== width) throw new Error(`the document has ${now[1]} px, not ${width}`);
+					};
+					// The arrows of the chat show too, to see that nothing lies over the grip.
+					await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 500));
+					await page.focus("#docDivider");
+					await page.keyboard.press("Home");
+					await look("w9-chat-narrow");
+					await at(size.width - 400);
+					await page.keyboard.press("End");
+					await page.evaluate(() => document.activeElement.blur());
+					await look("w9b-document-narrow");
+					await at(420);
+					// Held by a finger, which only moves the line.
+					const { x, y } = await page.evaluate(() => {
+						const { x, y, width, height } = document.querySelector("#docDivider .grip").getBoundingClientRect();
+						return { x: x + width / 2, y: y + height / 2 };
+					});
+					await page.touchscreen.touchStart(x, y);
+					await page.touchscreen.touchMove(x - 100, y);
+					await look("w9c-dragged");
+					await page.touchscreen.touchEnd();
+					await at(520);
+					await page.focus("#docDivider");
+					await page.keyboard.press("Enter");
+					await at(size.width / 2);
+					await tap(".prompt .pact button", "Yes");
+					await say("done");
+					await tap(".doc-head .icon-btn");
 				});
 				await step("can't be read", async () => {
 					await say("doc broken");

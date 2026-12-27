@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, and Cite; and the sheets for
+// you attached, the commands, pi's questions; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, and Cite; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -2180,6 +2180,296 @@ const scenarios = {
 		await page.setViewport({ ...page.viewport(), width: 999 });
 		await page.waitForFunction(() => !document.querySelector("#docPane"));
 		assert.equal(await page.$eval("#app", (n) => n.getBoundingClientRect().width), 999, "too narrow for both");
+	},
+
+	/** The line between chat and document: by mouse, finger and keyboard, within its limits, remembered, and what you read stays. */
+	async divider({ page, say, open }) {
+		const size = async (width, touch = false) => {
+			await page.setViewport({ width, height: 800, deviceScaleFactor: 1, isMobile: touch, hasTouch: touch });
+			await settled(page);
+		};
+		/** The chat's and the document's width. */
+		const widths = () => page.evaluate(() => ["#app", "#docPane"].map((s) => document.querySelector(s)?.getBoundingClientRect().width));
+		const line = () => page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left);
+		const openIt = async () => {
+			await page.evaluate(() => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === "Open docs/plans/rounding.md").click());
+			await page.waitForSelector(".doc-body table");
+			await settled(page);
+		};
+		const again = async () => {
+			await page.reload();
+			await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+			await open("f-api");
+			await openIt();
+		};
+		/** From the line on, over some way there and on to `by`. */
+		const drag = async (by, { via = [], drop = true } = {}) => {
+			const x = (await line()) + 5;
+			await page.mouse.move(x, 300);
+			await page.mouse.down();
+			for (const to of [...via, by]) await page.mouse.move(x + to, 320, { steps: 8 });
+			if (drop) await page.mouse.up();
+			await settled(page);
+		};
+		const press = async (key) => {
+			await page.keyboard.press(key);
+			await settled(page);
+		};
+
+		await size(1280);
+		await again();
+		assert.deepEqual(await widths(), [640, 640]);
+
+		// By mouse. Until you let go only the line moves, no text gets selected, and the focus stays in your message.
+		await page.focus("#input");
+		await drag(-100, { drop: false });
+		assert.deepEqual([await widths(), await line()], [[640, 640], 540], "only the line");
+		await page.mouse.up();
+		await settled(page);
+		assert.deepEqual([await widths(), await line()], [[540, 740], 540]);
+		assert.deepEqual(await page.evaluate(() => [document.activeElement.id, getSelection().toString()]), ["input", ""]);
+		await page.mouse.move(900, 300, { steps: 4 });
+		assert.deepEqual([await widths(), await line()], [[540, 740], 540], "it no longer follows");
+		await drag(-900);
+		assert.deepEqual(await widths(), [400, 880], "the chat's limit");
+		await drag(1200);
+		assert.deepEqual(await widths(), [860, 420], "the document's limit");
+		await page.mouse.click((await line()) + 5, 300, { count: 2 });
+		await settled(page);
+		assert.deepEqual(await widths(), [640, 640], "a double click");
+		// 12 px along the whole height, beside the chat's scroll bar and the document's text.
+		const holds = (offsets, y) => page.evaluate((list, y) => list.map((x) => !!document.elementFromPoint(document.querySelector("#docPane").getBoundingClientRect().left + x, y)?.closest("#docDivider")), offsets, y);
+		for (const y of [1, 25, 400, 798]) assert.deepEqual(await holds([-1, 0, 11, 13], y), [false, true, true, false], `at ${y}`);
+
+		// By keyboard, with what a screen reader reads.
+		await page.focus("#docTab");
+		await page.keyboard.down("Shift");
+		await press("Tab");
+		await page.keyboard.up("Shift");
+		const says = () => page.evaluate(() => [document.activeElement.getAttribute("role"), ...["label", "valuemin", "valuenow", "valuemax", "valuetext"].map((a) => document.activeElement.getAttribute(`aria-${a}`))]);
+		assert.deepEqual(await says(), ["separator", "Divider between chat and document", "31", "50", "67", "Chat 50 %, document 50 %"]);
+		for (const [key, chat] of [["ArrowLeft", 616], ["ArrowLeft", 592], ["ArrowRight", 616], ["Home", 400], ["ArrowLeft", 400], ["End", 860], ["ArrowRight", 860], ["Enter", 640]]) {
+			await press(key);
+			assert.deepEqual(await widths(), [chat, 1280 - chat], key);
+		}
+		await press("Home");
+		assert.deepEqual((await says()).slice(2), ["31", "31", "67", "Chat 31 %, document 69 %"]);
+
+		// Remembered as a share of the window, also where a smaller one leaves it less.
+		await page.keyboard.press("Escape");
+		await openIt();
+		assert.deepEqual(await widths(), [400, 880], "opened again");
+		await again();
+		assert.deepEqual(await widths(), [400, 880], "loaded again");
+		await size(1600);
+		assert.deepEqual(await widths(), [500, 1100], "a larger window");
+		await size(1000);
+		assert.deepEqual(await widths(), [400, 600], "a smaller one");
+		await page.focus("#docDivider");
+		await press("ArrowLeft"); // it is at the limit already
+		await size(1280);
+		assert.deepEqual(await widths(), [400, 880], "and back");
+		for (const broken of ["{", "7", '"0.7"', "-1"]) {
+			await page.evaluate((v) => localStorage.setItem("pi-mobile-document-width", v), broken);
+			await again();
+			assert.deepEqual(await widths(), [640, 640], broken);
+		}
+		await page.evaluate(() => localStorage.setItem("pi-mobile-document-width", "0.6"));
+		const blocked = await page.evaluateOnNewDocument(() => {
+			const { getItem } = Storage.prototype;
+			Storage.prototype.getItem = function (key) {
+				if (key === "pi-mobile-document-width") throw new DOMException("blocked", "SecurityError");
+				return getItem.call(this, key);
+			};
+		});
+		await again();
+		assert.deepEqual(await widths(), [640, 640], "blocked storage");
+		await page.removeScriptToEvaluateOnNewDocument(blocked.identifier);
+		await page.evaluate(() => localStorage.removeItem("pi-mobile-document-width"));
+
+		// What you read stays, with the browser's own scroll anchoring and without it: in the middle of long paragraphs.
+		say("doc more");
+		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("offline")));
+		await page.evaluate(() => [...document.querySelectorAll(".tool-open")].find((b) => b.getAttribute("aria-label") === "Open docs/archive/rounding.md").click());
+		await page.waitForFunction(() => document.querySelector(".doc-body")?.textContent.includes("From docs/archive"));
+		await page.evaluate(() => {
+			document.querySelector("#i-a3 .md p").textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ");
+			const texts = () => [[live.scroller(), document.querySelector("#i-a3 .md p").firstChild], [document.querySelector(".doc-body"), [...document.querySelectorAll(".doc-body p")].at(-1).firstChild]];
+			const at = (view, text, index) => {
+				const range = document.createRange();
+				range.setStart(text, index);
+				range.setEnd(text, index + 1);
+				return range.getBoundingClientRect().top - view.getBoundingClientRect().top;
+			};
+			window.reading = {
+				start: (anchor) => texts().forEach(([view, text], i) => ((view.style.overflowAnchor = anchor), (view.scrollTop += at(view, text, 0) + [500, 300][i]))),
+				/** For each, the first character of the line at the top. */
+				mark: () => (reading.marks = texts().map(([view, text]) => { let i = 0; while (at(view, text, i) < -12) i += 5; return i; })),
+				where: () => texts().map(([view, text], i) => at(view, text, reading.marks[i])),
+			};
+		});
+		for (const anchor of ["auto", "none"]) {
+			await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight)); // moving up from there lets go of the end
+			await settled(page);
+			await page.evaluate((a) => reading.start(a), anchor);
+			await settled(page);
+			assert.ok((await page.evaluate(() => reading.mark())).every((i) => i > 400));
+			const was = await page.evaluate(() => reading.where());
+			const stays = async (within, what) => {
+				const is = await page.evaluate(() => reading.where());
+				assert.ok(is.every((y, i) => Math.abs(y - was[i]) <= within), `${what}, anchoring ${anchor}: from ${was} to ${is}`);
+			};
+			await drag(-150, { via: [200, -200, 90] });
+			await stays(26, "dragged");
+			await drag(150);
+			await stays(2, "and back");
+			await page.focus("#docDivider");
+			for (let i = 0; i < 7; i++) await press("ArrowRight");
+			await stays(26, "seven steps");
+			for (let i = 0; i < 7; i++) await press("ArrowLeft");
+			await stays(2, "and back by keyboard");
+		}
+		// Cite goes with its text. A popover, which is placed once, closes.
+		await page.evaluate(() => {
+			const text = document.querySelector("#i-a3 .md p").firstChild;
+			const { startOffset } = document.caretRangeFromPoint(200, live.scroller().getBoundingClientRect().top + 250);
+			getSelection().setBaseAndExtent(text, startOffset, text, startOffset + 5);
+		});
+		const cite = () =>
+			page.evaluate(() => {
+				const [pill, words] = [document.querySelector("#citeBtn"), getSelection().getRangeAt(0)].map((n) => n.getBoundingClientRect());
+				return [Math.round(pill.top - words.bottom), pill.right <= document.querySelector("#app").getBoundingClientRect().right];
+			});
+		await page.waitForFunction(() => !document.querySelector("#citeBtn").hidden);
+		await sleep(300); // it slides in
+		const beside = await cite();
+		await page.evaluate(() => document.querySelector(".doc-more").click());
+		await page.focus("#docDivider");
+		await press("Home");
+		await settled(page);
+		assert.deepEqual([await cite(), await page.$("#docPane [data-open]")], [beside, null]);
+		await press("Enter");
+		await page.evaluate(() => getSelection().removeAllRanges());
+		// At its end it stays there.
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+		await settled(page);
+		await drag(-200);
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+		await drag(200);
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+		// The note over the text takes two lines at one width and one at the other: the text stays also when it goes.
+		await page.evaluate(() => [...document.querySelectorAll("#docPane [role=tab]")].find((t) => t.textContent.includes("plans")).click());
+		say("doc delete");
+		await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent.includes("stays here until you close it"));
+		await page.focus("#docDivider");
+		await press("Home");
+		const noted = () => page.evaluate(() => [document.querySelector(".doc-note").offsetHeight, live.top(".doc-body table")]);
+		const [high] = await noted();
+		await press("End");
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 200));
+		const [higher, table] = await noted();
+		assert.ok(higher > high, `${high} and ${higher} px`);
+		say("doc");
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		await page.click(".doc-fresh");
+		await page.waitForSelector(".doc-note[hidden]");
+		assert.ok(Math.abs((await noted())[1] - table) <= 1, "the text under the note");
+		await page.focus("#docDivider");
+		await press("Enter");
+
+		// By finger: only at the grip, and a gesture the browser takes away ends where it was.
+		await size(1280, true);
+		await again();
+		const grip = await page.evaluate(() => {
+			const { x, y, width, height } = document.querySelector("#docDivider .grip").getBoundingClientRect();
+			return { x: x + width / 2, y: y + height / 2, width, height };
+		});
+		assert.deepEqual([grip.width, grip.height, grip.x, grip.y], [44, 44, 640, 400]);
+		assert.deepEqual([await holds([-21, 21], 400), await holds([-23, 23], 400), await holds([-8, 13], 340)], [[true, true], [false, false], [false, false]], "text beside the line is free");
+		const finger = await page.createCDPSession();
+		const touch = (type, ...at) => finger.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y]) => ({ x, y })) });
+		await touch("touchStart", [643, 200]);
+		await touch("touchMove", [500, 200]);
+		await touch("touchEnd");
+		await settled(page);
+		assert.deepEqual(await widths(), [640, 640], "beside the grip");
+		await touch("touchStart", [645, 405]);
+		await touch("touchMove", [600, 405]);
+		await touch("touchMove", [545, 430]);
+		await touch("touchEnd");
+		await settled(page);
+		assert.deepEqual(await widths(), [540, 740], "at the grip");
+		await page.touchscreen.tap(540, 400);
+		await page.touchscreen.tap(540, 400);
+		await settled(page);
+		assert.deepEqual(await widths(), [640, 640], "a double tap");
+		await touch("touchStart", [640, 400]);
+		await touch("touchMove", [540, 400]);
+		await touch("touchEnd");
+		await settled(page);
+		await touch("touchStart", [540, 400]);
+		await touch("touchMove", [580, 400]);
+		await touch("touchMove", [590, 400]);
+		await touch("touchCancel");
+		await settled(page);
+		assert.deepEqual([await widths(), await line()], [[590, 690], 590], "canceled");
+		await touch("touchStart", [800, 400]);
+		await touch("touchMove", [700, 400]);
+		await touch("touchEnd");
+		await settled(page);
+		assert.deepEqual(await widths(), [590, 690]);
+		// Its session goes meanwhile, and the pane with it: the line in the next one is where it was.
+		await touch("touchStart", [590, 400]);
+		await touch("touchMove", [500, 400]);
+		await open("f-web");
+		await touch("touchEnd");
+		await open("f-api");
+		await openIt();
+		assert.deepEqual(await widths(), [590, 690]);
+	},
+
+	/** Dragging the divider beside a chat of 500 items: no frame may take longer than 50 ms. */
+	async dividerSpeed({ page, say }) {
+		await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+		await page.waitForFunction(() => window.PiMobile?.S.view && !window.PiMobile.S.view.loading);
+		say("resume");
+		await page.waitForSelector("#olderBtn:not([hidden])");
+		for (let count = 0; await page.$("#olderBtn:not([hidden])"); ) {
+			count = await page.$$eval("#transcript > *", (l) => l.length);
+			await page.click("#olderBtn");
+			await page.waitForFunction((n) => document.querySelectorAll("#transcript > *").length > n, {}, count);
+			await settled(page);
+		}
+		assert.ok(await page.evaluate(() => document.querySelector("#transcript").textContent.includes("Part 1:")), "all of it");
+		say("doc");
+		await page.waitForSelector(".tool-open:not([hidden])");
+		await page.click(".tool-open");
+		await page.waitForSelector(".doc-body table");
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight / 2));
+		await sleep(500);
+		// Other programs on this computer can hold up a frame, but not one in each of the drags.
+		const longest = [];
+		for (const by of [-150, 250, -100]) {
+			const x = (await page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left)) + 5;
+			await page.mouse.move(x, 300);
+			await page.mouse.down();
+			await page.evaluate(() => {
+				window.frames = [];
+				let last = 0;
+				const next = (now) => {
+					if (last) frames.push(now - last);
+					last = now;
+					window.nextFrame = requestAnimationFrame(next);
+				};
+				requestAnimationFrame(next);
+			});
+			await page.mouse.move(x + by, 300, { steps: 40 });
+			longest.push(await page.evaluate(() => (cancelAnimationFrame(nextFrame), Math.max(...frames))));
+			await page.mouse.up();
+			await settled(page);
+			assert.equal(await page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left), x - 5 + by);
+		}
+		assert.ok(Math.min(...longest) <= 50, `the longest frame of each drag: ${longest.map(Math.round)} ms`);
 	},
 
 	/** A document that can't be read: Try again goes away with the focus on it, which goes to the document's title or tab. */

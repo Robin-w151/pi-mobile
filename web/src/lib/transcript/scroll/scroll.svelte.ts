@@ -45,8 +45,8 @@ export interface ScrollInterface {
 	holdOn: (id: string) => void;
 	/** Does what `draw` does above the view; what is on screen stays in place. */
 	keepPlace: (draw: () => void) => void;
-	/** Does what `draw` does to the view's width: the text at its top stays there, or its end in view if it follows. */
-	rewrap: (draw: () => void) => void;
+	/** Does what `draw` does to the view's width: the text at its top stays there, or its end in view if it follows. With `on` it goes on from the time before (`keepTop`). */
+	rewrap: (draw: () => void, on?: boolean) => void;
 	/** Draws something that may change the size of `node`: the end stays in view if it follows, and so does what you read below it. */
 	resize: (node: HTMLElement, draw: () => void) => void;
 	/** Where the reader is, to go back to with `restore`; null when the view follows the end. */
@@ -125,14 +125,14 @@ export class Scroll implements ScrollInterface {
 		s.scrollTop = s.scrollHeight - fromEnd;
 		this.look();
 	};
-	rewrap = (draw: () => void): void => {
+	rewrap = (draw: () => void, on = false): void => {
 		const s = this.scroller;
 		if (!s) return draw();
 		if (this.on) {
 			draw();
 			return this.toEnd();
 		}
-		keepTop(s, draw);
+		keepTop(s, draw, on);
 		this.top = s.scrollTop;
 		this.look();
 	};

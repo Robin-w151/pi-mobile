@@ -591,11 +591,24 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
 .sheet-panel.doc { height: 92dvh; max-height: 92dvh; --doc-pad: 16px; }
 /* The documents beside the chat: their tabs, then the one on screen. Down to the text they are as tall as the chat's header, so the lines meet. */
-.doc-pane { flex: none; display: flex; flex-direction: column; width: var(--pane); padding: calc(2px + var(--safe-t)) var(--doc-pad) calc(12px + var(--safe-b)); background: var(--surface); border-left: 1px solid var(--border); --doc-pad: 16px; }
+.doc-pane { flex: none; display: flex; flex-direction: column; position: relative; width: var(--pane); padding: calc(2px + var(--safe-t)) var(--doc-pad) calc(12px + var(--safe-b)); background: var(--surface); border-left: 1px solid var(--border); --doc-pad: 16px; }
 html.kb .doc-pane { padding-bottom: 8px; }
 .doc-pane > .doc-frame { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .doc-pane .subtitle { margin: -1px 0 5px; font-size: 13px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
 .doc-head { display: flex; gap: 4px; margin: 0 calc(8px - var(--doc-pad)) 0 calc(4px - var(--doc-pad)); }
+/* The divider lies over the document's edge, on its border: the chat's scroll bar ends right beside it. Dragged, it leaves
+   the border where it was, over everything that is part of the page. */
+.doc-divider { position: absolute; z-index: 5; top: 0; bottom: 0; left: -1px; width: 12px; cursor: col-resize; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.doc-divider::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 1px; }
+.doc-divider:hover::before { background: var(--muted); }
+.doc-divider.dragged::before, .doc-divider:focus-visible::before { left: -1px; width: 3px; background: var(--accent); }
+.doc-divider:focus-visible { outline: none; }
+/* What a finger can take hold of, half over the chat. Where a mouse is the first choice, it keeps clear of the chat's scroll bar. */
+.doc-divider .grip { display: none; position: absolute; top: calc(50% - 22px); left: -22px; width: 44px; height: 44px; align-items: center; justify-content: center; }
+.doc-divider .grip::before { content: ""; width: 6px; height: 36px; border-radius: var(--r-s); background: var(--muted); box-shadow: 0 0 0 2px var(--surface); }
+.doc-divider.dragged .grip::before, .doc-divider:focus-visible .grip::before { background: var(--accent); }
+@media (any-pointer: coarse) { .doc-divider .grip { display: flex; } }
+@media (any-pointer: coarse) and (pointer: fine) { .doc-divider .grip { left: 0; justify-content: flex-start; } }
 /* The tabs scroll sideways when they don't fit; ✕ stays beside them. */
 .doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
 .doc-tab { flex: none; display: flex; align-items: center; max-width: min(260px, 100%); height: 44px; padding: 0 2px; font-size: 14px; font-weight: 600; color: var(--text-2); }
@@ -714,6 +727,8 @@ html.kb .doc-pane { padding-bottom: 8px; }
 	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
 	.primary, .chips button[aria-pressed="true"], .seg button[aria-pressed="true"] { border-width: 3px; }
 	.doc-tab[aria-selected="true"] > span { border: 1px solid CanvasText; padding: 0 9px; line-height: 30px; }
+	.doc-divider:hover::before, .doc-divider .grip::before { background: CanvasText; }
+	.doc-divider:is(.dragged, :focus-visible)::before, .doc-divider:is(.dragged, :focus-visible) .grip::before { background: Highlight; }
 	.dot, .badge { forced-color-adjust: none; }
 	.switch { forced-color-adjust: none; background: GrayText; }
 	.switch::before { background: Canvas; }

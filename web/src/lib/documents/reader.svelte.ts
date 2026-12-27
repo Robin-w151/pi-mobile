@@ -4,7 +4,7 @@
 import type { ConnectionStoreInterface } from "../connection/connection.svelte.ts";
 import type { SessionsStoreInterface } from "../sessions/sessions.svelte.ts";
 import { nameOf } from "./open.ts";
-import { goTo, type Place, placeOf } from "./place.ts";
+import { goTo, keepTop, type Place, placeOf } from "./place.ts";
 import { about, canRetry, documentError, type DocumentRef, documentSub, isLost, NOT_SHARED, read, type Reading } from "./reading.ts";
 
 export class Reader {
@@ -81,6 +81,11 @@ export class Reader {
 	leave = (): void => {
 		const text = this.view?.querySelector(".md");
 		if (text) this.place = placeOf(this.view!, text);
+	};
+	/** Does what `draw` does to the width of the text on the page, as the divider moves: what is at its top stays there. */
+	rewrap = (draw: () => void): void => {
+		if (this.view) keepTop(this.view, draw, true);
+		else draw();
 	};
 	/** Forgets an error, before asking again. */
 	retry = (): void => {

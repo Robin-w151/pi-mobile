@@ -51,6 +51,12 @@
 		if (body.scrollTop !== scrolled) body.scrollTop = scrolled;
 		before = { top: top(), scrolled };
 	});
+	// At another width the lines above the text wrap differently.
+	$effect(() => {
+		const sizes = new ResizeObserver(() => before && (before.top = top()));
+		sizes.observe(body);
+		return () => sizes.disconnect();
+	});
 	$effect(() => untrack(() => reader.attach(body)));
 
 	function showLatest() {

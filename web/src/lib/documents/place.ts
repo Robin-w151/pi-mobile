@@ -106,11 +106,27 @@ export function goTo(view: HTMLElement, text: Element, { block, character, top }
 	if (there) view.scrollTop += fromTop(view, there, character) - top;
 }
 
-/** Does what `draw` does to the width of `view`. The text at its top stays there. For what keeps its elements. */
-export function keepTop(view: HTMLElement, draw: () => void): void {
-	const text = topOf(view);
-	const at = () => text!.getBoundingClientRect().top - view.getBoundingClientRect().top;
-	const before = text && at();
+/** What `keepTop` kept in a view: the text, where it was meant to be, and where it got to. That differs at the end of a text, which can't scroll further. */
+interface Kept {
+	readonly text: Range;
+	readonly top: number;
+	readonly got: number;
+}
+const kept = new WeakMap<HTMLElement, Kept>();
+
+/**
+ * Does what `draw` does to the width of `view`. The text at its top stays there. For what keeps its elements.
+ * With `on` it goes on from the time before, unless you scrolled: it goes by the same text, so many small changes don't
+ * add up, and at the old width you are back at the old place.
+ */
+export function keepTop(view: HTMLElement, draw: () => void, on = false): void {
+	const at = (text: Range) => text.getBoundingClientRect().top - view.getBoundingClientRect().top;
+	const last = on ? kept.get(view) : undefined;
+	const still = last && !last.text.collapsed && view.contains(last.text.startContainer) && Math.abs(at(last.text) - last.got) < 1;
+	const text = still ? last.text : topOf(view);
+	const top = still ? last.top : text && at(text);
 	draw();
-	if (before !== null) view.scrollTop += at() - before;
+	if (!text || top === null) return void kept.delete(view);
+	view.scrollTop += at(text) - top;
+	kept.set(view, { text, top, got: at(text) });
 }

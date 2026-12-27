@@ -4,6 +4,7 @@
 	import Document from "../Document.svelte";
 	import { getDocumentsStore } from "../documents.svelte.ts";
 	import type { Reader } from "../reader.svelte.ts";
+	import Divider from "./Divider.svelte";
 	import Strip from "./Strip.svelte";
 
 	const { reader }: { reader: Reader } = $props();
@@ -13,7 +14,7 @@
 	/** What the pane takes of the window. What floats over the chat goes by it too (app.css). */
 	function takeRoom() {
 		const { style } = window.document.documentElement;
-		style.setProperty("--pane", "50vw");
+		style.setProperty("--pane", `${documents.width}px`);
 		return () => style.removeProperty("--pane");
 	}
 	const title = () => window.document.getElementById("docTab")!;
@@ -30,6 +31,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions (✕ does the same) -->
 <section id="docPane" class="doc-pane" aria-label={reader.name} {onkeydown} {@attach takeRoom}>
+	<Divider />
 	<div class="doc-head">
 		<Strip />
 		<button class="icon-btn" aria-label="Close {reader.name}" onclick={() => documents.close()}><Icon name="x" /></button>
