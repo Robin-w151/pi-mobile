@@ -7,12 +7,8 @@
 
 	const connection = getConnectionStore();
 
-	/** The computer whose state changed last. Until one did, the app is connecting for the first time and says so itself. */
-	let last = $state<string>();
-	$effect(() => connection.listen({ state: (id) => (last = id) }));
-
-	const shown = $derived(!!connection.device && !connection.online && !!connection.get(last));
-	const name = $derived(connection.several ? connection.get(connection.machineOf(connection.onScreen) || last)?.name : "");
+	const words = $derived(connection.reconnecting);
+	const shown = $derived(!!words);
 
 	let was = false;
 	$effect(() => {
@@ -23,5 +19,5 @@
 </script>
 
 <div id="banner" class="banner" hidden={!shown} role="status">
-	{#if shown}<span class="spinner" aria-hidden="true"></span><span>{name ? `Reconnecting to ${name}…` : "Reconnecting…"}</span>{/if}
+	{#if shown}<span class="spinner" aria-hidden="true"></span><span>{words}</span>{/if}
 </div>

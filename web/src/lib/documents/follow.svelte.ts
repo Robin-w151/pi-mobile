@@ -1,4 +1,4 @@
-// Keeps a sheet about a session's documents true.
+// Keeps what shows a session's documents true.
 
 import { untrack } from "svelte";
 import { getConnectionStore } from "../connection/connection.svelte.ts";

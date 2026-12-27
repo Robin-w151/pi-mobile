@@ -50,6 +50,8 @@ export interface ConnectionStoreInterface {
 	readonly device: Readonly<Device> | null;
 	/** Whether the computer of the session on screen can be reached (any computer, without a session). */
 	readonly online: boolean;
+	/** The computer of the session on screen can't be reached: that the app reconnects, in words; else empty. */
+	readonly reconnecting: string;
 	/** The session on screen, which calls go to unless they name one. Changed by the sessions store (`show`). */
 	readonly onScreen: string | null;
 	/** What each computer's hub can do. */
@@ -117,10 +119,15 @@ class ConnectionStore implements ConnectionStoreInterface {
 		onChange: () => this.changes++,
 		onHello: (id) => Promise.all([...this.listeners].map((l) => l.hello?.(id))),
 		onEvent: (id, ev) => this.tell((l) => l.event?.(id, ev)),
-		onState: (id) => this.tell((l) => l.state?.(id)),
+		onState: (id) => {
+			this.last = id;
+			this.tell((l) => l.state?.(id));
+		},
 		onRevoked: (id, reason) => this.tell((l) => l.revoked?.(id, reason)),
 	});
 
+	/** The computer whose state changed last. Until one did, the app is connecting for the first time and says so itself. */
+	private last = $state<string>();
 	onScreen = $state<string | null>(null);
 	features = new SvelteMap<string, ReadonlySet<string>>();
 	voiceOff = new SvelteSet<string>();
@@ -133,6 +140,12 @@ class ConnectionStore implements ConnectionStoreInterface {
 	online = $derived.by(() => {
 		const id = this.onScreen ? this.machineOf(this.onScreen) : undefined;
 		return id ? this.state(id) === MachineState.Online : this.live().anyOnline();
+	});
+
+	reconnecting = $derived.by(() => {
+		if (!this.device || this.online || !this.get(this.last)) return "";
+		const name = this.several && this.get(this.machineOf(this.onScreen) || this.last)?.name;
+		return name ? `Reconnecting to ${name}…` : "Reconnecting…";
 	});
 
 	/** The fleet, for reading: a component or `$derived` that does runs again when the fleet changes. */

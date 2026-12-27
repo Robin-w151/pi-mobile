@@ -3,6 +3,7 @@
 import { setComposerStore, type ComposerStoreInterface } from "../composer/composer.svelte.ts";
 import { setOffersStore, type OffersStoreInterface } from "../computers/offers/offers.svelte.ts";
 import { setConnectionStore, type ConnectionStoreInterface } from "../connection/connection.svelte.ts";
+import { setDocumentsStore, type DocumentsStoreInterface } from "../documents/documents.svelte.ts";
 import { setNotificationsStore, type NotificationsStoreInterface } from "../notifications/notifications.svelte.ts";
 import { setModelsStore } from "../sessions/model/models.svelte.ts";
 import { setSessionsStore, type SessionsStoreInterface } from "../sessions/sessions.svelte.ts";
@@ -28,6 +29,7 @@ export interface Stores {
 	draft: DraftStoreInterface;
 	dictation: DictationStoreInterface;
 	voiceMode: VoiceModeStoreInterface;
+	documents: DocumentsStoreInterface;
 }
 
 /** Call it while the layout initialises. The startup (start.ts) needs what it returns. */
@@ -47,5 +49,6 @@ export function setStores(): Stores {
 	const dictation = setDictationStore();
 	setVoicesStore();
 	const voiceMode = setVoiceModeStore();
-	return { toasts, sheets, connection, sessions, transcript, images, notifications, offers, composer, draft, dictation, voiceMode };
+	const documents = setDocumentsStore();
+	return { toasts, sheets, connection, sessions, transcript, images, notifications, offers, composer, draft, dictation, voiceMode, documents };
 }

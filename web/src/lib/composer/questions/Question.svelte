@@ -30,7 +30,8 @@
 	});
 </script>
 
-<div class="prompt" role="group" aria-label="pi asks: {question.title}">
+<!-- It can be focused from code: the bar over a document leads here (documents/pane/Waiting.svelte). -->
+<div class="prompt" role="group" tabindex="-1" aria-label="pi asks: {question.title}">
 	<div class="eyebrow"><Icon name="alert" />pi asks</div>
 	<div class="ptitle">{question.title}</div>
 	{#if question.message}<div class="pmsg">{question.message}</div>{/if}

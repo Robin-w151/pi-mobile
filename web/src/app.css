@@ -46,6 +46,8 @@
 	--safe-b: env(safe-area-inset-bottom, 0px);
 	--safe-t: env(safe-area-inset-top, 0px);
 	--measure: 720px;
+	/* What a document beside the chat takes of the window (Pane.svelte). What floats over the chat subtracts it. */
+	--pane: 0px;
 	/* Who has the floor, the same in every surface: blue is you (and what you can tap), violet is pi
 	   working, teal is pi speaking, amber is pi needing you, green is done, red is stop or danger. */
 	--you: var(--accent);
@@ -169,7 +171,7 @@
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 16px/1.5 var(--sans); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; }
 body { -webkit-tap-highlight-color: transparent; }
 /* Opaque strip under the status bar (iOS Home Screen app only, else 0 px): above the translucent header (4), below sheets (10) and full-screen surfaces. */
-.statusbar-cover { position: fixed; top: 0; left: 0; right: 0; height: var(--statusbar-cover-h, 0px); background: var(--bg); pointer-events: none; z-index: 5; }
+.statusbar-cover { position: fixed; top: 0; left: 0; right: var(--pane); height: var(--statusbar-cover-h, 0px); background: var(--bg); pointer-events: none; z-index: 5; }
 button, input, textarea { font: inherit; color: inherit; }
 button { background: none; border: 0; cursor: pointer; padding: 0; }
 button:disabled { opacity: .45; cursor: default; }
@@ -182,10 +184,12 @@ button:disabled { opacity: .45; cursor: default; }
 .i.sm { width: 16px; height: 16px; }
 .i.md { width: 18px; height: 18px; }
 
-#app { display: flex; flex-direction: column; height: 100dvh; }
+/* The chat, and beside it the document you read. #app isn't positioned or transformed: scroll.svelte.ts counts on it. */
+.workspace { display: flex; height: 100dvh; }
+#app { display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; }
 /* The on-screen keyboard is up (lib/composer/keyboard/keyboard.ts): the app fits above it, so the header stays and the composer
    sits on the keyboard; the bottom safe-area inset belongs to the screen's edge, which the keyboard covers. */
-html.kb #app { height: calc(100dvh - var(--kb, 0px)); }
+html.kb .workspace { height: calc(100dvh - var(--kb, 0px)); }
 /* The empty session's greeting gives the room to what you're typing (and pi's question, if any). */
 html.kb .empty { display: none; }
 
@@ -213,7 +217,7 @@ header#top.bare .chev, header#top.bare .dot { display: none; }
 .dot.gone { background: var(--border-strong); }
 @keyframes ring { 0% { transform: scale(.6); opacity: .7; } 100% { transform: scale(1.5); opacity: 0; } }
 
-.model-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; max-width: 30vw; padding: 0 12px; border-radius: var(--r-s); background: var(--panel-2); font-size: 13px; font-weight: 550; color: var(--text-2); }
+.model-btn { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 34px; max-width: calc((100vw - var(--pane)) * .3); padding: 0 12px; border-radius: var(--r-s); background: var(--panel-2); font-size: 13px; font-weight: 550; color: var(--text-2); }
 .model-btn .label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn { width: 44px; height: 44px; border-radius: var(--r-s); display: inline-flex; align-items: center; justify-content: center; flex: none; color: var(--text-2); }
 .icon-btn:active { background: var(--panel-2); }
@@ -229,7 +233,7 @@ header#top.bare .chev, header#top.bare .dot { display: none; }
 
 /* The connection chip floats over the transcript's top edge, centred, raised like the transcript arrows: it covers
    only itself, not the row. It stays clear of the up arrow at the right (and the same room at the left). */
-.banner { position: fixed; top: calc(var(--scroller-top, 64px) + 8px); left: 50%; transform: translateX(-50%); z-index: 3; max-width: calc(100% - 2 * (16px + 44px + 8px)); display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: var(--r-l); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); color: var(--text-2); font-size: 13px; font-weight: 550; white-space: nowrap; }
+.banner { position: fixed; top: calc(var(--scroller-top, 64px) + 8px); left: calc((100% - var(--pane)) / 2); transform: translateX(-50%); z-index: 3; max-width: calc(100% - var(--pane) - 2 * (16px + 44px + 8px)); display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: var(--r-l); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); color: var(--text-2); font-size: 13px; font-weight: 550; white-space: nowrap; }
 .banner > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* While it shows, the transcript starts under it, so the first message can still be read at the top. */
 main#scroller.under-chip { padding-top: 52px; }
@@ -277,7 +281,7 @@ main#scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit
 .thumbs.one .thumb { width: 168px; height: 168px; }
 .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .thumbs.one .thumb:has(img) { width: auto; height: auto; }
-.thumbs.one .thumb img { width: auto; height: auto; max-width: min(240px, 60vw); max-height: 280px; }
+.thumbs.one .thumb img { width: auto; height: auto; max-width: min(240px, (100vw - var(--pane)) * .6); max-height: 280px; }
 .thumb.missing { cursor: pointer; opacity: .6; }
 
 .viewer { position: fixed; inset: 0; z-index: 80; background: color-mix(in srgb, var(--d-bg) calc(100% - var(--pull, 0) * 60%), transparent); color: var(--d-text); overflow: hidden; overscroll-behavior: contain; animation: fade .2s var(--ease); }
@@ -429,8 +433,9 @@ pre.diff .h { color: var(--muted); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 
-/* Sits just above the composer, whose height changes with the working bar and dictation strip. */
-.jump { position: fixed; right: 16px; bottom: calc(var(--composer-h, 120px) + var(--nav-gap, 12px)); width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; z-index: 3; transition: opacity .18s var(--ease), transform .18s var(--ease), display .18s allow-discrete; }
+/* Sits just above pi's questions, or else the composer, whose height changes with the working bar and dictation strip;
+   iOS draws the keyboard over the page, so that counts too. */
+.jump { position: fixed; right: calc(var(--pane) + 16px); bottom: calc(var(--kb, 0px) + var(--composer-h, 120px) + var(--prompts-h, 0px) + var(--nav-gap, 12px)); width: 44px; height: 44px; border-radius: 50%; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; z-index: 3; transition: opacity .18s var(--ease), transform .18s var(--ease), display .18s allow-discrete; }
 /* Its twin at the top, just under the transcript's top edge (the header, banner and attention bar move it). */
 .jump.prev { bottom: auto; top: calc(var(--scroller-top, 64px) + var(--nav-gap, 12px)); }
 /* They pop in (180 ms) and out faster (120 ms), each from its own edge: a short slide with a scale.
@@ -444,9 +449,11 @@ pre.diff .h { color: var(--muted); }
 	.jump.prev:not([hidden]) { transform: translateY(-8px) scale(.8); }
 }
 
-/* Cite: floats under text you selected in the transcript (Cite.svelte sets left/top), a 44 px
-   button, raised like the arrows: quiet, the phone's own Copy menu above it. It pops in like them. */
+/* Cite: floats under text you selected (Cite.svelte sets left/top), a 44 px
+   button, raised like the arrows: quiet, the phone's own Copy menu above it. It pops in like them.
+   A document has its own, which goes with its frame, wherever that slides. */
 .cite-btn { position: fixed; left: 0; top: 0; z-index: 3; display: inline-flex; align-items: center; gap: 6px; height: 44px; padding: 0 16px 0 12px; border-radius: var(--r-s); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-2); color: var(--text); font-size: 15px; font-weight: 600; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: opacity .18s var(--ease), scale .18s var(--ease), display .18s allow-discrete; }
+.doc-read .cite-btn { position: absolute; }
 .cite-btn .i { color: var(--accent-ink); }
 .cite-btn:active { background: var(--fill-2); }
 .cite-btn[hidden] { opacity: 0; scale: .9; pointer-events: none; transition-duration: .12s; }
@@ -580,14 +587,58 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
    The middle keeps two rows' room; on a shorter screen the whole sheet scrolls again. */
 .sheet-panel.col { display: flex; flex-direction: column; }
 .sheet-panel.col > #sheetBody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.sheet-panel.col #sheetBody > * { flex: none; }
+.sheet-panel.col > :where(#sheetBody) > * { flex: none; }
 .sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
-.sheet-panel.doc { height: 92dvh; max-height: 92dvh; }
-.sheet-panel.col #sheetBody > .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 -16px; }
-.doc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
+.sheet-panel.doc { height: 92dvh; max-height: 92dvh; --doc-pad: 16px; }
+/* The documents beside the chat: their tabs, then the one on screen. Down to the text they are as tall as the chat's header, so the lines meet. */
+.doc-pane { flex: none; display: flex; flex-direction: column; position: relative; width: var(--pane); padding: calc(2px + var(--safe-t)) var(--doc-pad) calc(12px + var(--safe-b)); background: var(--surface); border-left: 1px solid var(--border); --doc-pad: 16px; }
+html.kb .doc-pane { padding-bottom: 8px; }
+.doc-pane > .doc-frame { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.doc-pane .subtitle { margin: -1px 0 5px; font-size: 13px; line-height: 16px; color: var(--muted); overflow-wrap: anywhere; }
+.doc-head { display: flex; gap: 4px; margin: 0 calc(8px - var(--doc-pad)) 0 calc(4px - var(--doc-pad)); }
+/* The divider lies over the document's edge, on its border: the chat's scroll bar ends right beside it. Dragged, it leaves
+   the border where it was, over everything that is part of the page. */
+.doc-divider { position: absolute; z-index: 5; top: 0; bottom: 0; left: -1px; width: 12px; cursor: col-resize; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.doc-divider::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 1px; }
+.doc-divider:hover::before { background: var(--muted); }
+.doc-divider.dragged::before, .doc-divider:focus-visible::before { left: -1px; width: 3px; background: var(--accent); }
+.doc-divider:focus-visible { outline: none; }
+/* What a finger can take hold of, half over the chat. Where a mouse is the first choice, it keeps clear of the chat's scroll bar. */
+.doc-divider .grip { display: none; position: absolute; top: calc(50% - 22px); left: -22px; width: 44px; height: 44px; align-items: center; justify-content: center; }
+.doc-divider .grip::before { content: ""; width: 6px; height: 36px; border-radius: var(--r-s); background: var(--muted); box-shadow: 0 0 0 2px var(--surface); }
+.doc-divider.dragged .grip::before, .doc-divider:focus-visible .grip::before { background: var(--accent); }
+@media (any-pointer: coarse) { .doc-divider .grip { display: flex; } }
+@media (any-pointer: coarse) and (pointer: fine) { .doc-divider .grip { left: 0; justify-content: flex-start; } }
+/* The tabs scroll sideways when they don't fit; ✕ stays beside them. */
+.doc-tabs { flex: 1; min-width: 0; display: flex; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.doc-tab { flex: none; display: flex; align-items: center; max-width: min(260px, 100%); height: 44px; padding: 0 2px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+.doc-tab > span { display: flex; min-width: 0; height: 32px; padding: 0 10px; line-height: 32px; border-radius: var(--r-s); }
+.doc-tab .name, .doc-tab .folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-tab .folder { flex-shrink: 3; min-width: 4ch; font-weight: 400; color: var(--muted); }
+.doc-tab[aria-selected="true"] { color: var(--text); }
+.doc-tab[aria-selected="true"] > span { background: var(--panel-2); }
+.doc-tab:active > span { background: var(--fill-2); }
+.doc-tab:focus-visible { outline: none; }
+.doc-tab:focus-visible > span { outline: 2px solid var(--accent); outline-offset: -2px; }
+.doc-pane .doc-body { padding-inline: max(var(--doc-pad), (100% - var(--measure)) / 2); }
+/* Full width: the document has the window, and the chat is hidden. The text stays as wide as it is, in the middle; tables and
+   code get more when they need it. A code block grows from the text's width to both sides, and so does a table, which starts
+   at the text's left edge while it is narrower: 100% is its own width in `translate`. */
+.workspace.full { --wide: 1100px; }
+.workspace.full .doc-pane { border-left: 0; }
+.workspace.full .doc-body { padding-inline: max(var(--doc-pad), (100% - var(--wide)) / 2); }
+.workspace.full .doc-body > .md > *, .workspace.full .doc-body > .note { max-width: var(--measure); margin-inline: auto; }
+.workspace.full .doc-body > .md > pre { width: fit-content; min-width: min(100%, var(--measure)); max-width: 100%; }
+.workspace.full .doc-body > .md > table { max-width: 100%; margin-left: max(0px, (100% - var(--measure)) / 2); translate: min(0px, (var(--measure) - 100%) / 2); }
+/* What waits in the hidden chat, as wide as the text below. */
+.doc-waits .attention { width: 100%; max-width: var(--measure); margin: 4px auto 10px; }
+.attention.offline { background: var(--panel-2); border-color: var(--border); color: var(--text-2); }
+/* The reader, in any frame: a flex column marked .doc-frame, whose padding at the sides is --doc-pad. The text and the lines around it reach its edges. */
+.doc-frame .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 calc(-1 * var(--doc-pad)); }
+.doc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px var(--doc-pad) 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
 .doc-body:focus-visible { outline-offset: -2px; }
-.sheet-panel .doc-note { margin: 0 0 10px; }
+.doc-frame .doc-note { margin: 0 0 10px; }
 /* Over the text, not above it: the lines being read stay where they are. */
 .doc-fresh { position: absolute; z-index: 1; top: 10px; left: 50%; transform: translateX(-50%); height: 44px; white-space: nowrap; box-shadow: var(--shadow-2); }
 /* A popover over what is there, above its button (--x, --y: the button's corner), as tall as there is room. */
@@ -603,7 +654,7 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .doc-toc .row:not(.current) .check { visibility: hidden; }
 .doc-actions .pill[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
 .doc-retry { height: 44px; margin-top: 12px; }
-.doc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); margin: 0 -16px; padding-inline: 16px; }
+.doc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); margin: 0 calc(-1 * var(--doc-pad)); padding-inline: var(--doc-pad); }
 .doc-actions .pill { height: 44px; padding: 0 16px; }
 .doc-actions .pill.only-icon { width: 44px; padding: 0; }
 .doc-actions .doc-more { margin-left: auto; }
@@ -672,8 +723,12 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .linkbox { margin-top: 8px; font-family: var(--mono); font-size: 13px; line-height: 1.45; padding: 12px 14px; border-radius: var(--r-s); background: var(--code-bg); border: 1px solid var(--border); word-break: break-all; color: var(--text-2); }
 
 /* ── toasts ───────────────────────────────────────────────────────────────────── */
-/* Toasts drop in under the header, so they never cover the composer or pi's questions. */
-.toasts { position: fixed; left: 0; right: 0; top: calc(66px + var(--safe-t)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; z-index: 20; padding: 0 16px; }
+/* Toasts drop in under the header, so they never cover the composer or pi's questions, and lie over the chat, not across the line to a document. */
+.toasts { position: fixed; left: 0; right: var(--pane); top: calc(66px + var(--safe-t)); display: flex; flex-direction: column; align-items: center; gap: 8px; pointer-events: none; z-index: 20; padding: 0 16px; }
+/* A document in full width has the chat's place. */
+.workspace.full ~ .toasts { right: 0; }
+/* ...and there they also leave the bar free that says what waits in the chat: its 48 px are under the tabs. */
+.workspace.full:has(.doc-waits > .attention:not([hidden])) ~ .toasts { top: calc(106px + var(--safe-t)); }
 .toast { display: inline-flex; align-items: center; gap: 8px; max-width: min(100%, 480px); padding: 10px 16px; border-radius: var(--r-l); background: var(--text); color: var(--bg); font-size: 14px; font-weight: 550; box-shadow: var(--shadow-2); animation: drop .22s var(--ease); }
 @keyframes drop { from { transform: translateY(-10px); opacity: 0; } }
 .toast .i { width: 18px; height: 18px; }
@@ -688,6 +743,9 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .onboard, .banner,
 	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
 	.primary, .chips button[aria-pressed="true"], .seg button[aria-pressed="true"] { border-width: 3px; }
+	.doc-tab[aria-selected="true"] > span { border: 1px solid CanvasText; padding: 0 9px; line-height: 30px; }
+	.doc-divider:hover::before, .doc-divider .grip::before { background: CanvasText; }
+	.doc-divider:is(.dragged, :focus-visible)::before, .doc-divider:is(.dragged, :focus-visible) .grip::before { background: Highlight; }
 	.dot, .badge { forced-color-adjust: none; }
 	.switch { forced-color-adjust: none; background: GrayText; }
 	.switch::before { background: Canvas; }
@@ -771,7 +829,7 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
    own components. Only the state glow is voice-specific, in the same vivid colours in both themes. */
 body.voice-on { overflow: hidden; }
 body.voice-on .sheet { z-index: 60; }
-body.voice-on .toasts { z-index: 70; }
+body.voice-on .toasts { right: 0; z-index: 70; }
 .voice {
 	--c1: var(--d-accent); --c2: var(--d-you-2);
 	position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; gap: 10px;

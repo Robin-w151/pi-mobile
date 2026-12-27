@@ -1,6 +1,6 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions; over it a message's sheet, an open document and Cite; and the sheets for
+// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
 // against the scripted hub (fixture.ts). It takes about a minute and a half.
@@ -28,6 +28,8 @@ const CHROME =
 if (!CHROME) throw new Error("no Chrome found: set CHROME=/path/to/chrome");
 const FIXTURE = fileURLToPath(new URL("./fixture.ts", import.meta.url));
 const PARALLEL = 3;
+/** What Chrome itself logs about a computer that is switched off. Which of them depends on the moment the connection breaks. */
+const LOST = /net::ERR_(CONNECTION_(REFUSED|RESET|CLOSED)|SOCKET_NOT_CONNECTED|EMPTY_RESPONSE|INCOMPLETE_CHUNKED_ENCODING)/;
 
 /** A phone that shows the first session ("api"), `say` for the fixture's commands, and `heard` for what it printed. */
 async function start(port) {
@@ -114,6 +116,21 @@ function helpers() {
 	};
 }
 const HELPERS = `(${helpers})()`;
+
+/** For the pages, before they load: a network that `streams.offline` and aborting what is open take away. While `streams.held` is a list, answers wait in it. */
+function network() {
+	window.streams = { offline: false, open: new Set(), held: null };
+	const { fetch } = window;
+	window.fetch = (url, init = {}) => {
+		if (!/\/api\/(stream|rpc)/.test(url)) return fetch(url, init);
+		if (streams.offline) return Promise.reject(new TypeError("offline"));
+		const ctrl = new AbortController();
+		streams.open.add(ctrl);
+		init.signal?.addEventListener("abort", () => ctrl.abort());
+		const answer = fetch(url, { ...init, signal: ctrl.signal });
+		return streams.held && url.includes("rpc") ? new Promise((r) => streams.held.push(() => r(answer))) : answer;
+	};
+}
 
 /** For the pages: a microphone that buzzes, and a log of what is asked of the phone, with the event it is asked in. */
 function microphone() {
@@ -585,18 +602,7 @@ const scenarios = {
 			await settled(page);
 		};
 		const same = (now, before, when) => assert.ok(Math.abs(now - before) <= 1, `${when}: moved from ${before} to ${now}`);
-		await page.evaluateOnNewDocument(() => {
-			window.streams = { offline: false, open: new Set() };
-			const { fetch } = window;
-			window.fetch = (url, init = {}) => {
-				if (!/\/api\/(stream|rpc)/.test(url)) return fetch(url, init);
-				if (streams.offline) return Promise.reject(new TypeError("offline"));
-				const ctrl = new AbortController();
-				streams.open.add(ctrl);
-				init.signal?.addEventListener("abort", () => ctrl.abort());
-				return fetch(url, { ...init, signal: ctrl.signal });
-			};
-		});
+		await page.evaluateOnNewDocument(network);
 		await page.reload();
 		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
 		await open("f-api");
@@ -1186,7 +1192,7 @@ const scenarios = {
 		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Could not load the session: no answer"), { timeout: 15_000 });
 		await page.evaluate(() => (answers(), document.querySelector("#empty .btn").click()));
 		await page.waitForFunction(() => !window.PiMobile.S.view.loading);
-		assert.ok(errors.splice(0).every((e) => e.includes("ERR_CONNECTION_REFUSED") || e.includes("INCOMPLETE") || e.includes("ERR_EMPTY_RESPONSE")));
+		assert.deepEqual(errors.splice(0).filter((e) => !LOST.test(e)), []);
 	},
 
 	/** Voice mode or Send, never both or none; the focus goes with the swap, at once. Also when code writes the text. */
@@ -1343,6 +1349,105 @@ const scenarios = {
 		await count(0);
 		assert.deepEqual(heard().match(/^answer .*/gm), ['answer f-api "main"', 'answer f-api "fix/cents"']);
 		assert.ok((await news()).length <= 1, "an answer from here is no news");
+	},
+
+	/** Further up in the chat when pi asks: the arrow down stays between the chat's top and the question, and gives way where that has no room. */
+	async arrows({ page, say }) {
+		const count = (n) => page.waitForFunction((n) => document.querySelectorAll("#prompts .prompt").length === n, {}, n);
+		const size = async (width, height) => {
+			await page.setViewport({ ...page.viewport(), width, height });
+			await page.evaluate(() => {
+				const s = live.scroller();
+				s.scrollTop = s.scrollHeight;
+			});
+			await settled(page);
+			await page.evaluate(() => (live.scroller().scrollTop -= 400));
+			await sleep(300);
+		};
+		/** Whether the arrow down shows, once the arrows and the cards rest. It never lies over anything but the chat. */
+		const down = async (when) => {
+			await settled(page);
+			await sleep(300);
+			const { arrow, up, chat, next } = await page.evaluate(() => {
+				const box = (s) => document.querySelector(s)?.getBoundingClientRect().toJSON();
+				return { arrow: box("#jumpBtn:not([hidden])"), up: box("#prevBtn:not([hidden])"), chat: box("#scroller"), next: box("#prompts .prompt") ?? box("#composer") };
+			});
+			if (!arrow) return false;
+			assert.ok(arrow.top >= (up?.bottom ?? chat.top) && arrow.bottom <= Math.min(chat.bottom, next.top), `${when}: ${JSON.stringify({ arrow, up, chat, next })}`);
+			assert.equal(Math.round(chat.bottom - arrow.bottom), 12, `${when}: just above what is below the chat`);
+			return true;
+		};
+		/** The keyboard as iOS reports it: only the visual viewport shrinks. */
+		const keyboard = (height) =>
+			page.evaluate((kb) => {
+				delete visualViewport.height;
+				const seen = innerHeight - kb;
+				if (kb) Object.defineProperty(visualViewport, "height", { configurable: true, get: () => seen });
+				document.querySelector("#input")[kb ? "focus" : "blur"]({ preventScroll: true });
+				visualViewport.dispatchEvent(new Event("resize"));
+			}, height);
+		const top = () => page.evaluate(() => live.top("#jumpBtn"));
+
+		for (const [width, height] of [[390, 844], [320, 700], [1280, 800]]) {
+			await size(width, height);
+			assert.equal(await down(`${width} px`), true);
+			const before = await top();
+			say("ask");
+			await count(1);
+			assert.equal(await down(`${width} px, asked`), true);
+			assert.ok((await top()) < before - 100, "it made room for the card");
+			say("answer");
+			await count(0);
+			assert.equal(await down(`${width} px, answered`), true);
+			assert.equal(await top(), before);
+		}
+
+		// Little room: the header, the other arrow and the card's buttons stay free, and it comes back with the room.
+		await size(844, 390);
+		const seen = [await down("landscape")];
+		say("ask");
+		await count(1);
+		seen.push(await down("landscape, asked"));
+		say("pick");
+		await count(2);
+		seen.push(await down("landscape, two questions"));
+		say("answer");
+		await count(1);
+		say("answer");
+		await count(0);
+		seen.push(await down("landscape, answered"));
+		assert.deepEqual(seen, [true, false, false, true]);
+		// The strip of the chat that is left beside a question still scrolls to the end. Last, as a swipe may go on by itself.
+		say("ask");
+		await count(1);
+		const strip = await (await page.$("#scroller")).boundingBox();
+		for (let i = 0; i < 20 && (await page.evaluate(() => live.fromEnd() > 1)); i++) {
+			const y = strip.y + strip.height - 4;
+			await page.touchscreen.touchStart(400, y);
+			for (let d = 20; d <= 160; d += 20) await page.touchscreen.touchMove(400, y - d);
+			await page.touchscreen.touchEnd();
+			await sleep(150);
+		}
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "swiped to the end");
+		say("answer");
+		await count(0);
+
+		await size(390, 844);
+		await keyboard(336);
+		const typing = [await down("typing")];
+		say("ask");
+		await count(1);
+		typing.push(await down("typing, asked"));
+		say("pick");
+		await count(2);
+		typing.push(await down("typing, two questions"));
+		await keyboard(0);
+		typing.push(await down("two questions"));
+		say("answer");
+		await count(1);
+		assert.deepEqual(typing, [true, true, false, true]);
+		await page.tap("#jumpBtn");
+		await page.waitForFunction(() => document.querySelector("#jumpBtn").hidden && live.fromEnd() <= 1);
 	},
 
 	/** One of your messages with its sheet open: it is found again under its final id, and an edit stays when it can't be sent any more. */
@@ -1689,7 +1794,9 @@ const scenarios = {
 		const dir = mkdtempSync(join(tmpdir(), "pi-mobile-download-"));
 		try {
 			const cdp = await page.createCDPSession();
-			await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir });
+			await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir, eventsEnabled: true });
+			let complete = 0;
+			cdp.on("Browser.downloadProgress", (e) => void (e.state === "completed" && complete++));
 			await page.evaluate(() => {
 				window.copied = [];
 				navigator.clipboard.writeText = async (text) => void copied.push(text);
@@ -1702,8 +1809,10 @@ const scenarios = {
 			};
 			const choose = (words) => page.evaluate((w) => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes(w)).click(), words);
 			const closed = () => page.evaluate(() => [!document.querySelector("#docActions[data-open]"), document.activeElement.className.includes("doc-more"), !document.querySelector("#sheet").hidden]);
-			const saved = async (name) => {
-				for (let i = 0; i < 100 && !existsSync(join(dir, name)); i++) await sleep(50);
+			// Once Chrome says it is complete: the file is there a moment before its text.
+			const saved = async (name, count) => {
+				for (let i = 0; i < 100 && complete < count; i++) await sleep(50);
+				assert.equal(complete, count, "downloads that are complete");
 				return readFileSync(join(dir, name), "utf8");
 			};
 
@@ -1716,7 +1825,7 @@ const scenarios = {
 			await open();
 			await choose("Download file");
 			assert.deepEqual(await closed(), [true, true, true]);
-			const file = await saved("rounding.md");
+			const file = await saved("rounding.md", 1);
 			assert.match(file, /^---\nstatus: draft\n[^]*# Round totals once/);
 			assert.deepEqual(await page.evaluate(() => copied), [file], "both are the text on screen");
 
@@ -1724,7 +1833,9 @@ const scenarios = {
 			await page.evaluate(() => document.querySelector(".doc-fresh").click());
 			await open();
 			await choose("Download file");
-			assert.notEqual(await saved("rounding.md"), file, "the latest, once it is shown");
+			const latest = await saved("rounding.md", 2);
+			assert.match(latest, /# Round totals once/);
+			assert.notEqual(latest, file, "the latest, once it is shown");
 
 			say("quit");
 			await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent === "This session is no longer shared.");
@@ -1736,6 +1847,1649 @@ const scenarios = {
 			assert.equal(await page.evaluate(() => live.title()), "Documents");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
+		}
+	},
+
+	/** A document beside the chat, on a wide window: the chat stays usable, and what becomes of the document meanwhile. */
+	async split({ page, say, heard }) {
+		const size = async (width) => {
+			await page.setViewport({ ...page.viewport(), width, height: 800, deviceScaleFactor: 1 });
+			await settled(page);
+		};
+		const shown = () => page.evaluate(() => ({ pane: document.querySelector("#docTab")?.textContent ?? null, sheet: document.querySelector("#sheet").hidden ? null : live.title() }));
+		const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.id);
+		const openIt = async () => {
+			await page.evaluate(() => (document.querySelector(".tool-open").focus(), document.querySelector(".tool-open").click()));
+			await page.waitForSelector(".doc-body table");
+		};
+
+		await size(999);
+		await openIt();
+		assert.deepEqual(await shown(), { pane: null, sheet: "rounding.md" }, "999 px");
+		await page.keyboard.press("Escape");
+		await size(1280);
+		assert.deepEqual(await shown(), { pane: null, sheet: null }, "what you closed stays closed");
+
+		// The step in the chat, then the list, whose sheet goes.
+		assert.equal(await page.$eval(".tool-open", (b) => b.getAttribute("aria-haspopup")), null);
+		await openIt();
+		assert.deepEqual(await shown(), { pane: "rounding.md", sheet: null });
+		assert.equal(await focused(), "docTab");
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#app"), document.querySelector("#docPane")].map((n) => [n.getBoundingClientRect().left, n.getBoundingClientRect().width])), [[0, 640], [640, 640]]);
+		await page.keyboard.press("Tab");
+		assert.equal(await focused(), "Full width", "Tab goes on from its tab");
+		await page.keyboard.press("Tab");
+		assert.equal(await focused(), "Close rounding.md");
+		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+		await page.waitForSelector(".documents .row");
+		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
+		await page.waitForFunction(() => document.querySelector(".doc-body")?.textContent.includes("Totals add instead"));
+		assert.deepEqual([await shown(), await focused(), await page.$$eval(".doc-body", (l) => l.length)], [{ pane: "CHANGELOG.md", sheet: null }, "docTab", 1], "another one comes to the front");
+		await page.keyboard.press("Escape");
+		assert.deepEqual([await shown(), await focused()], [{ pane: "rounding.md", sheet: null }, "docTab"], "only the one on screen closes");
+		await page.keyboard.press("Escape");
+		assert.deepEqual([await shown(), await focused()], [{ pane: null, sheet: null }, "Menu"]);
+
+		// Escape: the popover goes first, and in the message box it leaves the document open.
+		await openIt();
+		await page.evaluate(() => (document.querySelector(".doc-more").focus(), document.querySelector(".doc-more").click()));
+		await page.waitForSelector("#docActions[data-open]");
+		await page.keyboard.press("Escape");
+		assert.deepEqual([await page.$("#docActions[data-open]"), (await shown()).pane, await focused()], [null, "rounding.md", "Document actions"]);
+		await page.focus("#input");
+		await page.keyboard.press("Escape");
+		assert.equal((await shown()).pane, "rounding.md");
+		await page.focus(".doc-body");
+		await page.keyboard.press("Escape");
+		assert.deepEqual([await shown(), await focused()], [{ pane: null, sheet: null }, "Open docs/plans/rounding.md"]);
+
+		// The chat beside it.
+		await openIt();
+		say("ask");
+		await page.waitForSelector("#prompts .prompt");
+		await page.tap("#prompts .pact button.primary");
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+		assert.match(heard(), /^answer f-api /m);
+		await page.type("#input", "Read it");
+		await page.keyboard.down("Control");
+		await page.keyboard.press("Enter");
+		await page.keyboard.up("Control");
+		await page.waitForFunction(() => document.querySelector("#input").value === "" && live.last().textContent.includes("Read it"));
+		assert.equal((await shown()).pane, "rounding.md");
+
+		// pi edits it, deletes it, and starts a new session: the text you read stays where it is.
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 200));
+		const y = () => page.evaluate(() => live.top(".doc-body table"));
+		const note = (words) => page.waitForFunction((w) => document.querySelector(".doc-note:not([hidden])")?.textContent.includes(w), {}, words);
+		const before = await y();
+		say("doc");
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		assert.equal(await y(), before, "edited");
+		await page.tap(".doc-fresh");
+		assert.equal(await y(), before, "the latest");
+		say("doc delete");
+		await note("stays here until you close it");
+		assert.ok(Math.abs((await y()) - before) <= 1, "deleted");
+		say("renew");
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		await note("no longer in this session");
+		assert.ok(Math.abs((await y()) - before) <= 1, "a new session in the same pi");
+		await page.focus(".doc-body");
+		await page.keyboard.press("Escape");
+		assert.equal(await focused(), `${await page.$eval("#sessionBtn", (b) => b.getAttribute("aria-label"))}`, "what opened it is gone");
+	},
+
+	/** The document beside the chat closes when another session comes on screen, and lets go of what was on its way. */
+	async splitSwitching({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+		await settled(page);
+		const now = () => page.evaluate(() => ({ pane: document.querySelector("#docTab")?.textContent ?? null, chat: document.querySelector("#app").getBoundingClientRect().width, focus: document.activeElement.id }));
+		const openIt = () => page.evaluate(() => (document.querySelector(".tool-open").focus(), document.querySelector(".tool-open").click()));
+		const closed = { pane: null, chat: 1280, focus: "sessionBtn" };
+
+		await openIt();
+		await page.waitForSelector(".doc-body table");
+		await open("f-web");
+		assert.deepEqual(await now(), closed, "you switched");
+		await open("f-api");
+		assert.deepEqual(await now(), closed, "and back");
+
+		// Answers that come once their document is closed, or another one is open.
+		const release = async () => {
+			await page.evaluate(() => (streams.held.splice(0).forEach((r) => r()), (streams.held = null)));
+			await sleep(300);
+		};
+		await page.evaluate(() => (streams.held = []));
+		await openIt();
+		await page.waitForFunction(() => streams.held.length);
+		await page.keyboard.press("Escape");
+		await release();
+		assert.deepEqual([await now(), await page.evaluate(() => live.toasts().filter((t) => !t.startsWith("Paired")))], [{ ...closed, focus: "" }, []]);
+		await page.evaluate(() => live.menu("Documents"));
+		await page.waitForSelector(".documents .row");
+		await page.evaluate(() => (streams.held = []));
+		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
+		await page.waitForFunction(() => streams.held.length);
+		await openIt();
+		await page.waitForFunction(() => streams.held.length > 1);
+		await release();
+		assert.deepEqual(await page.evaluate(() => [document.querySelector("#docTab").textContent, !!document.querySelector(".doc-body table"), document.querySelectorAll(".doc-body").length]), ["rounding.md", true, 1]);
+
+		// The connection drops and comes back: the same session.
+		await page.evaluate(() => {
+			streams.offline = true;
+			for (const c of streams.open) c.abort();
+		});
+		await page.waitForFunction(() => !document.querySelector("#banner").hidden);
+		await page.evaluate(() => (streams.offline = false));
+		await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.PiMobile.S.view.loading);
+		assert.deepEqual([(await now()).pane, await page.$eval(".doc-body", (b) => !!b.querySelector("table"))], ["rounding.md", true], "reconnected");
+
+		// It leaves for good while you read, and the app opens another one.
+		await page.focus(".doc-body");
+		say("quit");
+		await page.waitForFunction(() => window.PiMobile.S.leaving.has("f-api"));
+		assert.equal((await now()).pane, "rounding.md", "it may come back");
+		await page.waitForFunction(() => window.PiMobile.S.view.agent !== "f-api");
+		await settled(page);
+		assert.deepEqual(await now(), closed, "it left");
+	},
+
+	/** Several documents beside the chat, in tabs: one for each file, each with its place and its newer version. */
+	async documentTabs({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+		await settled(page);
+		/** The tabs, the one on screen in brackets. */
+		const tabs = () => page.evaluate(() => [...document.querySelectorAll("#docPane [role=tab]")].map((t) => (t.getAttribute("aria-selected") === "true" ? `[${t.textContent}]` : t.textContent).replace(/\u00a0/g, " ")).join(" "));
+		const text = () => page.$eval(".doc-body", (b) => b.textContent);
+		const until = (words) => page.waitForFunction((w) => document.querySelector(".doc-body")?.textContent.includes(w), {}, words);
+		const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.id);
+		const note = () => page.evaluate(() => document.querySelector(".doc-note:not([hidden])")?.textContent ?? null);
+		const press = (key) => page.keyboard.press(key);
+		/** From the last step on a file. */
+		const fromStep = (path) => page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+		const fromList = async (words) => {
+			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+			await page.waitForFunction((w) => live.inSheet(w), {}, words);
+			await page.evaluate((w) => live.inSheet(w).click(), words);
+		};
+		const click = (name, button = "left") => page.evaluateHandle((n) => [...document.querySelectorAll("#docPane [role=tab]")].find((t) => t.textContent.includes(n)), name).then((t) => t.click({ button }));
+		const release = async () => {
+			await page.evaluate(() => (streams.held.splice(0).forEach((r) => r()), (streams.held = null)));
+			await sleep(300);
+		};
+		const PLAN = "docs/plans/rounding.md";
+
+		// One tab for a file, from the list, and from another step, which only knows its name.
+		await fromStep(PLAN);
+		await until("Round totals once");
+		assert.equal(await tabs(), "[rounding.md]");
+		await fromList("CHANGELOG.md");
+		await until("Totals add instead");
+		assert.equal(await tabs(), "rounding.md [CHANGELOG.md]");
+		await fromList("rounding.md");
+		await until("Round totals once");
+		assert.equal(await tabs(), "[rounding.md] CHANGELOG.md", "from the list");
+
+		// The place in each, with a change in the background.
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 333));
+		const y = () => page.evaluate(() => live.top(".doc-body table"));
+		const before = await y();
+		await click("CHANGELOG");
+		assert.deepEqual([await tabs(), await focused()], ["rounding.md [CHANGELOG.md]", "docTab"]);
+		await until("Totals add instead");
+		assert.equal(await page.$eval(".doc-body", (b) => b.scrollTop), 0);
+		say("doc");
+		await page.waitForFunction((p) => [...document.querySelectorAll(".tool-open")].filter((b) => b.getAttribute("aria-label") === `Open ${p}`).length > 1, {}, PLAN);
+		assert.equal(await page.$(".doc-fresh:not([hidden])"), null, "nothing on the one on screen");
+		await click("rounding");
+		assert.ok(Math.abs((await y()) - before) <= 2, `back at the same line: ${before}, ${await y()}`);
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		assert.equal(await page.$$eval(".doc-body .md-box.done", (l) => l.length), 1, "still the old text");
+		assert.ok(Math.abs((await y()) - before) <= 2, "offered");
+		await click("CHANGELOG");
+		await click("rounding");
+		assert.ok(await page.$(".doc-fresh:not([hidden])"), "still offered, before it is asked for again");
+		await page.click(".doc-fresh");
+		assert.equal(await page.$$eval(".doc-body .md-box.done", (l) => l.length), 2);
+		await click("CHANGELOG");
+		await fromStep(PLAN);
+		await page.waitForFunction(() => document.querySelectorAll("#docPane [role=tab]").length === 2);
+		assert.deepEqual([await tabs(), await focused()], ["[rounding.md] CHANGELOG.md", "docTab"], "from another step");
+		assert.ok(Math.abs((await y()) - before) <= 2);
+
+		// The same name in another folder, and more than fit. The keys go round them, and the one on screen is in view.
+		say("doc more");
+		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("offline")));
+		await fromStep("docs/archive/rounding.md");
+		await until("From docs/archive");
+		assert.equal(await tabs(), "rounding.md · docs/plans CHANGELOG.md [rounding.md · docs/archive]");
+		// In the middle of a long paragraph, whose lines are others once the window is narrower.
+		const at = (index) =>
+			page.evaluate((i) => {
+				const words = [...document.querySelectorAll(".doc-body p")].at(-1).firstChild;
+				const range = document.createRange();
+				range.setStart(words, i);
+				range.setEnd(words, i + 1);
+				return range.getBoundingClientRect().top - live.top(".doc-body");
+			}, index);
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop += [...document.querySelectorAll(".doc-body p")].at(-1).getBoundingClientRect().top - live.top(".doc-body") + 300));
+		let first = 0;
+		while ((await at(first)) < -5) first += 40;
+		assert.ok(first > 500);
+		const was = await at(first);
+		await fromList("export.md");
+		await page.setViewport({ ...page.viewport(), width: 1010 });
+		await settled(page);
+		await click("docs/archive");
+		assert.ok(Math.abs((await at(first)) - was) <= 26, `at another width: from ${was} to ${await at(first)}`);
+		await click("export");
+		await page.setViewport({ ...page.viewport(), width: 1280 });
+		await settled(page);
+		await click("docs/archive");
+		assert.ok(Math.abs((await at(first)) - was) <= 26, `and back: from ${was} to ${await at(first)}`);
+		await click("export");
+		await fromList("offline.md");
+		await until("offline.md");
+		const inView = () =>
+			page.evaluate(() => {
+				const [strip, tab, x, pane] = [".doc-tabs", "#docTab", ".doc-head .icon-btn:last-child", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect());
+				return tab.left >= strip.left - 1 && tab.right <= strip.right + 1 && x.left >= strip.right && x.right <= pane.right && document.querySelector(".doc-tabs").scrollWidth > strip.width;
+			});
+		assert.ok(await inView());
+		for (const [key, name] of [["Home", "rounding.md · docs/plans"], ["ArrowRight", "CHANGELOG.md"], ["ArrowLeft", "rounding.md · docs/plans"], ["ArrowLeft", "what-the-report-should-do-while-offline.md"], ["ArrowRight", "rounding.md · docs/plans"], ["End", "what-the-report-should-do-while-offline.md"], ["ArrowLeft", "export.md"]]) {
+			await press(key);
+			assert.ok((await tabs()).includes(`[${name}]`), `${key}: ${await tabs()}`);
+			assert.deepEqual([await inView(), await focused()], [true, "docTab"], key);
+		}
+
+		// Closing: to the right, else to the left; another one with a middle click; Escape and Delete.
+		await press("Tab");
+		assert.equal(await focused(), "Full width", "one Tab stop");
+		await press("Tab");
+		assert.equal(await focused(), "Close export.md");
+		await press("Enter");
+		assert.deepEqual([(await tabs()).split(" ").at(-1), await focused()], ["[what-the-report-should-do-while-offline.md]", "docTab"]);
+		await press("Delete");
+		assert.equal(await tabs(), "rounding.md · docs/plans CHANGELOG.md [rounding.md · docs/archive]");
+		await page.focus("#input");
+		await click("CHANGELOG", "middle");
+		assert.deepEqual([await tabs(), await focused()], ["rounding.md · docs/plans [rounding.md · docs/archive]", "Message"]);
+		await page.focus(".doc-body");
+		await press("Escape");
+		assert.deepEqual([await tabs(), await focused()], ["[rounding.md]", "docTab"]);
+		const all = () => page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("Close all"))?.click() ?? "none");
+		assert.equal(await all(), "none", "only with several");
+		await fromList("CHANGELOG.md");
+		await page.click(".doc-more");
+		await page.waitForSelector("#docActions[data-open]");
+		await all();
+		assert.deepEqual([await page.$("#docPane"), await focused()], [null, "Menu"]);
+
+		// Answers that come late: after a change to another tab, and for one that turns out to be open already.
+		await fromList("CHANGELOG.md");
+		await until("Totals add instead");
+		await page.evaluate(() => (streams.held = []));
+		await fromStep(PLAN);
+		await page.waitForFunction(() => streams.held.length);
+		await click("CHANGELOG");
+		await release();
+		assert.deepEqual([await tabs(), (await text()).includes("Totals add instead")], ["[CHANGELOG.md] rounding.md", true]);
+		say("doc");
+		await sleep(300);
+		await page.evaluate(() => (streams.held = []));
+		await fromStep(PLAN);
+		await page.waitForFunction(() => streams.held.length);
+		assert.equal(await tabs(), "CHANGELOG.md rounding.md [rounding.md]");
+		await click("CHANGELOG");
+		await release();
+		assert.deepEqual([await tabs(), (await text()).includes("Totals add instead")], ["[CHANGELOG.md] rounding.md", true], "the second goes, unseen");
+		await page.evaluate(() => (streams.held = []));
+		await fromStep("docs/plans/export.md");
+		await page.waitForFunction(() => streams.held.length);
+		await press("Escape");
+		await release();
+		assert.deepEqual([await tabs(), (await text()).includes("Round totals once"), await note()], ["CHANGELOG.md [rounding.md]", true, null], "closed while it was loading");
+
+		// A new session in the same pi: the tabs stay. The file, written again, is still the one open.
+		await click("rounding");
+		await until("Round totals once");
+		say("renew");
+		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Nothing here yet"));
+		await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent.includes("no longer in this session"));
+		assert.equal(await tabs(), "CHANGELOG.md [rounding.md]");
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 100));
+		say("doc table");
+		await page.waitForSelector(".tool-open:not([hidden])");
+		await fromStep(PLAN);
+		await page.waitForFunction(() => document.querySelectorAll("#docPane [role=tab]").length === 2 && document.querySelector(".doc-fresh:not([hidden])"));
+		assert.deepEqual([await tabs(), await note(), (await text()).includes("Round totals once"), await focused()], ["CHANGELOG.md [rounding.md]", null, true, "docTab"]);
+		await open("f-web");
+		assert.equal(await page.$("#docPane"), null, "another session");
+	},
+
+	/** The chat beside a document: its width changes, but not what you read in it, and what floats over it stays over it. */
+	async splitChat({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+		await settled(page);
+		const toggle = async (on) => {
+			await page.evaluate((on) => (on ? document.querySelector(".tool-open") : document.querySelector(".doc-head .icon-btn:last-child")).click(), on);
+			await sleep(200);
+			assert.equal(await page.evaluate(() => !!document.querySelector("#docPane")), on);
+		};
+
+		// In the middle of a paragraph longer than the screen, with the browser's own scroll anchoring and without it (Safari).
+		await page.evaluate(() => {
+			const p = document.querySelector("#i-a3 .md p");
+			p.textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ");
+			const at = (index) => {
+				const range = document.createRange();
+				range.setStart(p.firstChild, index);
+				range.setEnd(p.firstChild, index + 1);
+				return range.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top;
+			};
+			window.reading = {
+				at,
+				/** The first character of the line at the top. */
+				first: () => {
+					let index = 0;
+					while (at(index) < -12) index += 5;
+					return index;
+				},
+				into: (px) => (live.scroller().scrollTop += p.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top + px),
+			};
+		});
+		for (const anchor of ["auto", "none"]) {
+			await page.evaluate((a) => ((live.scroller().style.overflowAnchor = a), (live.scroller().scrollTop = live.scroller().scrollHeight)), anchor);
+			await settled(page);
+			await page.evaluate(() => reading.into(500));
+			await settled(page);
+			for (const on of [true, false]) {
+				const [index, was] = await page.evaluate(() => [(window.index = reading.first()), reading.at(window.index)]);
+				assert.ok(index > 1000);
+				await toggle(on);
+				const is = await page.evaluate(() => reading.at(window.index));
+				assert.ok(Math.abs(is - was) <= 25, `${on ? "opened" : "closed"}, anchoring ${anchor}: from ${was} to ${is}`);
+			}
+		}
+
+		// What floats over the chat, with the connection lost.
+		await toggle(true);
+		const over = (...selectors) =>
+			page.evaluate(
+				(list) => {
+					const chat = document.querySelector("#app").getBoundingClientRect();
+					return list.filter((s) => {
+						const n = document.querySelector(s);
+						const { left, right, width } = n?.getBoundingClientRect() ?? {};
+						return n?.hidden || !width || left < chat.left || right > chat.right;
+					});
+				},
+				selectors,
+			);
+		await page.evaluate(() => {
+			streams.offline = true;
+			for (const c of streams.open) c.abort();
+			const p = document.querySelector("#i-a3 .md p").firstChild;
+			const [top, right] = [live.scroller().getBoundingClientRect().top + 200, document.querySelector("#i-a3 .md p").getBoundingClientRect().right];
+			const { startOffset } = document.caretRangeFromPoint(right - 3, top);
+			getSelection().setBaseAndExtent(p, startOffset - 9, p, startOffset);
+		});
+		await page.waitForFunction(() => !document.querySelector("#banner").hidden && !document.querySelector("#citeBtn").hidden);
+		await sleep(300);
+		assert.deepEqual(await over("#prevBtn", "#jumpBtn", "#banner", "#citeBtn"), []);
+		await page.evaluate(() => (streams.offline = false));
+		await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.PiMobile.S.view.loading);
+		say("ask");
+		await page.waitForSelector("#prompts .prompt");
+		say("answer");
+		await page.waitForFunction(() => live.toasts().includes("Answered in the terminal"));
+		await sleep(300);
+		assert.deepEqual(await over("#toasts", ".toast:last-child"), []);
+
+		// At its end it follows, also through opening and closing while pi writes. Your text wraps again.
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+		await toggle(false);
+		await page.evaluate(() => live.write("Round the totals to cents, once at the end. ".repeat(6)));
+		const field = () => page.$eval("#input", (i) => [i.clientHeight, i.scrollHeight - i.clientHeight <= 1]);
+		const [height] = await field();
+		say("write");
+		await page.waitForFunction(() => live.last().querySelectorAll("h2, h3, h4").length >= 2);
+		for (const on of [true, false, true]) {
+			await toggle(on);
+			await page.waitForFunction(() => live.fromEnd() <= 1);
+			const [now, whole] = await field();
+			assert.ok(whole && (on ? now > height : now === height), "all of your text shows");
+		}
+		await page.waitForFunction(() => document.querySelector("#workBar").hidden, { timeout: 20_000 });
+		await settled(page);
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+
+		// The on-screen keyboard: the document ends above it, as the chat does.
+		await page.waitForSelector(".doc-body table");
+		const heights = await page.evaluate(() => {
+			document.documentElement.classList.add("kb");
+			document.documentElement.style.setProperty("--kb", "300px");
+			const bottom = (s) => document.querySelector(s).getBoundingClientRect().bottom;
+			return [bottom("#app"), bottom("#docPane"), bottom(".doc-more") <= 500];
+		});
+		assert.deepEqual(heights, [500, 500, true]);
+		await page.evaluate(() => (document.documentElement.classList.remove("kb"), document.documentElement.style.removeProperty("--kb")));
+
+		await page.setViewport({ ...page.viewport(), width: 999 });
+		await page.waitForFunction(() => !document.querySelector("#docPane"));
+		assert.equal(await page.$eval("#app", (n) => n.getBoundingClientRect().width), 999, "too narrow for both");
+	},
+
+	/** The window's width changes, as a phone is turned or a window resized: the chat stays where you read it, or at its end, also while pi writes. */
+	async resizing({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		say("keep");
+		const resize = (width, height = page.viewport().height) => page.setViewport({ ...page.viewport(), width, height, deviceScaleFactor: 1 });
+		const size = async (width, height) => {
+			await resize(width, height);
+			await settled(page);
+		};
+		const lengthen = () =>
+			page.evaluate(() => {
+				const p = document.querySelector("#i-a3 .md p");
+				p.textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ");
+				const at = (text, index) => {
+					const range = document.createRange();
+					range.setStart(text, index);
+					range.setEnd(text, index + 1);
+					return range.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top;
+				};
+				window.reading = {
+					/** Into a text, `px` below its start. */
+					into: (px, text = p.firstChild) => (live.scroller().scrollTop += at(text, 0) + px),
+					/** Marks the line at the top, or says where it is now. */
+					line: (mark, text = p.firstChild) => {
+						if (mark) for (reading.text = text, reading.index = 0; at(text, reading.index) < -5; ) reading.index += 5;
+						return at(reading.text, reading.index);
+					},
+				};
+			});
+		const line = (mark = false) => page.evaluate((m) => reading.line(m), mark);
+		const near = async (was, what, within = 26) => {
+			const is = await line();
+			assert.ok(Math.abs(is - was) <= within, `${what}: from ${was} to ${is}`);
+		};
+		const anchoring = (how) => page.evaluate((a) => void (live.scroller().style.overflowAnchor = a), how);
+		const fromEnd = () => page.evaluate(() => live.fromEnd());
+		const toEnd = async () => {
+			await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+			await settled(page);
+		};
+		/** To the middle of the long paragraph. */
+		const read = async (px = 900) => {
+			await page.evaluate((px) => reading.into(px), px);
+			await sleep(200);
+			const top = await line(true);
+			assert.ok((await page.evaluate(() => reading.index)) > 400);
+			return top;
+		};
+		await lengthen();
+
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			// A phone and a tablet turned, a window resized: the same line, and back at the old width the same place.
+			for (const [[width, height], other] of [[[1280, 800], [800, 800]], [[800, 800], [1280, 800]], [[390, 844], [844, 390]], [[844, 390], [390, 844]], [[1180, 820], [820, 1180]]]) {
+				await size(width, height);
+				const was = await read();
+				await size(...other);
+				await near(was, `from ${width} to ${other[0]} px, anchoring ${anchor}`);
+				await sleep(200);
+				await size(width, height);
+				await near(was, `and back to ${width} px, anchoring ${anchor}`, 2);
+			}
+			// In steps, as a window is resized by its edge: they don't add up.
+			await size(1280, 800);
+			const was = await read();
+			for (let width = 1270; width >= 400; width -= 87) await size(width);
+			await near(was, `in steps, anchoring ${anchor}`);
+			await Promise.all([700, 1100, 500, 900].map((width) => resize(width)));
+			for (let width = 430; width <= 1280; width += 85) await size(width);
+			await near(was, `in steps and back, anchoring ${anchor}`, 2);
+			// Only the height, as with the on-screen keyboard: nothing moves.
+			const top = await page.evaluate(() => live.scroller().scrollTop);
+			for (const height of [450, 800]) {
+				await size(1280, height);
+				assert.equal(await page.evaluate(() => live.scroller().scrollTop), top, `${height} px high`);
+			}
+
+			// What changed since you stopped doesn't count: a step above opens, and a moment later the width changes.
+			await page.evaluate(() => {
+				const step = document.createElement("div");
+				step.id = "opened";
+				document.querySelector("#i-a3").before(step);
+			});
+			await read();
+			for (const height of ["700px", "0px"]) {
+				await page.evaluate((h) => (document.querySelector("#opened").style.height = h), height);
+				await settled(page);
+				const now = await line(true);
+				await size(500);
+				await near(now, `with ${height} more above, anchoring ${anchor}`);
+				await size(1280);
+				await near(now, `with ${height} more above and back, anchoring ${anchor}`, 2);
+			}
+			await page.evaluate(() => document.querySelector("#opened").remove());
+			// Just scrolled: it goes by where you are, not by where you were.
+			await read();
+			for (const by of [60, 250, 2500, -1800]) {
+				await page.evaluate((by) => (live.scroller().scrollTop += by), by);
+				await settled(page);
+				const now = await line(true);
+				await size(500);
+				const is = await line();
+				assert.ok(Math.abs(is - now) <= Math.min(Math.abs(by), 450) + 26, `just scrolled by ${by}, anchoring ${anchor}: from ${now} to ${is}`);
+				await size(1280);
+				await near(now, `just scrolled by ${by} and back, anchoring ${anchor}`, 2);
+			}
+		}
+
+		// With a document that goes from the pane to the sheet and back.
+		await page.evaluate(() => document.querySelector(".tool-open").click());
+		await page.waitForFunction(() => document.querySelector("#docPane .doc-body")?.textContent.includes("Round totals once"));
+		await settled(page);
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			const was = await read();
+			for (const [width, within] of [[990, 26], [1280, 2], [800, 26], [600, 26], [1010, 26], [1280, 2]]) {
+				await size(width);
+				assert.equal(await page.evaluate(() => !!document.querySelector("#docPane")), width >= 1000);
+				await near(was, `at ${width} px with a document, anchoring ${anchor}`, within);
+			}
+			// Beside each other again after full width, in which the window changed.
+			await page.click("#docFull");
+			await size(1100);
+			await sleep(150);
+			await page.click("#docFull");
+			await settled(page);
+			await near(was, `after full width, anchoring ${anchor}`);
+			await page.click("#docFull");
+			await size(1280);
+			await size(800);
+			await near(was, `narrow in full width, anchoring ${anchor}`);
+			await size(1280);
+			await near(was, `and back beside the chat, anchoring ${anchor}`, 2);
+		}
+		await page.click("#docPane .doc-head .icon-btn:last-child");
+		await settled(page);
+
+		// Near the end: at the end of a shorter text there is no more to scroll. That isn't where you wanted to go.
+		const end = () => page.evaluate(() => {
+			const long = document.createElement("p");
+			long.id = "ending";
+			long.textContent = Array.from({ length: 600 }, (_, i) => `word${i}`).join(" ");
+			document.querySelector("#transcript").append(long);
+		});
+		await end();
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			await size(390, 800);
+			await toEnd();
+			await page.evaluate(() => (live.scroller().scrollTop -= 150));
+			await sleep(200);
+			const was = await page.evaluate(() => live.scroller().scrollTop);
+			await size(1280);
+			assert.ok((await fromEnd()) <= 1);
+			await sleep(200);
+			await size(390);
+			const is = await page.evaluate(() => live.scroller().scrollTop);
+			assert.ok(Math.abs(is - was) <= 2, `near the end, anchoring ${anchor}: from ${was} to ${is}`);
+		}
+		await page.evaluate(() => document.querySelector("#ending").remove());
+		// But what pi writes at that end is followed: there is no more to scroll, and no arrow to say so.
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			await end();
+			await size(390, 800);
+			await toEnd();
+			await page.evaluate(() => (live.scroller().scrollTop -= 150));
+			await sleep(200);
+			await size(1280);
+			assert.ok((await fromEnd()) <= 1);
+			const height = await page.evaluate(() => live.scroller().scrollHeight);
+			say("write");
+			await page.waitForFunction((was) => live.scroller().scrollHeight > was + 300, {}, height);
+			await settled(page);
+			assert.ok((await fromEnd()) <= 1, `what is new at the end of a shorter text, anchoring ${anchor}: ${await fromEnd()}`);
+			await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
+			await settled(page);
+			await page.evaluate(() => document.querySelector("#ending").remove());
+		}
+
+		// The message box is as high as its text needs at the new width, also when a document changed the width before.
+		await page.evaluate(() => live.write("a sentence that takes some room in the box ".repeat(8).trim()));
+		const box = () => page.evaluate(() => [window.PiMobile.input().clientHeight, window.PiMobile.input().scrollHeight]);
+		const heights = [];
+		for (const width of [390, 844, 390, 1280, 1000]) {
+			await size(width);
+			const [height, needs] = await box();
+			await page.evaluate(() => window.PiMobile.autosize());
+			assert.deepEqual([height, needs], await box(), `the message box at ${width} px`);
+			heights.push(height);
+		}
+		assert.ok(heights[0] > heights[1] && heights[0] === heights[2], `${heights}`);
+		await page.evaluate(() => live.write(""));
+
+		// At its end it stays there, whatever the browser does by itself, and follows.
+		for (const anchor of ["auto", "none"]) {
+			await anchoring(anchor);
+			await toEnd();
+			for (const [width, height] of [[1280, 800], [800, 800], [390, 844], [844, 390], [390, 844], [1280, 800], [390, 800]]) {
+				await size(width, height);
+				assert.ok((await fromEnd()) <= 1, `at the end at ${width} px, anchoring ${anchor}: ${await fromEnd()}`);
+			}
+			// Its own scroll can be heard of before the new width.
+			await page.evaluate(() => {
+				document.querySelector("#app").style.maxWidth = "300px";
+				live.scroller().scrollTop -= 200;
+				live.scroller().dispatchEvent(new Event("scroll"));
+			});
+			await settled(page);
+			assert.ok((await fromEnd()) <= 1, "a scroll before the new width");
+			await page.evaluate(() => (document.querySelector("#app").style.maxWidth = ""));
+			await settled(page);
+			say("write");
+			await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "working" && live.last().textContent.includes("Part 1"));
+			for (const [width, height] of [[390, 844], [844, 390], [390, 844], [1280, 800], [390, 800]]) {
+				await size(width, height);
+				assert.ok((await fromEnd()) <= 1, `while pi writes at ${width} px, anchoring ${anchor}: ${await fromEnd()}`);
+				await sleep(120);
+			}
+			// You read further up meanwhile, also in what pi is writing: there you stay.
+			await page.waitForFunction(() => live.last().textContent.includes("Part 4"));
+			await page.evaluate(() => {
+				const heading = [...live.last().querySelectorAll("h2, h3, h4")][0];
+				reading.into(3, heading.firstChild);
+			});
+			await sleep(200);
+			for (const [px, what] of [[null, "in what pi writes"], [900, "further up"]]) {
+				const was = px ? await read(px) : await page.evaluate(() => reading.line(true, [...live.last().querySelectorAll("h2, h3, h4")][0].firstChild));
+				for (const width of [844, 390, 1280, 390]) {
+					await size(width);
+					await near(was, `${what} at ${width} px, anchoring ${anchor}`);
+				}
+				await near(was, `${what} and back, anchoring ${anchor}`, 2);
+			}
+			assert.equal(await page.evaluate(() => window.PiMobile.S.agents.get("f-api").status), "working");
+			await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
+			await settled(page);
+			assert.ok((await fromEnd()) > 500, "it doesn't follow");
+		}
+
+		// The connection drops, and the transcript loads again: what you read stays, and then again at another width.
+		await anchoring("none");
+		await page.evaluate(() => (live.scroller().scrollTop += live.top("#i-u1") - live.top("#scroller") + 20));
+		await settled(page);
+		await size(844);
+		const view = await page.evaluateHandle(() => {
+			streams.offline = true;
+			for (const c of streams.open) c.abort();
+			window.before = live.top("#i-u1") - live.top("#scroller");
+			return window.PiMobile.S.view;
+		});
+		await page.waitForFunction(() => !window.PiMobile.S.online);
+		await settled(page);
+		await page.evaluate(() => (streams.offline = false));
+		await page.waitForFunction((v) => window.PiMobile.S.online && window.PiMobile.S.view !== v && !window.PiMobile.S.view.loading, {}, view);
+		await settled(page);
+		const moved = () => page.evaluate(() => Math.abs(live.top("#i-u1") - live.top("#scroller") - before));
+		assert.ok((await moved()) <= 1, "after a reconnect");
+		await size(390);
+		await size(844);
+		assert.ok((await moved()) <= 2, "after a reconnect and a change of the width");
+
+		// Earlier messages load above, and at once the width changes.
+		say("long");
+		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-long"));
+		await open("f-long");
+		await page.evaluate(() => (live.scroller().scrollTop = 0));
+		await sleep(200);
+		await page.evaluate(() => {
+			window.first = document.querySelector("#transcript .msg.user");
+			window.items = document.querySelectorAll("#transcript > *").length;
+			document.querySelector("#olderBtn").click();
+		});
+		await page.waitForFunction(() => document.querySelectorAll("#transcript > *").length > items);
+		const place = () => page.evaluate(() => first.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top);
+		const old = await place();
+		await size(390);
+		assert.ok(Math.abs((await place()) - old) <= 60, `earlier messages: from ${old} to ${await place()}`);
+		await size(844);
+		assert.ok(Math.abs((await place()) - old) <= 2, `earlier messages and back: from ${old} to ${await place()}`);
+
+		// A new session is at its end, as always.
+		await open("f-api");
+		await page.evaluate(() => (live.scroller().scrollTop -= 500));
+		await sleep(200);
+		say("resume");
+		await page.waitForSelector("#i-l71u");
+		await settled(page);
+		assert.equal(await fromEnd(), 0);
+		await size(390);
+		assert.ok((await fromEnd()) <= 1, "a session that came later");
+	},
+
+	/** The window gets narrow and wide again, as a tablet is turned: the documents go between pane and sheet, or wait, and what you read stays. */
+	async rotate({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.evaluateOnNewDocument(microphone);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		const resize = (width, height = 800) => page.setViewport({ ...page.viewport(), width, height, deviceScaleFactor: 1 });
+		const size = async (width, height) => {
+			await resize(width, height);
+			await settled(page);
+		};
+		/** The tabs beside the chat, the one on screen in brackets, or null; and the open sheet's title. */
+		const now = () =>
+			page.evaluate(() => ({
+				pane: document.querySelector("#docPane") && [...document.querySelectorAll("#docPane [role=tab]")].map((t) => (t.getAttribute("aria-selected") === "true" ? `[${t.textContent}]` : t.textContent).replace(/\u00a0/g, " ")).join(" "),
+				sheet: document.querySelector("#sheet").hidden ? null : live.title() ?? "",
+				views: document.querySelectorAll(".doc-body").length,
+			}));
+		const focused = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.id);
+		const until = (words) => page.waitForFunction((w) => document.querySelector(".doc-body")?.textContent.includes(w), {}, words);
+		const fromStep = (path) => page.evaluate((p) => { const b = [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`); b.focus(); b.click(); }, path);
+		const press = (key) => page.keyboard.press(key);
+		const click = (selector) => page.$eval(selector, (b) => b.click());
+		const [PLAN, ARCHIVE] = ["docs/plans/rounding.md", "docs/archive/rounding.md"];
+		const both = "rounding.md · docs/plans [rounding.md · docs/archive]";
+		const beside = { pane: both, sheet: null, views: 1 };
+		const over = { pane: null, sheet: "rounding.md", views: 1 };
+		const waiting = { pane: null, sheet: null, views: 0 };
+		const openBoth = async () => {
+			await fromStep(PLAN);
+			await until("Round totals once");
+			await fromStep(ARCHIVE);
+			await until("From docs/archive");
+			await settled(page);
+		};
+		/** The line at the top of a long paragraph: marks it, or says where it is now. */
+		const line = (mark = false) =>
+			page.evaluate((mark) => {
+				const text = [...document.querySelectorAll(".doc-body p")].at(-1).firstChild;
+				const at = (index) => {
+					const range = document.createRange();
+					range.setStart(text, index);
+					range.setEnd(text, index + 1);
+					return range.getBoundingClientRect().top - live.top(".doc-body");
+				};
+				if (mark) for (window.marked = 0; at(marked) < -5; ) marked += 5;
+				return at(marked);
+			}, mark);
+		/** To the middle of that paragraph, with the browser's own scroll anchoring or without it (Safari). */
+		const read = async (anchor) => {
+			await page.evaluate((a) => {
+				const body = document.querySelector(".doc-body");
+				body.style.overflowAnchor = a;
+				body.scrollTop += [...document.querySelectorAll(".doc-body p")].at(-1).getBoundingClientRect().top - live.top(".doc-body") + 300;
+			}, anchor);
+			await sleep(200); // it is noted
+			const top = await line(true);
+			assert.ok((await page.evaluate(() => marked)) > 400);
+			return top;
+		};
+		const near = async (was, what, within = 26) => {
+			const is = await line();
+			assert.ok(Math.abs(is - was) <= within, `${what}: from ${was} to ${is}`);
+		};
+
+		/** The same in the chat, in which a paragraph is made long. */
+		await page.evaluate(() => {
+			const p = document.querySelector("#i-a3 .md p");
+			p.textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ");
+			const at = (index) => {
+				const range = document.createRange();
+				range.setStart(p.firstChild, index);
+				range.setEnd(p.firstChild, index + 1);
+				return range.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top;
+			};
+			window.chat = {
+				read: (anchor) => {
+					live.scroller().style.overflowAnchor = anchor;
+					live.scroller().scrollTop += at(0) + 900;
+					for (chat.index = 0; at(chat.index) < -5; ) chat.index += 5;
+					return at(chat.index);
+				},
+				line: () => at(chat.index),
+			};
+		});
+		const chatNear = async (was, what, within = 26) => {
+			const is = await page.evaluate(() => chat.line());
+			assert.ok(Math.abs(is - was) <= within, `the chat ${what}: from ${was} to ${is}`);
+		};
+
+		// Both ways, as an iPad is turned, and by mouse: the same tabs, the same lines, the focus in the document's frame.
+		await size(1280);
+		say("doc more");
+		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("offline")));
+		await openBoth();
+		assert.deepEqual(await now(), beside);
+		for (const anchor of ["auto", "none"]) {
+			const chat = await page.evaluate((a) => window.chat.read(a), anchor);
+			const was = await read(anchor);
+			await page.focus(".doc-body");
+			await size(800);
+			await page.evaluate((a) => (document.querySelector(".doc-body").style.overflowAnchor = a), anchor);
+			assert.deepEqual([await now(), await focused()], [over, "sheetTitle"]);
+			await near(was, `into the sheet, anchoring ${anchor}`);
+			await chatNear(chat, `into the sheet, anchoring ${anchor}`);
+			await size(1280);
+			assert.deepEqual([await now(), await focused()], [beside, "docTab"]);
+			await near(was, `and back, anchoring ${anchor}`, 2);
+			await chatNear(chat, `and back, anchoring ${anchor}`, 2);
+			// In steps, as a window is resized by its edge.
+			for (const width of [1200, 1100, 1010, 990, 900, 700, 600]) await size(width);
+			await near(was, `in steps, anchoring ${anchor}`);
+			await chatNear(chat, `in steps, anchoring ${anchor}`);
+			await sleep(200);
+			for (const width of [900, 1000, 1150, 1280]) await size(width);
+			await near(was, `in steps and back, anchoring ${anchor}`, 2);
+			await chatNear(chat, `in steps and back, anchoring ${anchor}`, 2);
+		}
+		// While you still scroll, nothing older than a moment counts.
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop += 200));
+		await settled(page);
+		const scrolled = await line(true);
+		await size(800);
+		await sleep(200);
+		await size(1280);
+		assert.deepEqual(await now(), beside);
+		assert.ok(Math.abs((await line()) - scrolled) <= 226);
+
+		// Several times quickly.
+		await Promise.all([800, 1280, 999, 1000, 700, 1180, 820].map((width) => resize(width)));
+		await settled(page);
+		assert.deepEqual(await now(), over);
+		await Promise.all([1280, 800, 1280].map((width) => resize(width)));
+		await settled(page);
+		assert.deepEqual(await now(), beside);
+
+		// A newer version stays offered.
+		await page.evaluate(() => [...document.querySelectorAll("#docPane [role=tab]")][0].click());
+		await until("Round totals once");
+		say("doc");
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		const text = await page.$eval(".doc-body", (b) => b.textContent);
+		for (const width of [800, 1280]) {
+			await size(width);
+			assert.deepEqual([(await now()).views, !!(await page.$(".doc-fresh:not([hidden])")), await page.$eval(".doc-body", (b) => b.textContent)], [1, true, text], `offered at ${width} px`);
+		}
+		await page.click(".doc-fresh");
+		await size(800);
+		assert.equal(await page.$$eval(".doc-body .md-box.done", (l) => l.length), 2, "the latest goes too");
+		await size(1280);
+		assert.equal((await now()).pane, "[rounding.md · docs/plans] rounding.md · docs/archive");
+		await page.evaluate(() => [...document.querySelectorAll("#docPane [role=tab]")][1].click());
+
+		// Where a sheet would cover what you do, all of them wait: the menu, your message, a question, an image, voice mode, dictation.
+		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), document.querySelector("#menuBtn").click()));
+		const menu = (await now()).sheet;
+		await size(800);
+		assert.deepEqual(await now(), { ...waiting, sheet: menu }, "the menu stays");
+		await size(1280);
+		assert.deepEqual(await now(), { ...beside, sheet: menu });
+		await size(800);
+		await press("Escape");
+		assert.deepEqual([await now(), await focused()], [waiting, "Menu"]);
+		await size(1280);
+		assert.deepEqual([await now(), await focused()], [beside, "Menu"]);
+
+		await page.focus("#input");
+		await page.keyboard.type("Round the totals");
+		await page.evaluate(() => document.querySelector("#input").setSelectionRange(5, 9));
+		const field = () => page.$eval("#input", (i) => [document.activeElement === i, i.value, i.selectionStart, i.selectionEnd]);
+		for (const [width, is] of [[800, waiting], [1280, beside]]) {
+			await size(width);
+			assert.deepEqual([await now(), await field()], [is, [true, "Round the totals", 5, 9]], `writing at ${width} px`);
+		}
+
+		say("type");
+		await page.waitForSelector("#prompts input");
+		await page.focus("#prompts input");
+		await page.keyboard.type("cents");
+		for (const [width, is] of [[800, waiting], [1280, beside]]) {
+			await size(width);
+			assert.deepEqual([await now(), await page.evaluate(() => document.activeElement.closest("#prompts") && document.activeElement.value)], [is, "cents"], `answering at ${width} px`);
+		}
+		say("answer");
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+
+		const viewing = () => page.evaluate(() => !!document.querySelector(".viewer-stage")?.checkVisibility());
+		await click("#transcript .thumbs button");
+		assert.equal(await viewing(), true);
+		await size(800);
+		assert.deepEqual([await now(), await viewing()], [waiting, true], "looking at an image");
+		await size(1280);
+		await press("Escape");
+		assert.deepEqual(await now(), beside);
+
+		const d = dictation(page);
+		await d.down();
+		await d.until("rec");
+		await page.evaluate(() => (document.querySelector(".doc-body").focus(), document.activeElement.id));
+		for (const [width, is] of [[800, waiting], [1280, beside]]) {
+			await size(width);
+			assert.deepEqual([await now(), await page.evaluate(() => [mic.now().strip, mic.on() > 0])], [is, ["rec", true]], `dictating at ${width} px`);
+		}
+		await d.click("#dictBar .rec-x");
+		await d.up();
+		await page.waitForFunction(() => mic.now().strip !== "rec");
+
+		await page.evaluate(() => live.write(""));
+		const v = await voice(page);
+		await v.start();
+		for (const [width, is] of [[800, waiting], [1280, beside]]) {
+			await size(width);
+			assert.deepEqual([await now(), (await v.has()).open], [is, true], `voice mode at ${width} px`);
+		}
+		await v.click("#vEnd");
+		await page.waitForFunction(() => document.querySelector("#voice").hidden);
+
+		// Opening one while they wait adds it to them; one that waits comes to the front, also when that is known only later.
+		await page.focus("#input");
+		await size(800);
+		await fromStep("docs/plans/export.md");
+		await page.waitForFunction(() => live.title() === "export.md" && document.querySelector(".doc-note[hidden]"));
+		await size(1280);
+		assert.equal((await now()).pane, "rounding.md · docs/plans rounding.md · docs/archive [export.md]");
+		await page.focus("#input");
+		await size(800);
+		say("doc");
+		await sleep(300);
+		await fromStep(PLAN);
+		await until("Round totals once");
+		await settled(page);
+		assert.deepEqual(await now(), over);
+		await size(1280);
+		assert.equal((await now()).pane, "[rounding.md · docs/plans] rounding.md · docs/archive export.md", "one tab for a file");
+
+		// Closing the sheet closes them all, and so does the list. The focus goes back to what opened the document.
+		await size(800);
+		await press("Escape");
+		assert.deepEqual([await now(), await focused()], [waiting, `Open ${PLAN}`]);
+		await size(1280);
+		assert.deepEqual(await now(), waiting, "no pane");
+		await openBoth();
+		await size(800);
+		await click(".doc-more");
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.waitForSelector(".documents .row");
+		await size(1280);
+		assert.deepEqual(await now(), { ...waiting, sheet: "Documents" });
+		await press("Escape");
+
+		// Opened in the sheet, it goes beside the chat, and its opener gets the focus after the last one.
+		await size(800);
+		await fromStep(ARCHIVE);
+		await until("From docs/archive");
+		assert.deepEqual(await now(), over);
+		const opened = await read("none");
+		await size(1280);
+		assert.deepEqual([await now(), await focused()], [{ pane: "[rounding.md]", sheet: null, views: 1 }, "docTab"]);
+		await near(opened, "opened in the sheet");
+		await press("Escape");
+		assert.deepEqual([await now(), await focused()], [waiting, `Open ${ARCHIVE}`]);
+
+		// The on-screen keyboard changes only the height.
+		await openBoth();
+		for (const [height, kb] of [[450, true], [800, false]]) {
+			await page.evaluate((on) => (document.documentElement.classList.toggle("kb", on), document.documentElement.style.setProperty("--kb", on ? "350px" : "0px")), kb);
+			await size(1280, height);
+			assert.deepEqual(await now(), beside, `${height} px high`);
+		}
+
+		// Another session: those that wait are gone. One in the sheet stays there, as its session isn't on screen.
+		await page.focus("#input");
+		await size(800);
+		assert.deepEqual(await now(), waiting);
+		await open("f-web");
+		await size(1280);
+		assert.deepEqual(await now(), waiting, "another session");
+		await open("f-api");
+		await size(800);
+		await fromStep(PLAN);
+		await until("Round totals once");
+		await open("f-web");
+		await size(1280);
+		assert.deepEqual(await now(), over, "of a session that isn't on screen");
+		await size(800);
+		await size(1280);
+		await press("Escape");
+		assert.deepEqual(await now(), waiting);
+	},
+
+	/** The line between chat and document: by mouse, finger and keyboard, within its limits, remembered, and what you read stays. */
+	async divider({ page, say, open }) {
+		const size = async (width, touch = false) => {
+			await page.setViewport({ width, height: 800, deviceScaleFactor: 1, isMobile: touch, hasTouch: touch });
+			await settled(page);
+		};
+		/** The chat's and the document's width. */
+		const widths = () => page.evaluate(() => ["#app", "#docPane"].map((s) => document.querySelector(s)?.getBoundingClientRect().width));
+		const line = () => page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left);
+		const openIt = async () => {
+			await page.evaluate(() => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === "Open docs/plans/rounding.md").click());
+			await page.waitForSelector(".doc-body table");
+			await settled(page);
+		};
+		const again = async () => {
+			await page.reload();
+			await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+			await open("f-api");
+			await openIt();
+		};
+		/** From the line on, over some way there and on to `by`. */
+		const drag = async (by, { via = [], drop = true } = {}) => {
+			const x = (await line()) + 5;
+			await page.mouse.move(x, 300);
+			await page.mouse.down();
+			for (const to of [...via, by]) await page.mouse.move(x + to, 320, { steps: 8 });
+			if (drop) await page.mouse.up();
+			await settled(page);
+		};
+		const press = async (key) => {
+			await page.keyboard.press(key);
+			await settled(page);
+		};
+
+		await size(1280);
+		await again();
+		assert.deepEqual(await widths(), [640, 640]);
+
+		// By mouse. Until you let go only the line moves, no text gets selected, and the focus stays in your message.
+		await page.focus("#input");
+		await drag(-100, { drop: false });
+		assert.deepEqual([await widths(), await line()], [[640, 640], 540], "only the line");
+		await page.mouse.up();
+		await settled(page);
+		assert.deepEqual([await widths(), await line()], [[540, 740], 540]);
+		assert.deepEqual(await page.evaluate(() => [document.activeElement.id, getSelection().toString()]), ["input", ""]);
+		await page.mouse.move(900, 300, { steps: 4 });
+		assert.deepEqual([await widths(), await line()], [[540, 740], 540], "it no longer follows");
+		await drag(-900);
+		assert.deepEqual(await widths(), [400, 880], "the chat's limit");
+		await drag(1200);
+		assert.deepEqual(await widths(), [860, 420], "the document's limit");
+		await page.mouse.click((await line()) + 5, 300, { count: 2 });
+		await settled(page);
+		assert.deepEqual(await widths(), [640, 640], "a double click");
+		// 12 px along the whole height, beside the chat's scroll bar and the document's text.
+		const holds = (offsets, y) => page.evaluate((list, y) => list.map((x) => !!document.elementFromPoint(document.querySelector("#docPane").getBoundingClientRect().left + x, y)?.closest("#docDivider")), offsets, y);
+		for (const y of [1, 25, 400, 798]) assert.deepEqual(await holds([-1, 0, 11, 13], y), [false, true, true, false], `at ${y}`);
+
+		// By keyboard, with what a screen reader reads.
+		await page.focus("#docTab");
+		await page.keyboard.down("Shift");
+		await press("Tab");
+		await page.keyboard.up("Shift");
+		const says = () => page.evaluate(() => [document.activeElement.getAttribute("role"), ...["label", "valuemin", "valuenow", "valuemax", "valuetext"].map((a) => document.activeElement.getAttribute(`aria-${a}`))]);
+		assert.deepEqual(await says(), ["separator", "Divider between chat and document", "31", "50", "67", "Chat 50 %, document 50 %"]);
+		for (const [key, chat] of [["ArrowLeft", 616], ["ArrowLeft", 592], ["ArrowRight", 616], ["Home", 400], ["ArrowLeft", 400], ["End", 860], ["ArrowRight", 860], ["Enter", 640]]) {
+			await press(key);
+			assert.deepEqual(await widths(), [chat, 1280 - chat], key);
+		}
+		await press("Home");
+		assert.deepEqual((await says()).slice(2), ["31", "31", "67", "Chat 31 %, document 69 %"]);
+
+		// Remembered as a share of the window, also where a smaller one leaves it less.
+		await page.keyboard.press("Escape");
+		await openIt();
+		assert.deepEqual(await widths(), [400, 880], "opened again");
+		await again();
+		assert.deepEqual(await widths(), [400, 880], "loaded again");
+		await size(1600);
+		assert.deepEqual(await widths(), [500, 1100], "a larger window");
+		await size(1000);
+		assert.deepEqual(await widths(), [400, 600], "a smaller one");
+		await page.focus("#docDivider");
+		await press("ArrowLeft"); // it is at the limit already
+		await size(1280);
+		assert.deepEqual(await widths(), [400, 880], "and back");
+		for (const broken of ["{", "7", '"0.7"', "-1"]) {
+			await page.evaluate((v) => localStorage.setItem("pi-mobile-document-width", v), broken);
+			await again();
+			assert.deepEqual(await widths(), [640, 640], broken);
+		}
+		await page.evaluate(() => localStorage.setItem("pi-mobile-document-width", "0.6"));
+		const blocked = await page.evaluateOnNewDocument(() => {
+			const { getItem } = Storage.prototype;
+			Storage.prototype.getItem = function (key) {
+				if (key === "pi-mobile-document-width") throw new DOMException("blocked", "SecurityError");
+				return getItem.call(this, key);
+			};
+		});
+		await again();
+		assert.deepEqual(await widths(), [640, 640], "blocked storage");
+		await page.removeScriptToEvaluateOnNewDocument(blocked.identifier);
+		await page.evaluate(() => localStorage.removeItem("pi-mobile-document-width"));
+
+		// What you read stays, with the browser's own scroll anchoring and without it: in the middle of long paragraphs.
+		say("doc more");
+		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("offline")));
+		await page.evaluate(() => [...document.querySelectorAll(".tool-open")].find((b) => b.getAttribute("aria-label") === "Open docs/archive/rounding.md").click());
+		await page.waitForFunction(() => document.querySelector(".doc-body")?.textContent.includes("From docs/archive"));
+		await page.evaluate(() => {
+			document.querySelector("#i-a3 .md p").textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ");
+			const texts = () => [[live.scroller(), document.querySelector("#i-a3 .md p").firstChild], [document.querySelector(".doc-body"), [...document.querySelectorAll(".doc-body p")].at(-1).firstChild]];
+			const at = (view, text, index) => {
+				const range = document.createRange();
+				range.setStart(text, index);
+				range.setEnd(text, index + 1);
+				return range.getBoundingClientRect().top - view.getBoundingClientRect().top;
+			};
+			window.reading = {
+				start: (anchor) => texts().forEach(([view, text], i) => ((view.style.overflowAnchor = anchor), (view.scrollTop += at(view, text, 0) + [500, 300][i]))),
+				/** For each, the first character of the line at the top. */
+				mark: () => (reading.marks = texts().map(([view, text]) => { let i = 0; while (at(view, text, i) < -12) i += 5; return i; })),
+				where: () => texts().map(([view, text], i) => at(view, text, reading.marks[i])),
+			};
+		});
+		for (const anchor of ["auto", "none"]) {
+			await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight)); // moving up from there lets go of the end
+			await settled(page);
+			await page.evaluate((a) => reading.start(a), anchor);
+			await settled(page);
+			assert.ok((await page.evaluate(() => reading.mark())).every((i) => i > 400));
+			const was = await page.evaluate(() => reading.where());
+			const stays = async (within, what) => {
+				const is = await page.evaluate(() => reading.where());
+				assert.ok(is.every((y, i) => Math.abs(y - was[i]) <= within), `${what}, anchoring ${anchor}: from ${was} to ${is}`);
+			};
+			await drag(-150, { via: [200, -200, 90] });
+			await stays(26, "dragged");
+			await drag(150);
+			await stays(2, "and back");
+			await page.focus("#docDivider");
+			for (let i = 0; i < 7; i++) await press("ArrowRight");
+			await stays(26, "seven steps");
+			for (let i = 0; i < 7; i++) await press("ArrowLeft");
+			await stays(2, "and back by keyboard");
+		}
+		// Cite goes with its text. A popover, which is placed once, closes.
+		await page.evaluate(() => {
+			const text = document.querySelector("#i-a3 .md p").firstChild;
+			const { startOffset } = document.caretRangeFromPoint(200, live.scroller().getBoundingClientRect().top + 250);
+			getSelection().setBaseAndExtent(text, startOffset, text, startOffset + 5);
+		});
+		const cite = () =>
+			page.evaluate(() => {
+				const [pill, words] = [document.querySelector("#citeBtn"), getSelection().getRangeAt(0)].map((n) => n.getBoundingClientRect());
+				return [Math.round(pill.top - words.bottom), pill.right <= document.querySelector("#app").getBoundingClientRect().right];
+			});
+		await page.waitForFunction(() => !document.querySelector("#citeBtn").hidden);
+		await sleep(300); // it slides in
+		const beside = await cite();
+		await page.evaluate(() => document.querySelector(".doc-more").click());
+		await page.focus("#docDivider");
+		await press("Home");
+		await settled(page);
+		assert.deepEqual([await cite(), await page.$("#docPane [data-open]")], [beside, null]);
+		await press("Enter");
+		await page.evaluate(() => getSelection().removeAllRanges());
+		// At its end it stays there.
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+		await settled(page);
+		await drag(-200);
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+		await drag(200);
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+		// The note over the text takes two lines at one width and one at the other: the text stays also when it goes.
+		await page.evaluate(() => [...document.querySelectorAll("#docPane [role=tab]")].find((t) => t.textContent.includes("plans")).click());
+		say("doc delete");
+		await page.waitForFunction(() => document.querySelector(".doc-note:not([hidden])")?.textContent.includes("stays here until you close it"));
+		await page.focus("#docDivider");
+		await press("Home");
+		const noted = () => page.evaluate(() => [document.querySelector(".doc-note").offsetHeight, live.top(".doc-body table")]);
+		const [high] = await noted();
+		await press("End");
+		await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 200));
+		const [higher, table] = await noted();
+		assert.ok(higher > high, `${high} and ${higher} px`);
+		say("doc");
+		await page.waitForSelector(".doc-fresh:not([hidden])");
+		await page.click(".doc-fresh");
+		await page.waitForSelector(".doc-note[hidden]");
+		assert.ok(Math.abs((await noted())[1] - table) <= 1, "the text under the note");
+		await page.focus("#docDivider");
+		await press("Enter");
+
+		// By finger: only at the grip, and a gesture the browser takes away ends where it was.
+		await size(1280, true);
+		await again();
+		const grip = await page.evaluate(() => {
+			const { x, y, width, height } = document.querySelector("#docDivider .grip").getBoundingClientRect();
+			return { x: x + width / 2, y: y + height / 2, width, height };
+		});
+		assert.deepEqual([grip.width, grip.height, grip.x, grip.y], [44, 44, 640, 400]);
+		assert.deepEqual([await holds([-21, 21], 400), await holds([-23, 23], 400), await holds([-8, 13], 340)], [[true, true], [false, false], [false, false]], "text beside the line is free");
+		const finger = await page.createCDPSession();
+		const touch = (type, ...at) => finger.send("Input.dispatchTouchEvent", { type, touchPoints: at.map(([x, y]) => ({ x, y })) });
+		await touch("touchStart", [643, 200]);
+		await touch("touchMove", [500, 200]);
+		await touch("touchEnd");
+		await settled(page);
+		assert.deepEqual(await widths(), [640, 640], "beside the grip");
+		await touch("touchStart", [645, 405]);
+		await touch("touchMove", [600, 405]);
+		await touch("touchMove", [545, 430]);
+		await touch("touchEnd");
+		await settled(page);
+		assert.deepEqual(await widths(), [540, 740], "at the grip");
+		await page.touchscreen.tap(540, 400);
+		await page.touchscreen.tap(540, 400);
+		await settled(page);
+		assert.deepEqual(await widths(), [640, 640], "a double tap");
+		await touch("touchStart", [640, 400]);
+		await touch("touchMove", [540, 400]);
+		await touch("touchEnd");
+		await settled(page);
+		await touch("touchStart", [540, 400]);
+		await touch("touchMove", [580, 400]);
+		await touch("touchMove", [590, 400]);
+		await touch("touchCancel");
+		await settled(page);
+		assert.deepEqual([await widths(), await line()], [[590, 690], 590], "canceled");
+		await touch("touchStart", [800, 400]);
+		await touch("touchMove", [700, 400]);
+		await touch("touchEnd");
+		await settled(page);
+		assert.deepEqual(await widths(), [590, 690]);
+		// Its session goes meanwhile, and the pane with it: the line in the next one is where it was.
+		await touch("touchStart", [590, 400]);
+		await touch("touchMove", [500, 400]);
+		await open("f-web");
+		await touch("touchEnd");
+		await open("f-api");
+		await openIt();
+		assert.deepEqual(await widths(), [590, 690]);
+	},
+
+	/** A document in the whole window: your places in it and in the hidden chat, which goes on, and what the bar over it says. */
+	async fullWidth({ page, say, open }) {
+		await page.evaluateOnNewDocument(network);
+		await page.evaluateOnNewDocument(microphone);
+		await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await page.evaluate(() => {
+			const last = () => [...document.querySelectorAll(".doc-body p")].at(-1).firstChild;
+			const at = (text, index) => {
+				const range = document.createRange();
+				range.setStart(text, index);
+				range.setEnd(text, index + 1);
+				return range.getBoundingClientRect().top;
+			};
+			window.reading = {
+				/** Into a long paragraph of the document, or of the chat. */
+				doc: (by = 300) => (document.querySelector(".doc-body").scrollTop += at(last(), 0) - live.top(".doc-body") + by),
+				chat: () => (live.scroller().scrollTop += at(document.querySelector("#i-a3 .md p").firstChild, 0) - live.top("#scroller") + 500),
+				/** Marks the line at the top of a view, or says how far it is from there now. */
+				line: (view, mark) => {
+					const text = view === ".doc-body" ? last() : document.querySelector("#i-a3 .md p").firstChild;
+					const from = live.top(view);
+					if (mark) for (reading[view] = 0; at(text, reading[view]) - from < -5; ) reading[view] += 5;
+					return at(text, reading[view]) - from;
+				},
+				/** Where the marked line is in the window. */
+				where: () => at(last(), reading[".doc-body"]),
+			};
+		});
+		const line = (view, mark = false) => page.evaluate((v, m) => reading.line(v, m), view, mark);
+		const near = (is, was, what, within = 26) => assert.ok(Math.abs(is - was) <= within, `${what}: from ${was} to ${is}`);
+		const now = () =>
+			page.evaluate(() => {
+				const wide = (s) => Math.round(document.querySelector(s)?.getBoundingClientRect().width ?? 0);
+				return { chat: wide("#app"), document: wide("#docPane"), focus: document.activeElement.id };
+			});
+		const bar = () => page.evaluate(() => document.querySelector(".doc-waits")?.textContent.replace(/\s+/g, " ").trim() ?? null);
+		const says = (words) => page.waitForFunction((w) => (document.querySelector(".doc-waits")?.textContent.replace(/\s+/g, " ").trim() ?? null) === w, { timeout: 5000 }, words);
+		const toggle = async () => {
+			await page.click("#docFull");
+			await settled(page);
+		};
+		const fromStep = async (path, words) => {
+			await page.evaluate((p) => { const b = [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`); b.focus(); b.click(); }, path);
+			await page.waitForFunction((w) => document.querySelector(".doc-body")?.textContent.includes(w), {}, words);
+			await settled(page);
+		};
+		const PLAN = ["docs/plans/rounding.md", "Round totals once"];
+		const LONG = ["docs/archive/rounding.md", "From docs/archive"];
+		const INFRA = "infra needs you";
+		const ASKS = "pi asks: Allow file change?";
+		const full = { chat: 0, document: 1280, focus: "docFull" };
+		const split = { chat: 616, document: 664, focus: "docFull" };
+
+		say("keep");
+		say("doc more");
+		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("offline")));
+		await page.evaluate(() => (document.querySelector("#i-a3 .md p").textContent = Array.from({ length: 2500 }, (_, i) => `word${i}`).join(" ")));
+		await fromStep(...PLAN);
+		await fromStep(...LONG);
+		await page.focus("#docDivider");
+		await page.keyboard.press("ArrowLeft");
+		await settled(page);
+
+		// Both ways: the lines at the top of both stay, with the browser's own scroll anchoring and without it (Safari).
+		for (const anchor of ["auto", "none"]) {
+			await page.evaluate((a) => {
+				for (const view of [live.scroller(), document.querySelector(".doc-body")]) view.style.overflowAnchor = a;
+				live.scroller().scrollTop = live.scroller().scrollHeight;
+			}, anchor);
+			await settled(page);
+			await page.evaluate(() => (reading.doc(), reading.chat()));
+			await sleep(200); // the document's place is noted
+			const [doc, chat] = [await line(".doc-body", true), await line("#scroller", true)];
+			assert.ok((await page.evaluate(() => Math.min(reading[".doc-body"], reading["#scroller"]))) > 400);
+			await toggle();
+			assert.deepEqual([await now(), await bar()], [full, INFRA]);
+			near(await line(".doc-body"), doc, `full width, anchoring ${anchor}`);
+			assert.deepEqual(await page.evaluate(() => [document.querySelector("#docFull").getAttribute("aria-label"), !!document.querySelector("#docDivider"), getComputedStyle(document.querySelector("#app")).display]), ["Show chat", false, "none"]);
+			await sleep(200);
+			if (anchor === "auto") await toggle();
+			else await page.keyboard.press("Escape");
+			await settled(page);
+			assert.deepEqual([await now(), await bar()], [split, ""]);
+			near(await line(".doc-body"), doc, `the document, anchoring ${anchor}`, 2);
+			near(await line("#scroller"), chat, `the chat, anchoring ${anchor}`, 2);
+		}
+		await page.waitForFunction(() => !document.querySelector("#jumpBtn").hidden);
+
+		// pi writes meanwhile. You weren't at the end: you are where you were. The keyboard only reaches the document.
+		const chat = await line("#scroller");
+		await toggle();
+		say("work");
+		await page.waitForSelector("#t-t9 .live");
+		for (let i = 0; i < 12; i++) {
+			await page.keyboard.press("Tab");
+			assert.ok(await page.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest("#docPane")), "the focus in the hidden chat");
+		}
+		say("done");
+		await page.waitForFunction(() => document.querySelector("#t-t9 .result")?.textContent.includes("pull/918"));
+		await page.evaluate(() => document.activeElement.blur()); // Escape works also when nothing has the focus
+		await page.keyboard.press("Escape");
+		await settled(page);
+		near(await line("#scroller"), chat, "the chat after new items", 2);
+		// At the end: at its end, also in the middle of what pi writes, and after its transcript loaded again.
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+		await settled(page);
+		await toggle();
+		say("write");
+		await page.waitForFunction(() => live.last().textContent.includes("Part 2"));
+		await toggle();
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "at the end while pi writes");
+		await toggle();
+		await page.waitForFunction(() => live.last().textContent.includes("Part 6"));
+		await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "idle");
+		await toggle();
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "at the end");
+		await page.waitForFunction(() => document.querySelector("#jumpBtn").hidden);
+		// The connection drops meanwhile: the transcript loads again, and you are where you were reading.
+		const drop = () =>
+			page.evaluate(() => {
+				streams.offline = true;
+				for (const c of streams.open) c.abort();
+			});
+		const back = async () => {
+			await page.evaluate(() => (streams.offline = false));
+			await page.waitForFunction(() => window.PiMobile.S.online && !window.PiMobile.S.view.loading, { timeout: 20000 });
+			await settled(page);
+		};
+		await page.evaluate(() => (live.scroller().scrollTop -= 700));
+		await settled(page);
+		const top = () => page.evaluate(() => Math.round(live.last().getBoundingClientRect().top));
+		const was = await top();
+		await toggle();
+		await drop();
+		await says("Reconnecting…");
+		const loaded = await page.evaluateHandle(() => window.PiMobile.S.view);
+		await back();
+		await says(INFRA);
+		assert.ok(await page.evaluate((v) => v !== window.PiMobile.S.view, loaded), "loaded again");
+		await toggle();
+		near(await top(), was, "the chat after a reconnect", 2);
+
+		// The bar comes and goes: the lines you read stay where they are, also at the document's very end. First without any.
+		await page.evaluate(() => window.PiMobile.openAgent("f-infra")); // it has no messages
+		await page.waitForFunction(() => !window.PiMobile.S.view.loading && document.querySelector("#prompts .prompt"));
+		await page.evaluate(() => document.querySelector("#prompts .prompt .pact button").click());
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+		await open("f-api");
+		assert.equal((await now()).document, 0);
+		await fromStep(...PLAN);
+		await fromStep(...LONG);
+		assert.deepEqual({ ...(await now()), focus: "" }, { ...split, focus: "" }, "opened again: beside the chat");
+		await toggle();
+		assert.equal(await bar(), "");
+		for (const [what, by] of [["in the middle", 300], ["at the end", 9999]]) {
+			await page.evaluate((by) => reading.doc(by), by);
+			await sleep(200);
+			await line(".doc-body", true);
+			const y = await page.evaluate(() => reading.where());
+			const stays = async (when) => {
+				await settled(page);
+				near(await page.evaluate(() => reading.where()), y, `${what}, ${when}`, 1);
+			};
+			const asked = Date.now();
+			say("ask");
+			await says(ASKS);
+			assert.ok(Date.now() - asked < 1000);
+			assert.deepEqual(await page.evaluate(() => [document.querySelector(".doc-waits").getAttribute("aria-live"), document.querySelector(".doc-waits button").getAttribute("aria-label")]), ["assertive", "pi asks: Allow file change? Show the question"]);
+			await stays("asked");
+			await drop();
+			await page.waitForFunction(() => !window.PiMobile.S.online);
+			await settled(page);
+			assert.equal(await bar(), ASKS, "the question comes first");
+			await back();
+			await page.focus(".doc-waits button");
+			say("answer");
+			await says("");
+			await stays("answered elsewhere");
+			assert.equal((await now()).focus, "docTab", "from the bar that went");
+			await drop();
+			await says("Reconnecting…");
+			await stays("reconnecting");
+			assert.equal(await page.$(".doc-waits button"), null);
+			await back();
+			await says("");
+			await stays("reconnected");
+		}
+
+		// To the question.
+		say("ask");
+		await says(ASKS);
+		await page.click(".doc-waits button");
+		await settled(page);
+		assert.deepEqual([(await now()).chat, await page.evaluate(() => document.activeElement.getAttribute("aria-label"))], [split.chat, "pi asks: Allow file change?"]);
+		say("answer");
+		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
+
+		// Another tab, and closing one, stay in full width. A sheet, and the list from it, too. After the last one the chat is back.
+		await toggle();
+		await page.focus("#docTab");
+		await page.keyboard.press("ArrowLeft");
+		await page.waitForSelector(".doc-body table");
+		assert.deepEqual(await now(), { ...full, focus: "docTab" });
+		await page.click(".doc-more");
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.equal((await now()).chat, 0, "Escape closes the popover first");
+		await page.click(".doc-more");
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
+		await page.evaluate(() => document.activeElement.blur());
+		await page.keyboard.press("Escape");
+		await settled(page);
+		assert.deepEqual([(await now()).chat, await page.$eval("#sheet", (n) => n.hidden)], [0, true], "Escape closes only the sheet");
+		await page.click(".doc-more");
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
+		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
+		await page.waitForFunction(() => document.querySelector(".doc-body").textContent.includes("Totals add instead"));
+		assert.deepEqual(await now(), { ...full, focus: "docTab" });
+		for (const left of [2, 1]) {
+			await page.keyboard.press("Delete");
+			await settled(page);
+			assert.deepEqual([(await now()).chat, await page.$$eval("[role=tab]", (l) => l.length)], [0, left]);
+		}
+		await page.keyboard.press("Delete");
+		await settled(page);
+		assert.deepEqual(await now(), { chat: 1280, document: 0, focus: "sessionBtn" }, "closed; the step that opened it was drawn again");
+		await fromStep(...PLAN);
+		assert.deepEqual(await now(), { ...split, focus: "docTab" });
+
+		// Cite: the chat is back, with the quote and the cursor after it.
+		await toggle();
+		await page.evaluate(() => getSelection().selectAllChildren([...document.querySelectorAll(".doc-body .md > p strong")].at(0)));
+		await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+		await sleep(250);
+		await page.click(".doc-read .cite-btn");
+		assert.deepEqual([await now(), await page.evaluate(() => { const i = document.querySelector("#input"); return [i.value, i.selectionStart === i.value.length, i.offsetHeight > 60]; })], [{ ...split, focus: "input" }, ["From docs/plans/rounding.md:\n\n> each line\n\n", true, true]]);
+		await page.evaluate(() => live.write(""));
+
+		// Not while the microphone records. It comes on after all if the browser still asked as you chose it: then the chat is back.
+		const { down, up, until, click } = dictation(page);
+		const lock = () => page.$eval("#docFull", (b) => [b.disabled, b.title]);
+		assert.deepEqual(await lock(), [false, "Full width"]);
+		await down();
+		await up();
+		await until("rec");
+		assert.deepEqual(await lock(), [true, "Finish your dictation first"]);
+		await click("#dictBar .rec-x");
+		await until(null);
+		assert.deepEqual(await lock(), [false, "Full width"]);
+		await page.evaluate(() => (mic.asking = true));
+		await down();
+		await up();
+		await toggle();
+		assert.equal((await now()).chat, 0);
+		await page.evaluate(() => ((mic.asking = false), mic.allow()));
+		await until("rec");
+		await settled(page);
+		assert.equal((await now()).chat, split.chat, "it records");
+		await click("#dictBar .rec-x");
+		await until(null);
+
+		// Narrow: in the sheet. Wide again: beside the chat. The session starts anew meanwhile: the document stays.
+		const size = async (width) => {
+			await page.setViewport({ width, height: 800, deviceScaleFactor: 1 });
+			await settled(page);
+		};
+		await toggle();
+		await size(800);
+		assert.deepEqual([(await now()).chat, await page.evaluate(() => live.title()), await page.$eval("#sheet", (n) => n.hidden)], [800, "rounding.md", false]);
+		await size(1280);
+		assert.deepEqual({ ...(await now()), focus: "" }, { ...split, focus: "" }, "wide again");
+		await toggle();
+		say("renew");
+		await page.waitForFunction(() => window.PiMobile.S.view && !window.PiMobile.S.view.loading && !document.querySelector("#transcript > *"));
+		await settled(page);
+		assert.equal((await now()).chat, 0);
+		say("work");
+		await page.waitForSelector("#t-t9 .live");
+		await toggle();
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+
+		// Another session needs you: a tap opens it, at its end, and the documents close.
+		await toggle();
+		await page.evaluate(() => {
+			const web = window.PiMobile.S.agents.get("f-web");
+			window.PiMobile.S.agents.set("f-web", { ...web, status: "waiting" });
+		});
+		await says("web needs you");
+		await page.click(".doc-waits button");
+		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-web" && !window.PiMobile.S.view.loading);
+		await settled(page);
+		assert.deepEqual(await now(), { chat: 1280, document: 0, focus: "sessionBtn" });
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+	},
+
+	/** Dragging the divider beside a chat of 500 items: no frame may take longer than 50 ms. */
+	async dividerSpeed({ page, say }) {
+		await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
+		await page.waitForFunction(() => window.PiMobile?.S.view && !window.PiMobile.S.view.loading);
+		say("resume");
+		await page.waitForSelector("#olderBtn:not([hidden])");
+		for (let count = 0; await page.$("#olderBtn:not([hidden])"); ) {
+			count = await page.$$eval("#transcript > *", (l) => l.length);
+			await page.click("#olderBtn");
+			await page.waitForFunction((n) => document.querySelectorAll("#transcript > *").length > n, {}, count);
+			await settled(page);
+		}
+		assert.ok(await page.evaluate(() => document.querySelector("#transcript").textContent.includes("Part 1:")), "all of it");
+		say("doc");
+		await page.waitForSelector(".tool-open:not([hidden])");
+		await page.click(".tool-open");
+		await page.waitForSelector(".doc-body table");
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight / 2));
+		await sleep(500);
+		// Other programs on this computer can hold up a frame, but not one in each of the drags.
+		const longest = [];
+		for (const by of [-150, 250, -100]) {
+			const x = (await page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left)) + 5;
+			await page.mouse.move(x, 300);
+			await page.mouse.down();
+			await page.evaluate(() => {
+				window.frames = [];
+				let last = 0;
+				const next = (now) => {
+					if (last) frames.push(now - last);
+					last = now;
+					window.nextFrame = requestAnimationFrame(next);
+				};
+				requestAnimationFrame(next);
+			});
+			await page.mouse.move(x + by, 300, { steps: 40 });
+			longest.push(await page.evaluate(() => (cancelAnimationFrame(nextFrame), Math.max(...frames))));
+			await page.mouse.up();
+			await settled(page);
+			assert.equal(await page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left), x - 5 + by);
+		}
+		const typical = longest.toSorted((a, b) => a - b)[longest.length >> 1]; // one may meet a busy computer
+		assert.ok(typical <= 50, `the longest frame of each drag: ${longest.map(Math.round)} ms`);
+	},
+
+	/** A document that can't be read: Try again goes away with the focus on it, which goes to the document's title or tab. */
+	async documentAgain({ page, say }) {
+		for (const [width, title] of [[390, "sheetTitle"], [1280, "docTab"]]) {
+			await page.setViewport({ ...page.viewport(), width, height: 800 });
+			await settled(page);
+			say("doc broken");
+			await sleep(300);
+			await page.evaluate(() => document.querySelector(".tool-open").click());
+			await page.waitForSelector(".doc-actions > .pill:nth-of-type(2):not([hidden])");
+			say("doc");
+			await sleep(300);
+			await page.evaluate(() => {
+				const again = [...document.querySelectorAll(".doc-actions > .pill")].find((b) => b.textContent === "Try again" && !b.hidden);
+				again?.focus();
+				again?.click();
+			});
+			assert.equal(await page.evaluate(() => document.activeElement.id), title);
+			await page.waitForSelector(".doc-body table");
+			await page.keyboard.press("Escape");
 		}
 	},
 
@@ -1783,6 +3537,195 @@ const scenarios = {
 		say("compact"); // the transcript loads again
 		await page.waitForFunction(() => document.querySelector("#citeBtn").hidden);
 		assert.equal(await below(), null);
+		// Three clicks on the last paragraph select up to the start of what comes after the transcript; words there don't count as its.
+		const upTo = (selector, offset) => page.evaluate((s, n) => getSelection().setBaseAndExtent(live.last(), 0, document.querySelector(s).firstChild, n), selector, offset);
+		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+		await upTo(".compose-box", 0);
+		assert.notEqual(await below(), null, "up to the message box");
+		say("ask");
+		await page.waitForSelector("#prompts .prompt");
+		await page.evaluate(() => document.querySelector("#prompts .prompt").firstElementChild.setAttribute("id", "words"));
+		await upTo("#words", 1);
+		assert.equal(await below(), null, "into pi's question");
+	},
+
+	/** Cite in an open document, beside the chat and in the sheet: the quote names the file, and only goes where its session is. */
+	async citingDocuments({ page, say, open }) {
+		await page.evaluateOnNewDocument(() => {
+			/** Selects what is in an element of the document: the words in it, or some of them. */
+			window.pick = (selector, block = "center", from = 0, to) => {
+				const node = [...document.querySelectorAll(`.doc-body ${selector}`)].at(-1);
+				if (block) node.scrollIntoView({ block });
+				if (to === undefined) getSelection().selectAllChildren(node);
+				else getSelection().setBaseAndExtent(node.firstChild, from, node.firstChild, to);
+			};
+			window.field = () => { const i = document.querySelector("#input"); return [i.value, document.activeElement === i, i.selectionStart === i.value.length]; };
+		});
+		/** Where the button is once it is at rest: how far below the selection (negative: above it), and what is wrong. Null while none shows. */
+		const button = async () => {
+			await settled(page);
+			await settled(page);
+			return page.evaluate(async () => {
+				const all = [...document.querySelectorAll(".cite-btn:not([hidden])")];
+				if (!all.length) return null;
+				await Promise.all(all[0].getAnimations().map((a) => a.finished));
+				const box = (n) => n?.getBoundingClientRect();
+				const [b, view, offer] = [all[0], document.querySelector(".doc-body"), document.querySelector(".doc-fresh:not([hidden])")].map(box);
+				const [body, range] = [document.querySelector(".doc-body"), getSelection().getRangeAt(0).cloneRange()];
+				if (!body.contains(range.endContainer)) range.setEnd(body, body.childNodes.length); // three clicks reach into what comes next
+				const words = [...range.getClientRects()].filter((r) => r.width);
+				const over = (r) => !!r && b.left < r.right && b.right > r.left && b.top < r.bottom && b.bottom > r.top;
+				const wrong = [all.length > 1 && "two buttons", !document.querySelector(".doc-read").contains(all[0]) && "not the document's", over(offer) && "over the offer", words.some(over) && "over the selection"];
+				if (b.left < view.left || b.right > view.right || b.top < view.top || b.bottom > view.bottom) wrong.push("not in the frame");
+				const [top, bottom] = [Math.min(...words.map((r) => r.top)), Math.max(...words.map((r) => r.bottom))];
+				return { by: Math.round(b.top >= bottom ? b.top - bottom : b.bottom - top), wrong: wrong.filter(Boolean).join() };
+			});
+		};
+		const near = async (by, what) => {
+			const at = await button();
+			assert.ok(at && !at.wrong && Math.abs(at.by - by) <= 1, `${what}: ${JSON.stringify(at)}, not ${by}`);
+		};
+		const PLAN = "docs/plans/rounding.md";
+		const fromStep = (path) => page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+		const openIt = async () => {
+			await fromStep(PLAN);
+			await page.waitForSelector(".doc-body table");
+		};
+		const isOpen = () => page.evaluate(() => [!!document.querySelector("#docPane"), !document.querySelector("#sheet").hidden]);
+		const write = (text) => page.evaluate((t) => live.write(t), text);
+
+		for (const [width, touch, frames] of [[390, true, [false, true]], [1280, false, [true, false]]]) {
+			const gap = touch ? 28 : 14;
+			await page.setViewport({ width, height: 560, deviceScaleFactor: 1, isMobile: touch, hasTouch: touch });
+			await page.reload(); // setViewport may do it by itself, later
+			await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+			await open("f-api");
+			say("doc");
+			await sleep(300);
+			await write("");
+			await openIt();
+			// While the sheet still slides in.
+			await page.evaluate(() => pick(".md > p strong"));
+			await page.evaluate(() => Promise.all(document.querySelector(".sheet-panel").getAnimations().map((a) => a.finished)));
+			await near(gap, `selected at ${width} px`);
+
+			// It goes with the text, also in a small scroll, and hides once that is out of view.
+			await page.evaluate(() => (document.querySelector(".doc-body").scrollTop += 20));
+			await near(gap, "scrolled a little");
+			const at = await page.$eval(".doc-body", (b) => b.scrollTop);
+			await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 9999));
+			assert.equal(await button(), null, "scrolled away");
+			await page.evaluate((t) => (document.querySelector(".doc-body").scrollTop = t), at);
+			await near(gap, "scrolled back");
+
+			// With a draft, nothing but a toast.
+			await page.evaluate(() => ((window.wasOpen = window.PiDraft.open), (window.PiDraft.open = () => true)));
+			await page.evaluate(() => document.querySelector(".doc-read .cite-btn").click());
+			assert.deepEqual([await page.evaluate(() => [live.toasts().includes("Send the draft or keep it as text first, then cite"), field()[0]]), await isOpen()], [[true, ""], frames], "with a draft");
+			await page.evaluate(() => (window.PiDraft.open = wasOpen));
+
+			// Quoted with its file, after what was there; the sheet closes, the pane stays.
+			const cite = async () => {
+				assert.equal((await button())?.wrong, "");
+				if (touch) await page.tap(".doc-read .cite-btn");
+				else await page.click(".doc-read .cite-btn");
+			};
+			await page.evaluate(() => pick(".md > p strong"));
+			await cite();
+			const quote = `From ${PLAN}:\n\n> each line\n\n`;
+			assert.deepEqual([await page.evaluate(() => field()), await isOpen()], [[quote, true, true], touch ? [false, false] : frames], `cited at ${width} px`);
+			assert.equal(await button(), null);
+			await write("Why this?");
+			if (touch) await openIt();
+			await page.evaluate(() => pick(".md > p strong"));
+			await cite();
+			assert.deepEqual(await page.evaluate(() => field()), [`Why this?\n\n${quote}`, true, true]);
+
+			// At the bottom: above it. At the right edge. Under the offer of a newer text, which comes while the button shows.
+			if (touch) await openIt();
+			await page.evaluate(() => pick("td:last-child", "end"));
+			assert.equal((await button())?.wrong, "", "at the right edge");
+			await page.evaluate(() => pick(".md > p", ""));
+			await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 9999));
+			await near(-gap, "at the bottom");
+			await page.evaluate(() => {
+				pick("h1", "");
+				document.querySelector(".doc-body").scrollTop = 0;
+			});
+			await near(gap, "at the top");
+			say("doc table");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			const under = await button();
+			assert.ok(under && !under.wrong, `under the offer: ${JSON.stringify(under)}`);
+
+			// The latest text takes it away.
+			await page.evaluate(() => document.querySelector(".doc-fresh").click());
+			await page.waitForFunction(() => document.querySelectorAll(".doc-body tr").length > 40);
+			assert.equal(await button(), null, "the latest");
+			await page.evaluate(() => pick("td"));
+			assert.equal((await button())?.wrong, "");
+			// Your own three clicks on a paragraph, also on the last one.
+			say("doc");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			await page.evaluate(() => document.querySelector(".doc-fresh").click());
+			await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 9999));
+			const last = await page.evaluate(() => { const { x, y } = [...document.querySelectorAll(".doc-body p")].at(-1).getBoundingClientRect(); return [x + 20, y + 8]; });
+			await page.mouse.click(...last, { count: 3 });
+			assert.equal((await button())?.wrong, "", "the last paragraph");
+			if (touch) await page.keyboard.press("Escape");
+		}
+
+		// The divider, by keyboard: beside the selection again. A menu over the document takes the button away for as long.
+		await page.evaluate(() => pick(".md > p strong"));
+		await near(14, "before");
+		await page.focus("#docDivider");
+		for (const key of ["End", "Home", "ArrowRight", "Enter"]) {
+			await page.keyboard.press(key);
+			await near(14, key);
+		}
+		await page.evaluate(() => document.querySelector("#menuBtn").click());
+		assert.equal(await button(), null, "under the menu");
+		await page.keyboard.press("Escape");
+		await near(14, "without it");
+
+		// From the chat into the document, or on past its end: neither has a button.
+		for (const [from, to] of [["#i-a3 .md p", ".doc-body h1"], [".doc-body h1", "#docPanel .subtitle"], ["#i-a3 .md p", "#docPanel .subtitle"]]) {
+			await page.evaluate((from, to) => { const [a, b] = [from, to].map((s) => document.querySelector(s).firstChild); getSelection().setBaseAndExtent(a, 0, b, 3); }, from, to);
+			assert.equal(await button(), null, `from ${from} to ${to}`);
+		}
+
+		// Another tab, and closing it. A file in the session's own folder has no other name than its own.
+		await page.evaluate(() => pick(".md > p strong"));
+		assert.ok(await button());
+		await page.evaluate(() => live.menu("Documents"));
+		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
+		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
+		await page.waitForFunction(() => document.querySelector(".doc-body").textContent.includes("Totals add instead"));
+		assert.equal(await button(), null, "another tab");
+		await write("");
+		await page.evaluate(() => pick("li"));
+		assert.equal((await button())?.wrong, "");
+		await page.evaluate(() => document.querySelector(".doc-read .cite-btn").click());
+		assert.deepEqual(await page.evaluate(() => field()), ["From CHANGELOG.md:\n\n> Totals add instead of subtract.\n\n", true, true]);
+		await page.evaluate(() => (pick("li"), document.querySelector(".doc-head .icon-btn:last-child").click()));
+		assert.equal(await button(), null, "closed");
+		await page.evaluate(() => pick(".md > p strong"));
+		assert.ok(await button());
+
+		// Only while your message goes to the document's session. In the sheet the text stays when that isn't on screen, or has left.
+		await page.focus(".doc-body"); // not the message box, or the document would wait
+		await page.setViewport({ width: 390, height: 560, deviceScaleFactor: 1 });
+		await settled(page);
+		assert.deepEqual(await isOpen(), [false, true]);
+		await page.evaluate(() => pick(".md > p strong"));
+		await near(14, "in the sheet");
+		await open("f-web");
+		assert.equal(await button(), null, "another session on screen");
+		await open("f-api");
+		await near(14, "back on screen");
+		say("quit");
+		await page.waitForFunction(() => window.PiMobile.S.view.agent !== "f-api");
+		assert.deepEqual([await button(), await isOpen(), await page.evaluate(() => String(getSelection()))], [null, [false, true], "each line"], "it left");
 	},
 
 	/** A computer offered by another one: the sheet says what you agree to, also when the offer ends while it is open. */
@@ -1858,7 +3801,7 @@ const scenarios = {
 		await page.evaluate(() => live.inSheet("Remove").click());
 		await page.waitForFunction(() => live.toasts().some((t) => t === "hetzner-box removed on this phone only. To revoke its access, run /remote devices there"));
 		assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem("pi-mobile-machines")).length, window.PiMobile.S.device.host, window.PiMobile.S.agents.has("f-deploy")]), [1, "MacBook Pro", false]);
-		assert.ok(errors.splice(0).every((e) => e.includes("ERR_CONNECTION_REFUSED") || e.includes("401") || e.includes("INCOMPLETE")));
+		assert.deepEqual(errors.splice(0).filter((e) => !LOST.test(e) && !e.includes("401")), []);
 	},
 
 	/** The camera is on only while the scan is open, however late it starts, and it is asked for inside the tap. */

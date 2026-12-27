@@ -20,6 +20,7 @@
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
 // `doc long` has pi make it too long for the phone, `doc broken` puts a folder in its place, so it can't be read; `doc` repairs both.
 // `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
+// `doc more`: pi writes three more, one with the name of the first in another folder, and one with a long name.
 // `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents and no default model for a new session (until `old pi off`).
 // `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
 // `resume`: the first pi goes on with a session of 500 items, as after /resume.
@@ -818,10 +819,10 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		prompts.set("f-api", rest);
 		if (first) emit(api, { type: "prompt_end", id: first.id, by: "terminal" });
 	}
-	if (cmd === "doc" || cmd === "doc long" || cmd === "doc broken") {
+	if (cmd === "doc" || cmd === "doc long" || cmd === "doc table" || cmd === "doc broken") {
 		rmSync(docFile, { recursive: true, force: true });
 		if (cmd === "doc broken") mkdirSync(docFile);
-		else writeFileSync(docFile, cmd === "doc" ? PLAN.replace("- [ ] Round once", "- [x] Round once") : PLAN + "\nOne more line of a long plan.\n".repeat(20_000));
+		else writeFileSync(docFile, cmd === "doc" ? PLAN.replace("- [ ] Round once", "- [x] Round once") : cmd === "doc table" ? `# Totals by month\n\n${months}\n` : PLAN + "\nOne more line of a long plan.\n".repeat(20_000));
 		const id = `t${Date.now()}`;
 		docEntries.push(...wrote(id, "edit", { path: "docs/plans/rounding.md", edits: [] }, Date.now()));
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "edit", title: "docs/plans/rounding.md", args: "", docs: 1 }] } });
@@ -832,6 +833,18 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		docEntries.push(...wrote(id, "multi_edit", { edits: [{ path: "docs/plans/rounding.md" }, { path: "CHANGELOG.md" }] }, Date.now()));
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "multi_edit", title: "docs/plans/rounding.md, CHANGELOG.md", args: "", docs: 2 }] } });
 		emit(api, { type: "item", item: { k: "tool", id, name: "multi_edit", output: "Edited 2 files", isError: false, truncated: false, ts: Date.now() } });
+	}
+	if (cmd === "doc more") {
+		for (const path of ["docs/archive/rounding.md", "docs/plans/export.md", "docs/plans/what-the-report-should-do-while-offline.md"]) {
+			const id = `t${Date.now()}`;
+			const content = `# ${path.split("/").at(-1)!.replace(/-|\.md/g, " ").trim()}\n\nFrom \`${path}\`.\n${"\nWhat it says, over and over, so that it fills more than a screen.\n".repeat(5)}\n${Array.from({ length: 900 }, (_, n) => `word${n}`).join(" ")}\n`;
+			mkdirSync(join(docDir, path, ".."), { recursive: true });
+			writeFileSync(join(docDir, path), content);
+			docEntries.push(...wrote(id, "write", { path, content }, Date.now()));
+			emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "write", title: path, args: "", docs: 1 }] } });
+			emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
+			await wait(5); // the next one's id
+		}
 	}
 	if (cmd === "back") link(api, config, SECRET);
 	if (cmd === "old pi" || cmd === "old pi off") oldPi = cmd === "old pi";
@@ -896,4 +909,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc broken | doc two | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc broken | doc two | doc more | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

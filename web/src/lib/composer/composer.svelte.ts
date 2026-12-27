@@ -12,7 +12,7 @@ import { AttachmentList, type SentFile, type SentImage } from "../shared/attachm
 import type { Attachment } from "../shared/attachments/files.ts";
 import { store } from "../shared/storage.ts";
 import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
-import { appendQuote } from "../transcript/cite/cite.ts";
+import { appendQuote } from "../shared/cite/cite.ts";
 import { getTranscriptStore, type SessionEvent, type TranscriptView } from "../transcript/transcript.svelte.ts";
 
 const MODE_KEY = "pi-mobile-mode";
@@ -67,11 +67,13 @@ export interface ComposerStoreInterface {
 	loadCommands: () => Promise<void>;
 	/** Puts a command in the field. Call it in the tap: it focuses the field. */
 	choose: (command: Command) => void;
+	/** Whether a quote can go into the field now. If a draft is in its place, a toast says what to do. */
+	canCite: () => boolean;
 	/**
-	 * Quotes `text` at the end of what you wrote and puts the cursor after it, for your words. Call it in the tap: it
-	 * focuses the field.
+	 * Quotes `text` at the end of what you wrote and puts the cursor after it, for your words. `source`: the file it is
+	 * from, named above it. Call it in the tap: it focuses the field.
 	 */
-	cite: (text: string) => void;
+	cite: (text: string, source?: string) => void;
 	/** Sends what is in the composer to the session on screen. */
 	send: () => Promise<void>;
 	/** Waits for the message on its way, if there is one: whether it got there or not, the field is as you left it. */
@@ -128,11 +130,21 @@ class ComposerStore implements ComposerStoreInterface {
 		this.listeners.add(listener);
 		return () => void this.listeners.delete(listener);
 	};
+	/** The field's width when it last got its height. */
+	private width = 0;
 	attach = (field: HTMLTextAreaElement): (() => void) => {
 		this.field = field;
 		// Not `oninput`, which Svelte hears only when the event bubbles: test/ui/shots.mjs sends ones that don't.
 		field.addEventListener("input", this.autosize);
+		// Its lines wrap differently in another window. Not with a ResizeObserver: the transcript has one, which scrolls to
+		// its end, and that comes after this event. When a document changes the width, the documents store says so.
+		const onresize = () => {
+			// Not while it is hidden, or when only the height changes, as with a keyboard.
+			if (field.clientWidth && field.clientWidth !== this.width) this.autosize();
+		};
+		window.addEventListener("resize", onresize);
 		return () => {
+			window.removeEventListener("resize", onresize);
 			field.removeEventListener("input", this.autosize);
 			this.field = undefined;
 		};
@@ -143,6 +155,7 @@ class ComposerStore implements ComposerStoreInterface {
 		if (!t) return;
 		t.style.height = "auto";
 		t.style.height = `${Math.min(t.scrollHeight, window.innerHeight * 0.4)}px`;
+		this.width = t.clientWidth;
 		this.text = t.value;
 		flushSync();
 	};
@@ -172,12 +185,17 @@ class ComposerStore implements ComposerStoreInterface {
 		this.field?.focus();
 	};
 
-	cite = (text: string): void => {
-		const { field } = this;
-		if (!field || !this.sessions.session) return;
+	canCite = (): boolean => {
+		if (!this.field || !this.sessions.session) return false;
 		// A draft is the composer while it is open: the field is hidden under it.
-		if (this.draft?.open()) return this.toasts.show("Send the draft or keep it as text first, then cite", ToastLevel.Warning);
-		const quoted = appendQuote(field.value, text);
+		if (!this.draft?.open()) return true;
+		this.toasts.show("Send the draft or keep it as text first, then cite", ToastLevel.Warning);
+		return false;
+	};
+	cite = (text: string, source?: string): void => {
+		const { field } = this;
+		if (!this.canCite() || !field) return;
+		const quoted = appendQuote(field.value, text, source);
 		if (quoted === field.value) return;
 		getSelection()?.removeAllRanges();
 		this.write(quoted);

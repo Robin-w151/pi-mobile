@@ -1,25 +1,38 @@
 <!--
 	Reads one document. When pi changes it meanwhile, the text stays where you are reading and a button offers the latest.
 	Deleted, or its session left: the text stays too, and the note says so.
+	It doesn't know what it is in, only that it is marked .doc-frame (app.css).
 -->
 <script lang="ts">
-	import { getConnectionStore } from "../connection/connection.svelte.ts";
+	import { untrack } from "svelte";
 	import { getSessionsStore } from "../sessions/sessions.svelte.ts";
 	import Icon from "../shared/icon/Icon.svelte";
 	import { doc } from "../shared/markdown/md.ts";
 	import Markdown from "../shared/markdown/Markdown.svelte";
 	import { getSheetStore } from "../shared/sheet/sheet.svelte.ts";
 	import Actions from "./Actions.svelte";
+	import CiteDocument from "./CiteDocument.svelte";
 	import Contents from "./Contents.svelte";
 	import { followSession } from "./follow.svelte.ts";
 	import { openDocuments } from "./open.ts";
 	import type { Reader } from "./reader.svelte.ts";
 
-	const { reader }: { reader: Reader } = $props();
-	// svelte-ignore state_referenced_locally (one sheet shows one document)
+	interface Props {
+		reader: Reader;
+		/** The document's title in the frame. It gets the focus when Try again goes away. */
+		title: () => HTMLElement;
+		/** Closes all documents, where there are several. */
+		oncloseall?: () => void;
+		/** What the frame shows above the text, besides what is here: when it changes, the text's top may move. Call `hold` before. */
+		above?: unknown;
+		/** Something lies over the frame. */
+		covered?: boolean;
+	}
+	const { reader, title, oncloseall, above, covered = false }: Props = $props();
+	// svelte-ignore state_referenced_locally (one frame shows one document)
 	const { agent } = reader;
 
-	const stores = { sheets: getSheetStore(), connection: getConnectionStore(), sessions: getSessionsStore() };
+	const stores = { sheets: getSheetStore(), sessions: getSessionsStore() };
 
 	let body: HTMLElement;
 	let fresh: HTMLElement;
@@ -27,15 +40,19 @@
 	const text = $derived(reader.shown?.text);
 	const refresh = followSession(agent, () => reader.load());
 
-	// The note, or a second line in the head, takes room above the text: scroll as far, so the lines you are reading stay
+	// The note, a second line in the head, or a bar over it takes room above the text: scroll as far, so the lines you are reading stay
 	// put. The latest text starts where you were in the one before.
-	const redrawn = () => [reader.note, reader.where, text];
-	/** Where the text's top is in the sheet, however the sheet itself moves. */
-	const top = () => body.getBoundingClientRect().top - body.closest(".sheet-panel")!.getBoundingClientRect().top;
+	const redrawn = () => [reader.note, reader.where, above, text];
+	/** Where the text's top is in the frame, however the frame itself moves. */
+	const top = () => body.getBoundingClientRect().top - body.closest(".doc-frame")!.getBoundingClientRect().top;
 	let before: { top: number; scrolled: number } | null = null;
+	let held: number | null = null;
+	/** The frame is about to change what is above the text. Once it has, a text at its end may have scrolled by itself already. */
+	export const hold = (): void => void (held = body.scrollTop);
 	$effect.pre(() => {
 		redrawn();
-		if (before) before.scrolled = body.scrollTop;
+		if (before) before.scrolled = held ?? body.scrollTop;
+		held = null;
 	});
 	$effect(() => {
 		redrawn();
@@ -43,6 +60,13 @@
 		if (body.scrollTop !== scrolled) body.scrollTop = scrolled;
 		before = { top: top(), scrolled };
 	});
+	// At another width the lines above the text wrap differently.
+	$effect(() => {
+		const sizes = new ResizeObserver(() => before && (before.top = top()));
+		sizes.observe(body);
+		return () => sizes.disconnect();
+	});
+	$effect(() => untrack(() => reader.attach(body)));
 
 	function showLatest() {
 		reader.showLatest();
@@ -50,7 +74,7 @@
 	}
 	function again() {
 		reader.retry();
-		document.getElementById("sheetTitle")!.focus({ preventScroll: true });
+		title().focus({ preventScroll: true });
 		refresh();
 	}
 </script>
@@ -64,9 +88,10 @@
 	<div bind:this={body} class="doc-body" role="region" aria-label="Document" tabindex="0">
 		{#if text?.trim()}<Markdown {text} render={doc} />{:else if text !== undefined}<p class="note">This document is empty.</p>{/if}
 	</div>
+	<CiteDocument {reader} body={() => body} fresh={() => fresh} {covered} />
 </div>
 <div class="doc-actions">
 	<Contents {text} body={() => body} cover={() => (reader.next ? fresh.offsetTop + fresh.offsetHeight : 0)} />
 	<button class="pill" hidden={!reader.canRetry} onclick={again}>Try again</button>
-	<Actions shown={reader.shown} onall={() => openDocuments(stores, agent)} />
+	<Actions shown={reader.shown} onall={() => openDocuments(stores, agent)} {oncloseall} />
 </div>

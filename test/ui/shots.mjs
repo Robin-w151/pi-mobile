@@ -14,6 +14,8 @@
 // check, refining by voice with and without motion, editing as text, sending, keeping as text, lost by
 // the computer),
 // picker (the voice picker from the menu and voice mode),
+// split (a document beside the chat at 1280 × 800 and 1000 × 700, whatever --width says: Cite, a question, reconnecting, a
+// long table, full width, tabs, the divider, one that can't be read, and a tablet that is turned),
 // machines (a second computer offered, added, listed, offline and back), scan (Add a computer's QR scan
 // sheet: a live camera reading a code that isn't pi's, through BarcodeDetector and through the vendored
 // jsQR, then camera access off and no camera), pairing (an unpaired Home Screen app beside a paired
@@ -36,7 +38,7 @@ const { values: opt } = parseArgs({
 		out: { type: "string", default: "shots" },
 		width: { type: "string", default: "390,320" },
 		theme: { type: "string", default: "light,dark" },
-		only: { type: "string", default: "app,messages,voice,draft,picker,machines,scan,pairing" },
+		only: { type: "string", default: "app,messages,split,voice,draft,picker,machines,scan,pairing" },
 		port: { type: "string", default: "7979" },
 		forced: { type: "boolean", default: false },
 		reduced: { type: "boolean", default: false },
@@ -73,6 +75,11 @@ const camera = join(tmpdir(), "pi-mobile-camera-qr.y4m");
 	writeFileSync(camera, Buffer.concat([Buffer.from(`YUV4MPEG2 W${W} H${H} F10:1 Ip A1:1 C420jpeg\n`), frame, frame]));
 }
 
+/** The windows of the flow `split`: it runs in both, once for each theme. */
+const WIDE = [{ width: 1280, height: 800 }, { width: 1000, height: 700 }];
+/** ...and, last, in the two directions of an iPad. */
+const TABLET = [{ width: 1180, height: 820 }, { width: 820, height: 1180 }];
+
 const report = { errors: [], axe: {}, checks: {} };
 
 async function session(theme, width, flow) {
@@ -105,7 +112,7 @@ async function session(theme, width, flow) {
 	const page = await browser.newPage();
 	// No speech or audio may reach whoever runs this: --mute-audio doesn't cover speechSynthesis on macOS.
 	await page.evaluateOnNewDocument(NO_SOUND);
-	await page.setViewport({ width, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+	await page.setViewport({ width, height: 844, ...(flow === "split" && WIDE[0]), deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 	// Through CDP: puppeteer's emulateMediaFeatures refuses forced-colors.
 	const cdp = await page.createCDPSession();
 	const media = (reduce = opt.reduced) =>
@@ -117,7 +124,8 @@ async function session(theme, width, flow) {
 			],
 		});
 	await media();
-	const tag = `${theme}-${width}${opt.forced ? "-forced" : ""}${opt.reduced ? "-reduced" : ""}`;
+	const tagOf = (size) => `${theme}-${size}${opt.forced ? "-forced" : ""}${opt.reduced ? "-reduced" : ""}`;
+	let tag = tagOf(flow === "split" ? WIDE[0].width : width);
 	page.on("pageerror", (e) => report.errors.push(`${tag} ${flow}: ${e.message}`));
 	// The machines flow switches a computer off on purpose, and the pairing flow uses spent codes: those errors are expected.
 	const expected = (text) => (flow === "machines" && /ERR_CONNECTION_REFUSED/.test(text)) || (flow === "pairing" && /status of 410/.test(text));
@@ -140,7 +148,7 @@ async function session(theme, width, flow) {
 		const wide = await page.evaluate(() => {
 			const out = [];
 			if (document.documentElement.scrollWidth > innerWidth + 1) out.push(`page ${document.documentElement.scrollWidth}px > ${innerWidth}px`);
-			for (const e of document.querySelectorAll("header#top, .sheet-panel, .prompt, #composer, #voice, .attention, .dict-bar"))
+			for (const e of document.querySelectorAll("header#top, .sheet-panel, #app, #docPane, .doc-actions, .prompt, #composer, #voice, .attention, .dict-bar"))
 				if (e.offsetParent !== null || getComputedStyle(e).position === "fixed")
 					if (e.scrollWidth > e.clientWidth + 1) out.push(`${e.id ? `#${e.id}` : e.className} ${e.scrollWidth}px > ${e.clientWidth}px`);
 			return out;
@@ -199,6 +207,24 @@ async function session(theme, width, flow) {
 				return out.stream;
 			};
 		}, on);
+	/** Selects a paragraph of the open document, as a finger does. */
+	const pickInDocument = async () => {
+		await page.evaluate(() => getSelection().selectAllChildren(document.querySelector(".doc-body .md > p")));
+		await sleep(300);
+	};
+	/** What Cite wrote from there, with the cursor after it. Empties the message box. */
+	const cited = async () => {
+		const field = await page.evaluate(() => {
+			const t = document.querySelector("#input");
+			const is = { value: t.value, focused: document.activeElement === t, atEnd: t.selectionStart === t.value.length };
+			t.value = "";
+			t.dispatchEvent(new Event("input"));
+			t.blur();
+			return is;
+		});
+		report.checks[`${tag} cited from a document`] = field;
+		if (!field.value.startsWith("From docs/plans/rounding.md:\n\n> The report rounds each line") || !field.focused || !field.atEnd) throw new Error(`cited: ${JSON.stringify(field)}`);
+	};
 	const openApi = async () => {
 		await tap("#sessionBtn");
 		await tap(".sheet-panel .row", "api");
@@ -947,6 +973,10 @@ async function session(theme, width, flow) {
 				if (open.gap < 0 || open.gap > 8 || open.header !== 0) throw new Error(`keyboard: ${JSON.stringify(open)}`);
 				// A swipe down on the transcript puts the keyboard away, without its Done button.
 				const sb = await (await page.$("#scroller")).boundingBox();
+				await page.evaluate(() => {
+					const scroller = document.querySelector("#scroller");
+					scroller.addEventListener("scrollend", () => (scroller.dataset.rests = ""), { once: true });
+				});
 				await page.touchscreen.touchStart(sb.x + sb.width / 2, sb.y + 80);
 				await page.touchscreen.touchMove(sb.x + sb.width / 2, sb.y + 140);
 				await page.touchscreen.touchEnd();
@@ -954,6 +984,8 @@ async function session(theme, width, flow) {
 				const swiped = await page.evaluate(() => ({ focused: document.activeElement?.id === "input", kb: document.documentElement.classList.contains("kb") }));
 				report.checks[`${tag} swipe down puts the keyboard away`] = swiped;
 				if (swiped.focused || swiped.kb) throw new Error(`swipe down: ${JSON.stringify(swiped)}`);
+				// The transcript glides on after the swipe. Until it rests, Chrome takes a tap anywhere on the page to stop it, not as a click.
+				await page.waitForSelector("#scroller[data-rests]", { timeout: 5000 });
 				// A focus from code (after a dictation) with pi's question card on screen: the composer still sits on the keyboard.
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .row", "infra");
@@ -1094,6 +1126,17 @@ async function session(theme, width, flow) {
 				if (!away.gone || !away.back) throw new Error(`cite pill scrolled away: ${JSON.stringify(away)}`);
 				if (!draft.toast.includes("Send the draft") || !draft.same) throw new Error(`cite with a draft: ${JSON.stringify(draft)}`);
 				if (reloaded) throw new Error("the cite pill outlived a reload");
+			});
+			// Text selected in a document: the button is over the sheet. Cite closes that, and the quote names the file.
+			await step("cite from a document", async () => {
+				await tap(".tool-open");
+				await page.waitForSelector(".doc-body table");
+				await pickInDocument();
+				await shot("15a6-cite-document");
+				await tap(".doc-read .cite-btn");
+				await shot("15a7-cited-document");
+				await cited();
+				if (await page.evaluate(() => !document.querySelector("#sheet").hidden)) throw new Error("the document is still over the quote");
 			});
 			// Your message opens Redo from here, Edit and redo, Cite, Copy; an edit is sent from where the message was.
 			await step("redo", async () => {
@@ -1415,6 +1458,252 @@ async function session(theme, width, flow) {
 				await tap("#olderBtn");
 				await page.waitForFunction((n) => document.querySelectorAll("#transcript > *").length > n, { timeout: 10000 }, before);
 				report.checks[`${tag} earlier messages`] = { before, after: await items() };
+			});
+		}
+
+		if (flow === "split") {
+			// A connection that can be lost.
+			await page.evaluateOnNewDocument(() => {
+				const { fetch } = window;
+				const open = new Set();
+				window.fetch = (url, init = {}) => {
+					if (!/\/api\/(stream|rpc)/.test(url)) return fetch(url, init);
+					if (window.offline) return Promise.reject(new TypeError("offline"));
+					const ctrl = new AbortController();
+					open.add(ctrl);
+					init.signal?.addEventListener("abort", () => ctrl.abort());
+					return fetch(url, { ...init, signal: ctrl.signal });
+				};
+				window.setOffline = (on) => {
+					window.offline = on;
+					if (on) for (const c of open) c.abort();
+				};
+			});
+			await ready();
+			await openApi();
+			/** What isn't where it belongs: the chat's own over the document, or the other way round. */
+			const strays = () =>
+				page.evaluate(() => {
+					const [chat, pane] = ["#app", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect());
+					const out = (frame) => (n) => {
+						const { left, right, width } = n.getBoundingClientRect();
+						return width > 0 && (left < frame.left - 1 || right > frame.right + 1);
+					};
+					return [
+						...[...document.querySelectorAll("header#top > *, .attention, #banner, .jump, #citeBtn, .prompt, #composer > *, .toast")].filter(out(chat)),
+						...[...document.querySelectorAll(".doc-head > *, #docTab, .doc-body, .doc-fresh, .doc-read .cite-btn, .doc-actions > *")].filter(out(pane)),
+					].map((n) => n.id || n.className);
+				});
+			const look = async (name) => {
+				await shot(name);
+				const found = await strays();
+				const covered = await page.evaluate(() => {
+					const [ask, down] = ["#prompts .prompt", "#jumpBtn:not([hidden])"].map((s) => document.querySelector(s)?.getBoundingClientRect());
+					return !!ask && !!down && down.bottom > ask.top;
+				});
+				if (covered) throw new Error(`${name}: the arrow down lies over pi's question`);
+				if (found.length) throw new Error(`${name}: ${found} not in its half`);
+			};
+			for (const size of WIDE) {
+				tag = tagOf(size.width);
+				await page.setViewport({ ...page.viewport(), ...size });
+				await sleep(300);
+				const openLast = () => page.evaluate(() => [...document.querySelectorAll(".tool-open")].at(-1).scrollIntoView({ block: "center" })).then(() => sleep(100)).then(() => page.evaluateHandle(() => [...document.querySelectorAll(".tool-open")].at(-1))).then((b) => b.tap()).then(() => sleep(500));
+				await step("document", async () => {
+					await openLast();
+					await page.waitForSelector(".doc-body table");
+					const at = await page.evaluate(() => ({ sheet: !document.querySelector("#sheet").hidden, focus: document.activeElement.id, halves: ["#app", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect().width) }));
+					report.checks[`${tag} document beside the chat`] = at;
+					if (at.sheet || at.focus !== "docTab" || at.halves.some((w) => w !== size.width / 2)) throw new Error(JSON.stringify(at));
+					await look("w1-document");
+					await tap(".doc-actions .pill", "Contents");
+					await shot("w1b-contents");
+					await page.keyboard.press("Escape");
+				});
+				await step("cite", async () => {
+					await pickInDocument();
+					await look("w1c-cite");
+					await tap(".doc-read .cite-btn");
+					await look("w1d-cited");
+					await cited();
+				});
+				// A question with long names around it, another session's, and pi editing the document.
+				await step("question", async () => {
+					await say(size === WIDE[0] ? "doc" : "doc table"); // by now it is as `doc` leaves it
+					await say("ask");
+					await page.evaluate(() => {
+						const { agents } = window.PiMobile.S;
+						const api = agents.get("f-api");
+						agents.set("f-api", { ...api, name: "a-session-with-a-rather-long-name", model: { ...api.model, name: "Quite a long model name 5.5 preview" } });
+					});
+					await look("w2-question");
+					await tap(".prompt .pact button", "Yes");
+					await say("done");
+					await tap(".doc-fresh");
+				});
+				/** The chat is somewhere else after each reconnect: the same place again, so the shots of two runs can be compared. */
+				const chatBack = () => page.evaluate(() => (document.querySelector("#scroller").scrollTop = 500));
+				await step("reconnecting", async () => {
+					await chatBack();
+					await page.evaluate(() => window.setOffline(true));
+					await page.waitForFunction(() => !document.querySelector("#banner").hidden);
+					await look("w3-reconnecting");
+					await page.evaluate(() => window.setOffline(false));
+					await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.PiMobile.S.view.loading, { timeout: 20000 });
+				});
+				await step("long table", async () => {
+					await say("doc table");
+					await openLast(); // it is open already, and offers the table unless it shows it
+					await page.evaluate(() => document.querySelector(".doc-fresh:not([hidden])")?.click());
+					await page.waitForFunction(() => document.querySelectorAll(".doc-body tr").length > 40);
+					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 600));
+					await chatBack();
+					await look("w4-table");
+				});
+				// The document without the chat, which waits hidden: what the bar over it says, and a table that needs more room than the text.
+				await step("full width", async () => {
+					const lookFull = async (name, words) => {
+						await shot(name);
+						const at = await page.evaluate(() => {
+							const box = (n) => n.getBoundingClientRect();
+							const middle = (n) => Math.round(box(n).left + box(n).width / 2);
+							return {
+								chat: document.querySelector("#app").offsetWidth,
+								pane: box(document.querySelector("#docPane")).width,
+								bar: document.querySelector(".doc-waits").textContent.replace(/\s+/g, " ").trim(),
+								middles: [...document.querySelectorAll(".doc-waits > *, .doc-body .md > h1, .toast")].map(middle),
+								table: { left: box(document.querySelector(".doc-body table")).left, width: box(document.querySelector(".doc-body table")).width },
+								out: [...document.querySelectorAll(".doc-head > *, .doc-waits > *, .doc-body, .doc-body table, .doc-actions > *")].filter((n) => box(n).width && (box(n).left < 0 || box(n).right > innerWidth)).map((n) => n.className || n.tagName),
+							};
+						});
+						const table = Math.min(1100, size.width - 32) >= at.table.width && Math.abs(at.table.left + at.table.width / 2 - size.width / 2) <= 8 && at.table.width > 720;
+						if (at.chat || at.pane !== size.width || at.bar !== words || at.out.length || at.middles.some((x) => Math.abs(x - size.width / 2) > 8) || !table) throw new Error(`${name}: ${JSON.stringify(at)}`);
+					};
+					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 0));
+					await tap("#docFull");
+					await lookFull("wa-full-width", "infra asks: Allow tofu apply?");
+					await page.evaluate(() => window.setOffline(true));
+					await page.waitForFunction(() => document.querySelector(".doc-waits").textContent.includes("Reconnecting"));
+					await lookFull("wb-full-reconnecting", "Reconnecting…");
+					await page.evaluate(() => window.setOffline(false));
+					await page.waitForFunction(() => !document.querySelector(".doc-waits").textContent.includes("Reconnecting") && !window.PiMobile.S.view.loading, { timeout: 20000 });
+					await say("ask");
+					await say("doc");
+					await page.waitForSelector(".doc-fresh:not([hidden])");
+					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 600));
+					await tap(".doc-more");
+					await tap("#docActions .row", "Copy to clipboard");
+					await page.waitForSelector(".toast");
+					await lookFull("wc-full-question", "pi asks: Allow file change?");
+					if (await page.evaluate(() => document.querySelector(".toast").getBoundingClientRect().top < document.querySelector(".doc-waits > .attention").getBoundingClientRect().bottom)) throw new Error("the toast lies over the bar");
+					await tap(".doc-fresh");
+					await shot("wd-full-text");
+					await tap(".doc-waits button");
+					await chatBack();
+					await look("we-question");
+					if (!(await page.evaluate(() => document.activeElement.matches("#prompts .prompt")))) throw new Error("the bar didn't lead to the question");
+					await tap(".prompt .pact button", "Yes");
+					await say("done");
+				});
+				await step("tabs", async () => {
+					const tabs = (n) => page.waitForFunction((n) => document.querySelectorAll("#docPane [role=tab]").length === n && !document.querySelector(".doc-note:not([hidden])"), {}, n);
+					const fromList = async (words) => {
+						await tap("#menuBtn");
+						await tap(".sheet-panel .row", "Documents");
+						await page.waitForSelector(".documents .row");
+						await tap(".documents .row", words);
+					};
+					await fromList("CHANGELOG.md");
+					await tabs(2);
+					await tap(".doc-more");
+					await look("w6-tabs");
+					await page.keyboard.press("Escape");
+					await say("doc more");
+					await page.evaluate(() => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === "Open docs/archive/rounding.md").click());
+					await tabs(3);
+					await look("w7-same-name");
+					await fromList("export.md");
+					await fromList("offline.md");
+					await tabs(5);
+					await look("w8-many-tabs");
+					await page.keyboard.press("ArrowLeft");
+					await sleep(300);
+					await look("w8b-tab-focused");
+					await tap(".doc-more");
+					await tap("#docActions .row", "Close all documents");
+					if (await page.$("#docPane")) throw new Error("documents are still open");
+				});
+				await step("divider", async () => {
+					await say("doc table");
+					await openLast();
+					await page.waitForFunction(() => document.querySelectorAll(".doc-body tr").length > 40);
+					await say("ask");
+					const at = async (width) => {
+						const now = await page.evaluate(() => ["#app", "#docPane"].map((s) => document.querySelector(s).getBoundingClientRect().width));
+						if (now[1] !== width) throw new Error(`the document has ${now[1]} px, not ${width}`);
+					};
+					// The arrows of the chat show too, to see that nothing lies over the grip.
+					await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 500));
+					await page.focus("#docDivider");
+					await page.keyboard.press("Home");
+					await look("w9-chat-narrow");
+					await at(size.width - 400);
+					await page.keyboard.press("End");
+					await page.evaluate(() => document.activeElement.blur());
+					await look("w9b-document-narrow");
+					await at(420);
+					// Held by a finger, which only moves the line.
+					const { x, y } = await page.evaluate(() => {
+						const { x, y, width, height } = document.querySelector("#docDivider .grip").getBoundingClientRect();
+						return { x: x + width / 2, y: y + height / 2 };
+					});
+					await page.touchscreen.touchStart(x, y);
+					await page.touchscreen.touchMove(x - 100, y);
+					await look("w9c-dragged");
+					await page.touchscreen.touchEnd();
+					await at(520);
+					await page.focus("#docDivider");
+					await page.keyboard.press("Enter");
+					await at(size.width / 2);
+					await tap(".prompt .pact button", "Yes");
+					await say("done");
+					await tap(".doc-head .icon-btn:last-child");
+				});
+				await step("can't be read", async () => {
+					await say("doc broken");
+					await openLast();
+					await page.waitForFunction(() => [...document.querySelectorAll(".doc-actions .pill")].some((b) => b.textContent === "Try again" && !b.hidden));
+					await look("w5-unreadable");
+					await say("doc");
+					await tap(".doc-head .icon-btn:last-child");
+					if (await page.$("#docPane")) throw new Error("✕ didn't close the document");
+				});
+			}
+			// A tablet, turned and turned back: two tabs beside the chat, one of them in the sheet, and both again.
+			await step("tablet", async () => {
+				const turn = async ({ width, height }) => {
+					tag = tagOf(width);
+					await page.setViewport({ ...page.viewport(), width, height });
+					await sleep(500);
+				};
+				const [flat, upright] = TABLET;
+				await turn(flat);
+				for (const path of ["CHANGELOG.md", "docs/plans/rounding.md"]) {
+					await tap("#menuBtn");
+					await tap(".sheet-panel .row", "Documents");
+					await page.waitForSelector(".documents .row");
+					await tap(".documents .row", path.split("/").pop());
+				}
+				await page.waitForSelector(".doc-body table");
+				await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 200));
+				await look("x1-tablet");
+				await turn(upright);
+				if (await page.evaluate(() => !!document.querySelector("#docPane") || document.querySelector("#sheet").hidden)) throw new Error("the document isn't in the sheet");
+				await shot("x2-tablet-turned");
+				await turn(flat);
+				await look("x3-tablet-turned-back");
+				await tap(".doc-more");
+				await tap("#docActions .row", "Close all documents");
 			});
 		}
 
@@ -1905,6 +2194,7 @@ async function session(theme, width, flow) {
 for (const theme of opt.theme.split(","))
 	for (const width of opt.width.split(",").map(Number))
 		for (const flow of opt.only.split(",")) {
+			if (flow === "split" && width !== Number(opt.width.split(",")[0])) continue; // it has its own
 			process.stdout.write(`${theme} ${width} ${flow}… `);
 			await session(theme, width, flow);
 			console.log("done");

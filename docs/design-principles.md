@@ -13,7 +13,10 @@ The app is a SvelteKit app (`web/`), built to static files that the hub serves u
 | The locked phone buzzes: "api asks: Allow file change?" | 2 seconds | One tap from the notification to the answer. The question card is the first thing on screen. |
 | Checking on a run | 10–30 seconds, one hand | The header says the state in words; the latest reply is visible without scrolling. |
 | Steering from the sofa | minutes, typing or dictating | A composer that never fights you; dictation that writes what you meant. |
+| At a laptop or tablet, reading a plan | minutes, eyes on the text | On a wide window the document is beside the chat, so you can read, follow pi and write at once. |
 | Running, cycling, driving, cooking | eyes and hands busy | Voice mode: sound and speech first; the screen is a backup you can hit without looking. |
+
+A large screen gets more room, not another app: the same views and components, with the document beside the chat instead of over it.
 
 If a change only works with full attention and two hands, it is wrong for this app.
 
@@ -21,7 +24,7 @@ If a change only works with full attention and two hands, it is wrong for this a
 
 `ui.md` lists the visual ones (the conversation is the surface, steps not boxes, say what is happening in words, pi's questions win, one thumb). These add the behavioural ones:
 
-1. **What needs you comes first.** A waiting question outranks everything: the raised question card, the bar for other sessions' questions, the session list grouped Needs you → Working → Idle (unless you sort it by recent activity or name). Never put a waiting dialog behind navigation.
+1. **What needs you comes first.** A waiting question outranks everything: the raised question card, the bar for other sessions' questions, the session list grouped Needs you → Working → Idle (unless you sort it by recent activity or name). Never put a waiting dialog behind navigation. Where the chat is hidden, as by a document in full width, a bar says what waits there, and one tap leads to it.
 2. **One obvious action per state.** Each state has a single primary action (accent fill, at the bottom). Secondary actions are quieter. Destructive answers are red and name what they do ("Yes, do it", "Revoke"), never a bare "OK".
 3. **State in words, colour and sound.** The header says "Working · 0:42"; status dots reinforce it; voice states also have an earcon. Never colour alone.
 4. **One colour language, everywhere.** A colour means the same thing in the app, in dictation and in voice mode: **blue** is you and what you can tap (your messages, the recorder, listening, primary buttons), **violet** is pi working (the "Working" status, running steps, distilling, the working orb), **teal** is pi speaking, **amber** is pi needing you, **green** is done, **red** is stop, failure and irreversible answers, **grey** is off. The tokens are `--you`, `--busy`, `--speak`, `--needs`, `--ok`, `--danger`/`--err` and `--off` (`ui.md`).
@@ -89,7 +92,7 @@ Voice mode exists for eyes-busy use. The screen is glanced at or hit blindly; so
 
 ## 8. Done means
 
-1. Every state of what you changed exists and looks right, in light and dark, at 390 px and 320 px. `npm run shots` captures and axe-scans them all (`ui.md` §7); `npm run ui` gives the scripted sessions behind it; `test/e2e/browser.mjs` and `test/e2e/turns.mjs` drive the app headless, including a fake or scripted microphone.
+1. Every state of what you changed exists and looks right, in light and dark, at 390 px and 320 px, and at 1280 px and 1000 px with a document beside the chat. `npm run shots` captures and axe-scans them all (`ui.md` §7); `npm run ui` gives the scripted sessions behind it; `test/e2e/browser.mjs` and `test/e2e/turns.mjs` drive the app headless, including a fake or scripted microphone.
 2. The checks in `ui.md` pass: axe WCAG 2.2 AA, keyboard only, reduced motion, forced colours.
 3. Targets are at least 44 px; the primary action is at the bottom and unique in its state.
 4. Only tokens: no raw colours, radii, shadows or easings (outside the voice palette).

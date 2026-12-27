@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { DocumentText } from "../src/documents.ts";
-import { about, canRetry, documentError, documentSub, isLost, NOT_SHARED, read, type Reading } from "../web/src/lib/documents/reading.ts";
+import { about, canRetry, documentError, documentSub, isLost, NOT_SHARED, pathOf, read, type Reading } from "../web/src/lib/documents/reading.ts";
 
 const doc = (text: string, version: string, more: Partial<DocumentText> = {}): DocumentText => ({ id: "t1", i: 0, name: "plan.md", folder: "docs", ts: 1000, text, version, ...more });
 const none: Reading = { shown: null, next: null };
@@ -35,6 +35,7 @@ test("what a document's sheet says", () => {
 	const now = 1_000_000_000;
 	assert.equal(documentSub({ gone: true, folder: "docs/plans", ts: now - 5 * 60_000 }, now), "Deleted · docs/plans · edited 5 min ago");
 	assert.equal(documentSub({ name: "a.md" }, now), "");
+	assert.deepEqual([{ folder: "docs/plans" }, { folder: "" }, {}].map((d) => pathOf({ name: "a.md", ...d })), ["docs/plans/a.md", "a.md", "a.md"]);
 	assert.equal(about(doc("x", "v1")), "");
 	assert.match(about(doc("x", "v1", { truncated: true })), /^Only the start/);
 });
