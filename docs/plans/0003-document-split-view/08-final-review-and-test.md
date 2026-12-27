@@ -2,7 +2,7 @@
 
 **Epic:** [0003 Documents beside the chat on large screens](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** In progress
 **Depends on:** 07
 **Size:** M — one feature, but on several window sizes, with mouse, touch and keyboard, plus a check of the phone
 
@@ -15,7 +15,7 @@ Final gate of the epic: review the code changes of all stories, then test the wh
 ### Runbook
 
 #### Prerequisites
-- [ ] All other stories of this epic are Done and merged to `main`
+- [ ] All other stories of this epic are Done. They are on the branch `claude/festive-mccarthy-29pn58`; steps 1 to 3 and T1 to T23 work there, before the merge. T24 to T27 need a release, so the branch has to be merged to `main` first.
 - [ ] The last commit on `main` before story 01: `8ceae04`
 - [ ] A computer with Node 22 or newer, pi, and Chrome. Safari too, if it is a Mac.
 - [ ] An iPhone with the Home Screen app
@@ -25,7 +25,7 @@ There is no iPad for this test. T15 to T17 use Chrome's device emulation instead
 
 #### 1. Review the changes
 ```sh
-git fetch && git diff 8ceae04...origin/main --stat
+git fetch && git diff 8ceae04...origin/claude/festive-mccarthy-29pn58 --stat
 ```
 Paths are in `web/src/lib/`, unless they start with another folder of the repo.
 
@@ -35,15 +35,16 @@ Paths are in `web/src/lib/`, unless they start with another folder of the repo.
 | 02 Document pane | `documents/documents.svelte.ts`, `documents/pane/`, `app/SessionPage.svelte`, `app/stores.ts`, `web/src/app.css` | What closes the pane, `--pane`, the height with the keyboard up |
 | 03 Tabs | `documents/tabs.ts`, `documents/place.ts`, `documents/pane/` | Answers that come late, two tabs for one file |
 | 04 Divider | `documents/pane/Divider.svelte`, `documents/pane/width.ts` | Limits, a drag that is cancelled |
-| 05 Resize and rotate | `documents/documents.svelte.ts` | The sheet's `onGone`, no `flushSync` in an effect |
+| 05 Resize and rotate | `documents/documents.svelte.ts`, `documents/reader.svelte.ts` | The sheet's `onGone`, no `flushSync` in an effect |
 | 06 Cite | `shared/cite/`, `composer/composer.svelte.ts` | Quotes only go to the document's own session |
-| 07 Full width | `documents/pane/`, `sessions/attention/` | Questions are never hidden |
+| 07 Full width | `documents/pane/`, `documents/documents.svelte.ts`, `documents/Document.svelte`, `transcript/scroll/scroll.svelte.ts`, `connection/connection.svelte.ts` | Questions are never hidden, the chat's place while it is hidden (`hide`, `show`) |
 | All | `.github/workflows/ci.yml`, `test/ui/`, `docs/`, `.changeset/` | Actions are still pinned to commits, the changesets read well |
 
 #### 2. Set up a test environment
 1. **Get a clean checkout**
    ```sh
    git clone https://github.com/Robin-w151/pi-mobile.git ~/tmp-pi-mobile && cd ~/tmp-pi-mobile
+   git switch claude/festive-mccarthy-29pn58   # leave this out after the merge
    npm ci
    ```
    **Expected:** no errors.
@@ -63,7 +64,7 @@ node test/ui/shots.mjs --only split --width 390
 
 **Expected:** all succeed. Look at the images in `shots/`, in light and dark.
 
-What can't be tested well by hand is covered by scenarios in `live.mjs`: `split` (a late answer, the keyboard's height), `documentTabs` (closing while loading), `divider` (a cancelled drag, broken storage, the speed), `rotate` (many changes in a row), `citingDocuments` (the button's position), `fullWidth` (a question answered elsewhere). Check that each is in the list of passed scenarios.
+What can't be tested well by hand is covered by scenarios in `live.mjs`: `splitSwitching` (a late answer), `splitChat` (the chat's place), `documentTabs` (closing while loading), `divider` (a cancelled drag, broken storage), `dividerSpeed`, `rotate` (the keyboard's height, many changes in a row), `citingDocuments` (the button's position), `fullWidth` (a question answered elsewhere). Check that each is in the list of passed scenarios.
 
 #### 4. Manual test cases
 **T1 to T23 on the computer, with the scripted hub:** run `npm run ui`, and open the link it prints in Chrome. Make the window at least 1280 px wide. Commands such as `doc` are typed into the terminal where it runs. If documents or steps are missing, stop it with Ctrl+C, start it again and open the new link.
@@ -82,7 +83,7 @@ What can't be tested well by hand is covered by scenarios in `live.mjs`: `split`
 | T10 | G6, 02 | Go back to "api", open two documents, switch to another session and back | No document is open | |
 | T11 | G7, 05 | With two tabs open, make the window narrow, then wide. Do it again and close the sheet in between. | The document moves to the sheet and back at the same place. After closing the sheet, no pane comes back. | |
 | T12 | G7, 05 | With two tabs open, open the menu, and make the window narrow, then wide. Close the menu. Do the same while you type in the message box. | No document covers the menu or your text, and the pane is back at the end | |
-| T13 | G1–G5 | Repeat T3 to T8 with the keyboard only: tabs with ← →, Delete, the divider with ← →, Escape | Everything can be reached, and you always see where the focus is. Escape closes one document at a time. | |
+| T13 | G1–G5 | Repeat T3 to T8 with the keyboard only: tabs with ← →, Delete, the divider with ← →, Escape | Everything can be reached, and you always see where the focus is. Escape closes one document at a time; in full width it first shows the chat. | |
 | T14 | G1 | Open a document, then the menu, the session list, voice mode and an image, and close each | They cover both sides, the document is unchanged afterwards. In Safari, T1 to T6 work too. | |
 | T15 | G1, 02 | In Chrome's developer tools, turn on the device toolbar and choose **iPad Air** in landscape (1180 × 820). Reload. Open a document, scroll chat and document, use Contents and ⋯. | The document is on the right, nothing is cut off | |
 | T16 | G7, 05 | Same device: rotate it twice with the toolbar's rotate button while reading | Sheet, then pane, at the same place | |
@@ -92,7 +93,7 @@ What can't be tested well by hand is covered by scenarios in `live.mjs`: `split`
 | T20 | G4, 06 | Enter `PiDraftDebug = { minMs: 1500, maxMs: 2500 }` in Chrome's console, then dictate until a draft shows, and finish with ✓. Cite something from the document. Then choose **Keep as text**. | A message says to send or keep the draft first, and the draft is unchanged | |
 | T21 | 03 | Open a document, type `renew`. Read on, then type `doc` and open the new step's document. | The text can still be read after `renew`. Then the same tab offers the new text, without an error. | |
 | T22 | G3, 04 | Type `resume`, and choose **Load earlier messages** until it is gone. Type `doc`, open the document of the new step, and drag the divider. | Dragging is smooth, also with 500 items in the chat | |
-| T23 | G1, G5, 02, 07 | With a document open, stop `npm run ui` with Ctrl+C. Then choose **Full width**. | The banner is within the chat's part. In full width, the bar says "Reconnecting…". | |
+| T23 | G1, G5, 02, 07 | With a document open and no question in "api" (type `answer`), stop `npm run ui` with Ctrl+C. Then choose **Full width**. | The banner is within the chat's part. In full width, the bar says "Reconnecting…". | |
 
 **T24 to T27 with a real pi**, on the released version. Not with `pi -e`: the first pi that runs serves the app, so the phone could get the installed, older one without a sign of it. The steps are those of [epic 0002, story 09](../0002-svelte-ui/09-iphone-check.md).
 1. **Release the version**, if it isn't yet

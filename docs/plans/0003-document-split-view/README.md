@@ -82,7 +82,7 @@ On a wide window, documents open in a pane to the right of the chat instead of i
 | 05 | [Resize and rotate](05-resize-and-rotate.md) | Claude | M | 03 | Done |
 | 06 | [Cite from documents](06-cite-from-documents.md) | Claude | M | 04 | Done |
 | 07 | [Full-width reading](07-full-width-reading.md) | Claude | M | 05, 06 | Done |
-| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 07 | Todo |
+| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 07 | In progress |
 
 **Size overview:** 1×S, 6×M, 1×L. Claude: 1×S, 5×M, 1×L. Human: 1×M. Largest risk: story 02, because it changes the layout around the chat, including the parts that float over it.
 
