@@ -2,7 +2,7 @@
 
 **Epic:** [0003 Documents beside the chat on large screens](README.md)
 **Owner:** Human
-**Status:** In progress
+**Status:** Done
 **Depends on:** 09, 10
 **Size:** M — one feature, but on several window sizes, with mouse, touch and keyboard, plus a check of the phone
 
@@ -135,12 +135,12 @@ What can't be tested well by hand is covered by scenarios in `live.mjs`: `splitS
 
 | #   | Covers         | Steps                                                                                                                                             | Expected                                                                                                               | Result |
 | --- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- | ------ |
-| T24 | End to end     | Mac: have pi write a plan. Open it, cite a sentence, and ask for a change. Choose **Show latest** when pi is done.                                | You never have to leave the document                                                                                   |        |
-| T25 | G8, regression | iPhone: open a document, use Contents, ⋯ and **All documents**, close it                                                                          | As before                                                                                                              |        |
-| T26 | G4, 06         | iPhone: select text in a document, choose **Cite**                                                                                                | The sheet closes, the quote is in the message, the keyboard comes up                                                   |        |
-| T27 | G8, regression | iPhone: read a chat, use the arrows, cite from the chat, answer a question                                                                        | As before                                                                                                              |        |
-| T28 | G8, 10         | iPhone: scroll up in a chat, and tap the message box so that the keyboard comes up. Then have pi ask something, with the keyboard up and without. | The down arrow is above the message box, then above the question, never over it. If there is no room for it, it hides. |        |
-| T29 | G7, 09         | iPhone: in the middle of a long answer, turn the phone and turn it back (without its rotation lock)                                               | You read the same text each time                                                                                       |        |
+| T24 | End to end     | Mac: have pi write a plan. Open it, cite a sentence, and ask for a change. Choose **Show latest** when pi is done.                                | You never have to leave the document                                                                                   | Passed |
+| T25 | G8, regression | iPhone: open a document, use Contents, ⋯ and **All documents**, close it                                                                          | As before                                                                                                              | Passed |
+| T26 | G4, 06         | iPhone: select text in a document, choose **Cite**                                                                                                | The sheet closes, the quote is in the message, the keyboard comes up                                                   | Passed |
+| T27 | G8, regression | iPhone: read a chat, use the arrows, cite from the chat, answer a question                                                                        | As before                                                                                                              | Passed |
+| T28 | G8, 10         | iPhone: scroll up in a chat, and tap the message box so that the keyboard comes up. Then have pi ask something, with the keyboard up and without. | The down arrow is above the message box, then above the question, never over it. If there is no room for it, it hides. | Passed |
+| T29 | G7, 09         | iPhone: in the middle of a long answer, turn the phone and turn it back (without its rotation lock)                                               | You read the same text each time                                                                                       | Passed |
 
 **Rollback:** if the new version is unusable, repeat steps 2 to 5 with the version from the prerequisites.
 
@@ -188,6 +188,8 @@ FAIL arrows: AssertionError [ERR_ASSERTION]: Expected values to be strictly deep
 
   **Fixed in the test:** it read the file as soon as it was there, which can be a moment before its text. Seen on Linux too, in 1 of 24 downloads. Now it waits until Chrome says the download is complete. The app didn't change.
 
+  **Passed on the Mac** after that.
+
 - T4: middle mouse click could not be verified, no mouse available
 
   **Covered by a test:** `documentTabs` in `live.mjs` closes a tab with a real middle click in Chrome.
@@ -199,10 +201,10 @@ FAIL arrows: AssertionError [ERR_ASSERTION]: Expected values to be strictly deep
 
 ## Acceptance criteria
 
-- [ ] Code changes of all stories reviewed; no open concerns (or concerns recorded as findings).
-- [ ] Automated checks pass.
-- [ ] Every manual test case passes, covering every epic goal and every story's acceptance criteria.
-- [ ] User signs off; epic Status set to Done.
+- [x] Code changes of all stories reviewed; no open concerns (or concerns recorded as findings).
+- [x] Automated checks pass.
+- [x] Every manual test case passes, covering every epic goal and every story's acceptance criteria.
+- [x] User signs off; epic Status set to Done.
 
 ## Out of scope
 
