@@ -50,7 +50,7 @@
 	}
 </script>
 
-<div bind:this={strip} class="doc-tabs" role="tablist" aria-label="Open documents" {onwheel} {@attach whenResized}>
+<div bind:this={strip} class="doc-tabs" role="tablist" aria-label="Open files" {onwheel} {@attach whenResized}>
 	{#each tabs as { reader, name, folder, here } (reader)}
 		<!-- What names the text below and gets the focus is the tab on screen, so only that one has the id. -->
 		<button

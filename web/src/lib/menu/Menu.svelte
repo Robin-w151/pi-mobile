@@ -133,7 +133,7 @@
 			{#snippet trail()}<span class="switch"></span>{/snippet}
 		</Row>
 	{/if}
-	{#if documents}<Row lead="file" title="Documents" sub="Markdown files pi wrote in this session" onclick={() => sessions.current && openDocuments(stores, sessions.current)} />{/if}
+	{#if documents}<Row lead="file" title="Files" sub="Text files pi wrote in this session" onclick={() => sessions.current && openDocuments(stores, sessions.current)} />{/if}
 	{#if info}
 		<Row lead="pencil" title="Rename session" sub={info.name} onclick={() => openSession(stores, info.agent, () => openMenu(stores))} />
 	{/if}

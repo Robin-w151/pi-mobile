@@ -10,6 +10,7 @@
 	import Icon from "../../shared/icon/Icon.svelte";
 	import Group from "../../shared/sheet/Group.svelte";
 	import Row from "../../shared/sheet/Row.svelte";
+	import Search from "../../shared/sheet/Search.svelte";
 	import Section from "../../shared/sheet/Section.svelte";
 	import Segmented from "../../shared/sheet/Segmented.svelte";
 	import { getSheetStore, type OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
@@ -31,7 +32,7 @@
 	const stores = { sheets, connection, sessions };
 
 	let list: HTMLElement;
-	let input: HTMLInputElement;
+	let field: Search;
 
 	let sort = $state(sessionSort(store.get(SORT_KEY)));
 	/** You come back from a session that the search no longer finds, as you renamed it: the search goes, not the session. */
@@ -77,12 +78,6 @@
 		typed = words;
 		list.scrollTop = 0;
 	}
-	// Escape with words in the field clears them; only an empty field lets it close the sheet.
-	function onkeydown(e: KeyboardEvent): void {
-		if (e.key !== "Escape" || !input.value) return;
-		e.preventDefault();
-		search("");
-	}
 
 	onMount(() => {
 		if (!place) return;
@@ -119,31 +114,17 @@
 		const { agent, index } = focused;
 		const now = rows();
 		const wrap = now.find((w) => w.dataset.agent === agent) ?? now[Math.min(index, now.length - 1)];
-		(wrap?.querySelector<HTMLElement>(focused.more ? ".row-more" : ".row") ?? list.querySelector<HTMLElement>(".row") ?? input).focus({ preventScroll: true });
+		const row = wrap?.querySelector<HTMLElement>(focused.more ? ".row-more" : ".row") ?? list.querySelector<HTMLElement>(".row");
+		if (row) row.focus({ preventScroll: true });
+		else field.focus();
 	});
 </script>
 
-<div class="sessions-controls" hidden={!sortable && !searchable}>
+<div class="sheet-controls sessions-controls" hidden={!sortable && !searchable}>
 	{#if sortable}<Segmented label="Sort sessions" options={SORTS} value={sort} onselect={sortBy} />{/if}
-	<label class="sheet-search" hidden={!searchable}>
-		<Icon name="search" />
-		<input
-			bind:this={input}
-			type="search"
-			placeholder="Search sessions"
-			aria-label="Search sessions"
-			aria-controls="sessionsList"
-			autocomplete="off"
-			spellcheck="false"
-			enterkeyhint="search"
-			value={typed}
-			oninput={() => search(input.value)}
-			{onkeydown}
-		/>
-	</label>
-	<p class="sr-only" role="status">{found}</p>
+	<Search bind:this={field} label="Search sessions" list="sessionsList" {typed} {found} hidden={!searchable} onsearch={search} />
 </div>
-<div bind:this={list} id="sessionsList" class="sessions-list" style:min-height={height ? `${height}px` : undefined}>
+<div bind:this={list} id="sessionsList" class="sheet-list sessions-list" style:--held={height ? `${height}px` : undefined}>
 	{#if !all.length}<p class="note">No pi session is shared right now. Run /remote in pi on your computer.</p>
 	{:else if !shown.length}<p class="note">No session matches “{query}”.</p>{/if}
 	{#each groups as group (group.name)}

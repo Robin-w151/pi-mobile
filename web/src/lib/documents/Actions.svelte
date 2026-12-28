@@ -6,6 +6,7 @@
 	import Popover from "../shared/popover/Popover.svelte";
 	import Row from "../shared/sheet/Row.svelte";
 	import { getToastsStore } from "../shared/toasts/toasts.svelte.ts";
+	import { Kind, kindOf } from "./kind.ts";
 	import type { ShownDocument } from "./reading.ts";
 
 	interface Props {
@@ -24,7 +25,8 @@
 	let popover: Popover;
 
 	const copy = () => copyText(shown!.text, toasts);
-	const download = () => downloadText(shown!.text, shown!.name);
+	/** Only Markdown says what it is: a browser may add an ending that fits the type, e.g. ".txt" to "Makefile". */
+	const download = () => downloadText(shown!.text, shown!.name, kindOf(shown!.name) === Kind.Markdown ? "text/markdown" : "application/octet-stream");
 	/** Closes first, which gives the focus back to what had it. */
 	function choose(action: () => void) {
 		popover.close();
@@ -32,12 +34,12 @@
 	}
 </script>
 
-<Popover bind:this={popover} id="docActions" label="Document actions" buttonLabel="Document actions" buttonCls="only-icon doc-more" end>
+<Popover bind:this={popover} id="docActions" label="File actions" buttonLabel="File actions" buttonCls="only-icon doc-more" end>
 	{#snippet button()}<Icon name="more" class="md" />{/snippet}
-	<Row lead="file" title="All documents" onclick={() => choose(onall)} />
+	<Row lead="file" title="All files" onclick={() => choose(onall)} />
 	{#if shown}
 		{#if navigator.clipboard}<Row lead="copy" title="Copy to clipboard" sub={part} onclick={() => choose(copy)} />{/if}
 		<Row lead="download" title="Download file" sub={part} onclick={() => choose(download)} />
 	{/if}
-	{#if oncloseall}<Row lead="x" title="Close all documents" onclick={() => choose(oncloseall)} />{/if}
+	{#if oncloseall}<Row lead="x" title="Close all files" onclick={() => choose(oncloseall)} />{/if}
 </Popover>

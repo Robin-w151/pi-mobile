@@ -17,6 +17,11 @@ export class Reader {
 	/** Whether asking again could help. */
 	canRetry = $state(false);
 	private now = $state(Date.now());
+	/**
+	 * Its code in colours: HTML of a source file, or of each block of a Markdown file as far as they are coloured, and the
+	 * text it belongs to, which may be an older one by now. Undefined for what stays plain. Kept for coming back to its tab.
+	 */
+	coloured = $state.raw<{ readonly text: string; readonly html: (string | undefined)[] } | null>(null);
 	/** What the computer is asked with. */
 	doc = $state.raw<DocumentRef>()!;
 	/** What scrolls the text, while it is on the page. */
@@ -112,7 +117,7 @@ export class Reader {
 	private mark = (): void => {
 		this.stopMarking();
 		const { view } = this;
-		const text = view?.querySelector(".md");
+		const text = view?.querySelector(".doc-text");
 		if (!view || !text || view.clientWidth !== this.width) return;
 		if (this.place && Math.abs(view.scrollTop - this.scrolled) < 1) return;
 		this.place = placeOf(view, text);
@@ -128,7 +133,7 @@ export class Reader {
 	private goBack(): void {
 		const { view, place } = this;
 		if (!view) return;
-		const text = view.querySelector(".md");
+		const text = view.querySelector(".doc-text");
 		if (text && place) goTo(view, text, place);
 		this.width = view.clientWidth;
 		this.scrolled = view.scrollTop;

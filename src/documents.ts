@@ -1,18 +1,37 @@
-// Documents pi wrote: the Markdown files its write and edit calls touched, listed and read for the phone.
+// Documents: the text files that pi's write and edit calls touched, listed and read for the phone.
 // The phone names a tool call, never a path, so it can open only what pi itself wrote in this session.
 
 import { open, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-/** The most of a document the phone gets (bytes); a longer one is cut at a line end. */
+/** The most of a document the phone gets (bytes); a longer one is cut there, at a line's end if one is near. */
 export const DOCUMENT_MAX = 500_000;
-/** The most documents listed, newest first. */
+/** The most documents listed, newest first: this many Markdown files and this many others, so that a plan stays when pi changes much code after it. */
 const LIST_MAX = 200;
+/** As in web/src/lib/documents/kind.ts, which test/documents.test.ts checks. */
 const MARKDOWN = /\.(md|markdown|mdown|mdx)$/i;
+/**
+ * Files that hold no text, by their ending: images (SVG is text), audio, video, fonts, archives, PDF and Office files, what
+ * a compiler wrote, databases. An ending that text files have too, such as `.key`, `.dot` or `.mod`, isn't here: readDocument
+ * refuses what turns out to be binary.
+ */
+const BINARY = new RegExp(
+	`\\.(${[
+		"png|jpe?g|gif|webp|avif|jxl|hei[cf]|bmp|ico|icns|cur|tiff?|psd|svgz",
+		"mp3|m4a|aac|wav|aiff?|flac|og[ag]|opus|wma|midi?",
+		"mp4|m4v|mov|avi|mkv|webm|og[mv]|mpe?g|wmv|flv|3gp",
+		"woff2?|[ot]tf|ttc|eot",
+		"zip|tar|t?gz|t?bz2?|t?xz|zst|lz4|7z|rar|jar|war|apk|aab|ipa|whl|deb|rpm|dmg|iso|img",
+		"pdf|epub|doc[xm]?|dot[xm]|xl[st][xmb]?|pp[ts][xm]?|od[tspg]",
+		"exe|dll|so|dylib|o|a|class|py[co]|wasm|node|bin",
+		"db|db3|sqlite3?|mdb|accdb|parquet",
+	].join("|")})$`,
+	"i",
+);
 const WRITES = /^write$|edit|patch/;
 
-/** One Markdown file pi changed: the call that last did, and which of that call's documents it is. */
+/** One file pi changed: the call that last did, and which of that call's documents it is. */
 export interface DocumentRow {
 	/** The tool call's id. */
 	id: string;
@@ -39,14 +58,14 @@ export interface DocumentText extends DocumentRow {
 
 type Args = Record<string, unknown>;
 
-/** The Markdown files a write or edit call names, as pi wrote the paths; none for other tools. */
+/** The files a write or edit call names, as pi wrote the paths, without the binary ones; none for other tools. */
 export function documentPaths(tool: string, args: unknown): string[] {
 	if (!WRITES.test(tool) || !args || typeof args !== "object") return [];
 	const a = args as Args;
 	const found = new Set<string>();
 	const add = (o: Args) => {
 		const p = o.path ?? o.file_path;
-		if (typeof p === "string" && MARKDOWN.test(p)) found.add(p);
+		if (typeof p === "string" && p.trim() && !BINARY.test(p)) found.add(p);
 	};
 	add(a);
 	for (const v of Object.values(a)) if (Array.isArray(v)) for (const o of v) if (o && typeof o === "object") add(o as Args);
@@ -77,7 +96,7 @@ interface Change {
 	content?: string;
 }
 
-/** Every successful change to a Markdown file, oldest first, on every branch: files stay when you go back in a session. */
+/** Every successful change to a file, oldest first, on every branch: files stay when you go back in a session. */
 function changes(entries: readonly any[], cwd: string): Change[] {
 	const calls = new Map<string, { name: string; args: any }>();
 	const out: Change[] = [];
@@ -116,7 +135,11 @@ export async function listDocuments(entries: readonly any[], cwd: string): Promi
 		last.delete(c.path); // so the map's order is that of the last change
 		last.set(c.path, c);
 	}
-	const newest = [...last.values()].reverse().sort((a, b) => b.ts - a.ts).slice(0, LIST_MAX);
+	let [markdown, others] = [0, 0];
+	const newest = [...last.values()]
+		.reverse()
+		.sort((a, b) => b.ts - a.ts)
+		.filter((c) => (MARKDOWN.test(c.path) ? ++markdown : ++others) <= LIST_MAX);
 	return Promise.all(
 		newest.map(async (c) => {
 			// One that can't be looked at is still listed; opening it says why.
@@ -139,7 +162,7 @@ export async function readDocument(
 ): Promise<DocumentText | { same: true }> {
 	const all = changes(entries, cwd);
 	const asked = all.findLast((c) => c.id === id && c.i === i);
-	if (!asked) throw new Error("that document is no longer in this session");
+	if (!asked) throw new Error("that file is no longer in this session");
 	const mine = all.filter((c) => c.path === asked.path);
 	const base = row(mine.at(-1)!, cwd);
 	const file = await fileAt(asked.path);
@@ -179,5 +202,8 @@ export async function readDocument(
 function cut(bytes: Buffer, size: number): { text: string; truncated?: true } {
 	if (size <= DOCUMENT_MAX) return { text: bytes.toString("utf8") };
 	const end = bytes.lastIndexOf(10);
-	return { text: bytes.subarray(0, end > 0 ? end : bytes.length).toString("utf8"), truncated: true };
+	// At a line's end, unless that drops much: minified code may be one long line after a short comment.
+	if (end > bytes.length * 0.9) return { text: bytes.subarray(0, end).toString("utf8"), truncated: true };
+	// `stream` leaves out a character that is cut in the middle.
+	return { text: new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes, { stream: true }), truncated: true };
 }

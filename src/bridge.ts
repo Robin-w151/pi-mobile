@@ -455,7 +455,7 @@ export class Bridge {
 				if (!img) throw new Error("that image is no longer in this session");
 				return img;
 			}
-			// Markdown files pi wrote or edited, on every branch (src/documents.ts): the list, and one of them.
+			// Text files pi wrote or edited, on every branch (src/documents.ts): the list, and one of them.
 			case "documents":
 				return { documents: await listDocuments(this.ctx.sessionManager.getEntries(), this.ctx.cwd) };
 			case "document":

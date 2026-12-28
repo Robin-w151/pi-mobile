@@ -31,6 +31,13 @@
 	--add-ink: #14632f;
 	--del: #fcebea;
 	--del-ink: #9b1c1c;
+	/* Coloured code. Muted, so nothing in it looks like a link (blue) or a warning (amber). */
+	--hl-comment: #5d6066;
+	--hl-keyword: #7d3c6e;
+	--hl-string: #47672a;
+	--hl-number: #8a4a3a;
+	--hl-name: #33606c;
+	--hl-tag: #6b5830;
 	--shadow-1: 0 1px 2px rgba(17, 18, 20, .06);
 	--shadow-2: 0 10px 30px rgba(17, 18, 20, .14), 0 2px 6px rgba(17, 18, 20, .06);
 	--scrim: rgba(17, 18, 20, .38);
@@ -94,6 +101,12 @@
 	--d-add-ink: #86efac;
 	--d-del: #2d1516;
 	--d-del-ink: #fca5a5;
+	--d-hl-comment: #9a9da4;
+	--d-hl-keyword: #d6a3cb;
+	--d-hl-string: #a9c48b;
+	--d-hl-number: #dfa594;
+	--d-hl-name: #90c1cb;
+	--d-hl-tag: #cbbb8e;
 	--d-shadow-1: 0 1px 2px rgba(0, 0, 0, .4);
 	--d-shadow-2: 0 14px 40px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .4);
 	--d-scrim: rgba(0, 0, 0, .55);
@@ -140,6 +153,12 @@
 		--add-ink: var(--d-add-ink);
 		--del: var(--d-del);
 		--del-ink: var(--d-del-ink);
+		--hl-comment: var(--d-hl-comment);
+		--hl-keyword: var(--d-hl-keyword);
+		--hl-string: var(--d-hl-string);
+		--hl-number: var(--d-hl-number);
+		--hl-name: var(--d-hl-name);
+		--hl-tag: var(--d-hl-tag);
 		--shadow-1: var(--d-shadow-1);
 		--shadow-2: var(--d-shadow-2);
 		--scrim: var(--d-scrim);
@@ -430,6 +449,16 @@ pre.diff span { display: block; padding: 0 14px; }
 pre.diff .a { background: var(--add); color: var(--add-ink); }
 pre.diff .d { background: var(--del); color: var(--del-ink); }
 pre.diff .h { color: var(--muted); }
+/* Coloured code: the classes highlight.js writes (lib/shared/highlight/). highlight.ts leaves out some without a colour. Only colours: a change of weight or slant could move the text. */
+.hljs-comment, .hljs-quote, .hljs-meta { color: var(--hl-comment); }
+.hljs-keyword, .hljs-selector-pseudo, .hljs-variable.language_ { color: var(--hl-keyword); }
+.hljs-string, .hljs-regexp, .hljs-link, .hljs-code { color: var(--hl-string); }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet, .hljs-variable.constant_ { color: var(--hl-number); }
+.hljs-title, .hljs-type, .hljs-built_in, .hljs-section { color: var(--hl-name); }
+.hljs-tag, .hljs-name, .hljs-attr, .hljs-attribute, .hljs-selector-tag, .hljs-selector-id, .hljs-selector-class, .hljs-selector-attr, .hljs-variable, .hljs-template-variable { color: var(--hl-tag); }
+.hljs-subst { color: var(--text); }
+.hljs-addition { color: var(--add-ink); }
+.hljs-deletion { color: var(--del-ink); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 
@@ -583,12 +612,16 @@ textarea#input::placeholder { color: var(--muted); white-space: nowrap; overflow
 .sheet-head h2 { margin: 6px 0 0; font-size: 20px; font-weight: 700; letter-spacing: -.015em; }
 .sheet-head h2:focus { outline: none; }
 .sheet-head .subtitle { font-size: 13px; color: var(--muted); margin-top: 2px; }
-/* A sheet whose middle scrolls by itself (the session list), so what's above and below it stays in reach.
+/* A sheet whose middle scrolls by itself (a list), so what's above and below it stays in reach.
    The middle keeps two rows' room; on a shorter screen the whole sheet scrolls again. */
 .sheet-panel.col { display: flex; flex-direction: column; }
 .sheet-panel.col > #sheetBody { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .sheet-panel.col > :where(#sheetBody) > * { flex: none; }
-.sheet-panel.col > #sheetBody > .sessions-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
+.sheet-panel.col > #sheetBody > .sheet-list { flex: 1 1 auto; min-height: 120px; overflow-y: auto; overscroll-behavior: contain; margin: 0 -4px; padding: 0 4px 4px; }
+/* With .lift, its content fits above the on-screen keyboard, so the end of the list isn't under it. On a small screen the
+   sheet then gets the room up to the top. */
+html.kb .sheet-panel.lift { max-height: max(88dvh, min(100dvh - 8px - var(--safe-t), var(--kb) + 320px)); padding-bottom: calc(8px + var(--kb)); }
+html.kb .sheet-panel.lift > #sheetBody > .sheet-list { min-height: 80px; }
 /* A document to read: tall from the start, so it doesn't jump when the text arrives; the text scrolls between title and actions. */
 .sheet-panel.doc { height: 92dvh; max-height: 92dvh; --doc-pad: 16px; }
 /* The documents beside the chat: their tabs, then the one on screen. Down to the text they are as tall as the chat's header, so the lines meet. */
@@ -622,13 +655,14 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .doc-tab:focus-visible { outline: none; }
 .doc-tab:focus-visible > span { outline: 2px solid var(--accent); outline-offset: -2px; }
 .doc-pane .doc-body { padding-inline: max(var(--doc-pad), (100% - var(--measure)) / 2); }
-/* Full width: the document has the window, and the chat is hidden. The text stays as wide as it is, in the middle; tables and
-   code get more when they need it. A code block grows from the text's width to both sides, and so does a table, which starts
+.doc-pane .doc-body:has(> .source:not(.wrap)) { padding-inline: var(--doc-pad); }
+/* Full width: the document has the window, and the chat is hidden. The text stays as wide as it is, in the middle; tables,
+   code and source files get more when they need it. A code block grows from the text's width to both sides, and so does a table, which starts
    at the text's left edge while it is narrower: 100% is its own width in `translate`. */
 .workspace.full { --wide: 1100px; }
 .workspace.full .doc-pane { border-left: 0; }
-.workspace.full .doc-body { padding-inline: max(var(--doc-pad), (100% - var(--wide)) / 2); }
-.workspace.full .doc-body > .md > *, .workspace.full .doc-body > .note { max-width: var(--measure); margin-inline: auto; }
+.workspace.full .doc-body, .workspace.full .doc-body:has(> .source:not(.wrap)) { padding-inline: max(var(--doc-pad), (100% - var(--wide)) / 2); }
+.workspace.full .doc-body > .md > *, .workspace.full .doc-body > .source.wrap > pre, .workspace.full .doc-body > .note { max-width: var(--measure); margin-inline: auto; }
 .workspace.full .doc-body > .md > pre { width: fit-content; min-width: min(100%, var(--measure)); max-width: 100%; }
 .workspace.full .doc-body > .md > table { max-width: 100%; margin-left: max(0px, (100% - var(--measure)) / 2); translate: min(0px, (var(--measure) - 100%) / 2); }
 /* What waits in the hidden chat, as wide as the text below. */
@@ -638,6 +672,11 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .doc-frame .doc-read { position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 120px; margin: 0 calc(-1 * var(--doc-pad)); }
 .doc-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px var(--doc-pad) 24px; border-top: 1px solid var(--border); line-height: 1.6; overflow-wrap: anywhere; }
 .doc-body:focus-visible { outline-offset: -2px; }
+/* A file that isn't Markdown. Source code is as wide as its longest line, so .doc-body
+   scrolls it both ways and its scroll bar is always in view. Some fonts draw => as one arrow: here each character is itself. */
+.source pre { margin: 0; font-family: var(--mono); font-size: 13px; line-height: 1.5; font-variant-ligatures: none; white-space: pre; tab-size: 4; }
+.source.wrap pre { white-space: pre-wrap; }
+.source:not(.wrap) { width: max-content; min-width: 100%; }
 .doc-frame .doc-note { margin: 0 0 10px; }
 /* Over the text, not above it: the lines being read stay where they are. */
 .doc-fresh { position: absolute; z-index: 1; top: 10px; left: 50%; transform: translateX(-50%); height: 44px; white-space: nowrap; box-shadow: var(--shadow-2); }
@@ -658,9 +697,10 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .doc-actions .pill { height: 44px; padding: 0 16px; }
 .doc-actions .pill.only-icon { width: 44px; padding: 0; }
 .doc-actions .doc-more { margin-left: auto; }
-.documents { margin-top: 10px; }
-.sessions-controls { display: grid; gap: 8px; margin: 4px 0 6px; }
-.sessions-list > .group:first-child { margin-top: 10px; }
+.sheet-controls { display: grid; gap: 8px; margin: 4px 0 6px; }
+.sheet-list > .group:first-child { margin-top: 10px; }
+/* While a search finds little, the list is as tall as before it (--held). On a screen that got smaller it still shrinks. */
+.sheet-list::before { content: ""; float: left; height: calc(var(--held, 4px) - 4px); }
 .sheet-search { position: relative; display: block; }
 .sheet-search > .i { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; margin-top: -9px; color: var(--muted); pointer-events: none; }
 .sheet-search input { display: block; width: 100%; min-height: 48px; padding: 12px 14px 12px 42px; border-radius: var(--r-s); border: 1px solid transparent; background: var(--panel-2); font-size: 16px; color: var(--text); -webkit-appearance: none; appearance: none; }

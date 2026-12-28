@@ -7,6 +7,6 @@
 	// Lets TypeScript 7 read .svelte files.
 	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }],
 	"include": ["src", "vite.config.js", ".svelte-kit/types"],
-	// The service worker has its own (tsconfig.sw.json).
-	"exclude": ["build", "static", "src/sw.js"]
+	// The two workers have their own (tsconfig.sw.json, tsconfig.worker.json).
+	"exclude": ["build", "static", "src/sw.js", "src/lib/shared/highlight/worker.ts"]
 }

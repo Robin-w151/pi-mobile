@@ -1,6 +1,6 @@
 # Epic 0004: Text files and coloured code in the document viewer
 
-**Status:** Planned
+**Status:** In progress
 **Created:** 2026-12-27
 
 ## Summary
@@ -15,7 +15,7 @@ The document viewer opens only Markdown. After this epic it opens every text fil
 - G6: The phone still names a tool call, never a path, so it can't open anything pi didn't write or edit in the session.
 
 ## Non-goals
-- Colours in large files: over 200 KB, a file is shown plain.
+- Colours in large files: over 150 KB, a file is shown plain.
 - Files changed by shell commands, or named only inside a patch text: the computer doesn't know about them, as today.
 - Files pi only read, a file browser, or any other file on the computer.
 - Editing files, or showing what changed (the step's diff does that).
@@ -30,7 +30,7 @@ The document viewer opens only Markdown. After this epic it opens every text fil
 - **The reader** is `web/src/lib/documents/Document.svelte`. It always draws with `Markdown.svelte` and `doc()` of `web/src/lib/shared/markdown/md.ts`. `Reader` (`reader.svelte.ts`) finds the text by the class `.md`.
 - **`md.ts` drops the language of a code block** (```` ```python ````).
 - **One bundle:** `vite.config.js` sets `bundleStrategy: "single"`, so an open page never needs a file of an older build. The hub serves files uncompressed (`serveStatic` in `src/hub.ts`).
-- **Decided with the user on 2026-12-27:** the list gets sorting and search like the session list; highlight.js; only files pi wrote or edited; colours in files and in Markdown documents, not in the chat; source code scrolls sideways, plain text wraps; files over 200 KB stay plain; long Markdown documents scroll as smoothly as long source files; the app says "Files" instead of "Documents".
+- **Decided with the user on 2026-12-27:** the list gets sorting and search like the session list; highlight.js; only files pi wrote or edited; colours in files and in Markdown documents, not in the chat; source code scrolls sideways, plain text wraps; files over 150 KB stay plain (first 200 KB; lowered after measuring in story 03); long Markdown documents scroll as smoothly as long source files; the app says "Files" instead of "Documents".
 
 ### Measured on 2026-12-27
 Bundled with esbuild, run on this repository's source in Node 22. "Phone" is headless Chrome with the processor slowed down 4 times. A real iPhone was not measured.
@@ -69,16 +69,17 @@ Bundled with esbuild, run on this repository's source in Node 22. "Phone" is hea
 ## Stories
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
-| 01 | [Open every text file](01-open-text-files.md) | Claude | M | – | Todo |
-| 02 | [Highlighter in a worker](02-highlighter-worker.md) | Claude | M | – | Todo |
-| 03 | [Coloured source files](03-coloured-source.md) | Claude | M | 01, 02 | Todo |
-| 04 | [Smooth scrolling in long files](04-smooth-long-files.md) | Claude | M | 03 | Todo |
-| 05 | [Coloured code in Markdown documents](05-coloured-markdown-code.md) | Claude | S | 03 | Todo |
-| 06 | [Sort and search the files](06-sort-and-search-files.md) | Claude | M | 01 | Todo |
-| 07 | [Documents become Files](07-rename-to-files.md) | Claude | S | 06 | Todo |
-| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 04, 05, 07 | Todo |
+| 01 | [Open every text file](01-open-text-files.md) | Claude | M | – | Done |
+| 02 | [Highlighter in a worker](02-highlighter-worker.md) | Claude | M | – | Done |
+| 03 | [Coloured source files](03-coloured-source.md) | Claude | M | 01, 02 | Done |
+| 04 | [Smooth scrolling in long files](04-smooth-long-files.md) | Claude | M | 03 | Done |
+| 05 | [Coloured code in Markdown documents](05-coloured-markdown-code.md) | Claude | S | 03 | Done |
+| 06 | [Sort and search the files](06-sort-and-search-files.md) | Claude | M | 01 | Done |
+| 07 | [Documents become Files](07-rename-to-files.md) | Claude | S | 06 | Done |
+| 09 | [Every step in the test fixture has its own ID](09-unique-step-ids-in-fixture.md) (found in 08) | Claude | S | 04 | Done |
+| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 04, 05, 07, 09 | In progress |
 
-**Size overview:** 2×S, 6×M. Claude: 2×S, 5×M. Human: 1×M. No L stories. Largest risks: story 02, because the app has no worker of this kind yet, story 03, because the text is replaced while you read, and story 04, because what makes long files slow isn't measured yet and the chat uses the same code.
+**Size overview:** 3×S, 6×M. Claude: 3×S, 5×M. Human: 1×M. No L stories. Largest risks: story 02, because the app has no worker of this kind yet, story 03, because the text is replaced while you read, and story 04, because what makes long files slow isn't measured yet and the chat uses the same code.
 
 ## Story order
 ```mermaid
@@ -89,12 +90,14 @@ flowchart TD
   S03 --> S05["05 Coloured code in Markdown documents - S"]
   S01 --> S06["06 Sort and search the files - M"]
   S06 --> S07["07 Documents become Files - S"]
+  S04 --> S09["09 Unique step IDs in the fixture - S"]
+  S09 --> S08
   S04 --> S08["08 Final review and test - M"]
   S05 --> S08
   S07 --> S08
   classDef claude fill:#e8f0fe,stroke:#4a6fd1,color:#1a1a1a
   classDef human fill:#fff4e5,stroke:#d18a00,color:#1a1a1a
-  class S01,S02,S03,S04,S05,S06,S07 claude
+  class S01,S02,S03,S04,S05,S06,S07,S09 claude
   class S08 human
 ```
 

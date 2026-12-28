@@ -2,7 +2,7 @@
 
 **Epic:** [0004 Text files and coloured code in the document viewer](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** 06
 **Size:** S — only words, but in many places, tests and guides
 
@@ -35,15 +35,16 @@ Everything a user reads or hears says "file" instead of "document". New texts fr
 - Texts about attachments ("Attach image or file") and other uses of the word "document".
 
 ## Acceptance criteria
-- [ ] Given the menu, list, viewer, tabs, divider and ⋯, then nothing a user sees, or a screen reader says, has the word "document".
-- [ ] Given an error from an older pi ("that document is no longer in this session"), then the app still recognises it: the text stays, and there is no **Try again**.
-- [ ] Given a computer with the version before this epic, then its files can still be listed and opened.
-- [ ] Given a divider position from before the update, then it is kept.
-- [ ] At 320 px, no new text wraps or is cut off where the old one wasn't.
+- [x] Given the menu, list, viewer, tabs, divider and ⋯, then nothing a user sees, or a screen reader says, has the word "document".
+- [x] Given an error from an older pi ("that document is no longer in this session"), then the app still recognises it: the text stays, and there is no **Try again**.
+- [x] Given a computer with the version before this epic, then its files can still be listed and opened.
+- [x] Given a divider position from before the update, then it is kept.
+- [x] At 320 px, no new text wraps or is cut off where the old one wasn't.
 
 ## Technical notes
 - In `web/src/lib/`: `menu/Menu.svelte`, `transcript/tools/DocumentStep.svelte`, and in `documents/`: `Actions.svelte`, `Document.svelte`, `Documents.svelte`, `open.ts`, `reading.ts`, `pane/Divider.svelte`, `pane/Strip.svelte`. On the computer: `src/documents.ts`.
 - `isLost` in `documents/reading.ts` matches "no longer in this session" and "was deleted", so it knows the old and the new error.
+- `documentError` there says "file" for the error of an older pi too, as without a text the app shows it.
 - Search once more for `document` in quotes and markup: the table was made on 2026-12-27, before the other stories.
 - `web/src/lib/documents/` keeps its name, so say in its entry in `docs/ui.md` that the app calls them files.
 

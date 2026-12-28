@@ -1,4 +1,4 @@
-// The Markdown files pi wrote or edited in a session (src/documents.ts): whether there are any, and the list of them. One
+// The files pi wrote or edited in a session (src/documents.ts): whether there are any, and the list of them. One
 // to read is opened by the store (documents.svelte.ts).
 
 import type { ConnectionStoreInterface } from "../connection/connection.svelte.ts";
@@ -25,5 +25,5 @@ export function nameOf(sessions: SessionsStoreInterface, agent: string): () => s
 
 /** Every document of a session, latest change first. */
 export function openDocuments({ sheets, sessions }: Stores, agent: string): void {
-	sheets.open(Documents, { agent }, { title: "Documents", subtitle: nameOf(sessions, agent), focusTitle: true });
+	sheets.open(Documents, { agent }, { title: "Files", subtitle: nameOf(sessions, agent), cls: "col lift", focusTitle: true });
 }

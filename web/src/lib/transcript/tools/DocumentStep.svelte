@@ -1,5 +1,5 @@
 <!--
-	A step that wrote or edited Markdown gets Open beside its card (a sibling: a summary can't hold a button), once it
+	A step that wrote or edited a text file gets Open beside its card (a sibling: a summary can't hold a button), once it
 	succeeded.
 -->
 <script lang="ts">
@@ -26,5 +26,5 @@
 
 <div class="tool-wrap">
 	<ToolStep {step} id="t-{step.id}" {agent} />
-	<button class="tool-open" type="button" hidden={!known || step.state !== StepState.Done} aria-haspopup={docs > 1 || !documents.wide ? "dialog" : undefined} aria-label={docs > 1 ? `Open documents: ${step.title}` : `Open ${step.title}`} {onclick}>Open</button>
+	<button class="tool-open" type="button" hidden={!known || step.state !== StepState.Done} aria-haspopup={docs > 1 || !documents.wide ? "dialog" : undefined} aria-label={docs > 1 ? `Open files: ${step.title}` : `Open ${step.title}`} {onclick}>Open</button>
 </div>

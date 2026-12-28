@@ -2,6 +2,7 @@
 // ../rules.ts, which the whole app uses. No runes, so tests can import it.
 
 import type { AgentInfo } from "../../../../../src/protocol.ts";
+import { byWords, hasWords } from "../../shared/sheet/words.ts";
 
 export const Sort = {
 	/** Needs you → Working → Idle, each as `byUrgency` sorts it: the most recent first. */
@@ -29,7 +30,7 @@ export interface SessionGroup {
 	sessions: AgentInfo[];
 }
 
-const byName = (a: AgentInfo, b: AgentInfo) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });
+const byName = (a: AgentInfo, b: AgentInfo) => byWords(a.name, b.name);
 /** The most recently active first, by name among equals. */
 export const byRecency = (a: AgentInfo, b: AgentInfo): number => (b.active || 0) - (a.active || 0) || byName(a, b);
 
@@ -49,12 +50,7 @@ export function sessionGroups(infos: readonly AgentInfo[], sort: Sort, urgency: 
  */
 export function sessionMatches(info: AgentInfo, query: string, computer = ""): boolean {
 	const folder = info.cwd.split(/[\\/]/).filter(Boolean).slice(-2).join("/");
-	const hay = [info.name, info.task, folder, info.last, computer].filter(Boolean).join("\n").toLocaleLowerCase();
-	return query
-		.toLocaleLowerCase()
-		.split(/\s+/)
-		.filter(Boolean)
-		.every((word) => hay.includes(word));
+	return hasWords([info.name, info.task, folder, info.last, computer].filter(Boolean).join("\n"), query);
 }
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago" */

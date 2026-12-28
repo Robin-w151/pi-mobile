@@ -18,9 +18,14 @@
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
+// `doc code` has pi edit the source file it wrote (src/report.ts). `doc languages` has it write files in several languages,
+// one with an unknown ending, and two around the size up to which source code is coloured.
+// `doc blocks` has it write a Markdown file with code blocks in several languages (docs/blocks.md), another text every second time.
+// `doc source` has it write a source file of nearly 500 KB (src/ledger.ts), about the longest the phone gets whole, and one with very short lines (src/numbers.json).
 // `doc long` has pi make it too long for the phone, `doc broken` puts a folder in its place, so it can't be read; `doc` repairs both.
 // `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
 // `doc more`: pi writes three more, one with the name of the first in another folder, and one with a long name.
+// `doc many`: one batched edit of 250 source files (src/parts/), more than the list takes. `doc web 4`: the second session has 4 files.
 // `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents and no default model for a new session (until `old pi off`).
 // `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
 // `resume`: the first pi goes on with a session of 500 items, as after /resume.
@@ -37,8 +42,8 @@ import { basename, join } from "node:path";
 import { createInterface } from "node:readline";
 import { Hub } from "../../src/hub.ts";
 import { HubLink } from "../../src/link.ts";
-import { listDocuments, readDocument } from "../../src/documents.ts";
-import type { AgentInfo, Item, Prompt } from "../../src/protocol.ts";
+import { documentPaths, listDocuments, readDocument } from "../../src/documents.ts";
+import type { AgentInfo, Block, Item, Prompt } from "../../src/protocol.ts";
 import { DeviceStore, OfferStore, PushStore } from "../../src/store.ts";
 import { personaList } from "../../packages/pi-speech/src/personas.ts";
 import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../../packages/pi-speech/src/drafting.ts";
@@ -93,6 +98,121 @@ const shot = `<svg xmlns="http://www.w3.org/2000/svg" width="780" height="520"><
 	.join("")}</svg>`;
 const images = new Map<string, { data: string; mimeType: string }[]>([["u1", [{ data: Buffer.from(shot).toString("base64"), mimeType: "image/svg+xml" }]]]);
 
+/** A step that writes or edits a file, with Open when pi would offer it. */
+const fileStep = (id: string, name: string, path: string): Block => {
+	const docs = documentPaths(name, { path }).length;
+	return { t: "tool", id, name, title: path, args: "", ...(docs ? { docs } : {}) };
+};
+
+// Files that aren't Markdown: source code and a log, each with a line of 300 characters, a page as
+// Windows writes it, with a byte order mark, one with tabs, and an empty one.
+const REPORT = `// The monthly report: one line for each account, and their total.
+import { readFileSync } from "node:fs";
+
+export interface Line {
+	account: string;
+	/** In cents, so that adding is exact. */
+	amount: number;
+}
+
+${`const HEADER = "Account;Amount;${"Booked on;Booked by;Cost centre;Comment;".repeat(9)}`.slice(0, 298)}";
+
+/** Adds the amounts, & rounds once at the end. */
+export function total(lines: readonly Line[]): number {
+	return lines.reduce((sum, line) => sum + line.amount, 0);
+}
+
+export function toHtml(lines: readonly Line[]): string {
+	// The page may hold no <script> of an account's name.
+	const rows = lines.filter((line) => line.amount !== 0 && line.account).map((line) => {
+		const name = line.account.replaceAll("&", "&amp;").replaceAll("<", "&lt;");
+		return \`<tr><td>\${name}</td><td>\${line.amount / 100}</td></tr>\`;
+	});
+	return \`<table>\${rows.join("")}</table>\`;
+}
+${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+	.map((month, i) => `
+export function read${month}(folder: string): Line[] {
+	const text = readFileSync(\`\${folder}/${String(i + 1).padStart(2, "0")}.csv\`, "utf8");
+	return text.split("\\n").filter(Boolean).map((row) => {
+		const [account, amount] = row.split(";");
+		return { account, amount: Math.round(Number(amount) * 100) };
+	});
+}
+`).join("")}`;
+const FILES: [id: string, path: string, content: string][] = [
+	["t6", "src/report.ts", REPORT],
+	["t7", "notes/run.log", `${Array.from({ length: 60 }, (_, n) => `09:${String(n).padStart(2, "0")}:12  INFO  account ${1000 + n} read, ${n * 7} lines`).join("\n")}\n${`10:00:12  ERROR  can't write the report: ${"/var/reports/2026/monthly/totals ".repeat(9)}`.slice(0, 300)}\n10:00:13  INFO  <script> & # title are plain characters here\n`],
+	["t8", "web/report.html", `\uFEFF<!doctype html>\n<html lang="en">\n\t<head>\n\t\t<title>Totals &amp; accounts</title>\n\t\t<script>document.title = "# title";</script>\n\t</head>\n\t<body>\n\t\t<h1>Totals</h1>\n\t</body>\n</html>\n`.replaceAll("\n", "\r\n")],
+	["t9m", "Makefile", "report: src/report.ts\n\tnode src/report.ts > web/report.html\n\n.PHONY: report\n"],
+	["t9e", "notes/empty.txt", ""],
+];
+
+/** For `doc blocks`: code that names its language or doesn't, in a list, and with a line that scrolls sideways. */
+const BLOCKS = `---
+title: def front
+---
+
+# How totals are read
+
+Read the file, then add its lines.
+
+\`\`\`python title="totals.py"
+def total(lines):  # ${"exact, so nothing is rounded here; ".repeat(6)}
+    return sum(line.amount for line in lines)
+\`\`\`
+
+- In the app:
+
+  \`\`\`ts
+  export const total = (lines: Line[]) => lines.reduce((sum, { amount }) => sum + amount, 0); // <b>
+  \`\`\`
+
+~~~sh
+if [ -f report.csv ]; then echo "read it"; fi
+~~~
+
+\`\`\`
+if plain: return "no language"
+\`\`\`
+
+\`\`\`mermaid
+graph TD; A["return"] --> B
+\`\`\`
+
+    def indented(): return 1
+
+\`\`\`"><img src=x onerror=alert(1)>
+return "<b>"
+\`\`\`
+
+${"Then compare them with the old report, line by line.\n\n".repeat(20)}`;
+let rewritten = false;
+
+/** Whether the report has pi's edit. `doc code` again takes it back. */
+let edited = false;
+/** Exactly 150,000 characters are coloured, one more isn't. */
+const LONG = REPORT.repeat(Math.ceil(150_001 / REPORT.length));
+/** For `doc languages`. */
+const LANGUAGES: [path: string, content: string][] = [
+	["src/app.ts", 'export const total: number = 1; // <b> & "c"\n'],
+	["src/app.py", "def total(lines):\n\treturn sum(lines)  # once\n"],
+	["web/App.svelte", '<script lang="ts">\n\tlet total = 1;\n</script>\n\n{#if total}<p class="total">{total}</p>{/if}\n'],
+	["config.toml", '# Totals\n[report]\nname = "monthly"\n'],
+	["Dockerfile", "FROM node:22\nRUN npm ci\n"],
+	["report.xyz", "const plain = 1;\n"],
+	// Short enough, but in too many coloured pieces.
+	["src/dense.js", "a=1;b='c';".repeat(8_000)],
+	["docs/dense.md", [6_000, 1_000, 1].map((n) => `\`\`\`js\n${"a=1;b='c';".repeat(n)}\n\`\`\``).join("\n\n")],
+	["src/long.ts", LONG.slice(0, 150_000)],
+	["src/longer.ts", LONG.slice(0, 150_001)],
+];
+/** For `doc source`. */
+const LEDGER: typeof LANGUAGES = [
+	["src/numbers.json", JSON.stringify(Array.from({ length: 80_000 }, (_, n) => (n * 7) % 9973), null, 1)],
+	["src/ledger.ts", REPORT.repeat(Math.floor(499_000 / Buffer.byteLength(REPORT)))],
+];
+
 const items: Item[] = [
 	{ k: "user", id: "u1", text: "The totals in the monthly report are wrong. Find out why and fix it.", images: 1, files: ["monthly-report.pdf"], ts: now - 600_000 },
 	{
@@ -129,6 +249,8 @@ const items: Item[] = [
 	// A document, opened from its row or the menu's Documents.
 	{ k: "assistant", id: "a2b", ts: now - 575_000, stop: "toolUse", blocks: [{ t: "tool", id: "t4", name: "write", title: "docs/plans/rounding.md", args: "", docs: 1 }] },
 	{ k: "tool", id: "t4", name: "write", output: "Successfully wrote 1482 bytes to docs/plans/rounding.md", isError: false, truncated: false, ts: now - 574_000 },
+	{ k: "assistant", id: "a2c", ts: now - 573_900, stop: "toolUse", blocks: FILES.map(([id, path]) => fileStep(id, "write", path)) },
+	...FILES.map(([id, path, content], n): Item => ({ k: "tool", id, name: "write", output: `Successfully wrote ${content.length} bytes to ${path}`, isError: false, truncated: false, ts: now - 573_800 + n * 100 })),
 	{ k: "assistant", id: "a3", ts: now - 570_000, stop: "stop", blocks: [{ t: "text", text: md }] },
 	// Extension messages: a long one (a pi-actors delivery, collapsed until tapped) and a short one (plain).
 	{
@@ -186,6 +308,10 @@ Background: https://en.wikipedia.org/wiki/Rounding
 mkdirSync(join(docDir, "docs/plans"), { recursive: true });
 writeFileSync(docFile, PLAN);
 writeFileSync(join(docDir, "CHANGELOG.md"), "# Changelog\n\n- Totals add instead of subtract.\n");
+for (const [, path, content] of FILES) {
+	mkdirSync(join(docDir, path, ".."), { recursive: true });
+	writeFileSync(join(docDir, path), content);
+}
 const wrote = (id: string, name: string, args: object, ts: number) => [
 	{ type: "message", message: { role: "assistant", content: [{ type: "toolCall", id, name, arguments: args }] } },
 	{ type: "message", message: { role: "toolResult", toolCallId: id, content: [], timestamp: ts } },
@@ -194,8 +320,13 @@ let oldPi = false;
 let docEntries: any[] = [
 	...wrote("t0", "write", { path: "notes/first-look.md", content: "# First look\n\nThe totals are off by twice the second operand.\n" }, now - 595_000),
 	...wrote("t4", "write", { path: "docs/plans/rounding.md", content: PLAN }, now - 574_000),
+	...FILES.flatMap(([id, path, content], n) => wrote(id, "write", { path, content }, now - 573_800 + n * 100)),
 	...wrote("t5", "edit", { path: "CHANGELOG.md", edits: [] }, now - 572_000),
 ];
+
+/** For `doc web`. */
+let webFiles = 0;
+const entriesOf = (f: Fake) => (f === api ? docEntries : f.info.agent === "f-web" ? docEntries.slice(0, webFiles * 2) : []);
 
 interface Fake {
 	info: AgentInfo;
@@ -509,8 +640,8 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			if (m === "voiceStatus") return { speech: "pi is idle.", status: f.info.status, elapsedMs: 0, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
 			if (m === "brief") return { speech: "Done. The totals now add instead of subtract.", more: [], report: "", by: "fixture" };
 			if (oldPi && m.startsWith("document")) throw new Error(`unknown request ${m}`);
-			if (m === "documents") return listDocuments(f === api ? docEntries : [], docDir).then((documents) => ({ documents }));
-			if (m === "document") return readDocument(f === api ? docEntries : [], docDir, String(p.id), p.i, p.since);
+			if (m === "documents") return listDocuments(entriesOf(f), docDir).then((documents) => ({ documents }));
+			if (m === "document") return readDocument(entriesOf(f), docDir, String(p.id), p.i, p.since);
 			if (m === "image") {
 				const img = images.get(String(p.id))?.[Number(p.i) || 0];
 				if (!img) throw new Error("that image is no longer in this session");
@@ -633,7 +764,7 @@ function longItems(): Item[] {
 			},
 			{ k: "tool", id: `${id}r`, name: "read", output: "def total(lines):\n    return sum(line.amount for line in lines)\n".repeat(8), isError: false, truncated: false, ts: ts + 2000 },
 			{ k: "tool", id: `${id}b`, name: "bash", output: fails ? "FAILED test_total - assert 3 == 4\n1 failed in 0.31s" : "42 passed in 0.31s", isError: fails, truncated: false, ts: ts + 3000 },
-			{ k: "assistant", id: `${id}c`, ts: ts + 4000, stop: "toolUse", blocks: [{ t: "tool", id: `${id}e`, name: "edit", title: `src/part_${n + 1}.py`, args: "" }] },
+			{ k: "assistant", id: `${id}c`, ts: ts + 4000, stop: "toolUse", blocks: [fileStep(`${id}e`, "edit", `src/part_${n + 1}.py`)] },
 			{ k: "tool", id: `${id}e`, name: "edit", output: "", diff: "@@ -1,4 +1,4 @@\n def total(lines):\n     amounts = [line.amount for line in lines]\n-    return round(sum(amounts))\n+    return round(sum(amounts), 2)", isError: false, truncated: false, ts: ts + 5000 },
 			{ k: "assistant", id: `${id}d`, ts: ts + 6000, stop: "stop", blocks: [{ t: "text", text: md }] },
 		];
@@ -786,6 +917,10 @@ function ask(p: Prompt): void {
 	prompts.set("f-api", [...(prompts.get("f-api") ?? []), p]);
 	emit(api, { type: "prompt", prompt: p });
 }
+let steps = 0;
+/** The ID of a step. Not the time alone: commands run side by side, and two steps in the same millisecond would open the same file. */
+const stepId = () => `t${Date.now()}-${++steps}`;
+
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const cmd = line.trim();
 	if (cmd === "keep") keeps = true;
@@ -823,27 +958,66 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		rmSync(docFile, { recursive: true, force: true });
 		if (cmd === "doc broken") mkdirSync(docFile);
 		else writeFileSync(docFile, cmd === "doc" ? PLAN.replace("- [ ] Round once", "- [x] Round once") : cmd === "doc table" ? `# Totals by month\n\n${months}\n` : PLAN + "\nOne more line of a long plan.\n".repeat(20_000));
-		const id = `t${Date.now()}`;
+		const id = stepId();
 		docEntries.push(...wrote(id, "edit", { path: "docs/plans/rounding.md", edits: [] }, Date.now()));
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "edit", title: "docs/plans/rounding.md", args: "", docs: 1 }] } });
 		emit(api, { type: "item", item: { k: "tool", id, name: "edit", output: "", diff: "@@ -29 +29 @@\n-- [ ] Round once at the end\n+- [x] Round once at the end", isError: false, truncated: false, ts: Date.now() } });
 	}
+	if (cmd === "doc code") {
+		const id = stepId();
+		edited = !edited;
+		writeFileSync(join(docDir, "src/report.ts"), edited ? REPORT.replace("rounds once at the end.", "rounds once, at the very end.") : REPORT);
+		docEntries.push(...wrote(id, "edit", { path: "src/report.ts", edits: [] }, Date.now()));
+		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [fileStep(id, "edit", "src/report.ts")] } });
+		emit(api, { type: "item", item: { k: "tool", id, name: "edit", output: "", isError: false, truncated: false, ts: Date.now() } });
+	}
+	if (cmd === "doc languages" || cmd === "doc source") {
+		for (const [path, content] of cmd === "doc source" ? LEDGER : LANGUAGES) {
+			const id = stepId();
+			mkdirSync(join(docDir, path, ".."), { recursive: true });
+			writeFileSync(join(docDir, path), content);
+			docEntries.push(...wrote(id, "write", { path, content }, Date.now()));
+			emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [fileStep(id, "write", path)] } });
+			emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
+			await wait(5); // the next one's time, by which files are sorted
+		}
+	}
+	if (cmd === "doc blocks") {
+		const id = stepId();
+		const path = "docs/blocks.md";
+		const content = rewritten ? BLOCKS.replace("def total(lines):", "async def total_of(lines, places=2):").replace("Read the file", "Read the whole file") : BLOCKS;
+		rewritten = !rewritten;
+		writeFileSync(join(docDir, path), content);
+		docEntries.push(...wrote(id, "write", { path, content }, Date.now()));
+		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [fileStep(id, "write", path)] } });
+		emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
+	}
 	if (cmd === "doc two") {
-		const id = `t${Date.now()}`;
+		const id = stepId();
 		docEntries.push(...wrote(id, "multi_edit", { edits: [{ path: "docs/plans/rounding.md" }, { path: "CHANGELOG.md" }] }, Date.now()));
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "multi_edit", title: "docs/plans/rounding.md, CHANGELOG.md", args: "", docs: 2 }] } });
 		emit(api, { type: "item", item: { k: "tool", id, name: "multi_edit", output: "Edited 2 files", isError: false, truncated: false, ts: Date.now() } });
 	}
+	if (cmd === "doc many") {
+		const id = stepId();
+		const edits = Array.from({ length: 250 }, (_, n) => ({ path: `src/parts/part-${n + 1}.ts` }));
+		mkdirSync(join(docDir, "src/parts"), { recursive: true });
+		for (const { path } of edits) writeFileSync(join(docDir, path), "export {};\n");
+		docEntries.push(...wrote(id, "multi_edit", { edits }, Date.now()));
+		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "multi_edit", title: "250 files", args: "", docs: 250 }] } });
+		emit(api, { type: "item", item: { k: "tool", id, name: "multi_edit", output: "Edited 250 files", isError: false, truncated: false, ts: Date.now() } });
+	}
+	if (cmd.startsWith("doc web ")) webFiles = Number(cmd.slice(8));
 	if (cmd === "doc more") {
 		for (const path of ["docs/archive/rounding.md", "docs/plans/export.md", "docs/plans/what-the-report-should-do-while-offline.md"]) {
-			const id = `t${Date.now()}`;
+			const id = stepId();
 			const content = `# ${path.split("/").at(-1)!.replace(/-|\.md/g, " ").trim()}\n\nFrom \`${path}\`.\n${"\nWhat it says, over and over, so that it fills more than a screen.\n".repeat(5)}\n${Array.from({ length: 900 }, (_, n) => `word${n}`).join(" ")}\n`;
 			mkdirSync(join(docDir, path, ".."), { recursive: true });
 			writeFileSync(join(docDir, path), content);
 			docEntries.push(...wrote(id, "write", { path, content }, Date.now()));
 			emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "write", title: path, args: "", docs: 1 }] } });
 			emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
-			await wait(5); // the next one's id
+			await wait(5); // the next one's time, by which files are sorted
 		}
 	}
 	if (cmd === "back") link(api, config, SECRET);
@@ -909,4 +1083,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc broken | doc two | doc more | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

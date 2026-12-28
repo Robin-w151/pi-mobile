@@ -188,12 +188,14 @@ function blocks(lines: string[], depth: number, tight?: boolean): string {
 		}
 		const fence = FENCE.exec(line);
 		if (fence) {
-			const [, mark] = fence;
+			const [start, mark] = fence;
+			// The first word after the fence: the code's language, for documents/Formatted.svelte.
+			const [word] = line.slice(start.length).trim().split(/\s/);
 			const end = new RegExp(`^ {0,3}${mark[0]}{${mark.length},}\\s*$`);
 			const body: string[] = [];
 			for (i++; i < lines.length && !end.test(lines[i]); i++) body.push(outdent(lines[i], indentOf(line)));
 			i++;
-			out.push(`<pre><code>${esc(body.join("\n"))}</code></pre>`);
+			out.push(`<pre${word ? ` data-lang="${esc(word)}"` : ""}><code>${esc(body.join("\n"))}</code></pre>`);
 			continue;
 		}
 		if (indentOf(line) >= 4) {

@@ -37,13 +37,18 @@ test("what a document's sheet says", () => {
 	assert.equal(documentSub({ name: "a.md" }, now), "");
 	assert.deepEqual([{ folder: "docs/plans" }, { folder: "" }, {}].map((d) => pathOf({ name: "a.md", ...d })), ["docs/plans/a.md", "a.md", "a.md"]);
 	assert.equal(about(doc("x", "v1")), "");
-	assert.match(about(doc("x", "v1", { truncated: true })), /^Only the start/);
+	assert.equal(about(doc("x", "v1", { truncated: true })), "Only the start: this file is too long to show here whole.");
 });
 
 test("errors: in words, whether to try again, and whether the document is gone", () => {
 	assert.equal(documentError("can't read plan.md (EACCES)"), "Can't read plan.md (EACCES).");
 	assert.equal(documentError(NOT_SHARED), NOT_SHARED);
-	assert.match(documentError("unknown request document"), /^Update pi-mobile/);
+	assert.equal(documentError("unknown request document"), "Update pi-mobile in that pi to read its files on the phone.");
+	// A file's name stays as it is.
+	assert.equal(documentError("data is not a text file"), "data is not a text file.");
+	assert.equal(documentError("run.log was deleted, and pi only edited it, so there is no copy in the session"), "run.log was deleted, and pi only edited it, so there is no copy in the session.");
+	// An older pi calls it a document.
+	for (const what of ["file", "document"]) assert.equal(documentError(`that ${what} is no longer in this session`), "That file is no longer in this session.");
 	assert.deepEqual([NOT_SHARED, "unknown request documents", "timed out"].map(canRetry), [false, false, true]);
-	assert.deepEqual(["that document is no longer in this session", "plan.md was deleted, and pi only edited it", "timed out"].map(isLost), [true, true, false]);
+	assert.deepEqual(["that file is no longer in this session", "that document is no longer in this session", "plan.md was deleted, and pi only edited it", "timed out"].map(isLost), [true, true, true, false]);
 });

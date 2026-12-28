@@ -2,7 +2,7 @@
 
 **Epic:** [0004 Text files and coloured code in the document viewer](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** –
 **Size:** M — little code, but the first Web Worker in the build, a new library and new colour tokens
 
@@ -22,21 +22,22 @@ Technical enabler: a function that turns code into coloured HTML without blockin
 - **Colours:** one set of tokens for comments, keywords, strings, numbers and constants, names of functions and types, and attributes and tags, for light and dark. Added and removed lines of a diff use `--add-ink` and `--del-ink`.
 
 ## Acceptance criteria
-- [ ] Given TypeScript code, when highlighted, then the answer has `hljs-` spans, and its text equals the input.
-- [ ] Given code with `<img src=x onerror=alert(1)>`, then the answer holds it only escaped, for each language.
-- [ ] Given an unknown language, then the answer is nothing, and no worker starts.
-- [ ] Given a worker that never answers, then after 5 seconds the request gets nothing, and the next one works.
-- [ ] Given a worker that takes 10 seconds to load, then the request that waits still gets its colours.
-- [ ] Given a worker that failed to load, then the next request starts a new one.
-- [ ] Given a build, then highlight.js is only in the worker's file, the main script grows by less than 5 KB, and the worker's file is under 200 KB.
-- [ ] Given the hub's content security policy as it is now, then the worker runs.
-- [ ] Given the app was loaded once and is offline, then the worker still starts.
-- [ ] Every colour has a contrast of at least 4.5:1 on `--surface` and `--code-bg`, in light and dark.
-- [ ] `npm pack` contains the worker and the licence of highlight.js.
+- [x] Given TypeScript code, when highlighted, then the answer has `hljs-` spans, and its text equals the input.
+- [x] Given code with `<img src=x onerror=alert(1)>`, then the answer holds it only escaped, for each language.
+- [x] Given an unknown language, then the answer is nothing, and no worker starts.
+- [x] Given a worker that never answers, then after 5 seconds the request gets nothing, and the next one works.
+- [x] Given a worker that takes 10 seconds to load, then the request that waits still gets its colours.
+- [x] Given a worker that failed to load, then the next request starts a new one.
+- [x] Given a build, then highlight.js is only in the worker's file, the main script grows by less than 5 KB, and the worker's file is under 200 KB.
+- [x] Given the hub's content security policy as it is now, then the worker runs.
+- [x] Given the app was loaded once and is offline, then the worker still starts.
+- [x] Every colour has a contrast of at least 4.5:1 on `--surface` and `--code-bg`, in light and dark.
+- [x] `npm pack` contains the worker and the licence of highlight.js.
 
 ## Technical notes
 - New folder `web/src/lib/shared/highlight/`: `languages.ts` (names to languages, plain TypeScript), `highlight.ts` (the function the worker calls, from `highlight.js/lib/core` with registered languages), `worker.ts`, and `highlighter.ts` (starts the worker, matches answers to requests by number, time limit).
-- **Types:** the worker runs without a page, but `web/tsconfig.json` would check `worker.ts` with the page's types. Give it a config of its own with the library `webworker`, as `tsconfig.sw.json` does for `sw.js`, leave it out of the other one, and add it to the script `check` in `package.json`.
+- **Types:** the worker runs without a page, but `web/tsconfig.json` would check `worker.ts` with the page's types. Give it a config of its own (`tsconfig.worker.json`) with the library `webworker`, as `tsconfig.sw.json` does for `sw.js`, leave it out of the other one, and add it to the script `check` in `package.json`.
+  - highlight.js's types bring the page's types along, so this config needs `skipLibCheck`, and it doesn't notice when the worker uses something only a page has.
 - Start it with `new Worker(new URL("./worker.ts", import.meta.url), { type: "module" })`. A trial build put that in `_app/immutable/workers/`, which `globPatterns` in `vite.config.js` covers. A dynamic `import()` ends up in the main script.
 - **`highlight.js` goes into `devDependencies`**, exact version by `package-lock.json`: the build bundles it, as it does Svelte.
 - **Licence:** BSD-3-Clause asks for its text in what is distributed. Add `web/static/highlight.LICENSE`, like `qr.LICENSE`, and list it in `test/pack.test.ts`.
@@ -44,6 +45,9 @@ Technical enabler: a function that turns code into coloured HTML without blockin
 - `docs/ui.md` says that `md.ts` is the only source of `{@html}`. Name `highlight.ts` as the second one, and why it is safe: highlight.js escapes its input, and a test proves it.
 - Tokens in `app.css`: `:root`, the `--d-*` palette and its mapping. Blue means "you" and amber "pi needs you" in this app, so choose muted colours that don't look like a link or a warning. Add them to `docs/ui.md` §2.3.
 - In forced colours (`forced-colors`), the system's text colour wins, so nothing needs to be done there.
+- **`\r`:** the browser reads `\r\n` in HTML as `\n`, so `highlight.ts` writes `\r` as `&#13;`. Otherwise the coloured text would be shorter than the plain one.
+- **Until story 03 uses it,** only the test hook `PiMobile.highlight` (`shared/testing.ts`) brings the worker into the build. `sw.mjs` starts it through that.
+- **`npm run dev`:** `optimizeDeps.entries` in `vite.config.js` names `worker.ts`. Without it, Vite finds highlight.js only when the worker starts, and reloads the page.
 
 ## Testing
 - **Unit:** new `test/highlight.test.ts` for `languages.ts` and `highlight.ts`: same text, escaping, `\r\n`, empty code, each language is registered. `highlighter.ts` with a fake worker for the time limit and order of answers.

@@ -1,9 +1,9 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
 // is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
-// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document; and the sheets for
+// you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code and its colours, and long files, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document, and the list of files, sorted and searched; and the sheets for
 // computers: offers, removing one, the scan, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
-// against the scripted hub (fixture.ts). It takes about a minute and a half.
+// against the scripted hub (fixture.ts). It takes about three minutes.
 //
 //   npm run build && node test/ui/live.mjs
 //   node test/ui/live.mjs --only older --port 7961
@@ -109,6 +109,17 @@ function helpers() {
 		subtitle: () => document.querySelector("#sheet .subtitle")?.textContent ?? null,
 		/** A row or button of the open sheet. */
 		inSheet: (words) => [...document.querySelectorAll("#sheetBody .row, #sheetBody .btn")].find((b) => b.textContent.includes(words)),
+		/** Characters `from` to `to` of an element's text, also in coloured code, where many elements share it. */
+		characters: (node, from, to) => {
+			const range = document.createRange();
+			const texts = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+			for (let at = 0, text; (text = texts.nextNode()); at += text.length) {
+				if (from >= at && from < at + text.length) range.setStart(text, from - at);
+				if (to > at && to <= at + text.length) return range.setEnd(text, to - at), range;
+			}
+			throw new Error(`no characters ${from} to ${to}`);
+		},
+		select: (range) => (getSelection().removeAllRanges(), getSelection().addRange(range)),
 		/** What the open sheet says stopped being possible. */
 		gone: () => document.querySelector("#sheetBody .sheet-gone:not([hidden])")?.textContent ?? null,
 		/** Clicks: a tap can miss what is still sliding in. */
@@ -129,6 +140,44 @@ function network() {
 		init.signal?.addEventListener("abort", () => ctrl.abort());
 		const answer = fetch(url, { ...init, signal: ctrl.signal });
 		return streams.held && url.includes("rpc") ? new Promise((r) => streams.held.push(() => r(answer))) : answer;
+	};
+}
+
+/**
+ * For the pages, before they load: the highlighter's worker, whose answers wait in `held` while it is `holding`. It has five
+ * seconds for one, then the app gives up on it. It fails at what `failing` says, and has no
+ * answer for code in the language `without`.
+ */
+function highlighter() {
+	const Real = window.Worker;
+	const worker = (window.worker = { asked: [], held: [], holding: false, failing: null, without: null, failed: 0, lose: () => {} });
+	const fail = () => void worker.failed++;
+	window.Worker = class extends Real {
+		constructor(...a) {
+			if (worker.failing === "start") throw (fail(), new Error("no worker"));
+			super(...a);
+			worker.lose = () => this.onerror(new Event("error", { cancelable: true }));
+			this.lost = worker.failing === "load";
+			if (this.lost) setTimeout(() => (fail(), worker.lose()));
+		}
+		set onmessage(listener) {
+			super.onmessage = (e) => {
+				if (this.lost) return;
+				if (e.data.kind !== "answer") return listener(e);
+				if (worker.failing === "answer") return fail(), listener({ data: { ...e.data, html: undefined } });
+				if (worker.without && worker.without === worker.asked.at(-1).language) e = { data: { ...e.data, html: undefined } };
+				worker.holding ? worker.held.push(() => listener(e)) : listener(e);
+			};
+		}
+		postMessage(request) {
+			worker.asked.push(request);
+			super.postMessage(request);
+		}
+	};
+	/** The code of the open document. */
+	window.code = {
+		pre: () => document.querySelector(".doc-body pre"),
+		coloured: () => !!document.querySelector(".doc-body pre [class^=hljs-]"),
 	};
 }
 
@@ -1598,7 +1647,7 @@ const scenarios = {
 		await open("f-api");
 		const offered = async () => {
 			await page.evaluate(() => document.querySelector("#menuBtn").click());
-			const menu = await page.$$eval("#sheetBody .row .title", (l) => l.some((t) => t.textContent === "Documents"));
+			const menu = await page.$$eval("#sheetBody .row .title", (l) => l.some((t) => t.textContent === "Files"));
 			await page.evaluate(() => document.querySelector(".sheet-close").click());
 			return [menu, await page.$$eval("#transcript :is(.utext, .tool-open:not([hidden]))", (l) => l.length)];
 		};
@@ -1843,11 +1892,550 @@ const scenarios = {
 			await choose("Copy to clipboard");
 			assert.equal(await page.evaluate(() => copied.length), 2, "also when the session has left");
 			await open();
-			await choose("All documents");
-			assert.equal(await page.evaluate(() => live.title()), "Documents");
+			await choose("All files");
+			assert.equal(await page.evaluate(() => live.title()), "Files");
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
+	},
+
+	/** Files that aren't Markdown: they show character by character, source code scrolls sideways, and your place, Cite and a change work as in Markdown. */
+	async documentSource({ page, say }) {
+		const dir = mkdtempSync(join(tmpdir(), "pi-mobile-download-"));
+		try {
+			const cdp = await page.createCDPSession();
+			await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir, eventsEnabled: true });
+			let complete = 0;
+			cdp.on("Browser.downloadProgress", (e) => void (e.state === "completed" && complete++));
+			await page.evaluate(() => {
+				window.copied = [];
+				navigator.clipboard.writeText = async (text) => void copied.push(text);
+				window.body = () => document.querySelector(".doc-body");
+				window.pre = () => document.querySelector(".doc-body pre");
+				/** The text of the line at the top, where no line wraps. */
+				window.lineAtTop = () => pre().textContent.split("\n")[Math.floor((body().getBoundingClientRect().top + 2 - pre().getBoundingClientRect().top) / parseFloat(getComputedStyle(pre()).lineHeight))];
+				/** Selects from the start of the line with `from` to the end of `to`, and brings it into view. */
+				window.pickCode = (from, to) => {
+					const text = pre().textContent;
+					const start = text.lastIndexOf("\n", text.indexOf(from)) + 1;
+					live.select(live.characters(pre(), start, text.indexOf(to, start) + to.length));
+					body().scrollTop += getSelection().getRangeAt(0).getBoundingClientRect().top - body().getBoundingClientRect().top - 100;
+				};
+			});
+			const open = async (path) => {
+				await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+				await page.waitForFunction((name) => (document.querySelector("#docTab")?.textContent ?? live.title()) === name && document.querySelector(".doc-body > *"), {}, path.split("/").at(-1));
+			};
+			const close = () => page.evaluate(() => document.querySelector(".sheet-close").click());
+			const choose = (words) =>
+				page.evaluate((w) => {
+					document.querySelector(".doc-more").click();
+					[...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes(w)).click();
+				}, words);
+			const look = () => page.evaluate(() => ({ lines: Math.round(pre().offsetHeight / parseFloat(getComputedStyle(pre()).lineHeight)), written: pre().textContent.trimEnd().split("\n").length, sideways: body().scrollWidth - body().clientWidth, page: document.documentElement.scrollWidth - innerWidth, own: pre().scrollWidth - pre().clientWidth, blocks: pre().querySelectorAll(":not(span)").length }));
+
+			// In the sheet: the characters are the file's, also in the copy and the download, which keeps the name.
+			const files = { "src/report.ts": ["// The page may hold no <script> of", '.replaceAll("&", "&amp;")'], "notes/run.log": ["<script> & # title are plain characters here"], "web/report.html": ['<title>Totals &amp; accounts</title>', '<script>document.title = "# title";</script>'], Makefile: ["\tnode src/report.ts > web/report.html"] };
+			for (const [n, [path, words]] of Object.entries(files).entries()) {
+				await open(path);
+				const shown = await page.evaluate(() => pre().textContent);
+				for (const w of words) assert.ok(shown.includes(w), `${path}: ${w}`);
+				await choose("Copy to clipboard");
+				const file = await page.evaluate(() => copied.at(-1));
+				assert.equal(shown, file.replace("\uFEFF", "").replaceAll("\r\n", "\n"), path);
+				assert.equal(file.startsWith("\uFEFF") && file.includes("\r\n"), path === "web/report.html");
+				await choose("Download file");
+				for (let i = 0; i < 100 && complete <= n; i++) await sleep(50);
+				// Read without decoding, which would drop the byte order mark.
+				assert.ok(readFileSync(join(dir, path.split("/").at(-1))).equals(Buffer.from(file)), `${path}, saved under its name`);
+				const { lines, written, sideways, ...rest } = await look();
+				assert.deepEqual(rest, { page: 0, own: 0, blocks: 0 }, path);
+				if (path === "notes/run.log") assert.ok(lines > written && sideways === 0, `the log wraps: ${lines} lines of ${written}`);
+				else assert.equal(lines, written, `${path}: no line wraps`);
+				if (path === "src/report.ts") {
+					assert.ok(sideways > 1500, `its longest line is ${sideways} px wider than the view`);
+					assert.equal(await page.evaluate(() => body().scrollWidth - pre().offsetWidth), 32, "room on both sides of it");
+				}
+				await close();
+			}
+			await open("notes/empty.txt");
+			assert.equal(await page.evaluate(() => body().textContent.trim()), "This file is empty.");
+			await close();
+
+			// Scrolled sideways, with text selected, as pi changes the file on the computer.
+			await open("src/report.ts");
+			const at = await page.evaluate(() => {
+				body().scrollTo(300, 400);
+				return [lineAtTop(), body().scrollTop, body().scrollLeft];
+			});
+			assert.equal(at[2], 300);
+			await page.evaluate(() => {
+				live.select(live.characters(pre(), 500, 540));
+				window.selected = String(getSelection());
+			});
+			say("doc code");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			assert.deepEqual(await page.evaluate(() => [lineAtTop(), body().scrollTop, body().scrollLeft]), at);
+			assert.ok(await page.evaluate(() => !!selected && String(getSelection()) === selected && !pre().textContent.includes("at the very end")), "still what you read");
+			await page.evaluate(() => document.querySelector(".doc-fresh").click()); // under the toasts
+			await page.waitForFunction(() => pre().textContent.includes("at the very end"));
+			assert.deepEqual(await page.evaluate(() => [lineAtTop(), body().scrollTop, body().scrollLeft]), at, "the latest");
+
+			// Cite keeps the indentation, and names the file.
+			await page.evaluate(() => pickCode("return lines.reduce", "\n}"));
+			await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+			await page.evaluate(() => document.querySelector(".doc-read .cite-btn").click());
+			assert.equal(await page.$eval("#input", (i) => i.value), "From src/report.ts:\n\n> \treturn lines.reduce((sum, line) => sum + line.amount, 0);\n> }\n\n");
+
+			// Beside the chat: the line at the top stays, whatever becomes of the width or the frame.
+			await page.evaluate(() => (live.write(""), document.activeElement.blur()));
+			const size = async (width) => {
+				await page.setViewport({ ...page.viewport(), width, height: 800, deviceScaleFactor: 1 });
+				await settled(page);
+				await settled(page);
+			};
+			await size(1280);
+			await open("src/report.ts");
+			const LINE = "export function readMarch(folder: string): Line[] {";
+			await page.evaluate((line) => (body().scrollTop = pre().textContent.split("\n").indexOf(line) * parseFloat(getComputedStyle(pre()).lineHeight) + 14), LINE);
+			await sleep(200); // your place is noted
+			const stays = async (what) => assert.equal(await page.evaluate(() => lineAtTop()), LINE, what);
+			await stays("scrolled there");
+			await open("notes/run.log");
+			await page.evaluate(() => (body().scrollTop = 300));
+			await open("src/report.ts");
+			await settled(page);
+			await stays("another tab and back");
+			await page.focus("#docDivider");
+			for (const key of ["End", "Home", "ArrowRight", "Enter"]) {
+				await page.keyboard.press(key);
+				await settled(page);
+				await stays(`divider: ${key}`);
+			}
+			await page.click("#docFull");
+			await settled(page);
+			await stays("full width");
+			await page.click("#docFull");
+			await settled(page);
+			await stays("beside the chat again");
+			await page.focus(".doc-body");
+			await size(800);
+			assert.deepEqual(await page.evaluate(() => [!!document.querySelector("#docPane"), live.title()]), [false, "report.ts"]);
+			await stays("in the sheet");
+			await size(1280);
+			assert.ok(await page.$("#docPane"));
+			await stays("beside the chat once more");
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	},
+
+	/** Source code gets its colours later than its text. Nothing moves then, what you selected stays, and colours never land on another text. */
+	async documentColours({ page, say, open: openSession, errors }) {
+		await page.evaluateOnNewDocument(highlighter);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.view && !window.PiMobile.S.view.loading);
+		await openSession("f-api");
+		say("doc languages");
+		await page.waitForFunction(() => document.querySelector('[aria-label="Open src/longer.ts"]'));
+
+		const open = async (path) => {
+			await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+			await page.waitForFunction((name) => (document.querySelector("#docTab")?.textContent ?? live.title()) === name && document.querySelector(".doc-body pre"), {}, path.split("/").at(-1));
+		};
+		const close = async () => {
+			await page.evaluate(() => {
+				for (let button; (button = document.querySelector(".doc-head [aria-label^=Close]")); ) button.click();
+				document.querySelector(".sheet-close")?.click();
+			});
+			await page.waitForFunction(() => !document.querySelector(".doc-body"));
+		};
+		/** Waits for an answer of the worker that is held. */
+		const answered = () => page.waitForFunction(() => worker.held.length === 1);
+		const release = () => page.evaluate(() => worker.held.shift()());
+		const coloured = () => page.waitForFunction(() => code.coloured());
+		const text = () => page.evaluate(() => code.pre().textContent);
+		/** Where the view, the text and one of its characters are, and what has the focus. From the view's corner, as the sheet still slides in. */
+		const place = () => page.evaluate(() => {
+			const [body, pre] = [document.querySelector(".doc-body"), code.pre()];
+			const from = body.getBoundingClientRect();
+			const boxes = [pre.getBoundingClientRect(), live.characters(pre, 900, 901).getBoundingClientRect()].map(({ x, y, width, height }) => [x - from.x, y - from.y, width, height]);
+			return { at: [body.scrollTop, body.scrollLeft], boxes, size: [body.scrollWidth, body.scrollHeight], focus: document.activeElement === body, text: pre.textContent };
+		});
+
+		// By name. The text that is read aloud is the same, before and after.
+		await page.evaluate(() => (worker.holding = true));
+		for (const [path, cls] of [["src/app.ts", "keyword"], ["src/app.py", "keyword"], ["web/App.svelte", "tag"], ["config.toml", "section"], ["Dockerfile", "keyword"]]) {
+			await open(path);
+			await answered();
+			const read = () => page.evaluate(() => [code.coloured(), code.pre().textContent, code.pre().innerText]);
+			const aloud = async () => JSON.stringify((await page.accessibility.snapshot({ root: await page.$(".doc-body"), interestingOnly: false })), (key, value) => (["elementHandle", "loaderId", "backendNodeId"].includes(key) ? undefined : value)).match(/"role":"StaticText","name":"((?:[^"\\]|\\.)*)"/g).map((n) => JSON.parse(`{${n}}`).name).join("");
+			const [before, spoken] = [await read(), await aloud()];
+			assert.equal(before[0], false, `${path} is there before its colours`);
+			await release();
+			await coloured();
+			assert.deepEqual(await read(), [true, before[1], before[2]], path);
+			assert.equal(await aloud(), spoken, path);
+			assert.ok(spoken.length > 10);
+			assert.ok(await page.$(`.doc-body pre .hljs-${cls}`), `${path}: ${cls}`);
+			await close();
+		}
+		await page.evaluate(() => (worker.holding = false));
+
+		// An unknown ending, plain text and more than 150,000 characters: the worker isn't asked. Exactly that many are coloured.
+		await page.evaluate(() => (worker.asked = []));
+		for (const path of ["report.xyz", "notes/run.log", "src/longer.ts"]) {
+			await open(path);
+			await sleep(100);
+			assert.deepEqual(await page.evaluate(() => [worker.asked.length, code.coloured(), document.querySelector(".doc-note").hidden]), [0, false, true], path);
+			if (path === "src/longer.ts") assert.equal((await text()).length, 150_001);
+			await close();
+		}
+		await open("src/long.ts");
+		await coloured();
+		assert.equal((await text()).length, 150_000);
+		await close();
+		// In too many pieces: the worker is asked, and the file stays plain.
+		await page.evaluate(() => (worker.asked = []));
+		await open("src/dense.js");
+		await page.waitForFunction(() => worker.asked.length === 1);
+		await page.evaluate(() => window.PiMobile.highlight("1", "json")); // it comes after the file's answer
+		await settled(page);
+		assert.deepEqual(await page.evaluate(() => [code.coloured(), code.pre().childElementCount, document.querySelector(".doc-note").hidden]), [false, 0, true]);
+		await close();
+
+		for (const wide of [false, true]) {
+			const where = wide ? "beside the chat" : "in the sheet";
+			await page.evaluate(() => (worker.holding = false));
+			if (wide) {
+				await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+				await settled(page);
+			}
+			// Scrolled both ways, and to the very end of both.
+			for (const end of [false, true]) {
+				await page.evaluate(() => (worker.holding = true));
+				await open("src/report.ts");
+				await page.evaluate((e) => {
+					const body = document.querySelector(".doc-body");
+					body.focus();
+					body.scrollTo(e ? 99_999 : 301, e ? 99_999 : 405);
+				}, end);
+				await settled(page);
+				await answered();
+				const before = await place();
+				assert.ok(before.at.every((n) => n > 0) && before.focus, where);
+				assert.equal(await page.evaluate(() => code.coloured()), false);
+				await release();
+				await coloured();
+				await settled(page);
+				// Each element's width is rounded to 1/64 of a pixel, so in a long line that adds up to a part of one.
+				const after = await place();
+				const by = [after, before].map((p) => [...p.at, ...p.boxes.flat(), ...p.size]).reduce((a, b) => Math.max(...a.map((n, i) => Math.abs(n - b[i]))));
+				assert.ok(by < 0.5, `nothing moves ${where}, end: ${end}: ${by} px`);
+				assert.deepEqual([after.focus, after.text === before.text], [true, true]);
+				await close();
+			}
+
+			// With text selected the colours wait. Cite stays.
+			await open("src/report.ts");
+			await page.evaluate(() => live.select(live.characters(code.pre(), 60, 95)));
+			await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+			await answered();
+			const selected = await page.evaluate(() => String(getSelection()));
+			assert.equal(selected.length, 35);
+			await release();
+			await sleep(150);
+			const still = () => page.evaluate(() => [String(getSelection()), !document.querySelector(".doc-read .cite-btn").hidden, code.coloured()]);
+			assert.deepEqual(await still(), [selected, true, false], `selected ${where}`);
+			await page.evaluate(() => getSelection().removeAllRanges());
+			await coloured();
+			// They are kept: selecting now changes nothing.
+			await page.evaluate(() => live.select(live.characters(code.pre(), 60, 95)));
+			await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+			assert.deepEqual(await still(), [selected, true, true]);
+			await page.evaluate(() => getSelection().removeAllRanges());
+			await close();
+
+			// pi changes the file while the worker is busy: what it says about the old text is dropped.
+			await open("src/report.ts");
+			await answered();
+			const old = await text();
+			say("doc code");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			await page.evaluate(() => document.querySelector(".doc-fresh").click());
+			await page.waitForFunction((t) => code.pre().textContent !== t, {}, old);
+			await release();
+			await answered(); // about the new one
+			await settled(page);
+			assert.equal(await page.evaluate(() => code.coloured()), false, `no colours of the old text ${where}`);
+			const latest = await text();
+			await release();
+			await coloured();
+			assert.equal(await text(), latest);
+			// Changed when it has its colours: plain, then coloured.
+			await page.evaluate(() => (worker.holding = false));
+			await close();
+
+			// Closed before the answer.
+			await page.evaluate(() => (worker.holding = true));
+			await open("src/report.ts");
+			await answered();
+			await close();
+			await release();
+			await settled(page);
+		}
+
+		// By mouse: the colours that come while a selection starts wait for its end.
+		await open("src/report.ts");
+		await answered();
+		const box = await page.evaluate(() => {
+			const { left, top, height } = live.characters(code.pre(), 10, 11).getBoundingClientRect();
+			return [left, top + height / 2];
+		});
+		await page.mouse.move(...box);
+		await page.mouse.down();
+		await release();
+		await settled(page);
+		assert.equal(await page.evaluate(() => code.coloured()), false, "pressed");
+		await page.mouse.move(box[0] + 120, box[1], { steps: 4 });
+		await page.mouse.up();
+		await settled(page);
+		const dragged = await page.evaluate(() => [String(getSelection()), code.coloured()]);
+		assert.ok(dragged[0].length > 5 && (await text()).slice(9, 60).includes(dragged[0]) && !dragged[1], `dragged: ${dragged}`);
+		await page.mouse.click(box[0], box[1] + 200);
+		await coloured();
+		await close();
+
+		// Two tabs, one left before its answer: each has its own text and colours, and keeps them.
+		await open("src/app.py");
+		await answered();
+		await open("src/app.ts");
+		await release(); // of the first
+		await answered();
+		await settled(page);
+		assert.deepEqual([await page.evaluate(() => code.coloured()), (await text()).includes("export const")], [false, true], "not the other tab's");
+		await page.evaluate(() => (worker.holding = false));
+		await release();
+		await coloured();
+		const tab = (name) => page.evaluate((n) => [...document.querySelectorAll(".doc-tab")].find((t) => t.textContent === n).click(), name);
+		await tab("app.py");
+		await coloured();
+		assert.ok((await text()).startsWith("def total"));
+		await page.evaluate(() => (worker.asked = []));
+		for (const [name, start] of [["app.ts", "export const"], ["app.py", "def total"]]) {
+			await tab(name);
+			assert.deepEqual(await page.evaluate((s) => [code.coloured(), code.pre().textContent.startsWith(s)], start), [true, true], `${name}: at once`);
+		}
+		await settled(page);
+		assert.equal(await page.evaluate(() => worker.asked.length), 0, "without asking again");
+		await close();
+
+		// The worker fails while it loads, can't start, or has no answer: the text stays, and nothing is said. The next file is coloured.
+		for (const [i, failing] of ["load", "start", "answer"].entries()) {
+			await page.evaluate((f) => (worker.failing = f), failing);
+			if (i < 2) await page.evaluate(() => worker.lose());
+			await open("src/report.ts");
+			await page.waitForFunction((n) => worker.failed === n, {}, i + 1);
+			await settled(page);
+			assert.deepEqual(await page.evaluate(() => [code.coloured(), code.pre().textContent.length > 2000, document.querySelector(".doc-note").hidden, live.toasts().filter((t) => !/finished|report\.ts/.test(t))]), [false, true, true, []], failing);
+			await close();
+			await page.evaluate(() => (worker.failing = null));
+			await open("src/app.ts");
+			await coloured();
+			await close();
+		}
+		assert.deepEqual(errors, []);
+	},
+
+	/** The code blocks of a Markdown document get their colours one after the other, by the same rules as source code. */
+	async blockColours({ page, say, open: openSession, errors }) {
+		await page.evaluateOnNewDocument(highlighter);
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.view && !window.PiMobile.S.view.loading);
+		await openSession("f-api");
+		// A message with a Python block is on screen: the highlighter isn't even started for it.
+		assert.deepEqual(await page.evaluate(() => [!!document.querySelector("#transcript .md pre"), document.querySelectorAll("#transcript pre[data-lang], #transcript .md pre span").length, worker.asked.length]), [true, 0, 0]);
+		await page.evaluate(() => {
+			window.blocks = () => [...document.querySelectorAll(".doc-body pre")];
+			/** Which of the document's blocks have colours. */
+			window.colours = () => blocks().flatMap((pre, i) => (pre.querySelector("[class^=hljs-]") ? [i] : [])).join();
+		});
+		const open = async (path = "docs/blocks.md") => {
+			await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+			await page.waitForFunction((name) => (document.querySelector("#docTab")?.textContent ?? live.title()) === name && document.querySelector(".doc-body pre"), {}, path.split("/").at(-1));
+		};
+		const close = async () => {
+			await page.evaluate(() => {
+				for (let button; (button = document.querySelector(".doc-head [aria-label^=Close]")); ) button.click();
+				document.querySelector(".sheet-close")?.click();
+			});
+			await page.waitForFunction(() => !document.querySelector(".doc-body"));
+		};
+		const hold = (on) => page.evaluate((h) => (worker.holding = h), on);
+		const answered = () => page.waitForFunction(() => worker.held.length === 1);
+		const release = () => page.evaluate(() => worker.held.shift()());
+		const until = (which) => page.waitForFunction((w) => colours() === w, {}, which);
+		const colours = () => page.evaluate(() => window.colours());
+		const text = () => page.evaluate(() => document.querySelector(".doc-text").textContent);
+		// 0 is the front matter, then: python, ts in a list, sh, no language, mermaid, indented, an attempt to break out.
+		const [PYTHON, ALL] = ["1", "1,2,3"];
+
+		for (const wide of [false, true]) {
+			const where = wide ? "beside the chat" : "in the sheet";
+			if (wide) {
+				await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+				await settled(page);
+			}
+			say("doc blocks");
+			await page.waitForFunction((n) => [...document.querySelectorAll('[aria-label="Open docs/blocks.md"]')].length === n, {}, wide ? 3 : 1);
+
+			// Scrolled down, and a block sideways, which has the focus: nothing moves.
+			await hold(true);
+			await page.evaluate(() => (worker.asked = []));
+			await open();
+			await answered();
+			const place = () => page.evaluate(() => {
+				const body = document.querySelector(".doc-body");
+				const from = body.getBoundingClientRect();
+				const boxes = [...document.querySelectorAll(".doc-text > *, .doc-body pre")].map((e) => e.getBoundingClientRect()).map((b) => [b.x - from.x, b.y - from.y, b.width, b.height]);
+				return { scrolled: body.scrollTop, sideways: blocks()[1].scrollLeft, focus: blocks().indexOf(document.activeElement), reachable: blocks().every((pre) => pre.tabIndex === 0), boxes, text: document.querySelector(".doc-text").textContent };
+			});
+			await page.evaluate(() => {
+				blocks()[1].focus();
+				blocks()[1].scrollLeft = 123;
+				document.querySelector(".doc-body").scrollTop = 90;
+			});
+			await settled(page);
+			const before = await place();
+			assert.deepEqual([before.scrolled, before.sideways, before.focus, before.reachable, await colours()], [90, 123, 1, true, ""], where);
+			await release();
+			await until(PYTHON); // shown while the next one is still waited for
+			await answered();
+			await hold(false);
+			await release();
+			await until(ALL);
+			await settled(page);
+			const { boxes, ...after } = await place();
+			assert.deepEqual({ ...after, boxes: before.boxes }, before, where);
+			const by = Math.max(...boxes.flat().map((n, i) => Math.abs(n - before.boxes.flat()[i])));
+			assert.ok(by < 0.01, `nothing moves ${where}: ${by} px`);
+			assert.deepEqual(await page.evaluate(() => [worker.asked.map((r) => r.language).join(), document.querySelectorAll(".doc-body img").length, blocks()[7].textContent]), ["python,typescript,bash", 0, 'return "<b>"'], where);
+			await close();
+
+			// A selection keeps only the block it touches waiting. Cite stays.
+			await hold(true);
+			await open();
+			await answered();
+			await page.evaluate(() => live.select(live.characters(blocks()[1], 4, 19)));
+			await page.waitForSelector(".doc-read .cite-btn:not([hidden])");
+			await hold(false);
+			await release();
+			await until("2,3");
+			const still = () => page.evaluate(() => [String(getSelection()), !document.querySelector(".doc-read .cite-btn").hidden]);
+			assert.deepEqual(await still(), ["total(lines):  ", true], `selected ${where}`);
+			await page.evaluate(() => getSelection().removeAllRanges());
+			await until(ALL);
+			await close();
+
+			// pi changes the file while the worker is busy with the old one: its colours don't get onto the new one.
+			await hold(true);
+			await open();
+			await answered();
+			const old = await text();
+			say("doc blocks");
+			await page.waitForSelector(".doc-fresh:not([hidden])");
+			await page.evaluate(() => document.querySelector(".doc-fresh").click());
+			await page.waitForFunction((t) => document.querySelector(".doc-text").textContent !== t, {}, old);
+			const latest = await text();
+			await release();
+			await answered(); // about the new one
+			await settled(page);
+			assert.deepEqual([await colours(), await text()], ["", latest], `no colours of the old text ${where}`);
+			await hold(false);
+			await release();
+			await until(ALL);
+			assert.equal(await text(), latest);
+			await close();
+		}
+
+		// By mouse: only the block a selection starts in waits.
+		await hold(true);
+		await open();
+		await answered();
+		const at = await page.evaluate(() => {
+			const { left, top, height } = live.characters(blocks()[1], 4, 5).getBoundingClientRect();
+			return [left, top + height / 2];
+		});
+		await page.mouse.move(...at);
+		await page.mouse.down();
+		await hold(false);
+		await release();
+		await until("2,3");
+		await page.mouse.up();
+		await until(ALL);
+
+		// A tab left in the middle asks for no more, and has what it got when you come back. A finished one asks for nothing.
+		await close();
+		await hold(true);
+		await open();
+		await answered();
+		await release();
+		await until(PYTHON);
+		await answered();
+		await open("src/report.ts");
+		await page.evaluate(() => (worker.asked = []));
+		await release(); // of the tab that was left
+		await answered();
+		await hold(false);
+		await release();
+		await page.waitForFunction(() => code.coloured());
+		assert.deepEqual(await page.evaluate(() => worker.asked.splice(0).map((r) => r.language)), ["typescript"], "only the tab on screen");
+		await hold(true);
+		const tab = (name) => page.evaluate((n) => [...document.querySelectorAll(".doc-tab")].find((t) => t.textContent === n).click(), name);
+		await tab("blocks.md");
+		assert.equal(await colours(), PYTHON, "at once");
+		await answered();
+		await hold(false);
+		await release();
+		await until(ALL);
+		await tab("report.ts");
+		await page.evaluate(() => (worker.asked = []));
+		await tab("blocks.md");
+		assert.equal(await colours(), ALL, "at once");
+		await settled(page);
+		assert.equal(await page.evaluate(() => worker.asked.length), 0, "without asking again");
+		await close();
+
+		// A block without an answer stays plain, and the others get their colours. Coming back to the tab doesn't ask for it again.
+		await page.evaluate(() => (worker.without = "typescript"));
+		await open();
+		await until("1,3");
+		await open("src/report.ts");
+		await page.evaluate(() => (worker.asked = []));
+		await tab("blocks.md");
+		await settled(page);
+		assert.deepEqual([await colours(), await page.evaluate(() => worker.asked.length)], ["1,3", 0]);
+		await page.evaluate(() => (worker.without = null));
+		await close();
+
+		// Too many pieces in all blocks together: the block that goes too far stays plain, and a small one after it is coloured.
+		say("doc languages");
+		await page.waitForFunction(() => document.querySelector('[aria-label="Open docs/dense.md"]'));
+		await open("docs/dense.md");
+		await until("0,2");
+		await close();
+
+		// Without the worker the document is readable, nothing is said, and it isn't started for each block.
+		await page.evaluate(() => ((worker.failing = "load"), worker.lose()));
+		await open();
+		await page.waitForFunction(() => worker.failed === 1);
+		await sleep(150);
+		assert.deepEqual(await page.evaluate(() => [worker.failed, colours(), document.querySelector(".doc-note").hidden, live.toasts().filter((t) => !/finished|blocks\.md/.test(t))]), [1, "", true, []]);
+		await page.evaluate(() => (worker.failing = null));
+		await close();
+		await open();
+		await until(ALL);
+		assert.deepEqual(errors, []);
 	},
 
 	/** A document beside the chat, on a wide window: the chat stays usable, and what becomes of the document meanwhile. */
@@ -1875,12 +2463,13 @@ const scenarios = {
 		await openIt();
 		assert.deepEqual(await shown(), { pane: "rounding.md", sheet: null });
 		assert.equal(await focused(), "docTab");
+		assert.deepEqual(await page.evaluate(() => [".doc-tabs", ".doc-body"].map((q) => document.querySelector(q).getAttribute("aria-label"))), ["Open files", "File"]);
 		assert.deepEqual(await page.evaluate(() => [document.querySelector("#app"), document.querySelector("#docPane")].map((n) => [n.getBoundingClientRect().left, n.getBoundingClientRect().width])), [[0, 640], [640, 640]]);
 		await page.keyboard.press("Tab");
 		assert.equal(await focused(), "Full width", "Tab goes on from its tab");
 		await page.keyboard.press("Tab");
 		assert.equal(await focused(), "Close rounding.md");
-		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+		await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Files")));
 		await page.waitForSelector(".documents .row");
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
 		await page.waitForFunction(() => document.querySelector(".doc-body")?.textContent.includes("Totals add instead"));
@@ -1895,7 +2484,7 @@ const scenarios = {
 		await page.evaluate(() => (document.querySelector(".doc-more").focus(), document.querySelector(".doc-more").click()));
 		await page.waitForSelector("#docActions[data-open]");
 		await page.keyboard.press("Escape");
-		assert.deepEqual([await page.$("#docActions[data-open]"), (await shown()).pane, await focused()], [null, "rounding.md", "Document actions"]);
+		assert.deepEqual([await page.$("#docActions[data-open]"), (await shown()).pane, await focused()], [null, "rounding.md", "File actions"]);
 		await page.focus("#input");
 		await page.keyboard.press("Escape");
 		assert.equal((await shown()).pane, "rounding.md");
@@ -1939,6 +2528,138 @@ const scenarios = {
 		assert.equal(await focused(), `${await page.$eval("#sessionBtn", (b) => b.getAttribute("aria-label"))}`, "what opened it is gone");
 	},
 
+	/** The list of files, sorted and searched, while pi changes them. */
+	async findingFiles({ page, say, open }) {
+		const openList = async () => {
+			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Files")));
+			await page.waitForSelector(".documents .row");
+		};
+		const names = () => page.$$eval(".documents .row .title", (l) => l.map((t) => t.textContent));
+		const sections = () => page.$$eval(".documents .section", (l) => l.map((s) => s.textContent));
+		const sort = (words) => page.evaluate((w) => [...document.querySelectorAll(".sheet-controls .seg button")].find((b) => b.textContent === w).click(), words);
+		const controls = () => page.evaluate(() => [document.querySelector(".sheet-controls .seg [aria-pressed=true]")?.textContent ?? null, document.querySelector(".sheet-search input").offsetParent ? document.querySelector(".sheet-search input").value : null]);
+		const said = () => page.$eval(".sheet-controls [role=status]", (s) => s.textContent);
+		const focused = () => page.evaluate(() => document.activeElement.dataset.key ?? document.activeElement.getAttribute("aria-label") ?? document.activeElement.id);
+		const focusRow = (key) => page.evaluate((k) => document.querySelector(`.documents [data-key="${k}"]`).focus(), key);
+		const first = (key) => page.waitForFunction((k) => document.querySelector(".documents .row")?.dataset.key === k, {}, key);
+		const top = () => page.evaluate(() => live.top(".sheet-panel"));
+
+		// pi changes a file: it goes to the front, and the focus with it.
+		await openList();
+		assert.deepEqual([await controls(), await names(), await focused()], [["Recent", ""], ["CHANGELOG.md", "empty.txt", "Makefile", "report.html", "run.log", "report.ts", "rounding.md", "first-look.md"], "sheetTitle"]);
+		await focusRow("src/report.ts");
+		say("doc code");
+		await first("src/report.ts");
+		assert.equal(await focused(), "src/report.ts");
+		await sort("Type");
+		assert.deepEqual([await sections(), await names()], [["Markdown· 3", "Code· 3", "Text· 2"], ["CHANGELOG.md", "rounding.md", "first-look.md", "report.ts", "Makefile", "report.html", "empty.txt", "run.log"]]);
+		await focusRow("docs/plans/rounding.md");
+		say("doc");
+		await first("docs/plans/rounding.md");
+		assert.equal(await focused(), "docs/plans/rounding.md", "in its section");
+
+		// While you search: what you typed, the focus and the sheet stay.
+		const before = await page.evaluate(async () => (await Promise.all(document.querySelector(".sheet-panel").getAnimations().map((a) => a.finished)), live.top(".sheet-panel")));
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("report");
+		assert.deepEqual([await sections(), await names(), await said(), await top()], [["Code· 2"], ["report.ts", "report.html"], "2 files", before]);
+		await sort("Recent");
+		await page.focus(".sheet-search input");
+		await page.evaluate(() => (document.querySelector(".sheet-search input").value = ""));
+		await page.keyboard.type("O .MD");
+		assert.deepEqual([await names(), await said()], [["rounding.md", "CHANGELOG.md", "first-look.md"], "3 files"]);
+		say("doc two");
+		await first("/CHANGELOG.md");
+		assert.deepEqual([await names(), await controls(), await focused(), await top()], [["CHANGELOG.md", "rounding.md", "first-look.md"], ["Recent", "O .MD"], "Search files", before]);
+
+		// Nothing found, then Escape: first the words, then the sheet.
+		await page.keyboard.type("x");
+		assert.deepEqual([await page.$eval(".documents", (d) => d.textContent.trim()), await said(), await top()], ["No file matches “O .MDx”.", "No file matches", before]);
+		await page.keyboard.press("Escape");
+		assert.deepEqual([(await names()).length, await controls(), await said(), await focused()], [8, ["Recent", ""], "", "Search files"]);
+		await sort("Name");
+		assert.deepEqual(await names(), ["CHANGELOG.md", "empty.txt", "first-look.md", "Makefile", "report.html", "report.ts", "rounding.md", "run.log"]);
+		await page.focus(".sheet-search input");
+		await page.keyboard.press("Escape");
+		assert.equal(await page.$eval("#sheet", (s) => s.hidden), true);
+
+		// The sort is remembered, the search isn't: opened again, in another session, and after a reload.
+		await openList();
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("plans/round");
+		assert.deepEqual(await names(), ["rounding.md"]);
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		await openList();
+		assert.deepEqual(await controls(), ["Name", ""]);
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		say("doc web 4");
+		await open("f-web");
+		await openList();
+		assert.deepEqual([await controls(), await names()], [["Name", null], ["first-look.md", "report.ts", "rounding.md", "run.log"]], "4 files");
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		say("doc web 5");
+		await sleep(100);
+		await openList();
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("notes");
+		assert.deepEqual([await controls(), await names()], [["Name", "notes"], ["first-look.md", "run.log"]], "5 files");
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		say("doc web 1");
+		await sleep(100);
+		await openList();
+		assert.deepEqual([await controls(), await page.$eval(".sheet-controls", (c) => c.offsetHeight), await names()], [[null, null], 0, ["first-look.md"]], "1 file");
+		await page.reload();
+		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await open("f-api");
+		await openList();
+		assert.deepEqual(await controls(), ["Name", ""]);
+
+		// Many source files: the plan stays. The focus goes to the row that takes the place of one that is gone, or into the search.
+		await focusRow("src/report.ts");
+		say("doc many");
+		await page.waitForFunction(() => document.querySelectorAll(".documents .row").length > 100);
+		assert.deepEqual([(await names()).filter((n) => !n.startsWith("part-")), (await names()).length], [["CHANGELOG.md", "first-look.md", "rounding.md"], 203]);
+		assert.match(await focused(), /^src\/parts\/part-/);
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("part-51");
+		await focusRow("src/parts/part-51.ts"); // the oldest: one more pushes it out
+		say("doc code");
+		await page.waitForFunction(() => document.querySelector(".documents").textContent.includes("No file matches"));
+		assert.equal(await focused(), "Search files");
+		await page.keyboard.press("Escape");
+
+		// A small phone, without and with the on-screen keyboard: only the list scrolls, all of it, and it starts again at its top.
+		for (const kb of [0, 260]) {
+			await page.setViewport({ width: 320, height: 568, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+			await page.evaluate((kb) => {
+				Object.defineProperty(visualViewport, "height", { configurable: true, get: () => innerHeight - kb });
+				document.querySelector(".sheet-search input").focus();
+				visualViewport.dispatchEvent(new Event("resize"));
+			}, kb);
+			await settled(page);
+			const fit = await page.evaluate((kb) => {
+				const [panel, list] = [".sheet-panel", ".documents"].map((s) => document.querySelector(s));
+				const inside = (e) => e.getBoundingClientRect().top >= 0 && e.getBoundingClientRect().bottom <= innerHeight - kb;
+				list.scrollTop = 99999;
+				return { moves: panel.scrollHeight - panel.clientHeight, sideways: panel.scrollWidth - panel.clientWidth, controls: [...document.querySelectorAll(".sheet-controls button, .sheet-search input")].every(inside), last: inside([...list.querySelectorAll(".row")].at(-1)), scrolls: list.scrollTop > 0 };
+			}, kb);
+			assert.deepEqual(fit, { moves: 0, sideways: 0, controls: true, last: true, scrolls: true }, `keyboard: ${kb} px`);
+			await sort(kb ? "Recent" : "Type");
+			assert.equal(await page.$eval(".documents", (l) => l.scrollTop), 0, "a sort starts at the top");
+		}
+		await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+
+		// The session leaves: what is listed can be sorted and searched, but not opened.
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("docs");
+		say("quit");
+		await page.waitForFunction(() => document.querySelector("#sheet .note:not([hidden])")?.textContent === "This session is no longer shared.");
+		assert.deepEqual([await names(), await controls(), await focused()], [["rounding.md"], ["Recent", "docs"], "Search files"]);
+		await page.keyboard.press("Escape");
+		await sort("Type");
+		assert.deepEqual([(await names()).slice(0, 3), await page.$$eval(".documents .row", (l) => l.every((r) => r.disabled))], [["CHANGELOG.md", "rounding.md", "first-look.md"], true]);
+	},
+
 	/** The document beside the chat closes when another session comes on screen, and lets go of what was on its way. */
 	async splitSwitching({ page, say, open }) {
 		await page.evaluateOnNewDocument(network);
@@ -1969,7 +2690,7 @@ const scenarios = {
 		await page.keyboard.press("Escape");
 		await release();
 		assert.deepEqual([await now(), await page.evaluate(() => live.toasts().filter((t) => !t.startsWith("Paired")))], [{ ...closed, focus: "" }, []]);
-		await page.evaluate(() => live.menu("Documents"));
+		await page.evaluate(() => live.menu("Files"));
 		await page.waitForSelector(".documents .row");
 		await page.evaluate(() => (streams.held = []));
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
@@ -2017,7 +2738,7 @@ const scenarios = {
 		/** From the last step on a file. */
 		const fromStep = (path) => page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
 		const fromList = async (words) => {
-			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Documents")));
+			await page.evaluate(() => (document.querySelector("#menuBtn").focus(), live.menu("Files")));
 			await page.waitForFunction((w) => live.inSheet(w), {}, words);
 			await page.evaluate((w) => live.inSheet(w).click(), words);
 		};
@@ -2834,10 +3555,10 @@ const scenarios = {
 		await openBoth();
 		await size(800);
 		await click(".doc-more");
-		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All files")).click());
 		await page.waitForSelector(".documents .row");
 		await size(1280);
-		assert.deepEqual(await now(), { ...waiting, sheet: "Documents" });
+		assert.deepEqual(await now(), { ...waiting, sheet: "Files" });
 		await press("Escape");
 
 		// Opened in the sheet, it goes beside the chat, and its opener gets the focus after the last one.
@@ -2945,13 +3666,13 @@ const scenarios = {
 		await press("Tab");
 		await page.keyboard.up("Shift");
 		const says = () => page.evaluate(() => [document.activeElement.getAttribute("role"), ...["label", "valuemin", "valuenow", "valuemax", "valuetext"].map((a) => document.activeElement.getAttribute(`aria-${a}`))]);
-		assert.deepEqual(await says(), ["separator", "Divider between chat and document", "31", "50", "67", "Chat 50 %, document 50 %"]);
+		assert.deepEqual(await says(), ["separator", "Divider between chat and file", "31", "50", "67", "Chat 50 %, file 50 %"]);
 		for (const [key, chat] of [["ArrowLeft", 616], ["ArrowLeft", 592], ["ArrowRight", 616], ["Home", 400], ["ArrowLeft", 400], ["End", 860], ["ArrowRight", 860], ["Enter", 640]]) {
 			await press(key);
 			assert.deepEqual(await widths(), [chat, 1280 - chat], key);
 		}
 		await press("Home");
-		assert.deepEqual((await says()).slice(2), ["31", "31", "67", "Chat 31 %, document 69 %"]);
+		assert.deepEqual((await says()).slice(2), ["31", "31", "67", "Chat 31 %, file 69 %"]);
 
 		// Remembered as a share of the window, also where a smaller one leaves it less.
 		await page.keyboard.press("Escape");
@@ -3337,14 +4058,14 @@ const scenarios = {
 		await settled(page);
 		assert.equal((await now()).chat, 0, "Escape closes the popover first");
 		await page.click(".doc-more");
-		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All files")).click());
 		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
 		await page.evaluate(() => document.activeElement.blur());
 		await page.keyboard.press("Escape");
 		await settled(page);
 		assert.deepEqual([(await now()).chat, await page.$eval("#sheet", (n) => n.hidden)], [0, true], "Escape closes only the sheet");
 		await page.click(".doc-more");
-		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All documents")).click());
+		await page.evaluate(() => [...document.querySelectorAll("#docActions .row")].find((r) => r.textContent.includes("All files")).click());
 		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
 		await page.waitForFunction(() => document.querySelector(".doc-body").textContent.includes("Totals add instead"));
@@ -3440,8 +4161,8 @@ const scenarios = {
 		}
 		assert.ok(await page.evaluate(() => document.querySelector("#transcript").textContent.includes("Part 1:")), "all of it");
 		say("doc");
-		await page.waitForSelector(".tool-open:not([hidden])");
-		await page.click(".tool-open");
+		await page.waitForSelector('[aria-label="Open docs/plans/rounding.md"]:not([hidden])');
+		await page.click('[aria-label="Open docs/plans/rounding.md"]');
 		await page.waitForSelector(".doc-body table");
 		await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight / 2));
 		await sleep(500);
@@ -3469,6 +4190,115 @@ const scenarios = {
 		}
 		const typical = longest.toSorted((a, b) => a - b)[longest.length >> 1]; // one may meet a busy computer
 		assert.ok(typical <= 50, `the longest frame of each drag: ${longest.map(Math.round)} ms`);
+	},
+
+	/** Long files, source plain and coloured, and Markdown with thousands of paragraphs: they scroll without a long task on a slow phone, and your place stays. */
+	async longFiles({ page, say }) {
+		const FILES = [["src/ledger.ts", 490_000], ["src/numbers.json", 450_000], ["src/long.ts", 149_000], ["docs/plans/rounding.md", 400_000]];
+		say("doc languages");
+		say("doc source");
+		say("doc long");
+		await page.waitForFunction((paths) => paths.every((p) => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label") === `Open ${p}`)), {}, FILES.map(([path]) => path));
+		const open = async ([path, length]) => {
+			await page.evaluate((p) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === `Open ${p}`).click(), path);
+			await page.waitForFunction((l) => document.querySelector(".doc-text")?.textContent.length >= l, {}, length);
+			if (path === "src/long.ts") await page.waitForSelector(".doc-text .hljs-keyword");
+			await settled(page);
+		};
+		const scrollTo = (part) => page.evaluate((f) => {
+			const body = document.querySelector(".doc-body");
+			body.scrollTop = (body.scrollHeight - body.clientHeight) * f;
+		}, part);
+
+		// Finding your place, up to every 100 ms while you scroll, takes at most 50 ms with the processor slowed down 4 times: then
+		// there is no long task at all, which begins there. One may come from elsewhere, but not each time you scroll on.
+		const cdp = await page.createCDPSession();
+		await page.evaluate(() => {
+			window.tasks = [];
+			new PerformanceObserver((list) => tasks.push(...list.getEntries().map((e) => Math.round(e.duration)))).observe({ entryTypes: ["longtask"] });
+		});
+		for (const file of FILES) {
+			await open(file);
+			await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+			for (const part of [0, 0.5, 0.98]) {
+				await scrollTo(part);
+				await sleep(300);
+				const longest = await page.evaluate(async () => {
+					const each = [];
+					for (let i = 0; i < 5; i++) {
+						tasks.length = 0;
+						document.querySelector(".doc-body").scrollTop += 70;
+						await new Promise((r) => setTimeout(r, 150));
+						each.push(Math.max(0, ...tasks));
+					}
+					return each;
+				});
+				assert.equal(longest.toSorted((a, b) => a - b)[2], 0, `${file[0]}, at ${part}: tasks of ${longest} ms`);
+			}
+			await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+			await page.click(".sheet-close");
+			await page.waitForFunction(() => !document.querySelector(".doc-body"));
+		}
+
+		// Beside the chat: each keeps the line you read, when you go to its tab, move the divider, and turn to the sheet and back.
+		const size = async (width) => {
+			await page.setViewport({ ...page.viewport(), width, height: 800, deviceScaleFactor: 1 });
+			await settled(page);
+		};
+		await size(1280);
+		await page.evaluate(() => {
+			/** The start of the line at the top of the view, or the paragraph there; and how far one is from the top. */
+			window.line = {
+				mark: () => {
+					const [top, text] = [live.top(".doc-body"), document.querySelector(".doc-text")];
+					if (!text.matches(".source")) return [...text.querySelectorAll(":scope > p")].findIndex((p) => p.getBoundingClientRect().bottom > top + 1);
+					const [pre, lines] = [text.querySelector("pre"), text.textContent.split("\n")];
+					let n = Math.floor((top - pre.getBoundingClientRect().top) / parseFloat(getComputedStyle(pre).lineHeight));
+					while (!lines[n].trim()) n++;
+					return lines.slice(0, n).join("\n").length + 1 + lines[n].search(/\S/);
+				},
+				y: (at) => {
+					const text = document.querySelector(".doc-text");
+					const what = text.matches(".source") ? live.characters(text, at, at + 1) : text.querySelectorAll(":scope > p")[at];
+					return what.getBoundingClientRect().top - live.top(".doc-body");
+				},
+			};
+		});
+		const read = [];
+		for (const [i, file] of FILES.entries()) {
+			await open(file);
+			await scrollTo(0.4 + i * 0.2);
+			await sleep(200); // it is noted
+			const at = await page.evaluate(() => line.mark());
+			assert.ok(at > 5000, `${at}`);
+			read.push({ name: file[0].split("/").at(-1), length: file[1], at, was: await page.evaluate((at) => line.y(at), at) });
+		}
+		for (const [i, { name, length, at, was }] of read.entries()) {
+			const same = async (what) => {
+				const is = await page.evaluate((at) => line.y(at), at);
+				assert.ok(Math.abs(is - was) <= 2, `${name}, ${what}: from ${was} to ${is}`);
+			};
+			await page.evaluate((n) => [...document.querySelectorAll("#docPane [role=tab]")].find((t) => t.textContent.includes(n)).click(), name);
+			await page.waitForFunction((n, l) => document.querySelector("#docTab")?.textContent.includes(n) && document.querySelector(".doc-text")?.textContent.length >= l, {}, name, length);
+			await settled(page);
+			await same("in its tab");
+			const x = (await page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left)) + 5;
+			await page.mouse.move(x, 300);
+			await page.mouse.down();
+			await page.mouse.move(x + (i % 2 ? -120 : 120), 300, { steps: 4 });
+			await page.mouse.up();
+			await settled(page);
+			assert.notEqual((await page.evaluate(() => document.querySelector("#docDivider").getBoundingClientRect().left)) + 5, x);
+			await same("the divider moved");
+			await size(390);
+			await page.waitForFunction((n) => live.title() === n && document.querySelector(".doc-text"), {}, name);
+			await settled(page);
+			await same("in the sheet");
+			await size(1280);
+			await page.waitForSelector("#docPane .doc-text");
+			await settled(page);
+			await same("beside the chat again");
+		}
 	},
 
 	/** A document that can't be read: Try again goes away with the focus on it, which goes to the document's title or tab. */
@@ -3697,7 +4527,7 @@ const scenarios = {
 		// Another tab, and closing it. A file in the session's own folder has no other name than its own.
 		await page.evaluate(() => pick(".md > p strong"));
 		assert.ok(await button());
-		await page.evaluate(() => live.menu("Documents"));
+		await page.evaluate(() => live.menu("Files"));
 		await page.waitForFunction(() => live.inSheet("CHANGELOG.md"));
 		await page.evaluate(() => live.inSheet("CHANGELOG.md").click());
 		await page.waitForFunction(() => document.querySelector(".doc-body").textContent.includes("Totals add instead"));

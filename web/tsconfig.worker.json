@@ -1,0 +1,16 @@
+{
+	// The highlighter's worker runs without a page: other globals than the app's, so it is checked by itself.
+	// highlight.js brings the page's types along, which clash with the worker's: skipLibCheck lets both stand.
+	"compilerOptions": {
+		"target": "es2023",
+		"lib": ["es2023", "webworker"],
+		"types": [],
+		"module": "esnext",
+		"moduleResolution": "bundler",
+		"allowImportingTsExtensions": true,
+		"strict": true,
+		"skipLibCheck": true,
+		"noEmit": true
+	},
+	"include": ["src/lib/shared/highlight/worker.ts"]
+}
