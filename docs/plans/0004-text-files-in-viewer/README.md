@@ -1,6 +1,6 @@
 # Epic 0004: Text files and coloured code in the document viewer
 
-**Status:** In progress
+**Status:** Done
 **Created:** 2026-12-27
 
 ## Summary
@@ -77,7 +77,7 @@ Bundled with esbuild, run on this repository's source in Node 22. "Phone" is hea
 | 06 | [Sort and search the files](06-sort-and-search-files.md) | Claude | M | 01 | Done |
 | 07 | [Documents become Files](07-rename-to-files.md) | Claude | S | 06 | Done |
 | 09 | [Every step in the test fixture has its own ID](09-unique-step-ids-in-fixture.md) (found in 08) | Claude | S | 04 | Done |
-| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 04, 05, 07, 09 | In progress |
+| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 04, 05, 07, 09 | Done |
 
 **Size overview:** 3×S, 6×M. Claude: 3×S, 5×M. Human: 1×M. No L stories. Largest risks: story 02, because the app has no worker of this kind yet, story 03, because the text is replaced while you read, and story 04, because what makes long files slow isn't measured yet and the chat uses the same code.
 
