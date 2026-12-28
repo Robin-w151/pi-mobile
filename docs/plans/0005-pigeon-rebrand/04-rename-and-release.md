@@ -15,7 +15,7 @@ Merging, repository settings and releasing need your GitHub account. This order 
 ### Runbook
 
 #### Prerequisites
-- [ ] You are fine with the name after reading the epic's "Name and trademark check". This is the last cheap moment to change it.
+- [ ] You are fine with the name after reading the epic's "Name and trademark check". After this story it is published.
 - [ ] Stories 01 to 03 are Done, on one branch
 - [ ] A pull request for it (ask Claude to open it), with `check` and `shots` green
 - [ ] No open **Version Packages** pull request with other changes. If there is one, release it first.

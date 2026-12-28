@@ -25,21 +25,30 @@ pi-mobile gets a new name: **Pigeon**. "Mobile" no longer fits, because the app 
 - **pi treats Pigeon as another package.** Updating pi-mobile never leads to it. With both installed, pi loads both.
 - **The Home Screen app on iPhone** keeps the name it was added with. To show Pigeon it has to be added again, and then it has its own empty storage. So pairing once more is needed anyway, and new storage keys cost nothing extra.
 - **The repository is a fork** of `jkeskikangas/pi-mobile`. License and author stay.
-- **Decided with the user on 2026-12-28:** the name is Pigeon; a major release; internal names change too, because the user is the only one who uses it; the icon stays.
+- **Decided with the user on 2026-12-28:** the name is Pigeon, to be confirmed after the trademark check below; a major release; internal names change too, because the user is the only one who uses it; the icon stays.
 
 ### Name and trademark check on 2026-12-28
-From search results only. The registers and shop pages couldn't be opened, so nothing here is confirmed, and it is no legal advice.
+Searched for "pigeon" in EUIPO's eSearch (all 75 entries) and in the USPTO's search (the 100 best matches of 382). TMview and WIPO's database showed no results page, so national marks such as Austrian and German ones were not checked. This is no legal advice.
 
-| Found | What it is | How close |
-|---|---|---|
-| [Pigeon - Voice to AI](https://apps.apple.com/us/app/pigeon-voice-to-ai/id6759759291), New York Artificial Intelligence, LLC | Phone app that records voice notes for AI agents, Claude Code among them | **Close:** a phone app, voice, coding agents |
-| [Pigeon](https://devhunt.org/tool/pigeon) by AndreVianna | Open-source tool that lets two AI coding sessions message each other, listed on 1 December 2026 | **Close:** same audience |
-| [Pigeon: Agentic To Do App](https://apps.apple.com/us/app/pigeon-agentic-to-do/id6760581883?mt=12) | Inbox for you and your AI agents | Some |
-| [US application 88665291](https://uspto.report/TM/88665291), Pigeon Platform, LLC, 2019 | Software for messaging and calls | Some. Its current status is unknown. |
-| [EU trade mark 018562957](https://www.trademarkers.lu/eu/018562957), Luxembourg Institute of Science and Technology, registered in January 2022 | Software for monitoring cities and reading satellite images, classes 9 and 42 | Little: another field |
-| Pigeon Corporation and others | Baby products, cosmetics, food | None |
+| Mark | Owner | Status | How close |
+|---|---|---|---|
+| **EU [019459917](https://euipo.europa.eu/eSearch/#details/trademarks/019459917) Pigeon**, word mark, classes 9, 35, 36, 38, 42 | Valitool GmbH, Germany, a maker of e-invoicing software | Filed on 4 December 2026, published on 18 December, not registered yet. Others can oppose it for three months. | **Close:** it lists software "for remotely accessing and controlling a computer", messaging software and AI platforms |
+| EU 018562957 PIGEON, logo, classes 9, 16, 42; also US 79344688 | Luxembourg Institute of Science and Technology | Registered | Little: only for monitoring cities and maps |
+| EU 018449734 Pigeon, logo, classes 9, 35, 41 | Smith&Baker, Poland | Registered | Little: films and advertising |
+| US 99079625 PIGEON, classes 9, 38, 44 | Pigeon Medical Technologies | Registered in 2025 | Some: messaging, but for patients |
+| US 97741828 PIGEON, class 9 | Pigeon Loans | Registered in 2025 | Little: loans and spreadsheets |
+| US 88665291 PIGEON, class 9 | Pigeon Platform | Abandoned in 2020 | None any more |
 
-No registered mark for a tool like this one was found. Austrian national marks were not covered. The name is not unique among AI tools, so it would be hard to find in a search. For a free package under `@robin-w151` with one user that matters little; before publishing it widely or selling it, have the name checked properly.
+**Products with the same name,** from search results: [Pigeon - Voice to AI](https://apps.apple.com/us/app/pigeon-voice-to-ai/id6759759291), a phone app that records voice notes for AI agents such as Claude Code; [Pigeon](https://devhunt.org/tool/pigeon), an open-source tool that lets two AI coding sessions message each other; and [Pigeon: Agentic To Do App](https://apps.apple.com/us/app/pigeon-agentic-to-do/id6760581883?mt=12).
+
+**What it means.** Trade marks matter for use in business, so private use is hardly a problem. But the repository and probably the package are public, and the EU application covers this kind of software. Another name avoids the question.
+
+**Alternatives, checked the same way**
+
+| Name | EU | US | Otherwise |
+|---|---|---|---|
+| **Pipit**, a small songbird | None for software | One in class 9, for a stylus ("Pipit Ring") | A meeting recorder on GitHub has the name. Plain `pipit` on npm is a logger. "Pippit" is an AI tool for marketing. |
+| **Piloft**, pi and a pigeon loft | None | None | Free on npm |
 
 ## Proposed approach
 **One feature branch, merged once.** Stories 01 to 03 go on one branch, so `main` never holds a half-renamed app, and the package name arrives together with its changeset.
@@ -102,8 +111,7 @@ flowchart TD
 ```
 
 ## Risks & open questions
-- **The name is shared** with other AI tools (see the check above). Is that fine for you? Changing it is cheap until story 04.
-- **The registers were not opened.** The status of the US application is unknown.
+- **The name is not settled.** The trademark check found a close EU application and similar tools with the same name. Decide before story 01: another name changes the words in this plan, not its steps.
 - **Permission rules and `setup.sh`** on the Pi setup page name the old folder. Until story 05 has changed them, pi can't use attached files without asking.
 - **Claude sessions and environments** that name the old repository may need the new one selected after story 04.
 
