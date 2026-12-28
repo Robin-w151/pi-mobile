@@ -55,7 +55,7 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 | Browser storage | `pi-mobile-…` | `pilark-…` |
 | Global symbols, session entry | `pi-mobile.…` | `pilark.…` |
 | Variables | `PI_MOBILE_…` | `PILARK_…` |
-| Icon | a looping π, `test/ui/icon.mjs` | chosen in story 04, same files |
+| Icon | a looping π, `test/ui/icon.mjs` | a lark whose legs form a π, same files |
 | Test hook, main function | `window.PiMobile`, `piMobile` | `window.Pilark`, `pilark` |
 
 **Exceptions, which keep "pi-mobile"**
@@ -78,7 +78,7 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 | 01 | [Pilark in the app](01-app.md) | Claude | M | – | Todo |
 | 02 | [Package, terminal and computer](02-package-and-computer.md) | Claude | M | 01 | Todo |
 | 03 | [Docs](03-docs.md) | Claude | S | 02 | Todo |
-| 04 | [New icon](04-new-icon.md) | Claude | M | 02 | Todo |
+| 04 | [New icon](04-new-icon.md) | Claude | M | – | Done |
 | 05 | [Merge, rename the repository, release 1.0.0](05-rename-and-release.md) | Human | M | 03, 04 | Todo |
 | 06 | [Pi setup page and update skill](06-setup-page-and-skill.md) | Claude | S | 05 | Todo |
 | 07 | [Switch your computers and phone](07-switch-computers.md) | Human | S | 06 | Todo |
@@ -91,9 +91,8 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 flowchart TD
   S01["01 Pilark in the app - M"] --> S02["02 Package, terminal and computer - M"]
   S02 --> S03["03 Docs - S"]
-  S02 --> S04["04 New icon - M"]
   S03 --> S05["05 Merge, rename the repository, release 1.0.0 - M"]
-  S04 --> S05
+  S04["04 New icon - M"] --> S05
   S05 --> S06["06 Pi setup page and update skill - S"]
   S06 --> S07["07 Switch your computers and phone - S"]
   S07 --> S08["08 Final review and test - S"]
@@ -107,7 +106,7 @@ flowchart TD
 - **Permission rules and scripts** on the Pi setup page name the old folder. So story 07 copies them before Pilark starts. The old folder stays blocked, because it holds pairing keys if a switch fails halfway.
 - **The LaunchAgent on the Mac starts pi again every minute.** Story 07 stops it before the state folder moves.
 - **Claude sessions and environments** that name the old repository may need the new one selected after story 05.
-- **What the new icon shows is open.** Story 04 begins with drafts, and nothing goes into the app before you have chosen. A long search would hold up the release, but not stories 01 to 03.
+- **The new icon is in the repository before the new name.** If its pull request is merged on its own, the next release of pi-mobile already has the lark.
 
 ## Assumptions
 - Your Mac runs pi as the Pi setup page describes: with the LaunchAgent `local.pi-harness`, the sandbox `pi-main` and `restart-pi.sh`. Story 07 names what to do if it differs.

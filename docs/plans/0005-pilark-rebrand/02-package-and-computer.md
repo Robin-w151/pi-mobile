@@ -19,7 +19,7 @@ Everything in the epic's table "A clean cut" that isn't in the app:
 - **Link, symbols, session entry, variables, function names.**
 - **Removed:** `migrateFromPiMobile` in `packages/pi-speech/src/config.ts`, and the older variables `PI_MOBILE_MIC` and `PI_MOBILE_FFMPEG`. `PI_SPEECH_MIC` and `PI_SPEECH_FFMPEG` do the same.
 
-**The changeset is major**, for 1.0.0. It says that pi-mobile is now Pilark, and how to switch: install the new package, remove the old one, move the folder, pair again. It names what gets lost.
+**The changeset is major**, for 1.0.0. It says that pi-mobile is now Pilark, and how to switch: install the new package, remove the old one, move the folder, pair again. It names what gets lost. It also names the new icon (story 04), which an iPhone shows once the app has been added again.
 
 ## Acceptance criteria
 - [ ] Given `npm pack`, then the package is `@robin-w151/pilark` and its only command is `pilark`.

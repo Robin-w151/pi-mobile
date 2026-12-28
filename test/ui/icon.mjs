@@ -1,82 +1,91 @@
-// The app's icon as an SVG: one line that draws a π, with its colour running along it. SVG has no gradient
-// along a path, so the line is cut into pieces, each with its own gradient. `npm run icons` (icons.mjs)
-// writes it to web/static/icon.svg: change the icon here, not there.
+// The app's icon as an SVG: a lark whose body and legs form a π, with one gradient from its tail to its beak
+// that turns turquoise in the left foot and pink in the right one. `npm run icons` (icons.mjs) writes it to
+// web/static/icon.svg: change the icon here, not there.
 
-/** The line's colours from the left foot to the right one, evenly spaced. */
-const COLOURS = ["#36e0d0", "#4aa8ff", "#7c6bff", "#d65cff", "#ff6f9c"];
-/** The tile, from its top left to its bottom right corner. */
+/** The tile, from its top left to its bottom right corner. The eye has the darker colour. */
 const TILE = ["#363b7d", "#14143a"];
-const SHADOW = "#0a0820";
-const WIDTH = 38;
+const TURQUOISE = "#36e0d0";
+const PINK = "#ff6f9c";
+/** Along the bird, from the tail (0) to the beak (1). Paler blues and violets look grey beside each other. */
+const BODY = [[0, TURQUOISE], [0.24, "#2f9dff"], [0.48, "#6a55ff"], [0.76, "#d44dff"], [1, PINK]];
+/** What each leg starts with, below the body, before it takes the colour of its foot. */
+const LEFT_LEG = "#2bb4ff";
+const RIGHT_LEG = "#d44dff";
 
-const QUARTER = Math.PI / 2;
-/** In drawing order. `d` starts 1 px before the piece does, so that no gap shows between two pieces. */
-const PIECES = [
-	{ id: "a", from: [200, 382], to: [200, 164], length: 218, d: "M200 382V164" },
-	{ id: "b", from: [200, 164], to: [150, 114], length: 50 * QUARTER, d: "M200 165V164A50 50 0 0 0 150 114" },
-	{ id: "c", from: [150, 114], to: [100, 164], length: 50 * QUARTER, d: "M151 114H150A50 50 0 0 0 100 164" },
-	{ id: "d", from: [100, 164], to: [150, 214], length: 50 * QUARTER, d: "M100 163V164A50 50 0 0 0 150 214" },
-	{ id: "e", from: [150, 214], to: [350, 214], length: 200, d: "M149 214H350" },
-	{ id: "f", from: [350, 214], to: [388, 176], length: 38 * QUARTER, d: "M349 214H350A38 38 0 0 0 388 176" },
-	{ id: "g", from: [388, 176], to: [350, 138], length: 38 * QUARTER, d: "M388 177V176A38 38 0 0 0 350 138" },
-	{ id: "h", from: [350, 138], to: [312, 176], length: 38 * QUARTER, d: "M351 138H350A38 38 0 0 0 312 176" },
-	{ id: "i", from: [312, 176], to: [312, 326], length: 150, d: "M312 175V326" },
-	{ id: "j", from: [312, 326], to: [362, 380], length: 80, d: "M312 325V326C312 362 330 380 362 380" },
-];
-const TOTAL = PIECES.reduce((sum, piece) => sum + piece.length, 0);
+/** Tail, back, crest, head, beak, breast, right leg, the arch between the legs, left leg, belly. */
+const LARK =
+	"M58 176C56 161 73 153 84 163C126 198 178 210 216 194C244 182 257 160 253 138C250 124 241 115 228 108C218 102 221 90 232 89" +
+	"C258 87 282 94 299 108C307 105 316 104 325 104C360 104 386 127 393 158L420 173C429 178 427 189 418 191L393 199C388 235 361 264 322 274" +
+	"V346C322 360 328 367 337 367A25 25 0 0 1 337 417C296 417 272 390 272 346V312Q272 275 238 275Q205 275 205 312V392A25 25 0 0 1 155 392V274" +
+	"C98 267 63 228 58 176Z";
+/** Moves the lark to the middle. At this size it stays inside the circle that Android's round icons show. */
+const PLACE = "translate(13.2 13.1) scale(0.989)";
 
-const channels = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const encoded = (c) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
 
-/** The line's colour at `t`, from 0 (left foot) to 1 (right foot). */
-function colourAt(t) {
-	const x = Math.min(1, t) * (COLOURS.length - 1);
-	const i = Math.min(COLOURS.length - 2, Math.floor(x));
-	const next = channels(COLOURS[i + 1]);
-	return `#${channels(COLOURS[i]).map((v, k) => Math.round(v + (next[k] - v) * (x - i)).toString(16).padStart(2, "0")).join("")}`;
+/** A colour in OKLab, where the colours halfway between two others look as strong as they do. */
+function toLab(hex) {
+	const [r, g, b] = [1, 3, 5].map((i) => linear(parseInt(hex.slice(i, i + 2), 16) / 255));
+	const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+	const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+	const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+	return [
+		0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+		1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+		0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+	];
 }
 
-/** The colour halfway along the pieces `first` to `last`. */
-function middle(first, last) {
-	const start = (id) => PIECES.slice(0, PIECES.findIndex((p) => p.id === id)).reduce((sum, p) => sum + p.length, 0);
-	return colourAt((start(first) + start(last) + PIECES.find((p) => p.id === last).length) / 2 / TOTAL);
+function toHex([L, a, b]) {
+	const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+	const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+	const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+	const rgb = [
+		4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+		-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+		-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+	];
+	return `#${rgb.map((c) => Math.round(255 * Math.min(1, encoded(Math.max(0, c)))).toString(16).padStart(2, "0")).join("")}`;
 }
 
-function gradients() {
-	let walked = 0;
-	return PIECES.map(({ id, from, to, length }) => {
-		const stops = [0, 0.25, 0.5, 0.75, 1].map((t) => `<stop offset="${t}" stop-color="${colourAt((walked + length * t) / TOTAL)}"/>`);
-		walked += length;
-		return `<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${from[0]}" y1="${from[1]}" x2="${to[0]}" y2="${to[1]}">${stops.join("")}</linearGradient>`;
+/** The colour at `t` between two others. */
+function mix(from, to, t) {
+	const end = toLab(to);
+	return toHex(toLab(from).map((v, i) => v + (end[i] - v) * t));
+}
+
+const stop = (at, colour, opacity = 1) => `<stop offset="${+at.toFixed(3)}" stop-color="${colour}"${opacity < 1 ? ` stop-opacity="${opacity}"` : ""}/>`;
+
+/** An SVG gradient mixes in sRGB, so each step gets three colours in between. */
+function bodyStops() {
+	const stops = BODY.slice(1).flatMap(([end, to], i) => {
+		const [start, from] = BODY[i];
+		return [0, 0.25, 0.5, 0.75].map((t) => stop(start + (end - start) * t, mix(from, to, t)));
 	});
+	return [...stops, stop(...BODY.at(-1))].join("");
 }
 
-const shadow = (id, direction) =>
-	`<linearGradient id="${id}" ${direction}>${[[0, 0], [0.3, 0.6], [0.7, 0.6], [1, 0]].map(([at, opacity]) => `<stop offset="${at}" stop-color="${SHADOW}" stop-opacity="${opacity}"/>`).join("")}</linearGradient>`;
-
-const pieces = (ids) =>
-	PIECES.filter((p) => ids.includes(p.id)).map((p) => `<path d="${p.d}" stroke="url(#${p.id})"${p.id === "a" ? ' stroke-linecap="round"' : ""}/>`);
-
-/** A plain line under a loop: the tile would shine through where two of its pieces meet. */
-const under = (d, colour) => `<path d="${d}" stroke="${colour}" stroke-width="${WIDTH - 1}"/>`;
+/** A foot's colour, which fades into the body around it, so that no edge shows. */
+const foot = (id, x, y, r, leg, colour) =>
+	`<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${x}" cy="${y}" r="${r}">${[stop(0.12, colour), stop(0.5, mix(leg, colour, 0.2)), stop(0.72, leg, 0.7), stop(1, leg, 0)].join("")}</radialGradient>`;
 
 export function iconSvg() {
 	const defs = [
 		`<linearGradient id="z" x2="1" y2="1"><stop stop-color="${TILE[0]}"/><stop offset="1" stop-color="${TILE[1]}"/></linearGradient>`,
-		...gradients(),
-		shadow("s", 'x2="0" y2="1"'),
-		shadow("t", 'x2="1" y2="0"'),
+		`<linearGradient id="a" gradientUnits="userSpaceOnUse" x1="58" y1="190" x2="425" y2="170">${bodyStops()}</linearGradient>`,
+		foot("b", 180, 405, 142, LEFT_LEG, TURQUOISE),
+		foot("c", 325, 400, 152, RIGHT_LEG, PINK),
+		`<clipPath id="l"><path d="${LARK}"/></clipPath>`,
 	];
-	const line = [
-		under("M200 170V164A50 50 0 1 0 150 214H156", middle("b", "d")),
-		...pieces("abcd"),
-		// The roof's shadow on the left leg, then the roof over both.
-		'<path d="M181 172H219V256H181Z" fill="url(#s)" stroke="none"/>',
-		under("M344 214H350A38 38 0 1 0 312 176V182", middle("f", "h")),
-		...pieces("efgh"),
-		// The right leg's shadow on the roof, then the leg over both.
-		'<path d="M270 195H354V233H270Z" fill="url(#t)" stroke="none"/>',
-		...pieces("ij"),
-		`<circle cx="362" cy="380" r="${WIDTH / 2}" fill="${COLOURS.at(-1)}" stroke="none"/>`,
+	const lark = [
+		'<g clip-path="url(#l)">',
+		'	<path d="M40 70H450V430H40Z" fill="url(#a)"/>',
+		// The two feet's colours meet in the arch, where there is nothing to paint.
+		'	<path d="M140 255H238V425H140Z" fill="url(#b)"/>',
+		'	<path d="M238 240H378V425H238Z" fill="url(#c)"/>',
+		"</g>",
+		`<circle cx="338" cy="154" r="15" fill="${TILE[1]}"/>`,
 	];
 	return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 	<!-- Drawn by test/ui/icon.mjs: change it there, then run "npm run icons". -->
@@ -84,8 +93,8 @@ export function iconSvg() {
 		${defs.join("\n\t\t")}
 	</defs>
 	<rect width="512" height="512" rx="112" fill="url(#z)"/>
-	<g transform="translate(12 8)" fill="none" stroke-width="${WIDTH}">
-		${line.join("\n\t\t")}
+	<g transform="${PLACE}">
+		${lark.join("\n\t\t")}
 	</g>
 </svg>
 `;
