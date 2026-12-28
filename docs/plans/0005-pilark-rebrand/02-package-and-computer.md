@@ -43,4 +43,4 @@ Everything in the epic's table "A clean cut" that isn't in the app:
 - `npm run typecheck`, `npm run check`, `npm test`, `live.mjs`, `sw.mjs`.
 
 ## Out of scope
-- README and guides (story 03), publishing (story 04).
+- README and guides (story 03), publishing (story 05).

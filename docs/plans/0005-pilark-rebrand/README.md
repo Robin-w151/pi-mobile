@@ -12,11 +12,11 @@ pi-mobile gets a new name: **Pilark**. "Mobile" no longer fits, because the app 
 - G3: Internal names say Pilark too. "pi-mobile" is left only in the history and the exceptions below.
 - G4: The first version is 1.0.0.
 - G5: After the switch, everything works as before. The computer's settings, its identity and attached files are kept. The phone pairs once and starts with default settings.
+- G6: The app has a new icon, chosen by the user, on the Home Screen, in the browser's tab and in notifications.
 
 ## Non-goals
 - Working together with pi-mobile 0.11.0 or older, or reading what it stored.
-- A new icon: the π stays. It is the "pi" in Pilark, and it is what you look for on the Home Screen.
-- Changing what the app does, its colours or its layout.
+- Changing what the app does, or the colours and layout inside it.
 - Renaming `/remote`, which describes the action, or `pi-speech`, which is an extension of its own.
 - A last release of `@robin-w151/pi-mobile`, a website, npmjs.com or app stores.
 
@@ -25,7 +25,7 @@ pi-mobile gets a new name: **Pilark**. "Mobile" no longer fits, because the app 
 - **pi treats Pilark as another package.** Updating pi-mobile never leads to it. With both installed, pi loads both.
 - **The Home Screen app on iPhone** keeps the name it was added with. To show Pilark it has to be added again, and then it has its own empty storage. So pairing once more is needed anyway, and new storage keys cost nothing extra.
 - **The repository is a fork** of `jkeskikangas/pi-mobile`. License and author stay.
-- **Decided with the user on 2026-12-28:** the name is Pilark, after a trademark check ruled out Pigeon; a major release; internal names change too, because the user is the only one who uses it; the icon stays; the repository is renamed too; pairing once more and losing the phone's settings is fine.
+- **Decided with the user on 2026-12-28:** the name is Pilark, after a trademark check ruled out Pigeon; a major release; internal names change too, because the user is the only one who uses it; the app gets a new icon (at first it was to stay); the repository is renamed too; pairing once more and losing the phone's settings is fine.
 
 ### Name and trademark check on 2026-12-28
 | Where | Result for "pilark" |
@@ -40,7 +40,7 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 **Names considered before.** Pigeon was the first choice. It was dropped because of an EU application for the same word, filed on 4 December 2026 for software that includes messaging and remote control ([019459917](https://euipo.europa.eu/eSearch/#details/trademarks/019459917), Valitool GmbH), and because other AI tools have that name. Pinest is already a remote control for pi.
 
 ## Proposed approach
-**One feature branch, merged once.** Stories 01 to 03 go on one branch, so `main` never holds a half-renamed app, and the package name arrives together with its changeset.
+**One feature branch, merged once.** Stories 01 to 04 go on one branch, so `main` never holds a half-renamed app, and the package name arrives together with its changeset.
 
 **A clean cut.** Nothing reads old names, and code that carried over even older data goes away too.
 
@@ -55,6 +55,7 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 | Browser storage | `pi-mobile-…` | `pilark-…` |
 | Global symbols, session entry | `pi-mobile.…` | `pilark.…` |
 | Variables | `PI_MOBILE_…` | `PILARK_…` |
+| Icon | a looping π, `test/ui/icon.mjs` | chosen in story 04, same files |
 | Test hook, main function | `window.PiMobile`, `piMobile` | `window.Pilark`, `pilark` |
 
 **Exceptions, which keep "pi-mobile"**
@@ -77,37 +78,41 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 | 01 | [Pilark in the app](01-app.md) | Claude | M | – | Todo |
 | 02 | [Package, terminal and computer](02-package-and-computer.md) | Claude | M | 01 | Todo |
 | 03 | [Docs](03-docs.md) | Claude | S | 02 | Todo |
-| 04 | [Merge, rename the repository, release 1.0.0](04-rename-and-release.md) | Human | M | 03 | Todo |
-| 05 | [Pi setup page and update skill](05-setup-page-and-skill.md) | Claude | S | 04 | Todo |
-| 06 | [Switch your computers and phone](06-switch-computers.md) | Human | S | 05 | Todo |
-| 07 | [Final review and test](07-final-review-and-test.md) | Human | S | 06 | Todo |
+| 04 | [New icon](04-new-icon.md) | Claude | M | 02 | Todo |
+| 05 | [Merge, rename the repository, release 1.0.0](05-rename-and-release.md) | Human | M | 03, 04 | Todo |
+| 06 | [Pi setup page and update skill](06-setup-page-and-skill.md) | Claude | S | 05 | Todo |
+| 07 | [Switch your computers and phone](07-switch-computers.md) | Human | S | 06 | Todo |
+| 08 | [Final review and test](08-final-review-and-test.md) | Human | S | 07 | Todo |
 
-**Size overview:** 4×S, 3×M. Claude: 2×S, 2×M. Human: 2×S, 1×M. No L stories. Largest risks: story 04, because a published package and a renamed repository are hard to take back, and story 06, because the state folder moves.
+**Size overview:** 4×S, 4×M. Claude: 2×S, 3×M. Human: 2×S, 1×M. No L stories. Largest risks: story 05, because a published package and a renamed repository are hard to take back, and story 07, because the state folder moves.
 
 ## Story order
 ```mermaid
 flowchart TD
   S01["01 Pilark in the app - M"] --> S02["02 Package, terminal and computer - M"]
   S02 --> S03["03 Docs - S"]
-  S03 --> S04["04 Merge, rename the repository, release 1.0.0 - M"]
-  S04 --> S05["05 Pi setup page and update skill - S"]
-  S05 --> S06["06 Switch your computers and phone - S"]
-  S06 --> S07["07 Final review and test - S"]
+  S02 --> S04["04 New icon - M"]
+  S03 --> S05["05 Merge, rename the repository, release 1.0.0 - M"]
+  S04 --> S05
+  S05 --> S06["06 Pi setup page and update skill - S"]
+  S06 --> S07["07 Switch your computers and phone - S"]
+  S07 --> S08["08 Final review and test - S"]
   classDef claude fill:#e8f0fe,stroke:#4a6fd1,color:#1a1a1a
   classDef human fill:#fff4e5,stroke:#d18a00,color:#1a1a1a
-  class S01,S02,S03,S05 claude
-  class S04,S06,S07 human
+  class S01,S02,S03,S04,S06 claude
+  class S05,S07,S08 human
 ```
 
 ## Risks & open questions
-- **Permission rules and scripts** on the Pi setup page name the old folder. So story 06 copies them before Pilark starts. The old folder stays blocked, because it holds pairing keys if a switch fails halfway.
-- **The LaunchAgent on the Mac starts pi again every minute.** Story 06 stops it before the state folder moves.
-- **Claude sessions and environments** that name the old repository may need the new one selected after story 04.
+- **Permission rules and scripts** on the Pi setup page name the old folder. So story 07 copies them before Pilark starts. The old folder stays blocked, because it holds pairing keys if a switch fails halfway.
+- **The LaunchAgent on the Mac starts pi again every minute.** Story 07 stops it before the state folder moves.
+- **Claude sessions and environments** that name the old repository may need the new one selected after story 05.
+- **What the new icon shows is open.** Story 04 begins with drafts, and nothing goes into the app before you have chosen. A long search would hold up the release, but not stories 01 to 03.
 
 ## Assumptions
-- Your Mac runs pi as the Pi setup page describes: with the LaunchAgent `local.pi-harness`, the sandbox `pi-main` and `restart-pi.sh`. Story 06 names what to do if it differs.
+- Your Mac runs pi as the Pi setup page describes: with the LaunchAgent `local.pi-harness`, the sandbox `pi-main` and `restart-pi.sh`. Story 07 names what to do if it differs.
 
 ## Definition of done
-- All stories done, including the final human checkpoint ([07 Final review and test](07-final-review-and-test.md)) passed and signed off by the user.
+- All stories done, including the final human checkpoint ([08 Final review and test](08-final-review-and-test.md)) passed and signed off by the user.
 - CI is green: `check` and `shots`.
 - `@robin-w151/pilark@1.0.0` is published and tagged, and runs on your computers instead of pi-mobile.

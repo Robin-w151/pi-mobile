@@ -1,9 +1,9 @@
-# 06: Switch your computers and phone
+# 07: Switch your computers and phone
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Human
 **Status:** Todo
-**Depends on:** 05
+**Depends on:** 06
 **Size:** S — short steps, easy to undo until the old app is removed
 
 ## User story
@@ -15,7 +15,7 @@ Claude can't reach your computers or your phone.
 ### Runbook
 
 #### Prerequisites
-- [ ] 1.0.0 is published (story 04), and the Pi setup page is updated (story 05)
+- [ ] 1.0.0 is published (story 05), and the Pi setup page is updated (story 06)
 - [ ] 20 minutes in which every pi may restart
 - [ ] `<CONFIG>`: your configuration folder, the one with `setup.sh`
 
@@ -77,7 +77,7 @@ Each step says where it runs: **[Mac]**, **[Sandbox]** or **[iPhone]**.
    **Expected:** `pi list` shows only Pilark.
 8. **[iPhone] Add the new app**
    Open the app's address in Safari and choose **Share → Add to Home Screen**. Leave the old icon there for now.
-   **Expected:** the new icon is called Pilark.
+   **Expected:** the app is called Pilark and has the new icon.
 9. **[iPhone] Pair it**
    In pi, run `/remote pair`. In the new app, tap **Connect to pi → Scan QR code**. Turn on notifications when it offers them.
    **Expected:** your sessions are there. Add other computers under **⋯ → Computers → Add a computer**, with `/remote pair` on each.
@@ -128,4 +128,4 @@ Until step 10, the old app on the phone still works with it. If the state is dam
 - A new Home Screen app on iPhone has its own storage, so it always has to be paired.
 
 ## Out of scope
-- Testing every feature (story 07).
+- Testing every feature (story 08).

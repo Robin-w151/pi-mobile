@@ -1,13 +1,13 @@
-# 04: Merge, rename the repository, release 1.0.0
+# 05: Merge, rename the repository, release 1.0.0
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Human
 **Status:** Todo
-**Depends on:** 03
+**Depends on:** 03, 04
 **Size:** M — a review and a few steps, but the order matters, and publishing can't be undone cleanly
 
 ## User story
-As the owner, I want the repository and the package to change their names together, so that links, package and code agree. This unblocks stories 05 and 06.
+As the owner, I want the repository and the package to change their names together, so that links, package and code agree. This unblocks stories 06 and 07.
 
 ## Description
 Merging, repository settings and releasing need your GitHub account. This order keeps the package linked to the renamed repository and publishes nothing by accident.
@@ -16,7 +16,7 @@ Merging, repository settings and releasing need your GitHub account. This order 
 
 #### Prerequisites
 - [ ] You are fine with the name after reading the epic's "Name and trademark check". After this story it is published.
-- [ ] Stories 01 to 03 are Done, on one branch
+- [ ] Stories 01 to 04 are Done, on one branch
 - [ ] A pull request for it (ask Claude to open it), with `check` and `shots` green
 - [ ] No open **Version Packages** pull request with other changes. If there is one, release it first.
 
@@ -33,6 +33,7 @@ Merging, repository settings and releasing need your GitHub account. This order 
    | 01 App | `web/static/manifest.json`, `web/src/`, `test/` | The tests for stored pairings and the service worker changed on purpose; no other check got looser |
    | 02 Package and computer | `package.json`, `bin/pilark.mjs`, `src/`, `packages/pi-speech/`, `.changeset/` | `package.json` says `@robin-w151/pilark`; a changeset says `"@robin-w151/pilark": major`; `stateDir()` is the same in `src/store.ts` and `bin/pilark.mjs` |
    | 03 Docs | `README.md`, `PRIVACY.md`, `AGENTS.md`, `docs/` | The introduction; the privacy promises are the same; the new rule for versions |
+   | 04 Icon | `test/ui/icon.mjs`, `web/static/` | It is the icon you chose, and no other draft is in the repository |
 
    **Expected:** nothing you want changed. **Don't merge if the changeset is missing:** the merge would publish 0.11.0 under the new name at once.
 2. **Merge it**
@@ -82,7 +83,7 @@ git ls-remote --tags https://github.com/Robin-w151/pilark v1.0.0
 - **A Claude session can't reach the repository** → select `Robin-w151/pilark` for a new session. If it isn't listed, check that the Claude GitHub App has access to it.
 
 ## Acceptance criteria
-- [ ] Given the pull request, then you reviewed stories 01 to 03 before merging it.
+- [ ] Given the pull request, then you reviewed stories 01 to 04 before merging it.
 - [ ] Given <https://github.com/Robin-w151/pi-mobile>, when opened, then it leads to `Robin-w151/pilark`.
 - [ ] Given the package page, then 1.0.0 is listed and linked to the renamed repository.
 - [ ] Given the tags, then `v1.0.0` is there, and so are the older ones.
@@ -92,4 +93,4 @@ git ls-remote --tags https://github.com/Robin-w151/pilark v1.0.0
 - `.github/workflows/release.yml`, `.github/scripts/published.ts`. For the first release of a package, see [epic 0001, story 10](../0001-sveltekit-package/10-first-release.md).
 
 ## Out of scope
-- Installing the new package (story 06).
+- Installing the new package (story 07).

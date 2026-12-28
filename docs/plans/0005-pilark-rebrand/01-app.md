@@ -26,7 +26,7 @@ As a user, I want the app to call itself Pilark, so that what I open and what I 
 - The fixed version name in `web/vite.config.js` becomes `pilark`.
 - The single pairing from before several computers (`DEVICE_KEY` in `web/src/lib/connection/fleet.ts`) goes away: nothing can be stored under its new name that would need it.
 
-The icon and its files stay.
+The icon is story 04.
 
 ## Acceptance criteria
 - [ ] Given the app without a session, then header, tab and menu say Pilark.

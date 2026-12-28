@@ -38,4 +38,4 @@ As someone who reads the project, I want docs that say Pilark, so that every com
 - `npm test` (`pack` checks what ships), and read the README once as a new user.
 
 ## Out of scope
-- The Pi setup page and the skill (story 05), the description on GitHub (story 04).
+- The Pi setup page and the skill (story 06), the description on GitHub (story 05).

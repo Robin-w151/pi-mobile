@@ -1,9 +1,9 @@
-# 05: Pi setup page and update skill
+# 06: Pi setup page and update skill
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Claude
 **Status:** Todo
-**Depends on:** 04
+**Depends on:** 05
 **Size:** S — one script and some words on a page, plus one skill; both live outside this repository
 
 ## User story
@@ -41,4 +41,4 @@ As the owner, I want my setup guide and my update skill to know Pilark, so that 
 - Run `setup.sh` in a scratch folder with stand-ins for `pi` and `npm`: fresh, with pi-mobile, with Pilark, with a failing `npm view`, with a failing `pi install`, and again after each failure. Check it with `bash -n`, and `start-pi.sh` too.
 
 ## Out of scope
-- Running it on your computer (story 06).
+- Running it on your computer (story 07).
