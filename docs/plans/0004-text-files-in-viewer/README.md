@@ -76,7 +76,7 @@ Bundled with esbuild, run on this repository's source in Node 22. "Phone" is hea
 | 05 | [Coloured code in Markdown documents](05-coloured-markdown-code.md) | Claude | S | 03 | Done |
 | 06 | [Sort and search the files](06-sort-and-search-files.md) | Claude | M | 01 | Done |
 | 07 | [Documents become Files](07-rename-to-files.md) | Claude | S | 06 | Done |
-| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 04, 05, 07 | Todo |
+| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 04, 05, 07 | In progress |
 
 **Size overview:** 2×S, 6×M. Claude: 2×S, 5×M. Human: 1×M. No L stories. Largest risks: story 02, because the app has no worker of this kind yet, story 03, because the text is replaced while you read, and story 04, because what makes long files slow isn't measured yet and the chat uses the same code.
 
