@@ -2,7 +2,7 @@
 
 **Epic:** [0004 Text files and coloured code in the document viewer](README.md)
 **Owner:** Human
-**Status:** In progress
+**Status:** Done
 **Depends on:** 04, 05, 07, 09
 **Size:** M — one feature, but in sheet and pane, in both themes, and on an iPhone with a real pi
 
@@ -124,14 +124,14 @@ node test/ui/shots.mjs --only app,split --width 390
 
 | #   | Covers | Steps                                                                                          | Expected                                                                              | Result |
 | --- | ------ | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------ |
-| T15 | G1, G2 | Ask pi to write a small TypeScript, a Python and a Svelte file. Open each on the iPhone.       | Coloured, and easy to read                                                            |        |
-| T16 | 01     | Scroll a file with long lines sideways and up and down                                         | It follows your finger, and the page behind doesn't move                              |        |
-| T17 | G4, 04 | Ask pi to edit one line of a large source file (more than 5000 lines), then open and scroll it | Smooth, and your place stays after turning the phone. Over 150 KB, it has no colours. |        |
-| T18 | 03     | Select code right after opening a file, and choose **Cite**                                    | The selection stays, and the quote is in your message                                 |        |
-| T19 | 01     | Download a `.ts` file and a `Makefile`                                                         | They keep their names in the iPhone's own Files app                                   |        |
-| T20 | G6     | Ask pi to read a file it never wrote, and one to write a PNG                                   | Neither has **Open** or is in **Files**                                               |        |
-| T21 | 02     | Open the app in flight mode after it was used once, then turn it off and open a source file    | The app starts, and the file is coloured                                              |        |
-| T22 | 06     | Open **⋯ → Files** in a session with many files, and search with the on-screen keyboard open   | Sort and search stay on screen, and you can scroll to the last file                   |        |
+| T15 | G1, G2 | Ask pi to write a small TypeScript, a Python and a Svelte file. Open each on the iPhone.       | Coloured, and easy to read                                                            | Passed |
+| T16 | 01     | Scroll a file with long lines sideways and up and down                                         | It follows your finger, and the page behind doesn't move                              | Passed |
+| T17 | G4, 04 | Ask pi to edit one line of a large source file (more than 5000 lines), then open and scroll it | Smooth, and your place stays after turning the phone. Over 150 KB, it has no colours. | Passed |
+| T18 | 03     | Select code right after opening a file, and choose **Cite**                                    | The selection stays, and the quote is in your message                                 | Passed |
+| T19 | 01     | Download a `.ts` file and a `Makefile`                                                         | They keep their names in the iPhone's own Files app                                   | Passed |
+| T20 | G6     | Ask pi to read a file it never wrote, and one to write a PNG                                   | Neither has **Open** or is in **Files**                                               | Passed |
+| T21 | 02     | Open the app in flight mode after it was used once, then turn it off and open a source file    | The app starts, and the file is coloured                                              | Passed |
+| T22 | 06     | Open **⋯ → Files** in a session with many files, and search with the on-screen keyboard open   | Sort and search stay on screen, and you can scroll to the last file                   | Passed |
 
 #### Rollback
 
@@ -171,12 +171,15 @@ FAIL longFiles: TimeoutError: Waiting failed: 10000ms exceeded
   page errors: []
 ```
 
+- Code review of the whole epic, on 2026-12-28: seven issues, none of them a blocker, all fixed before the merge in `450148c`. Stories 03, 04 and 05 describe the ones that changed how it works.
+- live.mjs, `blockColours`, in CI on `main` after the release (a mistake in the test, not in the app; fixed when this story was closed): its fake worker looked up the language of an answer in a list that the scenario empties meanwhile, and failed when the answer came late.
+
 ## Acceptance criteria
 
-- [ ] Code changes of all stories reviewed; no open concerns, or concerns recorded as findings.
-- [ ] Automated checks pass.
-- [ ] Every manual test case passes, covering every epic goal and every story.
-- [ ] User signs off; epic Status set to Done.
+- [x] Code changes of all stories reviewed; no open concerns, or concerns recorded as findings.
+- [x] Automated checks pass.
+- [x] Every manual test case passes, covering every epic goal and every story.
+- [x] User signs off; epic Status set to Done.
 
 ## Out of scope
 

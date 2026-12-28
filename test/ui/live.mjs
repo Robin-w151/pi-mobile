@@ -165,12 +165,13 @@ function highlighter() {
 				if (this.lost) return;
 				if (e.data.kind !== "answer") return listener(e);
 				if (worker.failing === "answer") return fail(), listener({ data: { ...e.data, html: undefined } });
-				if (worker.without && worker.without === worker.asked.at(-1).language) e = { data: { ...e.data, html: undefined } };
+				if (worker.without && worker.without === this.language) e = { data: { ...e.data, html: undefined } };
 				worker.holding ? worker.held.push(() => listener(e)) : listener(e);
 			};
 		}
 		postMessage(request) {
 			worker.asked.push(request);
+			this.language = request.language; // it gets one request at a time, and a scenario may empty `asked` meanwhile
 			super.postMessage(request);
 		}
 	};
