@@ -2,7 +2,7 @@
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** 02
 **Size:** S — known files and almost only words, with a new introduction for the README
 
@@ -22,17 +22,18 @@ As someone who reads the project, I want docs that say Pilark, so that every com
 - **Guides:** `docs/ui.md`, `docs/voice.md`, `docs/design-principles.md`, `designs/`, `packages/pi-speech/README.md`.
 
 ## Acceptance criteria
-- [ ] Given the README, when a new user follows "Install" and "Use", then every command and path is right.
-- [ ] Given the README's introduction, then it names the phone and the wide window, and the former name appears in one sentence only.
-- [ ] Given the settings the README names, then the code reads each of them under that name.
-- [ ] Given `git grep -niE "pi.?mobile"` over the whole repository, then only the epic's exceptions are left.
-- [ ] Given every link to this repository in the files above, then it names `Robin-w151/pilark`.
-- [ ] Given old entries in `CHANGELOG.md`, epics 0001 to 0004, `plans/`, `specs/` and the research notes, then they are unchanged.
+- [x] Given the README, when a new user follows "Install" and "Use", then every command and path is right.
+- [x] Given the README's introduction, then it names the phone and the wide window, and the former name appears in one sentence only.
+- [x] Given the settings the README names, then the code reads each of them under that name.
+- [x] Given `git grep -niE "pi.?mobile"` over the whole repository, then only the epic's exceptions are left.
+- [x] Given every link to this repository in the files above, then it names `Robin-w151/pilark`.
+- [x] Given old entries in `CHANGELOG.md`, epics 0001 to 0004, `plans/`, `specs/` and the research notes, then they are unchanged.
 
 ## Technical notes
 - Other people's packages in the README's comparison keep their names. The comparison is from October 2026: change only our own column's name, and don't give it a new date without checking it again.
+- `PRIVACY.md` is not in the package: `files` in `package.json` never listed it.
 - Links inside the README, such as `#access-to-github-packages`, must still work.
-- The pictures in `docs/img/` show sessions, not the name. Look at them again.
+- The pictures in `docs/img/` show sessions, neither the name nor the icon.
 
 ## Testing
 - `npm test` (`pack` checks what ships), and read the README once as a new user.

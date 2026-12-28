@@ -1,11 +1,11 @@
 # pi-speech
 
-Voice for [pi](https://pi.dev): dictation in the terminal that turns what you say into the prompt you meant, voice mode in the terminal, and the computer side of hands-free voice mode used by [pi-mobile](https://github.com/Robin-w151/pi-mobile).
+Voice for [pi](https://pi.dev): dictation in the terminal that turns what you say into the prompt you meant, voice mode in the terminal, and the computer side of hands-free voice mode used by [Pilark](https://github.com/Robin-w151/pilark).
 
-pi-mobile includes it. To use it alone, install it from a checkout of pi-mobile (after `npm install` there):
+Pilark includes it. To use it alone, install it from a checkout of Pilark (after `npm install` there):
 
 ```bash
-pi install /path/to/pi-mobile/packages/pi-speech
+pi install /path/to/pilark/packages/pi-speech
 ```
 
 It isn't published on its own: `pi-speech` on npmjs.com is the upstream version, without this repository's changes.
@@ -54,10 +54,10 @@ The cleanup uses the model selected for the pi session, or the one `model` names
 
 ## Settings
 
-`~/.pi/agent/pi-speech/config.json`: `stt` (`auto`/`apple`/`openai`/`local`; `auto` uses `sttUrl` whenever it is set), `sttUrl`, `sttModel`, `sttKey`, `locale` (e.g. `"fi-FI"`), `model` (`provider/id` for cleanup and spoken briefs), `afterDictation` (`review`/`send`), `reducedMotion` (`true`: changes in a draft get a margin mark instead of a fading glow), `voiceSwitch` (`normal`/`quiet`/`eyes-free`), `turnDetection` (`server`, the terminal's default, or `semantic`), `realtimeModel`, `realtimeVoice`, plus the voice-mode settings documented in pi-mobile. Settings from pi-mobile's older `"voice"` section are copied over on first run.
+`~/.pi/agent/pi-speech/config.json`: `stt` (`auto`/`apple`/`openai`/`local`; `auto` uses `sttUrl` whenever it is set), `sttUrl`, `sttModel`, `sttKey`, `locale` (e.g. `"fi-FI"`), `model` (`provider/id` for cleanup and spoken briefs), `afterDictation` (`review`/`send`), `reducedMotion` (`true`: changes in a draft get a margin mark instead of a fading glow), `voiceSwitch` (`normal`/`quiet`/`eyes-free`), `turnDetection` (`server`, the terminal's default, or `semantic`), `realtimeModel`, `realtimeVoice`, plus the voice-mode settings documented in Pilark's README.
 
-## With pi-mobile
+## With Pilark
 
-pi-mobile ships pi-speech's code inside its own package, so you don't need both. If both are installed, dictation and voice mode are registered once.
+Pilark ships pi-speech's code inside its own package, so you don't need both. If both are installed, dictation and voice mode are registered once.
 
-Design and verification: [docs/voice.md](https://github.com/Robin-w151/pi-mobile/blob/main/docs/voice.md).
+Design and verification: [docs/voice.md](https://github.com/Robin-w151/pilark/blob/main/docs/voice.md).
