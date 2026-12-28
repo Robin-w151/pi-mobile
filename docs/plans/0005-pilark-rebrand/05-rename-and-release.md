@@ -16,17 +16,16 @@ Merging, repository settings and releasing need your GitHub account. This order 
 
 #### Prerequisites
 - [ ] You are fine with the name after reading the epic's "Name and trademark check". After this story it is published.
-- [ ] Stories 01 to 04 are Done, on one branch
-- [ ] A pull request for it (ask Claude to open it), with `check` and `shots` green
+- [x] Stories 01 to 04 are Done, on the branch `claude/fervent-heisenberg-vakxpr`
+- [ ] Pull request [#74](https://github.com/Robin-w151/pi-mobile/pull/74), with `check` and `shots` green. Its title and description cover the whole change, because they become the commit's message.
 - [ ] No open **Version Packages** pull request with other changes. If there is one, release it first.
 
 #### Steps
 1. **Review the pull request**
    After step 6 this is published, so review it now. Open **Files changed**, or in a clone:
    ```sh
-   git fetch && git diff origin/main...origin/<FEATURE_BRANCH> --stat
+   git fetch && git diff origin/main...origin/claude/fervent-heisenberg-vakxpr --stat
    ```
-   - `<FEATURE_BRANCH>`: the branch named at the top of the pull request.
 
    | Story | Main files changed | Look closely at |
    |-------|--------------------|-----------------|
