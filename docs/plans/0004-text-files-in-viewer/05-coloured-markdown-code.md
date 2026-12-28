@@ -28,7 +28,7 @@ As a user reading a plan, I want its code examples coloured, so that they are as
 ## Technical notes
 - `blocks` in `web/src/lib/shared/markdown/md.ts` takes the first word after the fence and writes it, escaped, as an attribute of `<pre>`, e.g. `data-lang`. Only `doc()` does that; `chat()` stays unchanged.
 - `scrollable.ts` matches `<pre\b`, so an attribute doesn't disturb it.
-- `Markdown.svelte` is used by the chat, so documents have a component of their own, `web/src/lib/documents/Formatted.svelte`: messages pay nothing for the colours. It asks for one block after the other, so that a document you leave doesn't keep the worker from the next file. When a block gets no answer, the rest stays plain until the document is drawn again: asking for each would start a missing worker as often.
+- `Markdown.svelte` is used by the chat, so documents have a component of their own, `web/src/lib/documents/Formatted.svelte`: messages pay nothing for the colours. It asks for one block after the other, so that a document you leave doesn't keep the worker from the next file. A block that gets no answer stays plain, and the others go on. Only when there is no worker does the rest stay plain until the document is drawn again: asking for each would start a missing worker as often. `highlight` tells the two apart: `undefined` and `null`. The limit of 12,500 coloured pieces (story 03) is for all blocks together, too.
 - The limit counts the blocks of a known language only, from the first on; the block that passes it and all after it stay plain.
 - `Source.svelte` shares with it the part that waits for the selection: `whenUnselected` in `unselected.svelte.ts`.
 

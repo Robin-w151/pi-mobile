@@ -6,6 +6,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { DOCUMENT_MAX, documentPaths, listDocuments, readDocument } from "../src/documents.ts";
+import { Kind, kindOf } from "../web/src/lib/documents/kind.ts";
 
 const cwd = mkdtempSync(join(tmpdir(), "pi-docs-"));
 const other = mkdtempSync(join(tmpdir(), "pi-docs-other-"));
@@ -97,10 +98,24 @@ test("too long is cut at a line end; binaries and folders are refused", async ()
 	const long = await read(step("1", "edit", { path: "long.md" }, 1), "1");
 	assert.equal(long.truncated, true);
 	assert.ok(long.text.length < DOCUMENT_MAX && long.text.endsWith("9é"));
+	// The only line end is far from the limit, which lies in the middle of an é.
+	writeFileSync(join(cwd, "lib.min.js"), `/* a */\n${"é".repeat(DOCUMENT_MAX)}`);
+	const line = await read(step("1", "edit", { path: "lib.min.js" }, 1), "1");
+	assert.deepEqual([line.truncated, line.text], [true, `/* a */\n${"é".repeat(DOCUMENT_MAX / 2 - 4)}`]);
+	writeFileSync(join(cwd, "lib2.min.js"), `/* ab */\n${"é".repeat(DOCUMENT_MAX)}`);
+	assert.equal((await read(step("1", "edit", { path: "lib2.min.js" }, 1), "1")).text, `/* ab */\n${"é".repeat(DOCUMENT_MAX / 2 - 5)}`);
 	writeFileSync(join(cwd, "bin.md"), Buffer.from([1, 0, 2]));
 	await assert.rejects(readDocument(step("1", "edit", { path: "bin.md" }, 1), cwd, "1"), /not a text file/);
 	writeFileSync(join(cwd, "data"), Buffer.from("text\0more"));
 	await assert.rejects(readDocument(step("1", "write", { path: "data", content: "" }, 1), cwd, "1"), /data is not a text file/);
 	mkdirSync(join(cwd, "dir.md"));
 	await assert.rejects(readDocument(step("1", "edit", { path: "dir.md" }, 1), cwd, "1"), /not a file/);
+});
+
+test("the list takes the same files for Markdown as the app", async () => {
+	const newer = Array.from({ length: 200 }, (_, n) => step(`s${n}`, "write", { path: `many/${n}.ts`, content: "" }, 10 + n)).flat();
+	for (const name of ["a.md", "A.MD", "a.markdown", "a.mdown", "a.mdx", "a.mkd", "a.md.ts", "a.txt", "md"]) {
+		const listed = await listDocuments([...step("1", "write", { path: name, content: "" }, 1), ...newer], cwd);
+		assert.equal(listed.some((d) => d.name === name), kindOf(name) === Kind.Markdown, name);
+	}
 });

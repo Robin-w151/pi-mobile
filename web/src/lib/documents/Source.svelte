@@ -9,7 +9,7 @@
 <script lang="ts">
 	import { untrack } from "svelte";
 	import { highlight } from "../shared/highlight/highlighter.ts";
-	import { languageToColour } from "./kind.ts";
+	import { languageToColour, PIECES_MAX, piecesOf } from "./kind.ts";
 	import type { Reader } from "./reader.svelte.ts";
 	import { whenUnselected } from "./unselected.svelte.ts";
 
@@ -32,8 +32,8 @@
 		if (!language || untrack(() => reader.coloured)?.text === code) return;
 		let current = true;
 		void highlight(code, language).then((html) => {
-			if (!current || html === undefined) return;
-			reader.coloured = { text: code, html: [html] };
+			if (!current || html === null) return;
+			reader.coloured = { text: code, html: [piecesOf(html) <= PIECES_MAX ? html : undefined] };
 			draw(pre, () => void (drawn = reader.coloured));
 		});
 		// Another text, or it left the page.

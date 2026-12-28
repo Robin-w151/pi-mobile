@@ -44,6 +44,9 @@ test("errors: in words, whether to try again, and whether the document is gone",
 	assert.equal(documentError("can't read plan.md (EACCES)"), "Can't read plan.md (EACCES).");
 	assert.equal(documentError(NOT_SHARED), NOT_SHARED);
 	assert.equal(documentError("unknown request document"), "Update pi-mobile in that pi to read its files on the phone.");
+	// A file's name stays as it is.
+	assert.equal(documentError("data is not a text file"), "data is not a text file.");
+	assert.equal(documentError("run.log was deleted, and pi only edited it, so there is no copy in the session"), "run.log was deleted, and pi only edited it, so there is no copy in the session.");
 	// An older pi calls it a document.
 	for (const what of ["file", "document"]) assert.equal(documentError(`that ${what} is no longer in this session`), "That file is no longer in this session.");
 	assert.deepEqual([NOT_SHARED, "unknown request documents", "timed out"].map(canRetry), [false, false, true]);

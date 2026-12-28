@@ -43,7 +43,7 @@ test("a file's language, by its ending or its whole name", () => {
 		markdown: ["plan.md"],
 	};
 	for (const [language, all] of Object.entries(names)) for (const name of all) assert.equal(languageOfFile(name), language, name);
-	for (const name of ["main.tf", "a.xyz", "data", "yarn.lock", "ts", "constructor", "a.constructor", ".gitignore", "a.", ".", ""]) assert.equal(languageOfFile(name), undefined, name);
+	for (const name of ["main.tf", "a.xyz", "data", "yarn.lock", "Gemfile.lock", "ts", "constructor", "a.constructor", ".gitignore", "a.", ".", ""]) assert.equal(languageOfFile(name), undefined, name);
 });
 
 test("a code block's language, by the word after its fence", () => {
@@ -161,7 +161,7 @@ function setup() {
 		return worker as unknown as Worker;
 	});
 	/** Asks, and notes the answer when it comes: `answers[code]`. */
-	const answers: Record<string, string | undefined> = {};
+	const answers: Record<string, string | undefined | null> = {};
 	const ask = (code: string) => void highlighter.highlight(code, Language.TypeScript).then((html) => (answers[code] = html));
 	return { workers, highlighter, answers, ask };
 }
@@ -247,7 +247,7 @@ test("a worker that loads for 10 seconds still answers", async () => {
 	assert.deepEqual(answers, { a: "A" });
 });
 
-test("a worker that isn't ready after 30 seconds: those who wait get nothing, the next request starts a new one", async () => {
+test("a worker that isn't ready after 30 seconds: those who wait get null, the next request starts a new one", async () => {
 	const { workers, answers, ask } = setup();
 	ask("a");
 	await after(20_000);
@@ -255,7 +255,7 @@ test("a worker that isn't ready after 30 seconds: those who wait get nothing, th
 	await after(9_999);
 	assert.deepEqual(Object.keys(answers), []);
 	await after(1);
-	assert.deepEqual(Object.keys(answers), ["a", "b"]);
+	assert.deepEqual({ ...answers }, { a: null, b: null });
 	assert.ok(workers[0].ended);
 	assert.equal(workers.length, 1, "nobody waits, so none is started");
 	ask("c");
@@ -266,17 +266,17 @@ test("a worker that isn't ready after 30 seconds: those who wait get nothing, th
 	assert.equal(answers.c, "C");
 });
 
-test("a worker that fails to load, or can't be made, gives nothing, and the next request tries again", async () => {
+test("a worker that fails to load, or can't be made, gives null, one that fails while it works nothing, and the next request tries again", async () => {
 	const { workers, answers, ask } = setup();
 	ask("a");
 	assert.ok(workers[0].fail(), "not an error of the page");
 	await settle();
-	assert.deepEqual(Object.keys(answers), ["a"]);
+	assert.deepEqual({ ...answers }, { a: null });
 	ask("b");
 	workers[1].ready();
 	assert.ok(workers[1].fail(), "while it works, too");
 	await settle();
-	assert.deepEqual(Object.keys(answers), ["a", "b"]);
+	assert.deepEqual({ ...answers }, { a: null, b: undefined });
 	ask("c");
 	workers[2].ready();
 	workers[2].answer("C");
@@ -288,8 +288,8 @@ test("a worker that fails to load, or can't be made, gives nothing, and the next
 		tries++;
 		throw new Error("no workers here");
 	});
-	assert.equal(await broken.highlight("a", Language.TypeScript), undefined);
-	assert.equal(await broken.highlight("a", Language.TypeScript), undefined);
+	assert.equal(await broken.highlight("a", Language.TypeScript), null);
+	assert.equal(await broken.highlight("a", Language.TypeScript), null);
 	assert.equal(tries, 2);
 });
 

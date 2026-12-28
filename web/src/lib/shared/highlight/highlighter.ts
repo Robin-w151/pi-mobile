@@ -10,7 +10,7 @@ const LOAD_MS = 30_000;
 const ANSWER_MS = 5_000;
 
 interface Job extends HighlightRequest {
-	resolve: (html: string | undefined) => void;
+	resolve: (html: string | undefined | null) => void;
 }
 
 /** The app uses the one below. Tests make their own, with a worker they control. */
@@ -29,10 +29,11 @@ export class Highlighter {
 	}
 
 	/**
-	 * HTML with the same characters as `code`, safe for {@html} (highlight.ts), or nothing when it can't be coloured:
-	 * the language is unknown, or the worker fails or takes too long. Never rejects.
+	 * HTML with the same characters as `code`, safe for {@html} (highlight.ts). Undefined when this code can't be coloured:
+	 * the language is unknown, or the worker fails at it or takes too long. Null when there is no worker, as it didn't load:
+	 * more code won't be coloured now either. Never rejects.
 	 */
-	highlight = (code: string, language: Language | undefined): Promise<string | undefined> => {
+	highlight = (code: string, language: Language | undefined): Promise<string | undefined | null> => {
 		if (!language) return Promise.resolve(undefined);
 		return new Promise((resolve) => {
 			this.waiting.push({ id: ++this.asked, code, language, resolve });
@@ -80,17 +81,17 @@ export class Highlighter {
 	}
 
 	/**
-	 * Ends the worker. If it was loading, everyone who waits gets nothing, and the next request tries again. If it was
+	 * Ends the worker. If it was loading, everyone who waits gets null, and the next request tries again. If it was
 	 * working, only that request does, and a new worker takes the others.
 	 */
 	private giveUp = (): void => {
 		clearTimeout(this.timer);
 		this.worker?.terminate();
-		const lost = this.ready ? [this.current] : this.waiting.splice(0);
+		if (this.ready) this.current?.resolve(undefined);
+		else for (const job of this.waiting.splice(0)) job.resolve(null);
 		this.worker = undefined;
 		this.ready = false;
 		this.current = undefined;
-		for (const job of lost) job?.resolve(undefined);
 		this.next();
 	};
 }

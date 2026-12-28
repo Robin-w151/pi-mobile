@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { firstBelow, inkAt, within } from "../web/src/lib/shared/place.ts";
+import { firstBelow, inkAt, lineAt, within } from "../web/src/lib/shared/place.ts";
 import type { DocumentRef } from "../web/src/lib/documents/reading.ts";
 import { findTab, keyOf, labels, moveTo, nextAfter, type Tab, twinOf } from "../web/src/lib/documents/tabs.ts";
 
@@ -69,4 +69,11 @@ test("the first of many below the top of the view, asking only a few", () => {
 	assert.equal(below(2499), 10_000, "none");
 	assert.equal(firstBelow(0, 0, () => true), 0, "nothing there");
 	assert.equal(firstBelow(0, 9, (from, last) => (assert.ok(from <= last), last >= 5)), 5);
+});
+
+test("the line at a part of a text whose lines are equally high", () => {
+	const at = (text: string, ...parts: number[]) => parts.map((part) => lineAt(text, part));
+	assert.deepEqual(at("a\nbc\n\nd", 0, 0.24, 0.25, 0.5, 0.99, 1, 2), [0, 0, 2, 5, 6, 6, 6]);
+	assert.deepEqual(at("a\nbc\n", 0, 0.49, 0.5, 1), [0, 0, 2, 2], "nothing after the last line end");
+	assert.deepEqual([...at("one", 0, 1), ...at("", 0, 1), ...at("a\nb", -0.1, Number.NaN)], [0, 0, 0, 0, 0, 0]);
 });

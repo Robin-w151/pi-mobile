@@ -71,7 +71,7 @@ const ENDINGS: Names = {
 	markdown: "md markdown mdown mdx",
 };
 
-/** Files known by their whole name, in lower case. Another part may follow: `Dockerfile.dev`, `.env.local`. */
+/** Files known by their whole name, in lower case. Another part may follow: `Dockerfile.dev`, `.env.local`. Not `.lock`: those files are something else. */
 const FILES: Names = {
 	json: ".babelrc",
 	ruby: "gemfile rakefile podfile",
@@ -104,7 +104,8 @@ const words = new Map([...byName(ENDINGS, WORDS), ...Object.values(Language).map
 export function languageOfFile(name: string): Language | undefined {
 	const lower = name.toLowerCase();
 	const dot = lower.lastIndexOf(".");
-	return files.get(lower) ?? (dot >= 0 ? endings.get(lower.slice(dot + 1)) : undefined) ?? files.get(/^\.?[^.]*/.exec(lower)![0]);
+	const ending = dot >= 0 ? lower.slice(dot + 1) : "";
+	return files.get(lower) ?? endings.get(ending) ?? (ending === "lock" ? undefined : files.get(/^\.?[^.]*/.exec(lower)![0]));
 }
 
 /** The language of a code block by the word after its fence. */

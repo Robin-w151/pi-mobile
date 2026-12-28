@@ -82,6 +82,27 @@ function nodeAt(view: HTMLElement, y: number, column?: Element): Node {
 /** The first character of `text` that ends below `y`: where it is in the text. */
 const characterAt = (text: Text, y: number): number => firstBelow(0, text.length - 1, (from, last) => !!textReaches(text, y, from, last));
 
+/** Where the line starts that is `part` of the way down `text`, whose lines are equally high: 0 is its top, 1 its end. */
+export function lineAt(text: string, part: number): number {
+	let lines = text.endsWith("\n") ? 0 : 1;
+	for (let i = -1; (i = text.indexOf("\n", i + 1)) >= 0; ) lines++;
+	let start = 0;
+	for (let n = Math.min(Math.floor(part * lines), lines - 1); n > 0; n--) start = text.indexOf("\n", start) + 1;
+	return start;
+}
+
+/**
+ * Where `y` is in the only text of `block`, if that is a <pre> that doesn't wrap; undefined for another block. The browser isn't
+ * asked where the text is, as each answer takes long in one with very many lines.
+ */
+function plainAt(block: Element, y: number): [text: Text, character: number] | undefined {
+	if (!block.matches("pre") || block.childElementCount || getComputedStyle(block).whiteSpace !== "pre") return undefined;
+	// Svelte leaves empty texts and comments beside it.
+	const texts = [...block.childNodes].filter((node): node is Text => node instanceof Text && node.length > 0);
+	const { top, height, bottom } = block.getBoundingClientRect();
+	return texts.length === 1 && bottom > y ? [texts[0], lineAt(texts[0].data, (y - top) / height)] : undefined;
+}
+
 /** Just below the top edge of `view`. */
 const edgeOf = (view: HTMLElement): number => view.getBoundingClientRect().top + 1;
 
@@ -140,12 +161,13 @@ const fromTop = (view: HTMLElement, box: DOMRect): number => box.top - view.getB
 /** Where the reader is in `view`, which scrolls the blocks of `text`; null when nothing is there to read. */
 export function placeOf(view: HTMLElement, text: Element): Place | null {
 	const y = edgeOf(view);
-	const found = nodeAt(view, y, text);
+	const only = text.childElementCount === 1 ? plainAt(text.firstElementChild!, y) : undefined;
+	const found = only?.[0] ?? nodeAt(view, y, text);
 	if (!text.contains(found)) return null;
 	let block = found === text ? text.firstElementChild : found;
 	while (block && block.parentNode !== text) block = block.parentNode;
 	if (!(block instanceof Element)) return null;
-	const at = found instanceof Text ? characterAt(found, y) : 0;
+	const at = only?.[1] ?? (found instanceof Text ? characterAt(found, y) : 0);
 	const before = document.createRange();
 	before.setStart(block, 0);
 	if (block.contains(found)) before.setEnd(found, at);

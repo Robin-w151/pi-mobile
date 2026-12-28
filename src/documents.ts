@@ -5,11 +5,11 @@ import { open, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-/** The most of a document the phone gets (bytes); a longer one is cut at a line end. */
+/** The most of a document the phone gets (bytes); a longer one is cut there, at a line's end if one is near. */
 export const DOCUMENT_MAX = 500_000;
 /** The most documents listed, newest first: this many Markdown files and this many others, so that a plan stays when pi changes much code after it. */
 const LIST_MAX = 200;
-/** As in web/src/lib/documents/kind.ts. */
+/** As in web/src/lib/documents/kind.ts, which test/documents.test.ts checks. */
 const MARKDOWN = /\.(md|markdown|mdown|mdx)$/i;
 /**
  * Files that hold no text, by their ending: images (SVG is text), audio, video, fonts, archives, PDF and Office files, what
@@ -202,5 +202,8 @@ export async function readDocument(
 function cut(bytes: Buffer, size: number): { text: string; truncated?: true } {
 	if (size <= DOCUMENT_MAX) return { text: bytes.toString("utf8") };
 	const end = bytes.lastIndexOf(10);
-	return { text: bytes.subarray(0, end > 0 ? end : bytes.length).toString("utf8"), truncated: true };
+	// At a line's end, unless that drops much: minified code may be one long line after a short comment.
+	if (end > bytes.length * 0.9) return { text: bytes.subarray(0, end).toString("utf8"), truncated: true };
+	// `stream` leaves out a character that is cut in the middle.
+	return { text: new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes, { stream: true }), truncated: true };
 }

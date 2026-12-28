@@ -145,11 +145,12 @@ function network() {
 
 /**
  * For the pages, before they load: the highlighter's worker, whose answers wait in `held` while it is `holding`. It has five
- * seconds for one, then the app gives up on it. It fails at what `failing` says.
+ * seconds for one, then the app gives up on it. It fails at what `failing` says, and has no
+ * answer for code in the language `without`.
  */
 function highlighter() {
 	const Real = window.Worker;
-	const worker = (window.worker = { asked: [], held: [], holding: false, failing: null, failed: 0, lose: () => {} });
+	const worker = (window.worker = { asked: [], held: [], holding: false, failing: null, without: null, failed: 0, lose: () => {} });
 	const fail = () => void worker.failed++;
 	window.Worker = class extends Real {
 		constructor(...a) {
@@ -164,6 +165,7 @@ function highlighter() {
 				if (this.lost) return;
 				if (e.data.kind !== "answer") return listener(e);
 				if (worker.failing === "answer") return fail(), listener({ data: { ...e.data, html: undefined } });
+				if (worker.without && worker.without === worker.asked.at(-1).language) e = { data: { ...e.data, html: undefined } };
 				worker.holding ? worker.held.push(() => listener(e)) : listener(e);
 			};
 		}
@@ -2093,6 +2095,14 @@ const scenarios = {
 		await coloured();
 		assert.equal((await text()).length, 150_000);
 		await close();
+		// In too many pieces: the worker is asked, and the file stays plain.
+		await page.evaluate(() => (worker.asked = []));
+		await open("src/dense.js");
+		await page.waitForFunction(() => worker.asked.length === 1);
+		await page.evaluate(() => window.PiMobile.highlight("1", "json")); // it comes after the file's answer
+		await settled(page);
+		assert.deepEqual(await page.evaluate(() => [code.coloured(), code.pre().childElementCount, document.querySelector(".doc-note").hidden]), [false, 0, true]);
+		await close();
 
 		for (const wide of [false, true]) {
 			const where = wide ? "beside the chat" : "in the sheet";
@@ -2394,6 +2404,25 @@ const scenarios = {
 		assert.equal(await colours(), ALL, "at once");
 		await settled(page);
 		assert.equal(await page.evaluate(() => worker.asked.length), 0, "without asking again");
+		await close();
+
+		// A block without an answer stays plain, and the others get their colours. Coming back to the tab doesn't ask for it again.
+		await page.evaluate(() => (worker.without = "typescript"));
+		await open();
+		await until("1,3");
+		await open("src/report.ts");
+		await page.evaluate(() => (worker.asked = []));
+		await tab("blocks.md");
+		await settled(page);
+		assert.deepEqual([await colours(), await page.evaluate(() => worker.asked.length)], ["1,3", 0]);
+		await page.evaluate(() => (worker.without = null));
+		await close();
+
+		// Too many pieces in all blocks together: the block that goes too far stays plain, and a small one after it is coloured.
+		say("doc languages");
+		await page.waitForFunction(() => document.querySelector('[aria-label="Open docs/dense.md"]'));
+		await open("docs/dense.md");
+		await until("0,2");
 		await close();
 
 		// Without the worker the document is readable, nothing is said, and it isn't started for each block.
@@ -4165,7 +4194,7 @@ const scenarios = {
 
 	/** Long files, source plain and coloured, and Markdown with thousands of paragraphs: they scroll without a long task on a slow phone, and your place stays. */
 	async longFiles({ page, say }) {
-		const FILES = [["src/ledger.ts", 490_000], ["src/long.ts", 149_000], ["docs/plans/rounding.md", 400_000]];
+		const FILES = [["src/ledger.ts", 490_000], ["src/numbers.json", 450_000], ["src/long.ts", 149_000], ["docs/plans/rounding.md", 400_000]];
 		say("doc languages");
 		say("doc source");
 		say("doc long");

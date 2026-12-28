@@ -41,8 +41,9 @@ The place that is found must stay on the same line as today.
 
   The first call after opening a file is slower: up to 40 ms.
 - **The causes:** in Markdown, `intersectsNode` for each block. In plain source, boxes of a range that starts at the first character, as Chrome puts them together from all their lines. In coloured source, the box of each element. Making the string before your place takes only a few milliseconds, so it stayed.
-- **The search asks only a few,** where children come one below the other: the blocks of a document, lists, the rows of a table, and code. For a character it asks for the box of that one, not of all before it. Its time still grows with the number of lines: 500 KB in lines of only 20 characters took 47 ms.
-- The fallback of noting the place only once scrolling has paused wasn't needed, nor was keeping a line for source.
+- **The search asks only a few,** where children come one below the other: the blocks of a document, lists, the rows of a table, and code. For a character it asks for the box of that one, not of all before it. Its time still grows with the number of lines.
+- **Lines in plain source (found in the code review, 2026-12-28):** a file of 500 KB with one number per line took 110 to 190 ms. So for plain text that doesn't wrap, the line now follows from the scroll position (`lineAt` in `place.ts`), and only one box is asked for it. A place is still a character. `longFiles` has such a file.
+- The fallback of noting the place only once scrolling has paused wasn't needed.
 - `transcript/scroll/scroll.svelte.ts` uses `keep`, `moved` and `goBack` of the same module.
 
 ## Testing

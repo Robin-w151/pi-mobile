@@ -9,7 +9,7 @@
 	import { highlight } from "../shared/highlight/highlighter.ts";
 	import { doc } from "../shared/markdown/md.ts";
 	import { scrollable } from "../shared/markdown/scrollable.ts";
-	import { blocksToColour } from "./kind.ts";
+	import { blocksToColour, PIECES_MAX, piecesOf } from "./kind.ts";
 	import type { Reader } from "./reader.svelte.ts";
 	import { whenUnselected } from "./unselected.svelte.ts";
 
@@ -22,7 +22,8 @@
 	$effect(() => {
 		const all = [...formatted.querySelectorAll<HTMLElement>("pre[data-lang]")];
 		const blocks = blocksToColour(all.map((pre) => ({ pre, word: pre.dataset.lang!, code: pre.textContent! })));
-		const colour = (i: number, html: string) => {
+		const colour = (i: number, html: string | undefined) => {
+			if (html === undefined) return;
 			const { pre } = blocks[i];
 			// As safe as with {@html}: it comes from highlight.ts.
 			draw(pre, () => void (pre.firstElementChild!.innerHTML = html));
@@ -32,16 +33,20 @@
 		const done = kept?.text === text ? kept.html : [];
 		done.forEach((html, i) => colour(i, html));
 
+		let pieces = done.reduce((sum, html) => sum + piecesOf(html), 0);
 		let current = true;
 		void (async () => {
 			// One at a time, so that a text you leave doesn't keep the highlighter from the next one.
 			for (let i = done.length; i < blocks.length; i++) {
 				const html = await highlight(blocks[i].code, blocks[i].language);
-				// Another text, or it left the page. Without an answer the rest stays plain: each would wait for the worker again.
-				if (!current || html === undefined) return;
-				done.push(html);
+				// Another text, or it left the page. Without a worker the rest stays plain: each would wait for it again.
+				if (!current || html === null) return;
+				// A block that can't be coloured stays plain, and so does one with too many pieces. The others go on.
+				const fits = pieces + piecesOf(html) <= PIECES_MAX;
+				if (fits) pieces += piecesOf(html);
+				done.push(fits ? html : undefined);
 				reader.coloured = { text, html: done };
-				colour(i, html);
+				colour(i, done[i]);
 			}
 		})();
 		return () => void (current = false);

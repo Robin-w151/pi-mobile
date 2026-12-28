@@ -18,6 +18,11 @@ export function kindOf(name: string): Kind {
 /** Longer code stays plain, a file or all blocks of one: a phone would take too long to draw its colours. In characters. */
 const COLOURS_MAX = 150_000;
 
+/** Nor is code coloured in more pieces than this, a file or all blocks of one, as each costs time to draw: minified code has many. */
+export const PIECES_MAX = 12_500;
+/** How many coloured pieces there are in what highlight.ts wrote: in it, `<` only starts its own tags. */
+export const piecesOf = (html: string | undefined): number => (html ? html.split("<span").length - 1 : 0);
+
 /** The language to colour a file in; nothing when it stays plain. */
 export function languageToColour(name: string, text: string): Language | undefined {
 	return kindOf(name) === Kind.Source && text.length <= COLOURS_MAX ? languageOfFile(name) : undefined;

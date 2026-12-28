@@ -21,7 +21,7 @@
 // `doc code` has pi edit the source file it wrote (src/report.ts). `doc languages` has it write files in several languages,
 // one with an unknown ending, and two around the size up to which source code is coloured.
 // `doc blocks` has it write a Markdown file with code blocks in several languages (docs/blocks.md), another text every second time.
-// `doc source` has it write a source file of nearly 500 KB (src/ledger.ts), about the longest the phone gets whole.
+// `doc source` has it write a source file of nearly 500 KB (src/ledger.ts), about the longest the phone gets whole, and one with very short lines (src/numbers.json).
 // `doc long` has pi make it too long for the phone, `doc broken` puts a folder in its place, so it can't be read; `doc` repairs both.
 // `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
 // `doc more`: pi writes three more, one with the name of the first in another folder, and one with a long name.
@@ -201,11 +201,17 @@ const LANGUAGES: [path: string, content: string][] = [
 	["config.toml", '# Totals\n[report]\nname = "monthly"\n'],
 	["Dockerfile", "FROM node:22\nRUN npm ci\n"],
 	["report.xyz", "const plain = 1;\n"],
+	// Short enough, but in too many coloured pieces.
+	["src/dense.js", "a=1;b='c';".repeat(8_000)],
+	["docs/dense.md", [6_000, 1_000, 1].map((n) => `\`\`\`js\n${"a=1;b='c';".repeat(n)}\n\`\`\``).join("\n\n")],
 	["src/long.ts", LONG.slice(0, 150_000)],
 	["src/longer.ts", LONG.slice(0, 150_001)],
 ];
 /** For `doc source`. */
-const LEDGER: typeof LANGUAGES = [["src/ledger.ts", REPORT.repeat(Math.floor(499_000 / Buffer.byteLength(REPORT)))]];
+const LEDGER: typeof LANGUAGES = [
+	["src/numbers.json", JSON.stringify(Array.from({ length: 80_000 }, (_, n) => (n * 7) % 9973), null, 1)],
+	["src/ledger.ts", REPORT.repeat(Math.floor(499_000 / Buffer.byteLength(REPORT)))],
+];
 
 const items: Item[] = [
 	{ k: "user", id: "u1", text: "The totals in the monthly report are wrong. Find out why and fix it.", images: 1, files: ["monthly-report.pdf"], ts: now - 600_000 },

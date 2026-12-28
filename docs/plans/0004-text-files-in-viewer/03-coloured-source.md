@@ -36,6 +36,7 @@ As a user reading code on my phone, I want it coloured as in my editor, so that 
 - `CiteDocument.svelte` observes the children of the body. If the `<pre>` stays and only what is in it changes, that keeps working.
 - To test waiting and failing, `live.mjs` replaces `window.Worker` before the page loads, with one that delays its answers or fails. The app needs no hook, and `web/src/lib/shared/testing.ts` stays as it is.
 - **Time to draw, measured on 2026-12-27** with the processor slowed down 4 times: 200,000 characters of this repository's TypeScript took about 510 ms from the answer to the drawn frame (median of 9, 460–650), and about 470 ms (440–610) once `highlight.ts` left out the spans without a colour. Nearly all of the rest is the browser's own work: the same HTML on an otherwise empty page took about 400 ms and 360 ms. That is more than the 400 ms aimed for. So the user lowered the limit from 200,000 to 150,000 characters on 2026-12-27. At 150,000, drawing took about 335 ms (280–433), and about 380 ms (334–443) for very dense code.
+- **Pieces count, too (found in the code review, 2026-12-28):** 150,000 characters of JSON with many short records are 18,200 coloured pieces and took about 600 ms, minified JavaScript 28,700 and about 900 ms. So a file in more than 12,500 pieces stays plain as well (`PIECES_MAX` in `kind.ts`), about as many as the densest code measured above. The worker is asked for it once.
 
 ## Testing
 - **`live.mjs`:** a scenario for place, selection, changing tabs, a change on disk and a failing worker, in pane and sheet.
