@@ -54,7 +54,7 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 | Link between pi and hub | `pi-mobile-link`, `x-pi-mobile-secret` | `pilark-link`, `x-pilark-secret` |
 | Browser storage | `pi-mobile-…` | `pilark-…` |
 | Global symbols, session entry | `pi-mobile.…` | `pilark.…` |
-| Variables | `PI_MOBILE_…` | `PIGEON_…` |
+| Variables | `PI_MOBILE_…` | `PILARK_…` |
 | Test hook, main function | `window.PiMobile`, `piMobile` | `window.Pilark`, `pilark` |
 
 **Exceptions, which keep "pi-mobile"**
