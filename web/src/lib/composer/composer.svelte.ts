@@ -15,7 +15,7 @@ import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
 import { appendQuote } from "../shared/cite/cite.ts";
 import { getTranscriptStore, type SessionEvent, type TranscriptView } from "../transcript/transcript.svelte.ts";
 
-const MODE_KEY = "pi-mobile-mode";
+const MODE_KEY = "pilark-mode";
 
 /** While pi works, a message interrupts it after the current step or waits until it finishes. */
 export const Mode = { Steer: "steer", FollowUp: "followUp" } as const;
@@ -244,10 +244,10 @@ class ComposerStore implements ComposerStoreInterface {
 			toasts.show(sessions.unavailable(agent), ToastLevel.Warning);
 			return false;
 		}
-		// An older pi-mobile ignores files: say so rather than send the message without them.
+		// An older Pilark ignores files: say so rather than send the message without them.
 		const machine = connection.machineOf(agent);
 		if (files.length && machine && !connection.features.get(machine)?.has("files")) {
-			toasts.show(`${connection.get(machine)?.name || "That computer"} runs an older pi-mobile; update it to send files`, ToastLevel.Error);
+			toasts.show(`${connection.get(machine)?.name || "That computer"} runs an older Pilark; update it to send files`, ToastLevel.Error);
 			return false;
 		}
 		this.sending = true;

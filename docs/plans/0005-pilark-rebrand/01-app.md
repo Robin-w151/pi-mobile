@@ -2,7 +2,7 @@
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** –
 **Size:** M — simple changes, but the storage keys and the test hook are used in all browser tests
 
@@ -29,11 +29,11 @@ As a user, I want the app to call itself Pilark, so that what I open and what I 
 The icon is story 04.
 
 ## Acceptance criteria
-- [ ] Given the app without a session, then header, tab and menu say Pilark.
-- [ ] Given a phone, when it pairs and reloads, then its computers and settings are still there, under `pilark-` keys only.
-- [ ] Given a phone that still has pi-mobile's storage, when it opens this build, then it shows "Connect to pi" without an error, and pairing works.
-- [ ] Given `git grep -niE "pi.?mobile" -- web/src web/static web/vite.config.js`, then nothing is found.
-- [ ] Given 320 px, then no text is cut off.
+- [x] Given the app without a session, then header, tab and menu say Pilark.
+- [x] Given a phone, when it pairs and reloads, then its computers and settings are still there, under `pilark-` keys only.
+- [x] Given a phone that still has pi-mobile's storage, when it opens this build, then it shows "Connect to pi" without an error, and pairing works.
+- [x] Given `git grep -niE "pi.?mobile" -- web/src web/static web/vite.config.js`, then nothing is found.
+- [x] Given 320 px, then no text is cut off.
 
 ## Technical notes
 - Texts: `web/static/manifest.json`, `web/src/app.html`, `web/src/app.css`, and in `web/src/lib/`: `composer/composer.svelte.ts`, `documents/reading.ts`, `menu/open.ts`, `sessions/header/Header.svelte`, `sessions/list/NewSession.svelte`, `transcript/actions/redo.ts`, `transcript/transcript.svelte.ts`, `voice/core.ts`, `voice/draft/draft.svelte.ts`, `voice/mode/engine/conversation.ts`, `voice/settings/open.ts`.

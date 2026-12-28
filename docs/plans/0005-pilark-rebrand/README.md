@@ -1,6 +1,6 @@
 # Epic 0005: pi-mobile becomes Pilark
 
-**Status:** Planned
+**Status:** In progress
 **Created:** 2026-12-28
 
 ## Summary
@@ -75,7 +75,7 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 ## Stories
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
-| 01 | [Pilark in the app](01-app.md) | Claude | M | – | Todo |
+| 01 | [Pilark in the app](01-app.md) | Claude | M | – | Done |
 | 02 | [Package, terminal and computer](02-package-and-computer.md) | Claude | M | 01 | Todo |
 | 03 | [Docs](03-docs.md) | Claude | S | 02 | Todo |
 | 04 | [New icon](04-new-icon.md) | Claude | M | – | Done |

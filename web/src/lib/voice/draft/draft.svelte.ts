@@ -131,7 +131,7 @@ declare global {
 	}
 }
 const debug = (): NonNullable<Window["PiDraftDebug"]> => window.PiDraftDebug || {};
-/** Whether an error means the computer lost the draft, or can't do drafts (an older pi-mobile). */
+/** Whether an error means the computer lost the draft, or can't do drafts (an older Pilark). */
 const isGone = (e: any): boolean => /unknown request|not available|no longer open|no longer connected|can't listen|unavailable/i.test(String(e?.message || e));
 
 /** One recording's draft. Whatever awaits holds its own, and stops once the store has a new one. */

@@ -11,7 +11,7 @@ export default defineConfig({
 				output: { bundleStrategy: "single" },
 				// A fixed name (the default is the build time), so the same source gives the same files and phones keep
 				// their copy. The app has no use for SvelteKit's check for a new version.
-				version: { name: "pi-mobile", pollInterval: 0 },
+				version: { name: "pilark", pollInterval: 0 },
 				// The app registers the worker itself (src/lib/notifications/notifications.svelte.ts).
 				serviceWorker: { register: false },
 			},

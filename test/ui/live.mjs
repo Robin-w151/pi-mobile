@@ -61,10 +61,10 @@ async function start(port) {
 		await page.evaluateOnNewDocument(HELPERS);
 		await page.goto(link);
 		const say = (cmd) => void fx.stdin.write(`${cmd}\n`);
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		const open = async (agent) => {
-			await page.evaluate((a) => window.PiMobile.openAgent(a), agent);
-			await page.waitForFunction((a) => window.PiMobile.S.view?.agent === a && !window.PiMobile.S.view.loading && document.querySelector("#transcript > *"), {}, agent);
+			await page.evaluate((a) => window.Pilark.openAgent(a), agent);
+			await page.waitForFunction((a) => window.Pilark.S.view?.agent === a && !window.Pilark.S.view.loading && document.querySelector("#transcript > *"), {}, agent);
 			await settled(page);
 		};
 		await open("f-api");
@@ -92,8 +92,8 @@ function helpers() {
 		top: (selector) => Math.round(document.querySelector(selector).getBoundingClientRect().top),
 		/** Text put in the message box by code, as dictation does it. */
 		write: (text) => {
-			window.PiMobile.input().value = text;
-			window.PiMobile.autosize();
+			window.Pilark.input().value = text;
+			window.Pilark.autosize();
 		},
 		/** Of Voice mode and Send, the ones that show. */
 		lastButton: () => ["voiceBtn", "sendBtn"].filter((id) => !document.getElementById(id).hidden).join(),
@@ -383,7 +383,7 @@ async function voice(page) {
 	await page.evaluate(microphone);
 	await page.evaluate(headset);
 	// Not the first time: no introduction.
-	await page.evaluate(() => localStorage.setItem("pi-mobile-voice-intro", "1"));
+	await page.evaluate(() => localStorage.setItem("pilark-voice-intro", "1"));
 	const is = (state) => page.waitForFunction((s) => phone.state() === s, {}, state);
 	return {
 		is,
@@ -601,11 +601,11 @@ const scenarios = {
 			await page.waitForFunction(() => live.last()?.id.startsWith("i-s6") && live.last().children.length >= 2);
 			await page.evaluate(() => {
 				window.old = live.last();
-				window.view = window.PiMobile.S.view;
+				window.view = window.Pilark.S.view;
 			});
 			say(cmd);
 			// The text goes on after it, for a while: the last block hasn't started.
-			await page.waitForFunction(() => window.PiMobile.S.view !== view && !window.PiMobile.S.view?.loading && !old.isConnected);
+			await page.waitForFunction(() => window.Pilark.S.view !== view && !window.Pilark.S.view?.loading && !old.isConnected);
 			const items = () => page.$$eval("#transcript > *, #liveTools > *", (l) => l.map((n) => n.id));
 			const after = await items();
 			assert.ok(cmd === "renew" ? !after.length : after.length && !after.some((id) => id.startsWith("i-s6")), `${cmd}: ${after}`);
@@ -642,19 +642,19 @@ const scenarios = {
 			const view = await page.evaluateHandle(() => {
 				streams.offline = true;
 				for (const c of streams.open) c.abort();
-				return window.PiMobile.S.view;
+				return window.Pilark.S.view;
 			});
-			await page.waitForFunction(() => !window.PiMobile.S.online);
+			await page.waitForFunction(() => !window.Pilark.S.online);
 			await settled(page);
 			await meanwhile?.();
 			await page.evaluate(() => (streams.offline = false));
-			await page.waitForFunction((v, wait) => window.PiMobile.S.online && window.PiMobile.S.view !== v && (!wait || !window.PiMobile.S.view.loading), {}, view, loaded);
+			await page.waitForFunction((v, wait) => window.Pilark.S.online && window.Pilark.S.view !== v && (!wait || !window.Pilark.S.view.loading), {}, view, loaded);
 			await settled(page);
 		};
 		const same = (now, before, when) => assert.ok(Math.abs(now - before) <= 1, `${when}: moved from ${before} to ${now}`);
 		await page.evaluateOnNewDocument(network);
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		await open("f-api");
 		say("keep");
 
@@ -676,7 +676,7 @@ const scenarios = {
 		// It drops again while the transcript loads.
 		say("slow");
 		await reconnect(null, false);
-		await page.waitForFunction(() => window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => window.Pilark.S.view.loading);
 		await reconnect(null, false);
 		say("slow off");
 		await page.waitForSelector("#i-a3");
@@ -704,7 +704,7 @@ const scenarios = {
 
 		// In earlier messages, which the first part of the transcript doesn't have.
 		say("long");
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-long"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-long"));
 		await open("f-long");
 		await page.evaluate(() => document.querySelector("#olderBtn").click());
 		await page.waitForFunction(() => document.querySelectorAll("#transcript .msg.user").length > 25);
@@ -729,7 +729,7 @@ const scenarios = {
 		await page.waitForSelector("#i-l71u");
 		await settled(page);
 		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "another session is at its end");
-		assert.equal(await page.evaluate(() => window.PiMobile.S.view.start), 380, "only its last 120 items are loaded");
+		assert.equal(await page.evaluate(() => window.Pilark.S.view.start), 380, "only its last 120 items are loaded");
 	},
 
 	/** An image above what you read takes its own height once it is there: what you read stays in place. */
@@ -742,7 +742,7 @@ const scenarios = {
 			};
 		});
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		await open("f-api");
 		await page.evaluate(() => {
 			live.scroller().style.overflowAnchor = "none"; // Chrome keeps it in place by itself, Safari doesn't
@@ -848,7 +848,7 @@ const scenarios = {
 	/** Load earlier messages, until all 500 items are there. */
 	async older({ page, say, open }) {
 		// Opened before the phone knows it, as from a notification: nothing of the other session stays, and it loads once it is there.
-		await page.evaluate(() => window.PiMobile.openAgent("f-long"));
+		await page.evaluate(() => window.Pilark.openAgent("f-long"));
 		await settled(page);
 		assert.equal(await page.$$eval("#transcript > *", (l) => l.length), 0);
 		say("long");
@@ -898,7 +898,7 @@ const scenarios = {
 		const fail = async () => {
 			await open("f-web");
 			await down(true);
-			await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+			await page.evaluate(() => window.Pilark.openAgent("f-api"));
 			await page.waitForSelector("#empty .btn");
 			assert.match(await page.$eval("#empty", (n) => n.textContent), /^Could not load the session/);
 			await down(false);
@@ -918,7 +918,7 @@ const scenarios = {
 		await down(true);
 		await row("this device");
 		await page.waitForSelector(".toast.error");
-		assert.equal(await page.evaluate(() => !!window.PiMobile.S.device && document.querySelector("#sheetTitle").textContent), "Devices", "still paired");
+		assert.equal(await page.evaluate(() => !!window.Pilark.S.device && document.querySelector("#sheetTitle").textContent), "Devices", "still paired");
 		// Clicks: a tap can miss what is still sliding in.
 		await page.evaluate(() => (document.querySelector(".sheet-close").click(), document.querySelector("#menuBtn").click()));
 		await row("Unpair this device");
@@ -1008,18 +1008,18 @@ const scenarios = {
 			return [document.querySelector("#sendBtn").disabled, row];
 		});
 		assert.deepEqual(off, [true, true]);
-		await page.waitForFunction(() => window.PiMobile.S.view?.agent !== "f-api" && window.PiMobile.S.view && !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => window.Pilark.S.view?.agent !== "f-api" && window.Pilark.S.view && !window.Pilark.S.view.loading);
 		assert.ok(Date.now() - from < 4000, `the next session after ${Date.now() - from} ms`);
-		assert.deepEqual(await page.evaluate(() => [window.PiMobile.S.agents.has("f-api"), subs.some((t) => t.includes("Reconnecting")), live.toasts().some((t) => t.includes("stopped sharing"))]), [false, false, false]);
+		assert.deepEqual(await page.evaluate(() => [window.Pilark.S.agents.has("f-api"), subs.some((t) => t.includes("Reconnecting")), live.toasts().some((t) => t.includes("stopped sharing"))]), [false, false, false]);
 		assert.deepEqual(await page.evaluate(() => [document.querySelector("#input").value, live.toasts().includes("This session is closing.")]), ["One more thing", true]);
 		assert.ok(!heard().includes("One more thing"), "not sent");
 
 		// It quits by itself: the app waits for it.
 		say("back");
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-api"));
 		await open("f-api");
 		say("quit");
-		await page.waitForFunction(() => window.PiMobile.S.leaving.has("f-api"));
+		await page.waitForFunction(() => window.Pilark.S.leaving.has("f-api"));
 		assert.equal(await sub(), "Reconnecting…");
 	},
 
@@ -1027,7 +1027,7 @@ const scenarios = {
 	async tidying({ page, say }) {
 		page.on("dialog", (d) => d.accept());
 		say("many");
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-many6"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-many6"));
 		const list = () => page.evaluate(() => [live.title(), document.querySelector(".sheet-search input")?.value, document.querySelector("#sessionsList")?.scrollTop]);
 		const row = (agent) => `#sessionsList .row-wrap[data-agent="${agent}"]`;
 		const close = async (agent) => {
@@ -1044,7 +1044,7 @@ const scenarios = {
 		await close("f-many6");
 		assert.deepEqual(await list(), ["Sessions", "", scroll]);
 		await gone("f-many6");
-		assert.equal(await page.evaluate(() => window.PiMobile.S.view.agent), "f-api");
+		assert.equal(await page.evaluate(() => window.Pilark.S.view.agent), "f-api");
 
 		// Once it's gone, the focus is on the row that took its place, in sight.
 		const next = await page.evaluate(() => {
@@ -1065,7 +1065,7 @@ const scenarios = {
 		// The one on screen: the next opens behind the list, which marks it.
 		await close("f-api");
 		await gone("f-api");
-		await page.waitForFunction(() => document.querySelector("#sessionsList .row-wrap.current")?.dataset.agent === window.PiMobile.S.view?.agent);
+		await page.waitForFunction(() => document.querySelector("#sessionsList .row-wrap.current")?.dataset.agent === window.Pilark.S.view?.agent);
 		assert.equal((await list())[0], "Sessions");
 
 		// What you searched for stays; opened again later, the list starts afresh.
@@ -1099,7 +1099,7 @@ const scenarios = {
 			live.inSheet("Close session").click();
 			document.querySelector(".sheet-close").click();
 		}, row(last));
-		await page.waitForFunction((a) => !window.PiMobile.S.agents.has(a), {}, last);
+		await page.waitForFunction((a) => !window.Pilark.S.agents.has(a), {}, last);
 		assert.equal(await page.$eval("#sheet", (s) => s.hidden), true);
 	},
 
@@ -1109,19 +1109,19 @@ const scenarios = {
 		say("box");
 		await page.waitForFunction(() => live.inSheet("Add"));
 		await page.evaluate(() => live.inSheet("Add").click());
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-deploy"));
 		await page.evaluate(() => document.querySelector(".sheet-close")?.click());
-		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		await page.evaluate(() => window.Pilark.openAgent("f-api"));
 		for (const from of ["f-api", "f-deploy"]) {
-			assert.equal(await page.evaluate(() => window.PiMobile.S.view.agent), from);
-			const was = await page.evaluate(() => window.PiMobile.S.agents.get("f-deploy").sessionId);
+			assert.equal(await page.evaluate(() => window.Pilark.S.view.agent), from);
+			const was = await page.evaluate(() => window.Pilark.S.agents.get("f-deploy").sessionId);
 			say("close renew");
 			await page.evaluate(() => document.querySelector("#sessionBtn").click());
 			await page.evaluate(() => document.querySelector('#sessionsList .row-wrap[data-agent="f-deploy"] .row-more').click());
 			await page.evaluate(() => live.inSheet("Start a new session").click());
-			await page.waitForFunction(() => document.querySelector("#sheet").hidden && window.PiMobile.S.view?.agent === "f-deploy");
-			await page.waitForFunction((s) => (window.PiMobile.S.agents.get("f-deploy")?.sessionId ?? s) !== s, {}, was);
-			await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-deploy" && document.querySelector("#empty").textContent.includes("Nothing here yet"));
+			await page.waitForFunction(() => document.querySelector("#sheet").hidden && window.Pilark.S.view?.agent === "f-deploy");
+			await page.waitForFunction((s) => (window.Pilark.S.agents.get("f-deploy")?.sessionId ?? s) !== s, {}, was);
+			await page.waitForFunction(() => window.Pilark.S.view?.agent === "f-deploy" && document.querySelector("#empty").textContent.includes("Nothing here yet"));
 		}
 	},
 
@@ -1129,16 +1129,16 @@ const scenarios = {
 	async leaving({ page, say }) {
 		page.on("dialog", (d) => d.accept());
 		const show = async (agent) => {
-			await page.evaluate((a) => window.PiMobile.openAgent(a), agent);
-			await page.waitForFunction((a) => window.PiMobile.S.view?.agent === a && !window.PiMobile.S.view.loading, {}, agent);
+			await page.evaluate((a) => window.Pilark.openAgent(a), agent);
+			await page.waitForFunction((a) => window.Pilark.S.view?.agent === a && !window.Pilark.S.view.loading, {}, agent);
 		};
 		const close = () => page.evaluate(() => live.menu("Close session"));
-		const gone = (...agents) => page.waitForFunction((l) => l.every((a) => !window.PiMobile.S.agents.has(a)), {}, agents);
-		const next = () => page.waitForFunction(() => window.PiMobile.S.view && window.PiMobile.S.agents.has(window.PiMobile.S.view.agent) && window.PiMobile.S.view.agent).then((v) => v.jsonValue());
+		const gone = (...agents) => page.waitForFunction((l) => l.every((a) => !window.Pilark.S.agents.has(a)), {}, agents);
+		const next = () => page.waitForFunction(() => window.Pilark.S.view && window.Pilark.S.agents.has(window.Pilark.S.view.agent) && window.Pilark.S.view.agent).then((v) => v.jsonValue());
 
 		// Only idle sessions are left, and the one that was active last (api) is the last to arrive.
 		say("many");
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-many6"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-many6"));
 		for (const agent of ["f-web", "f-infra"]) {
 			await show(agent);
 			await close();
@@ -1147,7 +1147,7 @@ const scenarios = {
 		say("quit");
 		await gone("f-api", "f-web", "f-infra");
 		say("back");
-		await page.waitForFunction(() => [...window.PiMobile.S.agents.keys()].at(-1) === "f-api");
+		await page.waitForFunction(() => [...window.Pilark.S.agents.keys()].at(-1) === "f-api");
 		await close();
 		await gone("f-many0");
 		assert.equal(await next(), "f-api", "the one that was active last");
@@ -1173,9 +1173,9 @@ const scenarios = {
 		page.on("dialog", (d) => d.accept());
 		say("close renew");
 		await page.evaluate(() => live.menu("Close session"));
-		await page.waitForFunction(() => !window.PiMobile.S.agents.has("f-api"));
+		await page.waitForFunction(() => !window.Pilark.S.agents.has("f-api"));
 		await page.waitForFunction(() => live.toasts().includes("api started a new session: it's the last pi there"));
-		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		await page.evaluate(() => window.Pilark.openAgent("f-api"));
 		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Nothing here yet"));
 		assert.ok(!(await page.evaluate(() => document.querySelector("#sessionSub").textContent)).includes("Closing"));
 		await page.evaluate(() => live.menu("Close session"));
@@ -1206,21 +1206,21 @@ const scenarios = {
 		say("box");
 		await page.waitForFunction(() => live.inSheet("Add"));
 		await page.evaluate(() => live.inSheet("Add").click());
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-deploy"));
 		await page.evaluate(() => {
 			window.failed = false;
 			new MutationObserver(() => (failed ||= document.querySelector("#empty").textContent.includes("Could not load"))).observe(document.querySelector("#empty"), { childList: true, characterData: true, subtree: true });
 		});
 		say("slow");
 		await sleep(200);
-		await page.evaluate(() => window.PiMobile.openAgent("f-deploy"));
+		await page.evaluate(() => window.Pilark.openAgent("f-deploy"));
 		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Loading"));
 		say("box off");
 		await sleep(1000);
 		assert.deepEqual(await page.evaluate(() => [failed, document.querySelector("#empty").textContent.includes("Loading")]), [false, true]);
 		say("slow off");
 		say("box on");
-		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-deploy" && !window.PiMobile.S.view.loading, { timeout: 15_000 });
+		await page.waitForFunction(() => window.Pilark.S.view?.agent === "f-deploy" && !window.Pilark.S.view.loading, { timeout: 15_000 });
 		assert.equal(await page.evaluate(() => failed), false);
 
 		// It is back, but asking it for its sessions fails: that is said, with a way to try again.
@@ -1228,7 +1228,7 @@ const scenarios = {
 		await open("f-web");
 		say("slow");
 		await sleep(200);
-		await page.evaluate(() => window.PiMobile.openAgent("f-deploy"));
+		await page.evaluate(() => window.Pilark.openAgent("f-deploy"));
 		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Loading"));
 		say("box off");
 		await sleep(500);
@@ -1241,7 +1241,7 @@ const scenarios = {
 		say("box on");
 		await page.waitForFunction(() => document.querySelector("#empty").textContent.includes("Could not load the session: no answer"), { timeout: 15_000 });
 		await page.evaluate(() => (answers(), document.querySelector("#empty .btn").click()));
-		await page.waitForFunction(() => !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => !window.Pilark.S.view.loading);
 		assert.deepEqual(errors.splice(0).filter((e) => !LOST.test(e)), []);
 	},
 
@@ -1284,15 +1284,15 @@ const scenarios = {
 		await page.evaluate(() => live.attach("fail.csv", 10));
 		await page.waitForSelector("#attachments .file-chip");
 
-		// A computer whose pi-mobile knows no files.
+		// A computer whose Pilark knows no files.
 		await page.evaluate(() => {
-			const { features } = window.PiMobile.S;
+			const { features } = window.Pilark.S;
 			for (const [id, all] of features) (window.all ??= []).push([id, all]), features.set(id, new Set([...all].filter((f) => f !== "files")));
 		});
 		await page.tap("#sendBtn");
-		await page.waitForFunction(() => live.toasts().some((t) => t.includes("runs an older pi-mobile; update it to send files")));
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("runs an older Pilark; update it to send files")));
 		assert.deepEqual(await box(), ["Plot these", 1, false, "Send"]);
-		await page.evaluate(() => all.forEach(([id, f]) => window.PiMobile.S.features.set(id, f)));
+		await page.evaluate(() => all.forEach(([id, f]) => window.Pilark.S.features.set(id, f)));
 		assert.equal(await sent("Plot these"), 0);
 
 		await page.tap("#sendBtn");
@@ -1308,7 +1308,7 @@ const scenarios = {
 		await page.evaluate(() => {
 			live.attach("late.bin", 6 * 1024 * 1024);
 			document.querySelector("#sendBtn").click();
-			window.PiMobile.openAgent("f-web");
+			window.Pilark.openAgent("f-web");
 		});
 		await page.waitForFunction(() => document.querySelector("#input").value === "" && !document.querySelector("#sendBtn").classList.contains("sending"));
 		await settled(page);
@@ -1642,9 +1642,9 @@ const scenarios = {
 		assert.deepEqual(await kept(), [true, "Check the rounding again", 2, true], "the session left");
 		await page.tap(".sheet-close");
 
-		// A computer whose pi-mobile knows neither.
+		// A computer whose Pilark knows neither.
 		say("back");
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-api"));
 		await open("f-api");
 		const offered = async () => {
 			await page.evaluate(() => document.querySelector("#menuBtn").click());
@@ -1656,7 +1656,7 @@ const scenarios = {
 		await page.waitForSelector(".tool-open:not([hidden])");
 		assert.deepEqual(await offered(), [true, 2]);
 		await page.evaluate(() => {
-			const { features } = window.PiMobile.S;
+			const { features } = window.Pilark.S;
 			for (const [id, all] of features) features.set(id, new Set([...all].filter((f) => f !== "redo" && f !== "documents")));
 		});
 		assert.deepEqual(await offered(), [false, 0]);
@@ -1690,7 +1690,7 @@ const scenarios = {
 		assert.match(heard(), /^setWebSearch f-api false$/m);
 		// pi works on under the open menu.
 		say("work");
-		await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "working");
+		await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "working");
 		assert.equal(await on(), "false");
 		await flip();
 		await is("true");
@@ -1718,10 +1718,10 @@ const scenarios = {
 		const stars = () => page.$$eval("#sheetBody .row-more[aria-pressed=true]", (l) => l.map((b) => b.getAttribute("aria-label")));
 		const star = (name) => page.evaluate((n) => document.querySelector(`#sheetBody .row-more[aria-label="Start new sessions with ${n}"]`).click(), name);
 		const close = () => page.evaluate(() => document.querySelector(".sheet-close").click());
-		const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-default-model")));
+		const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("pilark-default-model")));
 		const again = async () => {
 			await page.reload();
-			await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api") && window.PiMobile.S.view && !window.PiMobile.S.view.loading);
+			await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api") && window.Pilark.S.view && !window.Pilark.S.view.loading);
 		};
 		const newSession = async () => {
 			await page.evaluate(() => document.querySelector("#sessionBtn").click());
@@ -1729,7 +1729,7 @@ const scenarios = {
 			await page.waitForFunction(() => live.title() === "New session");
 		};
 		const begin = () => page.evaluate(() => live.inSheet("Start pi").click());
-		const onNew = () => page.waitForFunction(() => window.PiMobile.S.view.agent.startsWith("f-new"));
+		const onNew = () => page.waitForFunction(() => window.Pilark.S.view.agent.startsWith("f-new"));
 
 		await picker();
 		assert.deepEqual(await stars(), []);
@@ -1737,11 +1737,11 @@ const scenarios = {
 		await star("GPT-6 Luna");
 		// The session goes on under the open picker: the star stays.
 		say("work");
-		await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "working");
+		await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "working");
 		await settled(page);
 		assert.deepEqual(await stars(), ["Start new sessions with GPT-6 Luna"]);
 		await close();
-		assert.equal(await page.evaluate(() => window.PiMobile.S.agents.get("f-api").model.id), "claude-opus-5-5", "the session keeps its own");
+		assert.equal(await page.evaluate(() => window.Pilark.S.agents.get("f-api").model.id), "claude-opus-5-5", "the session keeps its own");
 
 		await again();
 		await picker();
@@ -1752,7 +1752,7 @@ const scenarios = {
 		await begin();
 		await onNew();
 		assert.match(heard(), /^spawn .* gpt-6-luna$/m);
-		assert.equal(await page.evaluate(() => window.PiMobile.S.agents.get(window.PiMobile.S.view.agent).model.id), "gpt-6-luna");
+		assert.equal(await page.evaluate(() => window.Pilark.S.agents.get(window.Pilark.S.view.agent).model.id), "gpt-6-luna");
 
 		// Tapped again, it is gone.
 		await picker();
@@ -1762,7 +1762,7 @@ const scenarios = {
 		await close();
 
 		// A model that computer doesn't have.
-		await page.evaluate(() => (localStorage.setItem("pi-mobile-default-model", JSON.stringify({ provider: "x", id: "gone", name: "Gone 1" })), window.PiMobile.openAgent("f-api")));
+		await page.evaluate(() => (localStorage.setItem("pilark-default-model", JSON.stringify({ provider: "x", id: "gone", name: "Gone 1" })), window.Pilark.openAgent("f-api")));
 		await again();
 		await newSession();
 		await begin();
@@ -1771,10 +1771,10 @@ const scenarios = {
 
 		// A pi older than its computer's hub: what to do, not that the model is missing.
 		say("old pi");
-		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		await page.evaluate(() => window.Pilark.openAgent("f-api"));
 		await newSession();
 		await begin();
-		await page.waitForFunction(() => live.toasts().some((t) => t.includes("update pi-mobile there and restart pi")));
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("update Pilark there and restart pi")));
 		await onNew();
 
 		// It has no star to tap here, but a button.
@@ -1787,16 +1787,16 @@ const scenarios = {
 		await star("GPT-6 Luna");
 		await close();
 
-		// A computer with an older pi-mobile offers no star.
+		// A computer with an older Pilark offers no star.
 		await page.evaluate(() => {
-			const { features } = window.PiMobile.S;
+			const { features } = window.Pilark.S;
 			for (const [id, all] of features) features.set(id, new Set([...all].filter((f) => f !== "spawnModel")));
 		});
 		await picker();
 		assert.equal(await page.$("#sheetBody .row-more"), null);
 		await close();
 		await newSession();
-		assert.match(await page.$eval("#sheetBody", (b) => b.textContent), /Starts with the default from pi's settings: update pi-mobile on .+ to use yours/);
+		assert.match(await page.$eval("#sheetBody", (b) => b.textContent), /Starts with the default from pi's settings: update Pilark on .+ to use yours/);
 	},
 
 	/** An open document: pi edits it, it is deleted, its session leaves. What you read doesn't move. */
@@ -1841,7 +1841,7 @@ const scenarios = {
 
 	/** An open document's ⋯: its rows act on the text you read, also when pi changes it under the open popover. */
 	async documentActions({ page, say }) {
-		const dir = mkdtempSync(join(tmpdir(), "pi-mobile-download-"));
+		const dir = mkdtempSync(join(tmpdir(), "pilark-download-"));
 		try {
 			const cdp = await page.createCDPSession();
 			await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir, eventsEnabled: true });
@@ -1902,7 +1902,7 @@ const scenarios = {
 
 	/** Files that aren't Markdown: they show character by character, source code scrolls sideways, and your place, Cite and a change work as in Markdown. */
 	async documentSource({ page, say }) {
-		const dir = mkdtempSync(join(tmpdir(), "pi-mobile-download-"));
+		const dir = mkdtempSync(join(tmpdir(), "pilark-download-"));
 		try {
 			const cdp = await page.createCDPSession();
 			await cdp.send("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: dir, eventsEnabled: true });
@@ -2035,7 +2035,7 @@ const scenarios = {
 	async documentColours({ page, say, open: openSession, errors }) {
 		await page.evaluateOnNewDocument(highlighter);
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.view && !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => window.Pilark?.S.view && !window.Pilark.S.view.loading);
 		await openSession("f-api");
 		say("doc languages");
 		await page.waitForFunction(() => document.querySelector('[aria-label="Open src/longer.ts"]'));
@@ -2100,7 +2100,7 @@ const scenarios = {
 		await page.evaluate(() => (worker.asked = []));
 		await open("src/dense.js");
 		await page.waitForFunction(() => worker.asked.length === 1);
-		await page.evaluate(() => window.PiMobile.highlight("1", "json")); // it comes after the file's answer
+		await page.evaluate(() => window.Pilark.highlight("1", "json")); // it comes after the file's answer
 		await settled(page);
 		assert.deepEqual(await page.evaluate(() => [code.coloured(), code.pre().childElementCount, document.querySelector(".doc-note").hidden]), [false, 0, true]);
 		await close();
@@ -2252,7 +2252,7 @@ const scenarios = {
 	async blockColours({ page, say, open: openSession, errors }) {
 		await page.evaluateOnNewDocument(highlighter);
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.view && !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => window.Pilark?.S.view && !window.Pilark.S.view.loading);
 		await openSession("f-api");
 		// A message with a Python block is on screen: the highlighter isn't even started for it.
 		assert.deepEqual(await page.evaluate(() => [!!document.querySelector("#transcript .md pre"), document.querySelectorAll("#transcript pre[data-lang], #transcript .md pre span").length, worker.asked.length]), [true, 0, 0]);
@@ -2610,7 +2610,7 @@ const scenarios = {
 		await openList();
 		assert.deepEqual([await controls(), await page.$eval(".sheet-controls", (c) => c.offsetHeight), await names()], [[null, null], 0, ["first-look.md"]], "1 file");
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		await open("f-api");
 		await openList();
 		assert.deepEqual(await controls(), ["Name", ""]);
@@ -2665,7 +2665,7 @@ const scenarios = {
 	async splitSwitching({ page, say, open }) {
 		await page.evaluateOnNewDocument(network);
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		await open("f-api");
 		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
 		await settled(page);
@@ -2708,15 +2708,15 @@ const scenarios = {
 		});
 		await page.waitForFunction(() => !document.querySelector("#banner").hidden);
 		await page.evaluate(() => (streams.offline = false));
-		await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.Pilark.S.view.loading);
 		assert.deepEqual([(await now()).pane, await page.$eval(".doc-body", (b) => !!b.querySelector("table"))], ["rounding.md", true], "reconnected");
 
 		// It leaves for good while you read, and the app opens another one.
 		await page.focus(".doc-body");
 		say("quit");
-		await page.waitForFunction(() => window.PiMobile.S.leaving.has("f-api"));
+		await page.waitForFunction(() => window.Pilark.S.leaving.has("f-api"));
 		assert.equal((await now()).pane, "rounding.md", "it may come back");
-		await page.waitForFunction(() => window.PiMobile.S.view.agent !== "f-api");
+		await page.waitForFunction(() => window.Pilark.S.view.agent !== "f-api");
 		await settled(page);
 		assert.deepEqual(await now(), closed, "it left");
 	},
@@ -2725,7 +2725,7 @@ const scenarios = {
 	async documentTabs({ page, say, open }) {
 		await page.evaluateOnNewDocument(network);
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		await open("f-api");
 		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
 		await settled(page);
@@ -2902,7 +2902,7 @@ const scenarios = {
 	async splitChat({ page, say, open }) {
 		await page.evaluateOnNewDocument(network);
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		await open("f-api");
 		await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
 		await settled(page);
@@ -2973,7 +2973,7 @@ const scenarios = {
 		await sleep(300);
 		assert.deepEqual(await over("#prevBtn", "#jumpBtn", "#banner", "#citeBtn"), []);
 		await page.evaluate(() => (streams.offline = false));
-		await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.Pilark.S.view.loading);
 		say("ask");
 		await page.waitForSelector("#prompts .prompt");
 		say("answer");
@@ -3019,7 +3019,7 @@ const scenarios = {
 	async resizing({ page, say, open }) {
 		await page.evaluateOnNewDocument(network);
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		await open("f-api");
 		say("keep");
 		const resize = (width, height = page.viewport().height) => page.setViewport({ ...page.viewport(), width, height, deviceScaleFactor: 1 });
@@ -3193,19 +3193,19 @@ const scenarios = {
 			await page.waitForFunction((was) => live.scroller().scrollHeight > was + 300, {}, height);
 			await settled(page);
 			assert.ok((await fromEnd()) <= 1, `what is new at the end of a shorter text, anchoring ${anchor}: ${await fromEnd()}`);
-			await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
+			await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
 			await settled(page);
 			await page.evaluate(() => document.querySelector("#ending").remove());
 		}
 
 		// The message box is as high as its text needs at the new width, also when a document changed the width before.
 		await page.evaluate(() => live.write("a sentence that takes some room in the box ".repeat(8).trim()));
-		const box = () => page.evaluate(() => [window.PiMobile.input().clientHeight, window.PiMobile.input().scrollHeight]);
+		const box = () => page.evaluate(() => [window.Pilark.input().clientHeight, window.Pilark.input().scrollHeight]);
 		const heights = [];
 		for (const width of [390, 844, 390, 1280, 1000]) {
 			await size(width);
 			const [height, needs] = await box();
-			await page.evaluate(() => window.PiMobile.autosize());
+			await page.evaluate(() => window.Pilark.autosize());
 			assert.deepEqual([height, needs], await box(), `the message box at ${width} px`);
 			heights.push(height);
 		}
@@ -3231,7 +3231,7 @@ const scenarios = {
 			await page.evaluate(() => (document.querySelector("#app").style.maxWidth = ""));
 			await settled(page);
 			say("write");
-			await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "working" && live.last().textContent.includes("Part 1"));
+			await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "working" && live.last().textContent.includes("Part 1"));
 			for (const [width, height] of [[390, 844], [844, 390], [390, 844], [1280, 800], [390, 800]]) {
 				await size(width, height);
 				assert.ok((await fromEnd()) <= 1, `while pi writes at ${width} px, anchoring ${anchor}: ${await fromEnd()}`);
@@ -3252,8 +3252,8 @@ const scenarios = {
 				}
 				await near(was, `${what} and back, anchoring ${anchor}`, 2);
 			}
-			assert.equal(await page.evaluate(() => window.PiMobile.S.agents.get("f-api").status), "working");
-			await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
+			assert.equal(await page.evaluate(() => window.Pilark.S.agents.get("f-api").status), "working");
+			await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
 			await settled(page);
 			assert.ok((await fromEnd()) > 500, "it doesn't follow");
 		}
@@ -3267,12 +3267,12 @@ const scenarios = {
 			streams.offline = true;
 			for (const c of streams.open) c.abort();
 			window.before = live.top("#i-u1") - live.top("#scroller");
-			return window.PiMobile.S.view;
+			return window.Pilark.S.view;
 		});
-		await page.waitForFunction(() => !window.PiMobile.S.online);
+		await page.waitForFunction(() => !window.Pilark.S.online);
 		await settled(page);
 		await page.evaluate(() => (streams.offline = false));
-		await page.waitForFunction((v) => window.PiMobile.S.online && window.PiMobile.S.view !== v && !window.PiMobile.S.view.loading, {}, view);
+		await page.waitForFunction((v) => window.Pilark.S.online && window.Pilark.S.view !== v && !window.Pilark.S.view.loading, {}, view);
 		await settled(page);
 		const moved = () => page.evaluate(() => Math.abs(live.top("#i-u1") - live.top("#scroller") - before));
 		assert.ok((await moved()) <= 1, "after a reconnect");
@@ -3282,7 +3282,7 @@ const scenarios = {
 
 		// Earlier messages load above, and at once the width changes.
 		say("long");
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-long"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-long"));
 		await open("f-long");
 		await page.evaluate(() => (live.scroller().scrollTop = 0));
 		await sleep(200);
@@ -3316,7 +3316,7 @@ const scenarios = {
 		await page.evaluateOnNewDocument(network);
 		await page.evaluateOnNewDocument(microphone);
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		await open("f-api");
 		const resize = (width, height = 800) => page.setViewport({ ...page.viewport(), width, height, deviceScaleFactor: 1 });
 		const size = async (width, height) => {
@@ -3618,7 +3618,7 @@ const scenarios = {
 		};
 		const again = async () => {
 			await page.reload();
-			await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+			await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 			await open("f-api");
 			await openIt();
 		};
@@ -3690,22 +3690,22 @@ const scenarios = {
 		await size(1280);
 		assert.deepEqual(await widths(), [400, 880], "and back");
 		for (const broken of ["{", "7", '"0.7"', "-1"]) {
-			await page.evaluate((v) => localStorage.setItem("pi-mobile-document-width", v), broken);
+			await page.evaluate((v) => localStorage.setItem("pilark-document-width", v), broken);
 			await again();
 			assert.deepEqual(await widths(), [640, 640], broken);
 		}
-		await page.evaluate(() => localStorage.setItem("pi-mobile-document-width", "0.6"));
+		await page.evaluate(() => localStorage.setItem("pilark-document-width", "0.6"));
 		const blocked = await page.evaluateOnNewDocument(() => {
 			const { getItem } = Storage.prototype;
 			Storage.prototype.getItem = function (key) {
-				if (key === "pi-mobile-document-width") throw new DOMException("blocked", "SecurityError");
+				if (key === "pilark-document-width") throw new DOMException("blocked", "SecurityError");
 				return getItem.call(this, key);
 			};
 		});
 		await again();
 		assert.deepEqual(await widths(), [640, 640], "blocked storage");
 		await page.removeScriptToEvaluateOnNewDocument(blocked.identifier);
-		await page.evaluate(() => localStorage.removeItem("pi-mobile-document-width"));
+		await page.evaluate(() => localStorage.removeItem("pilark-document-width"));
 
 		// What you read stays, with the browser's own scroll anchoring and without it: in the middle of long paragraphs.
 		say("doc more");
@@ -3854,7 +3854,7 @@ const scenarios = {
 		await page.evaluateOnNewDocument(microphone);
 		await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
 		await page.reload();
-		await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 		await open("f-api");
 		await page.evaluate(() => {
 			const last = () => [...document.querySelectorAll(".doc-body p")].at(-1).firstChild;
@@ -3964,7 +3964,7 @@ const scenarios = {
 		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "at the end while pi writes");
 		await toggle();
 		await page.waitForFunction(() => live.last().textContent.includes("Part 6"));
-		await page.waitForFunction(() => window.PiMobile.S.agents.get("f-api").status === "idle");
+		await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "idle");
 		await toggle();
 		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "at the end");
 		await page.waitForFunction(() => document.querySelector("#jumpBtn").hidden);
@@ -3976,7 +3976,7 @@ const scenarios = {
 			});
 		const back = async () => {
 			await page.evaluate(() => (streams.offline = false));
-			await page.waitForFunction(() => window.PiMobile.S.online && !window.PiMobile.S.view.loading, { timeout: 20000 });
+			await page.waitForFunction(() => window.Pilark.S.online && !window.Pilark.S.view.loading, { timeout: 20000 });
 			await settled(page);
 		};
 		await page.evaluate(() => (live.scroller().scrollTop -= 700));
@@ -3986,16 +3986,16 @@ const scenarios = {
 		await toggle();
 		await drop();
 		await says("Reconnecting…");
-		const loaded = await page.evaluateHandle(() => window.PiMobile.S.view);
+		const loaded = await page.evaluateHandle(() => window.Pilark.S.view);
 		await back();
 		await says(INFRA);
-		assert.ok(await page.evaluate((v) => v !== window.PiMobile.S.view, loaded), "loaded again");
+		assert.ok(await page.evaluate((v) => v !== window.Pilark.S.view, loaded), "loaded again");
 		await toggle();
 		near(await top(), was, "the chat after a reconnect", 2);
 
 		// The bar comes and goes: the lines you read stay where they are, also at the document's very end. First without any.
-		await page.evaluate(() => window.PiMobile.openAgent("f-infra")); // it has no messages
-		await page.waitForFunction(() => !window.PiMobile.S.view.loading && document.querySelector("#prompts .prompt"));
+		await page.evaluate(() => window.Pilark.openAgent("f-infra")); // it has no messages
+		await page.waitForFunction(() => !window.Pilark.S.view.loading && document.querySelector("#prompts .prompt"));
 		await page.evaluate(() => document.querySelector("#prompts .prompt .pact button").click());
 		await page.waitForFunction(() => !document.querySelector("#prompts .prompt"));
 		await open("f-api");
@@ -4021,7 +4021,7 @@ const scenarios = {
 			assert.deepEqual(await page.evaluate(() => [document.querySelector(".doc-waits").getAttribute("aria-live"), document.querySelector(".doc-waits button").getAttribute("aria-label")]), ["assertive", "pi asks: Allow file change? Show the question"]);
 			await stays("asked");
 			await drop();
-			await page.waitForFunction(() => !window.PiMobile.S.online);
+			await page.waitForFunction(() => !window.Pilark.S.online);
 			await settled(page);
 			assert.equal(await bar(), ASKS, "the question comes first");
 			await back();
@@ -4126,7 +4126,7 @@ const scenarios = {
 		assert.deepEqual({ ...(await now()), focus: "" }, { ...split, focus: "" }, "wide again");
 		await toggle();
 		say("renew");
-		await page.waitForFunction(() => window.PiMobile.S.view && !window.PiMobile.S.view.loading && !document.querySelector("#transcript > *"));
+		await page.waitForFunction(() => window.Pilark.S.view && !window.Pilark.S.view.loading && !document.querySelector("#transcript > *"));
 		await settled(page);
 		assert.equal((await now()).chat, 0);
 		say("work");
@@ -4137,12 +4137,12 @@ const scenarios = {
 		// Another session needs you: a tap opens it, at its end, and the documents close.
 		await toggle();
 		await page.evaluate(() => {
-			const web = window.PiMobile.S.agents.get("f-web");
-			window.PiMobile.S.agents.set("f-web", { ...web, status: "waiting" });
+			const web = window.Pilark.S.agents.get("f-web");
+			window.Pilark.S.agents.set("f-web", { ...web, status: "waiting" });
 		});
 		await says("web needs you");
 		await page.click(".doc-waits button");
-		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-web" && !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => window.Pilark.S.view?.agent === "f-web" && !window.Pilark.S.view.loading);
 		await settled(page);
 		assert.deepEqual(await now(), { chat: 1280, document: 0, focus: "sessionBtn" });
 		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
@@ -4151,7 +4151,7 @@ const scenarios = {
 	/** Dragging the divider beside a chat of 500 items: no frame may take longer than 50 ms. */
 	async dividerSpeed({ page, say }) {
 		await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 1 });
-		await page.waitForFunction(() => window.PiMobile?.S.view && !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => window.Pilark?.S.view && !window.Pilark.S.view.loading);
 		say("resume");
 		await page.waitForSelector("#olderBtn:not([hidden])");
 		for (let count = 0; await page.$("#olderBtn:not([hidden])"); ) {
@@ -4429,7 +4429,7 @@ const scenarios = {
 			const gap = touch ? 28 : 14;
 			await page.setViewport({ width, height: 560, deviceScaleFactor: 1, isMobile: touch, hasTouch: touch });
 			await page.reload(); // setViewport may do it by itself, later
-			await page.waitForFunction(() => window.PiMobile?.S.agents.has("f-api"));
+			await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
 			await open("f-api");
 			say("doc");
 			await sleep(300);
@@ -4555,14 +4555,14 @@ const scenarios = {
 		await open("f-api");
 		await near(14, "back on screen");
 		say("quit");
-		await page.waitForFunction(() => window.PiMobile.S.view.agent !== "f-api");
+		await page.waitForFunction(() => window.Pilark.S.view.agent !== "f-api");
 		assert.deepEqual([await button(), await isOpen(), await page.evaluate(() => String(getSelection()))], [null, [false, true], "each line"], "it left");
 	},
 
 	/** A computer offered by another one: the sheet says what you agree to, also when the offer ends while it is open. */
 	async offering({ page, say, box }) {
 		const offered = () => page.waitForFunction(() => live.title() === "Add hetzner-box?");
-		const machines = () => page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-machines")).map((m) => m.name));
+		const machines = () => page.evaluate(() => JSON.parse(localStorage.getItem("pilark-machines")).map((m) => m.name));
 		say("box");
 		await offered();
 		assert.deepEqual(await page.evaluate(() => [live.subtitle(), document.querySelector("#sheetBody .linkbox").textContent, document.querySelector("#sheetBody .note").textContent, document.activeElement.id, live.gone()]), [
@@ -4584,11 +4584,11 @@ const scenarios = {
 		await page.keyboard.press("Escape");
 		const accept = () =>
 			page.evaluate(() => {
-				const offer = `fx2${window.PiMobile.S.device.d}`;
+				const offer = `fx2${window.Pilark.S.device.d}`;
 				navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "accept", offer } }));
 			});
 		await accept();
-		await page.waitForFunction(() => live.toasts().includes("hetzner-box added") && window.PiMobile.S.agents.has("f-deploy"));
+		await page.waitForFunction(() => live.toasts().includes("hetzner-box added") && window.Pilark.S.agents.has("f-deploy"));
 		assert.deepEqual(await machines(), ["MacBook Pro", "hetzner-box"]);
 		assert.equal(await page.evaluate(() => document.querySelector("#sheet").hidden), true);
 	},
@@ -4599,7 +4599,7 @@ const scenarios = {
 			say(cmd);
 			await page.waitForFunction(() => live.title() === "Add hetzner-box?");
 			await page.evaluate(() => live.inSheet("Add").click());
-			await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+			await page.waitForFunction(() => window.Pilark.S.agents.has("f-deploy"));
 		};
 		const sheet = () => page.evaluate(() => [live.title(), live.subtitle(), [...document.querySelectorAll("#sheetBody .row .title")].map((t) => t.textContent), live.gone(), live.inSheet("Remove")?.disabled]);
 		await add("box");
@@ -4631,7 +4631,7 @@ const scenarios = {
 		page.on("dialog", (d) => d.accept());
 		await page.evaluate(() => live.inSheet("Remove").click());
 		await page.waitForFunction(() => live.toasts().some((t) => t === "hetzner-box removed on this phone only. To revoke its access, run /remote devices there"));
-		assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem("pi-mobile-machines")).length, window.PiMobile.S.device.host, window.PiMobile.S.agents.has("f-deploy")]), [1, "MacBook Pro", false]);
+		assert.deepEqual(await page.evaluate(() => [JSON.parse(localStorage.getItem("pilark-machines")).length, window.Pilark.S.device.host, window.Pilark.S.agents.has("f-deploy")]), [1, "MacBook Pro", false]);
 		assert.deepEqual(errors.splice(0).filter((e) => !LOST.test(e) && !e.includes("401")), []);
 	},
 
@@ -4705,7 +4705,7 @@ const scenarios = {
 		say("box");
 		await page.waitForFunction(() => live.title() === "Add hetzner-box?");
 		await page.evaluate(() => live.inSheet("Add").click());
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-deploy"));
 		const lines = () =>
 			page.evaluate(() => {
 				document.querySelector("#menuBtn").click();
@@ -4713,7 +4713,7 @@ const scenarios = {
 				document.querySelector(".sheet-close").click();
 				return said;
 			});
-		const mac = () => page.evaluate(async () => (({ pushOn, pushKey }) => ({ pushOn, same: pushKey === push.sub?.key }))(await window.PiMobile.rpc("hub")));
+		const mac = () => page.evaluate(async () => (({ pushOn, pushKey }) => ({ pushOn, same: pushKey === push.sub?.key }))(await window.Pilark.rpc("hub")));
 		assert.equal(await page.evaluate(() => (live.menu("Turn on notifications"), push.asked)), 1, "permission is asked before the tap ends");
 		await page.waitForFunction(() => live.toasts().includes("Notifications on"));
 		assert.deepEqual(await lines(), ["MacBook Pro notifies this phone.", "hetzner-box notifies this phone."]);
@@ -4723,7 +4723,7 @@ const scenarios = {
 		page.on("dialog", (d) => d.accept());
 		await page.evaluate(() => (live.menu("hetzner-box"), live.inSheet("Remove").click()));
 		await page.waitForFunction((k) => push.sub && push.sub.key !== k, {}, old);
-		await page.waitForFunction(async () => (await window.PiMobile.rpc("hub")).pushKey === push.sub.key);
+		await page.waitForFunction(async () => (await window.Pilark.rpc("hub")).pushKey === push.sub.key);
 		assert.deepEqual(await mac(), { pushOn: true, same: true });
 		assert.deepEqual(await lines(), ["MacBook Pro notifies this phone."]);
 
@@ -4735,17 +4735,17 @@ const scenarios = {
 
 	/** A used link while paired: it says so, and the pairing stays. The code is out of the address before anything runs. */
 	async pairing({ page, link, errors }) {
-		const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-machines")).map(({ lastSeen, ...m }) => m));
+		const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("pilark-machines")).map(({ lastSeen, ...m }) => m));
 		const before = await stored();
 		await page.evaluateOnNewDocument(() => {
 			const put = history.replaceState.bind(history);
 			window.addresses = [];
-			history.replaceState = (...a) => (put(...a), window.addresses.push([location.href, !!window.PiMobile]));
+			history.replaceState = (...a) => (put(...a), window.addresses.push([location.href, !!window.Pilark]));
 		});
 		await page.goto("about:blank");
 		await page.goto(link.replace("/#", "/?agent=f-web#"));
 		await page.waitForFunction(() => window.live.toasts().some((t) => /^Pairing failed: .*already used/.test(t)));
-		await page.waitForFunction(() => window.PiMobile.S.view?.agent === "f-web" && !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => window.Pilark.S.view?.agent === "f-web" && !window.Pilark.S.view.loading);
 		assert.deepEqual(await stored(), before);
 		const at = await page.evaluate(() => window.addresses.find(([href]) => !href.includes("p=")));
 		assert.deepEqual(at, [new URL("/", link).href, false], "before anything connects");
@@ -4872,8 +4872,8 @@ const scenarios = {
 		await open("f-web");
 		await open("f-api");
 		say("renew"); // pi starts a new session under it
-		await page.waitForFunction(() => window.PiMobile.S.leaving.has("f-api"));
-		await page.waitForFunction(() => !window.PiMobile.S.leaving.size && !window.PiMobile.S.view.loading);
+		await page.waitForFunction(() => window.Pilark.S.leaving.has("f-api"));
+		await page.waitForFunction(() => !window.Pilark.S.leaving.size && !window.Pilark.S.view.loading);
 		assert.deepEqual(await now(), { strip: "rec", mic: true, on: 1, text: "" });
 		await click("#dictBar .rec-done");
 		await until("done");
@@ -5067,7 +5067,7 @@ const scenarios = {
 		const until = (f, ...a) => page.waitForFunction(f, {}, ...a);
 		say("call on");
 		say("done");
-		await until(() => window.PiMobile.S.agents.get("f-api").status === "idle");
+		await until(() => window.Pilark.S.agents.get("f-api").status === "idle");
 		await start();
 		assert.deepEqual(
 			await page.evaluate(() => mic.log),
@@ -5198,7 +5198,7 @@ const scenarios = {
 		const until = (f, ...a) => page.waitForFunction(f, {}, ...a);
 		const said = (words) => until((w) => phone.spoken.some((s) => s.includes(w)), words);
 		say("done");
-		await until(() => window.PiMobile.S.agents.get("f-api").status === "idle");
+		await until(() => window.Pilark.S.agents.get("f-api").status === "idle");
 		await start();
 		assert.deepEqual(await has(), { ...EVERYTHING, calls: 0 });
 		assert.equal(await page.evaluate(() => phone.text("vNote")), "Using basic voice. Details in voice settings.");
@@ -5296,7 +5296,7 @@ const scenarios = {
 		say("hear check the totals and");
 		await talk(700);
 		await until(() => phone.text("vHeard") === "check the totals and");
-		await page.evaluate(() => window.PiMobile.openAgent("f-web"));
+		await page.evaluate(() => window.Pilark.openAgent("f-web"));
 		await said("The session changed, so I didn't pass that on.");
 		assert.doesNotMatch(heard(), /^send \S+ check the totals/m);
 
@@ -5361,7 +5361,7 @@ const scenarios = {
 		say("box");
 		await page.waitForFunction(() => live.title() === "Add hetzner-box?");
 		await page.evaluate(() => live.inSheet("Add").click());
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-deploy"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-deploy"));
 		await open("f-deploy");
 		await start();
 		const told = () => page.evaluate(() => ["went offline; ", "is reachable again"].map((w) => phone.told(`The computer "hetzner-box" ${w}`)));
@@ -5384,7 +5384,7 @@ const scenarios = {
 			await sleep(700);
 			assert.deepEqual(await has(), NOTHING, why);
 		};
-		const uses = () => page.evaluate(() => localStorage.getItem("pi-mobile-voice-uses"));
+		const uses = () => page.evaluate(() => localStorage.getItem("pilark-voice-uses"));
 		say("call slow");
 		// The phone still asks about the microphone.
 		await page.evaluate(() => (mic.asking = true));
@@ -5433,7 +5433,7 @@ const scenarios = {
 		await sleep(300);
 		assert.deepEqual(await has(), EVERYTHING);
 		// Another session on screen: what this one asked goes with it.
-		await page.evaluate(() => window.PiMobile.openAgent("f-web"));
+		await page.evaluate(() => window.Pilark.openAgent("f-web"));
 		await page.waitForFunction(() => phone.text("vSessionName") === "web" && !phone.card() && phone.state() !== "asking");
 
 		// A dictation that still asks for the microphone gives way.
@@ -5457,8 +5457,8 @@ const scenarios = {
 			const { fetch } = window;
 			window.fetch = async (...a) => (String(a[0]).includes("/api") || String(a[0]).includes("/v1") ? new Response("{}", { status: 401 }) : fetch(...a));
 		});
-		await page.evaluate(() => window.PiMobile.rpc("hub").catch(() => {}));
-		await page.waitForFunction(() => !window.PiMobile.S.device);
+		await page.evaluate(() => window.Pilark.rpc("hub").catch(() => {}));
+		await page.waitForFunction(() => !window.Pilark.S.device);
 		await gone("unpaired");
 	},
 
@@ -5494,8 +5494,8 @@ const scenarios = {
 		await page.waitForFunction(() => document.querySelector("#sheet .seg button[aria-pressed=true]:last-child")?.textContent === "Push to talk");
 		await page.evaluate(() => [...document.querySelectorAll("#sheet .seg button")].find((b) => b.textContent === "Open mic").click());
 		// Another session, then one whose pi quits: the sheet stays, and works.
-		await page.evaluate(() => window.PiMobile.openAgent("f-web"));
-		await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+		await page.evaluate(() => window.Pilark.openAgent("f-web"));
+		await page.evaluate(() => window.Pilark.openAgent("f-api"));
 		say("quit");
 		await page.waitForFunction(() => phone.text("vSessionName") !== "api");
 		await row("Coral");

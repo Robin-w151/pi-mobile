@@ -11,7 +11,7 @@ import { store } from "../shared/storage.ts";
 import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
 import { getTranscriptStore } from "../transcript/transcript.svelte.ts";
 
-const OFFERED_KEY = "pi-mobile-onboarded";
+const OFFERED_KEY = "pilark-onboarded";
 
 export interface Push {
 	/** The key every computer must sign with. */

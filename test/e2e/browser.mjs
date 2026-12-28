@@ -40,7 +40,7 @@ if (mode === "dictate") {
 } else {
 	await page.evaluate((m) => {
 		window.PiVoiceDebug = [];
-		localStorage.setItem("pi-mobile-voice-attention", m);
+		localStorage.setItem("pilark-voice-attention", m);
 	}, attention);
 	await page.click("#voiceBtn");
 	const last = {};
@@ -54,5 +54,5 @@ if (mode === "dictate") {
 	for (const c of calls) console.log("tool:", c);
 	await page.click("#vEnd");
 }
-await page.screenshot({ path: `/tmp/pi-mobile-e2e-${mode}.png` });
+await page.screenshot({ path: `/tmp/pilark-e2e-${mode}.png` });
 await browser.close();

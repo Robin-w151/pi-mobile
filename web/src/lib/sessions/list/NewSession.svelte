@@ -38,7 +38,7 @@
 	/** What it starts with, when you chose a default. */
 	const model = $derived.by(() => {
 		if (!models.defaultModel) return "";
-		return takesModel(connection, machine) ? `Starts with your default, ${models.defaultModel.name}, if ${where()} can use it.` : `Starts with the default from pi's settings: update pi-mobile on ${where()} to use yours.`;
+		return takesModel(connection, machine) ? `Starts with your default, ${models.defaultModel.name}, if ${where()} can use it.` : `Starts with the default from pi's settings: update Pilark on ${where()} to use yours.`;
 	});
 	/** The computers to choose from; this one also when it can't start a session any more. */
 	const computers = $derived(
@@ -65,7 +65,7 @@
 			if (!wanted || started?.model) toasts.show("Starting pi…");
 			else if (started?.model === false) toasts.show(`Starting pi with its own default: it can't use ${wanted.name} there`);
 			// A pi older than its computer's hub doesn't know of the model, and doesn't answer.
-			else toasts.show("Starting pi with its own default: update pi-mobile there and restart pi to use yours");
+			else toasts.show("Starting pi with its own default: update Pilark there and restart pi to use yours");
 		} catch (e: any) {
 			if (sessions.spawning === spawnId) sessions.setSpawning(null);
 			toasts.show(e.message, ToastLevel.Error);

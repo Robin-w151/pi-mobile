@@ -1,7 +1,7 @@
 {
-  "name": "pi mobile",
-  "short_name": "pi mobile",
-  "description": "Control your pi coding-agent sessions from your phone",
+  "name": "Pilark",
+  "short_name": "Pilark",
+  "description": "Your pi sessions, wherever you are",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

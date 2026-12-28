@@ -4,8 +4,7 @@
 
 import type { HubEvent } from "../../../../src/protocol.ts";
 
-const MACHINES_KEY = "pi-mobile-machines";
-const DEVICE_KEY = "pi-mobile-device"; // the single pairing before several machines; kept for the primary
+const MACHINES_KEY = "pilark-machines";
 const STALL_MS = 40_000; // the hub pings every 15 s; mobile browsers freeze sockets silently
 
 export class Unauthorized extends Error {}
@@ -107,18 +106,10 @@ export function createFleet(deps: FleetDeps) {
 
 	function load(): Machine[] {
 		const list = deps.storage.get(MACHINES_KEY);
-		if (Array.isArray(list)) return list;
-		// One pairing from before several machines: it becomes the primary machine.
-		const old = deps.storage.get(DEVICE_KEY);
-		if (!old?.d) return [];
-		const migrated: Machine[] = [{ id: localId(), machine: "", name: old.host || "", primary: true, d: old.d, k: old.k, added: 0, lastSeen: 0 }];
-		deps.storage.set(MACHINES_KEY, migrated);
-		return migrated;
+		return Array.isArray(list) ? list : [];
 	}
 	function save() {
 		deps.storage.set(MACHINES_KEY, machines);
-		const p = machines.find((m) => m.primary);
-		deps.storage.set(DEVICE_KEY, p ? { d: p.d, k: p.k, role: "control", host: p.name } : null);
 	}
 	const byId = (id: string | undefined) => machines.find((m) => m.id === id);
 	const originOf = (m: Machine) => (m.primary ? deps.origin : m.origin);
@@ -360,7 +351,7 @@ export function createFleet(deps: FleetDeps) {
 		deps.onChange?.();
 		return gone;
 	}
-	/** The hub said who it is (name changes; a migrated pairing learns its computer's id). */
+	/** The hub said who it is (name changes; a pairing without its computer's id learns it). */
 	function identify(id: string, machine: { id: string; name: string } | undefined): void {
 		const m = byId(id);
 		if (!m || !machine?.id) return;

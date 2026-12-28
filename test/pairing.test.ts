@@ -98,7 +98,7 @@ test("a pairing that fails says why and leaves everything that is paired as it w
 	const usedBox = box.link(BOX);
 	await byLink(usedBox);
 	const before = stored();
-	assert.match(before, /pi-mobile-device.*pi-mobile-machines|pi-mobile-machines.*pi-mobile-device/);
+	assert.match(before, /^\[\["pilark-machines",/);
 
 	const cases: [() => Promise<string>, RegExp][] = [
 		[() => byAddress(used), /expired or already used/],

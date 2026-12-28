@@ -43,7 +43,7 @@ test("what a document's sheet says", () => {
 test("errors: in words, whether to try again, and whether the document is gone", () => {
 	assert.equal(documentError("can't read plan.md (EACCES)"), "Can't read plan.md (EACCES).");
 	assert.equal(documentError(NOT_SHARED), NOT_SHARED);
-	assert.equal(documentError("unknown request document"), "Update pi-mobile in that pi to read its files on the phone.");
+	assert.equal(documentError("unknown request document"), "Update Pilark in that pi to read its files on the phone.");
 	// A file's name stays as it is.
 	assert.equal(documentError("data is not a text file"), "data is not a text file.");
 	assert.equal(documentError("run.log was deleted, and pi only edited it, so there is no copy in the session"), "run.log was deleted, and pi only edited it, so there is no copy in the session.");

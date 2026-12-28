@@ -3,15 +3,15 @@
 
 export const Pref = {
 	/** `Attention` in mode/engine/types.ts. */
-	Attention: "pi-mobile-voice-attention",
+	Attention: "pilark-voice-attention",
 	/** `Turns` there. */
-	Turns: "pi-mobile-voice-turns",
+	Turns: "pilark-voice-turns",
 	/** The id of the picked voice. */
-	Persona: "pi-mobile-voice-persona",
+	Persona: "pilark-voice-persona",
 	/** You have heard how voice mode works. */
-	Intro: "pi-mobile-voice-intro",
+	Intro: "pilark-voice-intro",
 	/** How often you used it: the example commands fade out. */
-	Uses: "pi-mobile-voice-uses",
+	Uses: "pilark-voice-uses",
 } as const;
 export type Pref = (typeof Pref)[keyof typeof Pref];
 

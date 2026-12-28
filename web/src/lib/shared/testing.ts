@@ -45,7 +45,7 @@ function hooks({ connection, sessions, transcript, composer }: Stores) {
 
 declare global {
 	interface Window {
-		PiMobile?: ReturnType<typeof hooks>;
+		Pilark?: ReturnType<typeof hooks>;
 		/** The draft store. Tests replace `open` (cite with a draft open) and call `keepAsText`. */
 		PiDraft?: Stores["draft"];
 		/** The voice mode store: `preview`, `active`, and `onEvent`, which tests replace. */
@@ -55,7 +55,7 @@ declare global {
 
 /** After `start()`: the pairing code has left the address, and no connection has started yet. */
 export function giveToTests(stores: Stores): void {
-	window.PiMobile = hooks(stores);
+	window.Pilark = hooks(stores);
 	window.PiDraft = stores.draft;
 	window.PiVoice = stores.voiceMode;
 }

@@ -51,7 +51,7 @@ test("pairing, encrypted rpc, routing to the linked pi, and streaming with repla
 	try {
 		const index = await fetch(`http://127.0.0.1:${hub.port}/`);
 		assert.equal(index.status, 200);
-		assert.match(await index.text(), /pi mobile/);
+		assert.match(await index.text(), /Pilark/);
 		assert.equal((await fetch(`http://127.0.0.1:${hub.port}/../package.json`)).status, 404);
 
 		const pairing = hub.createPairing();

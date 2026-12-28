@@ -23,7 +23,7 @@ export async function openVoices({ sheets, toasts, voices }: Stores): Promise<vo
 	try {
 		await voices.load();
 	} catch (e: any) {
-		if (!voices.list) return toasts.show(/unknown request/.test(e.message) ? "Update pi-mobile on the computer to choose a voice." : e.message, ToastLevel.Error);
+		if (!voices.list) return toasts.show(/unknown request/.test(e.message) ? "Update Pilark on the computer to choose a voice." : e.message, ToastLevel.Error);
 	}
 	if (sheets.current !== from) return; // you went on meanwhile
 	sheets.open(VoicePicker, {}, { title: "Voice", subtitle: "How pi sounds in voice mode" });

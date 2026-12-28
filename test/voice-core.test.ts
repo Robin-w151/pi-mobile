@@ -197,7 +197,7 @@ test("draft chunks: a piece that failed is sent before anything newer, and finis
 	h.dispose();
 });
 
-test("draft chunks: an older pi-mobile without drafts, or one that keeps failing before the draft shows: plain dictation", async () => {
+test("draft chunks: an older Pilark without drafts, or one that keeps failing before the draft shows: plain dictation", async () => {
 	// An older computer: no draft requests at all.
 	let offs = 0;
 	const old = new V.DraftUplink({
