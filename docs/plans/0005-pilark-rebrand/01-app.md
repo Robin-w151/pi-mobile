@@ -1,36 +1,36 @@
-# 01: Pigeon in the app
+# 01: Pilark in the app
 
-**Epic:** [0005 pi-mobile becomes Pigeon](README.md)
+**Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Claude
 **Status:** Todo
 **Depends on:** –
 **Size:** M — simple changes, but the storage keys and the test hook are used in all browser tests
 
 ## User story
-As a user, I want the app to call itself Pigeon, so that what I open and what I installed have the same name.
+As a user, I want the app to call itself Pilark, so that what I open and what I installed have the same name.
 
 ## Description
 **What you read**
 
 | Where | New |
 |---|---|
-| Manifest: name, short name; page title; Home Screen title on iPhone | Pigeon |
+| Manifest: name, short name; page title; Home Screen title on iPhone | Pilark |
 | Manifest: description | Your pi sessions, wherever you are |
-| Header and tab without a session, menu title | Pigeon |
-| Hints such as "Update pi-mobile in that pi to redo from the phone" | the same with Pigeon |
-| "Keep pi mobile on screen; …" | Keep Pigeon on screen; … |
+| Header and tab without a session, menu title | Pilark |
+| Hints such as "Update pi-mobile in that pi to redo from the phone" | the same with Pilark |
+| "Keep pi mobile on screen; …" | Keep Pilark on screen; … |
 
 **Inside**
-- Storage keys start with `pigeon-`.
-- `window.PiMobile` becomes `window.Pigeon`.
-- The fixed version name in `web/vite.config.js` becomes `pigeon`.
+- Storage keys start with `pilark-`.
+- `window.PiMobile` becomes `window.Pilark`.
+- The fixed version name in `web/vite.config.js` becomes `pilark`.
 - The single pairing from before several computers (`DEVICE_KEY` in `web/src/lib/connection/fleet.ts`) goes away: nothing can be stored under its new name that would need it.
 
 The icon and its files stay.
 
 ## Acceptance criteria
-- [ ] Given the app without a session, then header, tab and menu say Pigeon.
-- [ ] Given a phone, when it pairs and reloads, then its computers and settings are still there, under `pigeon-` keys only.
+- [ ] Given the app without a session, then header, tab and menu say Pilark.
+- [ ] Given a phone, when it pairs and reloads, then its computers and settings are still there, under `pilark-` keys only.
 - [ ] Given a phone that still has pi-mobile's storage, when it opens this build, then it shows "Connect to pi" without an error, and pairing works.
 - [ ] Given `git grep -niE "pi.?mobile" -- web/src web/static web/vite.config.js`, then nothing is found.
 - [ ] Given 320 px, then no text is cut off.
