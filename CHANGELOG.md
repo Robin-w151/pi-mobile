@@ -1,5 +1,19 @@
 # @robin-w151/pi-mobile
 
+## 0.11.0
+
+### Minor Changes
+
+- b838ec1: Code blocks in the Markdown documents you open are coloured when they name their language after the fence, such as `python`, `ts` or `sh`. The document shows at once and the colours follow, without moving what you read or dropping what you selected. Blocks without a language stay plain, and so do those after the first 150,000 characters of code in a document. Messages in the chat look as before.
+- b838ec1: Source code you open is coloured, in light and dark, for 29 languages such as TypeScript, Python, Go, Rust, HTML, CSS, YAML and SQL. The text shows at once and the colours follow, without moving what you read or dropping what you selected. Files of more than 150,000 characters, very dense ones such as minified code, and those with an unknown ending stay plain.
+- b838ec1: You can open every text file pi wrote or edited, not only Markdown: source code, configuration, logs and plain text have **Open** on their row and are in **Files**. Source code scrolls sideways instead of wrapping, and you can cite, copy and download it like a Markdown document. Of a file over 500 KB you get the first 500 KB, also when it is one long line. Images, archives and other binary files are left out. Update pi-mobile on all your computers and restart pi there: an older pi lists only its Markdown files, and an older app shows source code as if it were Markdown.
+- b838ec1: **Files** can be sorted by latest change, name or type (Markdown, code, text), and searched by name and folder once a session has five files. The phone remembers the sort. A plan no longer drops out of the list when pi changes many source files after it: it holds the newest 200 Markdown files and the newest 200 others. For that, update pi-mobile on the computer pi runs on and restart pi.
+
+### Patch Changes
+
+- b838ec1: **Documents** in the menu is now called **Files**, and the app says "file" instead of "document" everywhere, as source code and logs open there too. Computers with an older version still work, and the line between chat and file stays where you put it.
+- b838ec1: Long documents scroll smoothly: a source file of 500 KB, or a Markdown document with thousands of paragraphs, no longer stutters while you scroll. You stay at the same line as before when you change tabs, move the divider or turn your phone.
+
 ## 0.10.0
 
 ### Minor Changes
