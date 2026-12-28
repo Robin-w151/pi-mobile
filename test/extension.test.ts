@@ -416,7 +416,7 @@ test("rename and close from the phone's session list", async () => {
 	assert.deepEqual(h.sent.at(-1), { content: "/close:2", options: { expandPromptTemplates: true } });
 	h.list([{ name: "close", description: "Someone else's close", source: "extension" }]);
 	const before = h.sent.length;
-	await assert.rejects(call("close"), /no \/close from pi-mobile/);
+	await assert.rejects(call("close"), /no \/close from Pilark/);
 	assert.equal(h.sent.length, before, "nothing reaches the model");
 	h.list([]);
 
@@ -563,7 +563,7 @@ test("redo from one of your messages, as it was or edited", async () => {
 	]);
 	assert.deepEqual(w, { ok: true });
 	const [words, image] = h.sent.at(-1).content;
-	assert.match(words.text, /^see these\n\n\[attached file: .*pi-mobile[\\/]inbox[\\/]\d+-[\w-]{4}-log\.txt\]$/);
+	assert.match(words.text, /^see these\n\n\[attached file: .*pilark[\\/]inbox[\\/]\d+-[\w-]{4}-log\.txt\]$/);
 	assert.equal(readFileSync(words.text.match(/\[attached file: (.*)\]/)![1], "utf8"), "boom");
 	assert.deepEqual(image, { type: "image", data: png, mimeType: "image/png" });
 	await assert.rejects(call("redo", { id: "e1", text: "x", keepImages: ["a"] }), /list of positions/);

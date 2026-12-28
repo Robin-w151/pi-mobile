@@ -34,7 +34,7 @@ export interface Config {
 	tailscale?: boolean;
 	/** HTTPS addresses of your other machines that aren't on Tailscale (`*.ts.net` is always allowed). */
 	machineOrigins?: string[];
-	/** Tools the phone's Web search switch also turns off, for those pi-mobile doesn't recognise (src/websearch.ts). */
+	/** Tools the phone's Web search switch also turns off, for those Pilark doesn't recognise (src/websearch.ts). */
 	webSearchTools?: string[];
 }
 
@@ -51,7 +51,7 @@ export const DEFAULT_CONFIG: Config = { port: 7878, enabled: false };
 
 export function stateDir(): string {
 	const base = process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
-	const dir = join(base, "pi-mobile");
+	const dir = join(base, "pilark");
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	return dir;
 }
@@ -174,7 +174,7 @@ export interface MachineIdentity {
 	id: string;
 	name: string;
 }
-/** This machine's stable id (created once) and name (`machine.json`; bin/pi-mobile.mjs writes the same file). */
+/** This machine's stable id (created once) and name (`machine.json`; bin/pilark.mjs writes the same file). */
 export function machineIdentity(dir = stateDir()): MachineIdentity {
 	const path = join(dir, "machine.json");
 	const m = readJson<{ id?: string; name?: string }>(path, {});
@@ -186,7 +186,7 @@ export function machineIdentity(dir = stateDir()): MachineIdentity {
 }
 
 /**
- * "Add this machine" or "remove that one", waiting for one phone. `pi-mobile add`/`remove` write them
+ * "Add this machine" or "remove that one", waiting for one phone. `pilark add`/`remove` write them
  * (one file each, so nothing races), the hub delivers them and deletes them once the phone has acted.
  */
 export interface Offer {

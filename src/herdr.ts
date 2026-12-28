@@ -1,5 +1,5 @@
 // Optional herdr integration. Everything here is a no-op unless pi runs inside herdr
-// (HERDR_ENV=1 with a socket), so pi-mobile never depends on herdr.
+// (HERDR_ENV=1 with a socket), so Pilark never depends on herdr.
 
 import { spawn } from "node:child_process";
 import { statSync } from "node:fs";
@@ -17,7 +17,7 @@ export function inHerdr(env = process.env): boolean {
 export function herdrCall<T = any>(method: string, params: unknown, timeoutMs = 15_000, socket = process.env.HERDR_SOCKET_PATH): Promise<T> {
 	return new Promise((resolvePromise, reject) => {
 		if (!socket) return reject(new Error("not running inside herdr"));
-		const id = `pi-mobile:${randomId(6)}`;
+		const id = `pilark:${randomId(6)}`;
 		const s = createConnection(process.platform === "win32" ? `\\\\.\\pipe\\${socket}` : socket);
 		let buf = "";
 		const timer = setTimeout(() => {
@@ -63,7 +63,7 @@ export function registerHerdrBlocked(pi: ExtensionAPI): void {
 	});
 }
 
-/** Extension arguments a new pi needs to load pi-mobile when this one was loaded with `-e`. */
+/** Extension arguments a new pi needs to load Pilark when this one was loaded with `-e`. */
 export function extensionArgs(argv = process.argv): string[] {
 	const pkg = fileURLToPath(new URL("..", import.meta.url));
 	for (let i = 0; i < argv.length - 1; i++) {
@@ -102,7 +102,7 @@ export interface SpawnRequest {
 	prompt?: string;
 	/** The model to start with; without one, pi takes the default of its settings. */
 	model?: ModelRef;
-	/** Echoed back by the new session (PI_MOBILE_SPAWN) so the phone can open it. */
+	/** Echoed back by the new session (PILARK_SPAWN) so the phone can open it. */
 	spawnId: string;
 }
 
@@ -119,7 +119,7 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 	} catch {}
 	if (!isDir) throw new Error(`${cwd} is not a folder on this machine`);
 
-	const env = { PI_MOBILE_SPAWN: req.spawnId };
+	const env = { PILARK_SPAWN: req.spawnId };
 	const label = basename(cwd) || cwd;
 	const panes = (await call<{ panes: { cwd?: string | null; workspace_id: string }[] }>("pane.list", {})).panes ?? [];
 	const home = panes.find((p) => p.cwd === cwd)?.workspace_id;

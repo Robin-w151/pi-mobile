@@ -37,7 +37,7 @@ import { gatherVocabulary, recognizerHints, type Vocabulary } from "./vocab.ts";
 
 const WIDGET = "pi-speech-dictation";
 const STATUS = "pi-speech-dictation";
-// pi-mobile registers dictation itself and also bundles pi-speech: whichever loads first owns it.
+// Pilark registers dictation itself and also bundles pi-speech: whichever loads first owns it.
 const CLAIM = Symbol.for("pi-speech.dictation");
 const BARS = " ▁▂▃▄▅▆▇█";
 
@@ -215,7 +215,7 @@ export function registerDictation(pi: ExtensionAPI, complete?: Complete, ioOverr
 				}
 				const mic = await inputDeviceName();
 				return c.ui.notify(
-					`Voice input: recogniser ${stt}${cfg?.locale ? ` (${cfg.locale})` : ""} · model ${cfg?.model ?? `session model${c.model ? ` (${c.model.provider}/${c.model.id})` : ""}`} · after dictation: ${cfg?.afterDictation ?? "review"} · mic ${mic ? `${mic}${process.env.PI_SPEECH_MIC || process.env.PI_MOBILE_MIC ? "" : " (system default)"}` : "system default"}`,
+					`Voice input: recogniser ${stt}${cfg?.locale ? ` (${cfg.locale})` : ""} · model ${cfg?.model ?? `session model${c.model ? ` (${c.model.provider}/${c.model.id})` : ""}`} · after dictation: ${cfg?.afterDictation ?? "review"} · mic ${mic ? `${mic}${process.env.PI_SPEECH_MIC ? "" : " (system default)"}` : "system default"}`,
 					"info",
 				);
 			}

@@ -94,7 +94,7 @@ while (Date.now() - t0 < Number(secs) * 1000) {
 	}
 	await sleep(250);
 }
-await page.screenshot({ path: "/tmp/pi-mobile-e2e-draft-forming.png" });
+await page.screenshot({ path: "/tmp/pilark-e2e-draft-forming.png" });
 await page.tap("#dictBar .rec-done");
 const stop = Date.now();
 console.log(at(), "finished (✓)");
@@ -107,7 +107,7 @@ await page
 const done = await sheet(page);
 console.log(`${at()} ready ${((Date.now() - stop) / 1000).toFixed(1)} s after ✓ · note: ${done.note}`);
 console.log(done.blocks.join("\n"));
-await page.screenshot({ path: "/tmp/pi-mobile-e2e-draft-ready.png" });
+await page.screenshot({ path: "/tmp/pilark-e2e-draft-ready.png" });
 
 if (change) {
 	const ms = await micFrom(page, change);
@@ -122,7 +122,7 @@ if (change) {
 	const changed = await sheet(page);
 	console.log(`${at()} changed ${((Date.now() - asked) / 1000).toFixed(1)} s after ✓ · note: ${changed.note || "—"}`);
 	console.log(changed.blocks.join("\n"));
-	await page.screenshot({ path: "/tmp/pi-mobile-e2e-draft-changed.png" });
+	await page.screenshot({ path: "/tmp/pilark-e2e-draft-changed.png" });
 }
 
 const markdown = await page.evaluate(() => {

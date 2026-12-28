@@ -1,5 +1,5 @@
 // Tailscale Serve: the HTTPS address phones use. Plain JavaScript with no dependencies, shared by
-// the hub inside pi (src/expose.ts) and `pi-mobile enrol` on a fresh box, so both find the same
+// the hub inside pi (src/expose.ts) and `pilark enrol` on a fresh box, so both find the same
 // address. Types: tailscale.d.mts.
 
 import { spawn } from "node:child_process";

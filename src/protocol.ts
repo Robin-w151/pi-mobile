@@ -19,7 +19,7 @@ export interface AgentInfo {
 	cwd: string;
 	model?: { provider: string; id: string; name?: string; reasoning?: boolean };
 	thinking?: string;
-	/** Whether pi may search the web in this session; absent when it has no tool for it, or its pi-mobile can't switch it. */
+	/** Whether pi may search the web in this session; absent when it has no tool for it, or its Pilark can't switch it. */
 	webSearch?: boolean;
 	status: Status;
 	context?: { tokens: number | null; window: number; percent: number | null };
@@ -121,7 +121,7 @@ export const ATTACHED_FILE_MAX = 10 * 1024 * 1024;
 export const ATTACHED_TOTAL_MAX = 20 * 1024 * 1024;
 
 // Only paths in the bridge's inbox, so a message that merely looks like one stays text.
-const ATTACHED_LINE = /^\[attached file: (.*[\\/]pi-mobile[\\/]inbox[\\/][^\\/]+)\]$/;
+const ATTACHED_LINE = /^\[attached file: (.*[\\/]pilark[\\/]inbox[\\/][^\\/]+)\]$/;
 /** The inbox name's prefix: `<ms>-<4-char id>-`. */
 const INBOX_PREFIX = /^\d+-[A-Za-z0-9_-]{4}-/;
 

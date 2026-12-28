@@ -7,7 +7,7 @@
 import type { ExtensionAPI, ExtensionContext, ToolInfo } from "@earendil-works/pi-coding-agent";
 
 /** The session entry that keeps the choice; the last one counts. */
-export const WEB_SEARCH_ENTRY = "pi-mobile.web-search";
+export const WEB_SEARCH_ENTRY = "pilark.web-search";
 export const WEB_SEARCH_OFF = "Web search is turned off for this session. Don't look for another way to search the web; continue without it, or say what you would have looked up.";
 
 const NAMED = /\bweb ?search|\bsearch (the )?(web|internet|online)\b|\b(internet|online|google) search\b/;

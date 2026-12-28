@@ -18,7 +18,7 @@ import { chooseVoice, personaList } from "./personas.ts";
 import { synthesize, ttsTarget } from "./tts.ts";
 import { gatherVocabulary, recognizerHints, sayName } from "./vocab.ts";
 
-/** One recording to transcribe: the same limit as a draft's last piece (pi-mobile's hub sizes its requests for it). */
+/** One recording to transcribe: the same limit as a draft's last piece (Pilark's hub sizes its requests for it). */
 const MAX_AUDIO = MAX_RECORDING;
 
 export interface VoiceHostDeps {

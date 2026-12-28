@@ -59,7 +59,7 @@ test("a new session opens a tab in the workspace already in that folder, else a 
 	};
 	const r = await spawnPi({ cwd: project, prompt: "fix the tests", spawnId: "s1" }, fake);
 	assert.equal(r.paneId, "w9:p1");
-	assert.deepEqual(calls[1], ["tab.create", { workspace_id: "w3", cwd: project, env: { PI_MOBILE_SPAWN: "s1" }, label: project.split("/").pop(), focus: false }]);
+	assert.deepEqual(calls[1], ["tab.create", { workspace_id: "w3", cwd: project, env: { PILARK_SPAWN: "s1" }, label: project.split("/").pop(), focus: false }]);
 	const start = calls[2][1];
 	assert.equal(calls[2][0], "agent.start");
 	assert.equal(start.kind, "pi");

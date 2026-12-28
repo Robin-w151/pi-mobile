@@ -11,7 +11,7 @@ import { pcmToWav } from "../src/stt.ts";
 import { extractNames, matchNames, recentNames, recognizerHints, sayName, spokenWords, type Vocabulary } from "../src/vocab.ts";
 
 const vocab: Vocabulary = {
-	project: "pi-mobile",
+	project: "pilark",
 	branch: "feat/voice-mode",
 	files: ["src/auth.ts", "src/users/getUserById.ts", "src/hub.ts", "web/app.js", "README.md"],
 	recent: ["validateToken", "src/bridge.ts"],
@@ -58,7 +58,7 @@ test("names and recogniser hints come from the session and repo", () => {
 	const branch = [msg("user", "fix parseConfig"), msg("assistant", [{ type: "text", text: "Changed `loadConfig` in store.ts" }])];
 	assert.deepEqual(recentNames(branch), ["loadConfig", "store.ts", "parseConfig"]);
 	const hints = recognizerHints(vocab);
-	assert.ok(hints.includes("pi-mobile") && hints.includes("voice") && hints.includes("auth.ts") && hints.includes("validateToken"));
+	assert.ok(hints.includes("pilark") && hints.includes("voice") && hints.includes("auth.ts") && hints.includes("validateToken"));
 });
 
 test("distillation prompt grounds the dictation in the workspace and context", () => {
@@ -294,7 +294,7 @@ test("voice model: a thinking model gets room to think; thinking without an answ
 });
 
 test("realtime session: voice layer instructions, tools, semantic turn detection", () => {
-	const s: any = realtimeSession({ mode: "eyes-busy", project: "pi-mobile", hints: ["getUserById"], language: "fi-FI" });
+	const s: any = realtimeSession({ mode: "eyes-busy", project: "pilark", hints: ["getUserById"], language: "fi-FI" });
 	assert.equal(s.type, "realtime");
 	assert.equal(s.audio.input.turn_detection.type, "semantic_vad");
 	// The phone decides barge-in and asks for replies itself (soft interruption, backchannels, echo).
@@ -307,7 +307,7 @@ test("realtime session: voice layer instructions, tools, semantic turn detection
 		VOICE_TOOLS.map((t) => t.name),
 		["ask_pi", "answer_question", "stop_pi", "pi_status", "pi_details", "switch_session", "remain_silent"],
 	);
-	const i = voiceInstructions("eyes-busy", "pi-mobile");
+	const i = voiceInstructions("eyes-busy", "pilark");
 	assert.match(i, /\[PI\]/);
 	assert.match(i, /Never read code/);
 	assert.match(i, /only answer yes when they confirm the action by name/);
@@ -348,7 +348,7 @@ test("realtime call: ChatGPT sign-in posts JSON to the Codex endpoint, an API ke
 
 function host(over: Partial<ConstructorParameters<typeof VoiceHost>[0]> = {}) {
 	const branch = runBranch;
-	const ctx: any = { cwd: "/tmp/not-a-repo-pi-mobile", sessionManager: { getBranch: () => branch }, modelRegistry: {} };
+	const ctx: any = { cwd: "/tmp/not-a-repo-pilark", sessionManager: { getBranch: () => branch }, modelRegistry: {} };
 	return new VoiceHost({
 		ctx: () => ctx,
 		config: () => ({}),

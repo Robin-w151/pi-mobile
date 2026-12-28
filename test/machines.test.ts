@@ -1,4 +1,4 @@
-// Several machines: `pi-mobile add` enrols a machine over ssh, the files it writes are the ones the
+// Several machines: `pilark add` enrols a machine over ssh, the files it writes are the ones the
 // hub reads, and the phone gets the offer on its stream. Also CORS, CSP and the shared push key.
 
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { generateVapid } from "../src/webpush.ts";
 import { freePort, Phone } from "./phone.ts";
 
 // A plain-JS command (no TypeScript loader on a fresh box), imported as data for its functions.
-const BIN = fileURLToPath(new URL("../bin/pi-mobile.mjs", import.meta.url));
+const BIN = fileURLToPath(new URL("../bin/pilark.mjs", import.meta.url));
 const cli: any = await import(BIN);
 
 const dirs: string[] = [];
@@ -159,20 +159,20 @@ test("over ssh, keys travel on stdin and stdout only", async () => {
 	const ssh = join(tmp(), "ssh");
 	writeFileSync(ssh, `#!/bin/sh\necho "$@" > "${argvFile}"\nPI_CODING_AGENT_DIR="${box}" exec "${process.execPath}" "${BIN}" enrol\n`);
 	chmodSync(ssh, 0o755);
-	process.env.PI_MOBILE_SSH = ssh;
+	process.env.PILARK_SSH = ssh;
 	try {
 		const r = await cli.add("box.example", { origin: "https://box.tail1.ts.net", tailnet: "laptop.tail1.ts.net" }, laptop.dir);
 		assert.equal(r.machine.name.length > 0, true);
 	} finally {
-		delete process.env.PI_MOBILE_SSH;
+		delete process.env.PILARK_SSH;
 	}
 	const argv = readFileSync(argvFile, "utf8");
-	assert.match(argv, /BatchMode=yes box\.example -- npx -y @robin-w151\/pi-mobile@\d+\.\d+\.\d+\S* enrol\n$/);
+	assert.match(argv, /BatchMode=yes box\.example -- npx -y @robin-w151\/pilark@\d+\.\d+\.\d+\S* enrol\n$/);
 	const vapid = new PushStore(laptop.dir).vapid;
 	assert.ok(!argv.includes(vapid.privateKey), "no push key on the command line");
 	const [offer] = new OfferStore(laptop.dir).list();
 	assert.ok(!argv.includes(offer.k!), "no device key on the command line");
-	assert.equal(readdirSync(join(box, "pi-mobile")).includes("devices.json"), true);
+	assert.equal(readdirSync(join(box, "pilark")).includes("devices.json"), true);
 });
 
 test("when npm on the box can't get the package, add says it needs access to GitHub Packages", async () => {
@@ -182,28 +182,28 @@ test("when npm on the box can't get the package, add says it needs access to Git
 		// A stand-in for ssh whose remote command fails, as npx does there.
 		writeFileSync(ssh, `#!/bin/sh\ncat >/dev/null\ncat >&2 <<'EOF'\n${stderr}\nEOF\nexit 1\n`);
 		chmodSync(ssh, 0o755);
-		process.env.PI_MOBILE_SSH = ssh;
+		process.env.PILARK_SSH = ssh;
 		try {
 			await cli.add("box", { tailnet: "laptop.tail1.ts.net" }, laptop.dir);
 		} catch (e: any) {
 			return e.message;
 		} finally {
-			delete process.env.PI_MOBILE_SSH;
+			delete process.env.PILARK_SSH;
 		}
 		return assert.fail("add should have failed");
 	};
 	const log = "A complete log of this run can be found in: /root/.npm/_logs/debug-0.log";
 	for (const [status, stderr] of [
-		["401", `npm error code E401\nnpm error 401 Unauthorized - GET https://npm.pkg.github.com/@robin-w151%2fpi-mobile\nnpm error ${log}`],
-		["403", `npm error code E403\nnpm error 403 403 Forbidden - GET https://npm.pkg.github.com/@robin-w151%2fpi-mobile\nnpm error ${log}`],
-		["404", `npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@robin-w151%2fpi-mobile\nnpm error ${log}`],
+		["401", `npm error code E401\nnpm error 401 Unauthorized - GET https://npm.pkg.github.com/@robin-w151%2fpilark\nnpm error ${log}`],
+		["403", `npm error code E403\nnpm error 403 403 Forbidden - GET https://npm.pkg.github.com/@robin-w151%2fpilark\nnpm error ${log}`],
+		["404", `npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/@robin-w151%2fpilark\nnpm error ${log}`],
 		["404", `npm ERR! code E404\nnpm ERR! 404 Not Found\n\nnpm ERR! ${log}`],
 	]) {
 		const message = await failing(stderr);
-		assert.match(message, /^box .*@robin-w151\/pi-mobile/);
+		assert.match(message, /^box .*@robin-w151\/pilark/);
 		assert.match(message, new RegExp(`npm error ${status}`));
 		assert.match(message, /That computer needs access to GitHub Packages/);
-		assert.match(message, /"Access to GitHub Packages" in pi-mobile's README/);
+		assert.match(message, /"Access to GitHub Packages" in Pilark's README/);
 	}
 	// Anything else is passed on as it is.
 	assert.equal(await failing("ssh: connect to host box port 22: Connection refused"), "ssh: connect to host box port 22: Connection refused");

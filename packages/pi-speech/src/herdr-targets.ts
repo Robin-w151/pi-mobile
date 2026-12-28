@@ -5,7 +5,7 @@
 //   herdr [--machine <label>] agent list | get | prompt | wait | read | send-keys
 //
 // Everything here goes through one injectable runner (execFile with an argument list, never a shell),
-// so the tests drive it with a fake herdr. pi-mobile's machine link is not used: the laptop is not a
+// so the tests drive it with a fake herdr. Pilark's machine link is not used: the laptop is not a
 // client of remote hubs. Off unless pi runs inside herdr and the herdr command works.
 //
 // The rules: a prompt is never retried blindly (a timeout does not prove nothing was sent; herdr's

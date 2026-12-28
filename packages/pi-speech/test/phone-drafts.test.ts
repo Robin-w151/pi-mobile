@@ -205,7 +205,7 @@ test("phone drafts: one update in flight; words that arrive meanwhile go in the 
 test("voice host: draft requests share the host's recogniser, vocabulary and drafts folder", async () => {
 	const state = mkdtempSync(join(tmpdir(), "host-drafts-"));
 	const m = models();
-	const ctx: any = { cwd: "/tmp/not-a-repo-pi-mobile", sessionManager: { getBranch: () => [] }, modelRegistry: {} };
+	const ctx: any = { cwd: "/tmp/not-a-repo-pilark", sessionManager: { getBranch: () => [] }, modelRegistry: {} };
 	const h = new VoiceHost({ ctx: () => ctx, config: () => ({}), stateDir: () => state, complete: m.fast, careful: m.careful, stt, credentials: async () => undefined });
 	const s = await h.drafts.start();
 	await h.drafts.chunk({ id: s.id, seq: 0, audio: audio("Retry uploads three times. Show the progress of every upload in the list."), elapsedMs: 14_000 });

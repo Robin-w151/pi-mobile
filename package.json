@@ -1,7 +1,7 @@
 {
-  "name": "@robin-w151/pi-mobile",
+  "name": "@robin-w151/pilark",
   "version": "0.11.0",
-  "description": "Continue every pi session from your phone: end-to-end encrypted, no server needed, answer any extension's dialogs, lock-screen notifications.",
+  "description": "Your pi sessions, wherever you are: end-to-end encrypted, no server needed, answer any extension's dialogs, lock-screen notifications.",
   "keywords": [
     "pi-package",
     "pi",
@@ -16,9 +16,9 @@
   "author": "Jarno Keskikangas",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Robin-w151/pi-mobile.git"
+    "url": "git+https://github.com/Robin-w151/pilark.git"
   },
-  "homepage": "https://github.com/Robin-w151/pi-mobile#readme",
+  "homepage": "https://github.com/Robin-w151/pilark#readme",
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
   },
@@ -45,7 +45,7 @@
     "dev": "cd web && vite dev",
     "prepack": "npm run build",
     "pretest": "npm run build",
-    "test": "PI_MOBILE_TAILSCALE=off node --experimental-strip-types --test test/*.test.ts packages/pi-speech/test/*.test.ts",
+    "test": "PILARK_TAILSCALE=off node --experimental-strip-types --test test/*.test.ts packages/pi-speech/test/*.test.ts",
     "pretest:sw": "npm run build",
     "test:sw": "node --experimental-strip-types --no-warnings test/ui/sw.mjs",
     "typecheck": "tsc --noEmit -p .",
@@ -88,6 +88,6 @@
     "vite": "^8.4.5"
   },
   "bin": {
-    "pi-mobile": "bin/pi-mobile.mjs"
+    "pilark": "bin/pilark.mjs"
   }
 }

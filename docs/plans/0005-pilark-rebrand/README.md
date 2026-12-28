@@ -76,7 +76,7 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
 | 01 | [Pilark in the app](01-app.md) | Claude | M | – | Done |
-| 02 | [Package, terminal and computer](02-package-and-computer.md) | Claude | M | 01 | Todo |
+| 02 | [Package, terminal and computer](02-package-and-computer.md) | Claude | M | 01 | Done |
 | 03 | [Docs](03-docs.md) | Claude | S | 02 | Todo |
 | 04 | [New icon](04-new-icon.md) | Claude | M | – | Done |
 | 05 | [Merge, rename the repository, release 1.0.0](05-rename-and-release.md) | Human | M | 03, 04 | Todo |

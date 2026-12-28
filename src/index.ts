@@ -1,4 +1,4 @@
-// pi-mobile: continue pi sessions from a phone.
+// Pilark: continue pi sessions from a phone.
 //
 // One switch for the whole machine: `/remote` in any pi shares every pi session on this computer
 // (running ones join within seconds, new ones on start) and shows a pairing QR code until a phone
@@ -9,7 +9,7 @@
 //   /remote off        stop sharing: this session only, or every session on the machine
 //   /remote devices    paired devices; pick one to revoke
 //   /remote settings   exposure, HTTPS address, port (the hub restarts by itself)
-//   /remote add <host> add a machine you can ssh to; your phone approves it (also `pi-mobile add`)
+//   /remote add <host> add a machine you can ssh to; your phone approves it (also `pilark add`)
 //   /remote remove <m> remove a machine from your phone's list
 
 import { unwatchFile, watchFile } from "node:fs";
@@ -35,9 +35,9 @@ import { agentVoiceNote } from "../packages/pi-speech/src/speech.ts";
 import { httpsUrl } from "../bin/https-url.mjs";
 
 /** Set by `/remote off` → "Only this session"; lives on globalThis so it survives /new and /reload. */
-const HIDDEN = Symbol.for("pi-mobile.hidden");
+const HIDDEN = Symbol.for("pilark.hidden");
 /** Set by any `/remote off`, so a `--remote` flag does not re-share the session behind the user's back. */
-const FLAG_OFF = Symbol.for("pi-mobile.flag-off");
+const FLAG_OFF = Symbol.for("pilark.flag-off");
 type G = typeof globalThis & { [HIDDEN]?: boolean; [FLAG_OFF]?: boolean };
 const SUBCOMMANDS = [
 	{ value: "pair", label: "pair", description: "Pair another device" },
@@ -77,7 +77,7 @@ interface HubStatus {
 	devices: { id: string; name: string; role: string; createdAt: number; lastSeenAt?: number }[];
 }
 
-export default function piMobile(pi: ExtensionAPI): void {
+export default function pilark(pi: ExtensionAPI): void {
 	let bridge: Bridge | undefined;
 	let ctx: ExtensionContext | undefined;
 	let closePanel: (() => void) | undefined;
@@ -85,7 +85,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 	let offInput: (() => void) | undefined;
 	const g = globalThis as G;
 
-	pi.registerFlag("remote", { type: "boolean", description: "Share this session with your phone (pi-mobile)" });
+	pi.registerFlag("remote", { type: "boolean", description: "Share this session with your phone (Pilark)" });
 	registerHerdrBlocked(pi);
 
 	// Voice (pi-speech): dictation and voice mode in this terminal (alt+m, /dictate; /voice, alt+v), and the
@@ -135,7 +135,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 			footer(s);
 			if (s.kind === "error" && s.message !== lastError) {
 				lastError = s.message;
-				c.ui.notify(`pi-mobile: ${s.message}`, "error");
+				c.ui.notify(`Pilark: ${s.message}`, "error");
 			}
 			if (s.kind === "linked") lastError = "";
 		};
@@ -257,17 +257,17 @@ export default function piMobile(pi: ExtensionAPI): void {
 		},
 	});
 
-	/** The machine commands live in a dependency-free script that also runs as `npx @robin-w151/pi-mobile` on a fresh box. */
-	const machines = (): Promise<any> => import(new URL("../bin/pi-mobile.mjs", import.meta.url).href);
+	/** The machine commands live in a dependency-free script that also runs as `npx @robin-w151/pilark` on a fresh box. */
+	const machines = (): Promise<any> => import(new URL("../bin/pilark.mjs", import.meta.url).href);
 
 	async function addMachine(c: ExtensionCommandContext, host: string): Promise<void> {
 		if (!host) return c.ui.notify("Usage: /remote add <ssh-host>: a machine you can ssh to, with Tailscale", "info");
-		c.ui.notify(`Adding ${host}: setting up pi-mobile there over ssh…`, "info");
+		c.ui.notify(`Adding ${host}: setting up Pilark there over ssh…`, "info");
 		try {
 			const r = await (await machines()).add(host);
 			c.ui.notify(`${r.machine.name} is ready (${r.origin}). Approve it on your phone: ${r.phones.join(", ")}.`, "info");
 		} catch (e: any) {
-			c.ui.notify(`pi-mobile: couldn't add ${host}: ${e?.message ?? e}`, "error");
+			c.ui.notify(`Pilark: couldn't add ${host}: ${e?.message ?? e}`, "error");
 		}
 	}
 
@@ -281,7 +281,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 			const r = m.remove(name);
 			c.ui.notify(`Removing ${r.machine.name}: your phone forgets it the next time it connects.`, "info");
 		} catch (e: any) {
-			c.ui.notify(`pi-mobile: ${e?.message ?? e}`, "error");
+			c.ui.notify(`Pilark: ${e?.message ?? e}`, "error");
 		}
 	}
 
@@ -291,7 +291,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 		while (!b.isLinked && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
 		if (b.isLinked) return b;
 		const s = b.linkState;
-		c.ui.notify(`pi-mobile: ${s.kind === "error" ? s.message : "could not reach the hub"}`, "error");
+		c.ui.notify(`Pilark: ${s.kind === "error" ? s.message : "could not reach the hub"}`, "error");
 		return undefined;
 	}
 
@@ -323,7 +323,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 		const [primary, ...others] = s.endpoints.filter((e) => e.label !== LOOPBACK_LABEL);
 		const sessions = [...s.agents].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 		const phones = s.clients.count ? `${s.clients.count} phone${s.clients.count === 1 ? "" : "s"} connected` : "no phone connected right now";
-		await panel(c, "pi-mobile", "any key closes", [
+		await panel(c, "Pilark", "any key closes", [
 			`${t.fg("success", "Sharing")} ${sessions.length} session${sessions.length === 1 ? "" : "s"} ${t.fg("dim", "·")} ${phones}`,
 			"",
 			...(primary
@@ -432,7 +432,7 @@ export default function piMobile(pi: ExtensionAPI): void {
 		const cfg = loadConfig();
 		const url = `HTTPS address (voice, lock-screen notifications): ${cfg.publicUrl ?? (cfg.tailscale === false ? "none" : "automatic with Tailscale")}`;
 		const port = `Port: ${cfg.port}`;
-		const pick = await c.ui.select("pi-mobile settings", [url, port, "Done"]);
+		const pick = await c.ui.select("Pilark settings", [url, port, "Done"]);
 		const next: Config = { ...cfg };
 		if (pick === url) {
 			const v = await c.ui.input(`HTTPS address that forwards to port ${cfg.port}; empty for automatic (Tailscale Serve)`, cfg.publicUrl ?? "https://");

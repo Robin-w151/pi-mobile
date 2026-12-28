@@ -5,9 +5,9 @@ import { findFfmpeg } from "./stt.ts";
 
 export const MIC_RATE = 16000;
 
-/** PI_SPEECH_MIC (or the older PI_MOBILE_MIC) picks a device, or `file:<path>` plays a recording (demos, tests). */
+/** PI_SPEECH_MIC picks a device, or `file:<path>` plays a recording (demos, tests). */
 export function micDevice(env = process.env): string | undefined {
-	return env.PI_SPEECH_MIC || env.PI_MOBILE_MIC || undefined;
+	return env.PI_SPEECH_MIC || undefined;
 }
 
 /** ffmpeg input for the microphone. */

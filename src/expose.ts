@@ -10,6 +10,6 @@ export interface Endpoint {
 /** The loopback endpoint's label: this computer only, never put in a phone's QR code. */
 export const LOOPBACK_LABEL = "this computer";
 
-// Tailscale Serve lives in plain JavaScript (bin/tailscale.mjs) so `pi-mobile enrol` on a fresh box
+// Tailscale Serve lives in plain JavaScript (bin/tailscale.mjs) so `pilark enrol` on a fresh box
 // finds the address exactly as the hub does.
 export { type CliResult, ensureServe, portTaken, type ServeResult, serveUrl, type TailscaleCli, tailscaleCli } from "../bin/tailscale.mjs";

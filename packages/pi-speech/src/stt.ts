@@ -60,7 +60,7 @@ export function extFor(mime: string): string {
 let ffmpegPath: string | null | undefined;
 export async function findFfmpeg(): Promise<string | null> {
 	if (ffmpegPath !== undefined) return ffmpegPath;
-	for (const p of [process.env.PI_SPEECH_FFMPEG, process.env.PI_MOBILE_FFMPEG, "ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]) {
+	for (const p of [process.env.PI_SPEECH_FFMPEG, "ffmpeg", "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg", "/usr/bin/ffmpeg"]) {
 		if (!p) continue;
 		try {
 			await run(p, ["-version"], { timeout: 4000 });

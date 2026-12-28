@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-// pi-mobile machine commands. Plain JavaScript with no dependencies, so `npx @robin-w151/pi-mobile` runs on
+// Pilark machine commands. Plain JavaScript with no dependencies, so `npx @robin-w151/pilark` runs on
 // a fresh box before pi or its TypeScript loader is there (Node won't strip types inside node_modules).
 // It writes the same files the hub reads (src/store.ts); test/machines.test.ts pins that contract.
 //
-//   pi-mobile add <ssh-host> [--allow-origin] [--json]   add a machine you can ssh to; your phone approves it
-//   pi-mobile remove <name>                              remove a machine from your phone's list
-//   pi-mobile machines [--json]                          machines added from this computer
-//   pi-mobile enrol                                      (run by `add` on the new machine; JSON on stdin)
+//   pilark add <ssh-host> [--allow-origin] [--json]   add a machine you can ssh to; your phone approves it
+//   pilark remove <name>                              remove a machine from your phone's list
+//   pilark machines [--json]                          machines added from this computer
+//   pilark enrol                                      (run by `add` on the new machine; JSON on stdin)
 //
 // Keys travel only over stdin/stdout of the ssh session, never on a command line.
 
@@ -24,7 +24,7 @@ const DEFAULT_CONFIG = { port: 7878, enabled: false };
 
 export function stateDir() {
 	const base = process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
-	const dir = join(base, "pi-mobile");
+	const dir = join(base, "pilark");
 	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	return dir;
 }
@@ -68,12 +68,12 @@ export function machine(dir = stateDir()) {
 /** The HTTPS address phones use: Tailscale Serve in front of the hub, found or set up as the hub does. */
 async function httpsOrigin(config, cli) {
 	if (config.publicUrl) return config.publicUrl.replace(/\/+$/, "");
-	if (config.tailscale === false) throw new Error("this machine has no HTTPS address: set publicUrl in its pi-mobile config.json, or allow Tailscale");
+	if (config.tailscale === false) throw new Error("this machine has no HTTPS address: set publicUrl in its Pilark config.json, or allow Tailscale");
 	if (!(await tailnetName(cli))) throw new Error("Tailscale isn't running on this machine. Install it, run `tailscale up`, then try again.");
 	const r = await ensureServe(config.port, cli);
 	if (r.url) return r.url;
 	if (r.enable) throw new Error(`Your tailnet needs HTTPS turned on first: open ${r.enable}, then try again.`);
-	throw new Error("Couldn't put pi-mobile behind Tailscale HTTPS. Run `sudo tailscale set --operator=$USER` on this machine, then try again.");
+	throw new Error("Couldn't put Pilark behind Tailscale HTTPS. Run `sudo tailscale set --operator=$USER` on this machine, then try again.");
 }
 
 /**
@@ -132,13 +132,13 @@ function packageAccessError(host, output) {
 	const status = /^npm (?:error|ERR!) (?:code E)?(401|403|404)\b/m.exec(output)?.[1];
 	if (!status) return undefined;
 	const what = status === "404" ? "couldn't find" : "wasn't allowed to download";
-	return `${host} ${what} ${PACKAGE} (npm error ${status}). That computer needs access to GitHub Packages, where pi-mobile is published: set it up there as in "Access to GitHub Packages" in pi-mobile's README, then try again.`;
+	return `${host} ${what} ${PACKAGE} (npm error ${status}). That computer needs access to GitHub Packages, where Pilark is published: set it up there as in "Access to GitHub Packages" in Pilark's README, then try again.`;
 }
 
 /** Runs `enrol` on `host` over ssh; the JSON input goes on stdin. Replaceable in tests. */
 function runRemote(host, input) {
-	const command = process.env.PI_MOBILE_ENROL || `npx -y ${PACKAGE}@${VERSION} enrol`;
-	const ssh = process.env.PI_MOBILE_SSH || "ssh";
+	const command = process.env.PILARK_ENROL || `npx -y ${PACKAGE}@${VERSION} enrol`;
+	const ssh = process.env.PILARK_SSH || "ssh";
 	return new Promise((resolve, reject) => {
 		const child = spawn(ssh, ["-o", "BatchMode=yes", host, "--", command], { stdio: ["pipe", "pipe", "pipe"] });
 		let out = "";
@@ -198,7 +198,7 @@ export function remove(nameOrId, dir = stateDir()) {
 	const list = knownMachines(dir);
 	const q = String(nameOrId).toLowerCase();
 	const hit = list.find((m) => m.id === nameOrId || m.name.toLowerCase() === q || String(m.host).toLowerCase() === q);
-	if (!hit) throw new Error(`no machine called ${nameOrId} was added from here (see: pi-mobile machines)`);
+	if (!hit) throw new Error(`no machine called ${nameOrId} was added from here (see: pilark machines)`);
 	const now = Date.now();
 	for (const p of readJson(join(dir, "devices.json"), []).filter((d) => d.role === "control"))
 		writeOffer(dir, { id: randomId(), device: p.id, kind: "remove", machine: { id: hit.id, name: hit.name }, from: machine(dir).name, createdAt: now });
@@ -244,7 +244,7 @@ async function main(argv) {
 			return;
 		}
 		case "add": {
-			if (!arg) throw new Error("usage: pi-mobile add <ssh-host>");
+			if (!arg) throw new Error("usage: pilark add <ssh-host>");
 			const r = await add(arg, { allowOrigin: flag("--allow-origin") });
 			if (json) return console.log(JSON.stringify(r));
 			console.log(`Added ${r.machine.name} (${r.origin}).`);
@@ -252,7 +252,7 @@ async function main(argv) {
 			return;
 		}
 		case "remove": {
-			if (!arg) throw new Error("usage: pi-mobile remove <name>");
+			if (!arg) throw new Error("usage: pilark remove <name>");
 			const r = remove(arg);
 			if (json) return console.log(JSON.stringify(r));
 			console.log(`Removing ${r.machine.name}: your phone forgets it next time it connects.`);
@@ -266,7 +266,7 @@ async function main(argv) {
 			return;
 		}
 		default:
-			console.log("usage: pi-mobile add <ssh-host> | remove <name> | machines");
+			console.log("usage: pilark add <ssh-host> | remove <name> | machines");
 			if (cmd && cmd !== "help" && cmd !== "--help") process.exitCode = 1;
 	}
 }
@@ -281,7 +281,7 @@ const invoked = (() => {
 })();
 if (invoked) {
 	main(process.argv.slice(2)).catch((e) => {
-		console.error(`pi-mobile: ${e.message}`);
+		console.error(`pilark: ${e.message}`);
 		process.exitCode = 1;
 	});
 }
