@@ -911,6 +911,10 @@ function ask(p: Prompt): void {
 	prompts.set("f-api", [...(prompts.get("f-api") ?? []), p]);
 	emit(api, { type: "prompt", prompt: p });
 }
+let steps = 0;
+/** The ID of a step. Not the time alone: commands run side by side, and two steps in the same millisecond would open the same file. */
+const stepId = () => `t${Date.now()}-${++steps}`;
+
 createInterface({ input: process.stdin }).on("line", async (line) => {
 	const cmd = line.trim();
 	if (cmd === "keep") keeps = true;
@@ -948,13 +952,13 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		rmSync(docFile, { recursive: true, force: true });
 		if (cmd === "doc broken") mkdirSync(docFile);
 		else writeFileSync(docFile, cmd === "doc" ? PLAN.replace("- [ ] Round once", "- [x] Round once") : cmd === "doc table" ? `# Totals by month\n\n${months}\n` : PLAN + "\nOne more line of a long plan.\n".repeat(20_000));
-		const id = `t${Date.now()}`;
+		const id = stepId();
 		docEntries.push(...wrote(id, "edit", { path: "docs/plans/rounding.md", edits: [] }, Date.now()));
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "edit", title: "docs/plans/rounding.md", args: "", docs: 1 }] } });
 		emit(api, { type: "item", item: { k: "tool", id, name: "edit", output: "", diff: "@@ -29 +29 @@\n-- [ ] Round once at the end\n+- [x] Round once at the end", isError: false, truncated: false, ts: Date.now() } });
 	}
 	if (cmd === "doc code") {
-		const id = `t${Date.now()}`;
+		const id = stepId();
 		edited = !edited;
 		writeFileSync(join(docDir, "src/report.ts"), edited ? REPORT.replace("rounds once at the end.", "rounds once, at the very end.") : REPORT);
 		docEntries.push(...wrote(id, "edit", { path: "src/report.ts", edits: [] }, Date.now()));
@@ -963,17 +967,17 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	}
 	if (cmd === "doc languages" || cmd === "doc source") {
 		for (const [path, content] of cmd === "doc source" ? LEDGER : LANGUAGES) {
-			const id = `t${Date.now()}`;
+			const id = stepId();
 			mkdirSync(join(docDir, path, ".."), { recursive: true });
 			writeFileSync(join(docDir, path), content);
 			docEntries.push(...wrote(id, "write", { path, content }, Date.now()));
 			emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [fileStep(id, "write", path)] } });
 			emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
-			await wait(5); // the next one's id
+			await wait(5); // the next one's time, by which files are sorted
 		}
 	}
 	if (cmd === "doc blocks") {
-		const id = `t${Date.now()}`;
+		const id = stepId();
 		const path = "docs/blocks.md";
 		const content = rewritten ? BLOCKS.replace("def total(lines):", "async def total_of(lines, places=2):").replace("Read the file", "Read the whole file") : BLOCKS;
 		rewritten = !rewritten;
@@ -983,13 +987,13 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
 	}
 	if (cmd === "doc two") {
-		const id = `t${Date.now()}`;
+		const id = stepId();
 		docEntries.push(...wrote(id, "multi_edit", { edits: [{ path: "docs/plans/rounding.md" }, { path: "CHANGELOG.md" }] }, Date.now()));
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "multi_edit", title: "docs/plans/rounding.md, CHANGELOG.md", args: "", docs: 2 }] } });
 		emit(api, { type: "item", item: { k: "tool", id, name: "multi_edit", output: "Edited 2 files", isError: false, truncated: false, ts: Date.now() } });
 	}
 	if (cmd === "doc many") {
-		const id = `t${Date.now()}`;
+		const id = stepId();
 		const edits = Array.from({ length: 250 }, (_, n) => ({ path: `src/parts/part-${n + 1}.ts` }));
 		mkdirSync(join(docDir, "src/parts"), { recursive: true });
 		for (const { path } of edits) writeFileSync(join(docDir, path), "export {};\n");
@@ -1000,14 +1004,14 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd.startsWith("doc web ")) webFiles = Number(cmd.slice(8));
 	if (cmd === "doc more") {
 		for (const path of ["docs/archive/rounding.md", "docs/plans/export.md", "docs/plans/what-the-report-should-do-while-offline.md"]) {
-			const id = `t${Date.now()}`;
+			const id = stepId();
 			const content = `# ${path.split("/").at(-1)!.replace(/-|\.md/g, " ").trim()}\n\nFrom \`${path}\`.\n${"\nWhat it says, over and over, so that it fills more than a screen.\n".repeat(5)}\n${Array.from({ length: 900 }, (_, n) => `word${n}`).join(" ")}\n`;
 			mkdirSync(join(docDir, path, ".."), { recursive: true });
 			writeFileSync(join(docDir, path), content);
 			docEntries.push(...wrote(id, "write", { path, content }, Date.now()));
 			emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [{ t: "tool", id, name: "write", title: path, args: "", docs: 1 }] } });
 			emit(api, { type: "item", item: { k: "tool", id, name: "write", output: "", isError: false, truncated: false, ts: Date.now() } });
-			await wait(5); // the next one's id
+			await wait(5); // the next one's time, by which files are sorted
 		}
 	}
 	if (cmd === "back") link(api, config, SECRET);

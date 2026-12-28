@@ -3,7 +3,7 @@
 **Epic:** [0004 Text files and coloured code in the document viewer](README.md)
 **Owner:** Human
 **Status:** In progress
-**Depends on:** 04, 05, 07
+**Depends on:** 04, 05, 07, 09
 **Size:** M — one feature, but in sheet and pane, in both themes, and on an iPhone with a real pi
 
 ## User story
@@ -154,7 +154,7 @@ pi install npm:@robin-w151/pi-mobile@<OLD_VERSION>
 
 ## Findings
 
-- live.mjs:
+- live.mjs (a mistake in the test fixture, not in the app; fixed in [story 09](09-unique-step-ids-in-fixture.md)):
 
 ```log
 FAIL longFiles: TimeoutError: Waiting failed: 10000ms exceeded

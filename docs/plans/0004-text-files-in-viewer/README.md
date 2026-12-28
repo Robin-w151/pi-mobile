@@ -76,9 +76,10 @@ Bundled with esbuild, run on this repository's source in Node 22. "Phone" is hea
 | 05 | [Coloured code in Markdown documents](05-coloured-markdown-code.md) | Claude | S | 03 | Done |
 | 06 | [Sort and search the files](06-sort-and-search-files.md) | Claude | M | 01 | Done |
 | 07 | [Documents become Files](07-rename-to-files.md) | Claude | S | 06 | Done |
-| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 04, 05, 07 | In progress |
+| 09 | [Every step in the test fixture has its own ID](09-unique-step-ids-in-fixture.md) (found in 08) | Claude | S | 04 | Done |
+| 08 | [Final review and test](08-final-review-and-test.md) | Human | M | 04, 05, 07, 09 | In progress |
 
-**Size overview:** 2×S, 6×M. Claude: 2×S, 5×M. Human: 1×M. No L stories. Largest risks: story 02, because the app has no worker of this kind yet, story 03, because the text is replaced while you read, and story 04, because what makes long files slow isn't measured yet and the chat uses the same code.
+**Size overview:** 3×S, 6×M. Claude: 3×S, 5×M. Human: 1×M. No L stories. Largest risks: story 02, because the app has no worker of this kind yet, story 03, because the text is replaced while you read, and story 04, because what makes long files slow isn't measured yet and the chat uses the same code.
 
 ## Story order
 ```mermaid
@@ -89,12 +90,14 @@ flowchart TD
   S03 --> S05["05 Coloured code in Markdown documents - S"]
   S01 --> S06["06 Sort and search the files - M"]
   S06 --> S07["07 Documents become Files - S"]
+  S04 --> S09["09 Unique step IDs in the fixture - S"]
+  S09 --> S08
   S04 --> S08["08 Final review and test - M"]
   S05 --> S08
   S07 --> S08
   classDef claude fill:#e8f0fe,stroke:#4a6fd1,color:#1a1a1a
   classDef human fill:#fff4e5,stroke:#d18a00,color:#1a1a1a
-  class S01,S02,S03,S04,S05,S06,S07 claude
+  class S01,S02,S03,S04,S05,S06,S07,S09 claude
   class S08 human
 ```
 
