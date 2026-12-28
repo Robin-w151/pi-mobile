@@ -41,8 +41,10 @@ The icon and its files stay.
 - Check who else reads the single pairing before removing it. `test/ui/shots.mjs` does.
 
 ## Testing
-- `test/fixtures/stored-pairings.json` and its test in `test/fleet.test.ts` guard old pairings: "never change the file to get this green". Here the break is intended. Replace the stored data with what this build writes, and keep the test for later versions.
+- `test/fixtures/stored-pairings.json` and its test in `test/fleet.test.ts` guard old pairings: "never change the file to get this green". Here the break is intended. Replace the stored data with what this build writes, remove the case that has only the single pairing, and correct the comment above the test. Keep the test for later versions.
 - `test/ui/sw.mjs`, scenarios `old` and `push`: the phone is no longer paired after the update. Check that the new worker takes over, that the app shows "Connect to pi", and that it works after pairing again. Older builds still have `window.PiMobile`.
+- `test/pairing.test.ts` expects both the old and the new pairing key in storage: now there is only `pilark-machines`.
+- `test/e2e/browser.mjs` and `test/e2e/turns.mjs` set storage keys. CI doesn't run them, so change them by hand and search for keys that are left.
 - `test/ui/perf.mjs` compares two builds, so it accepts both hooks.
 - Update `test/ui/live.mjs` and `test/ui/shots.mjs`. Run `live.mjs`, `sw.mjs`, and shots of `app` and `pairing` at 320 and 390 px.
 

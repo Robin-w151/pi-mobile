@@ -4,7 +4,7 @@
 **Owner:** Human
 **Status:** Todo
 **Depends on:** 03
-**Size:** M — few steps, but the order matters, and publishing can't be undone cleanly
+**Size:** M — a review and a few steps, but the order matters, and publishing can't be undone cleanly
 
 ## User story
 As the owner, I want the repository and the package to change their names together, so that links, package and code agree. This unblocks stories 05 and 06.
@@ -21,9 +21,20 @@ Merging, repository settings and releasing need your GitHub account. This order 
 - [ ] No open **Version Packages** pull request with other changes. If there is one, release it first.
 
 #### Steps
-1. **Look at the pull request**
-   Under **Files changed**, check that `package.json` says `@robin-w151/pilark` and that a file in `.changeset/` says `"@robin-w151/pilark": major`.
-   **Expected:** both. **Don't merge if the changeset is missing:** the merge would publish 0.11.0 under the new name at once.
+1. **Review the pull request**
+   After step 6 this is published, so review it now. Open **Files changed**, or in a clone:
+   ```sh
+   git fetch && git diff origin/main...origin/<FEATURE_BRANCH> --stat
+   ```
+   - `<FEATURE_BRANCH>`: the branch named at the top of the pull request.
+
+   | Story | Main files changed | Look closely at |
+   |-------|--------------------|-----------------|
+   | 01 App | `web/static/manifest.json`, `web/src/`, `test/` | The tests for stored pairings and the service worker changed on purpose; no other check got looser |
+   | 02 Package and computer | `package.json`, `bin/pilark.mjs`, `src/`, `packages/pi-speech/`, `.changeset/` | `package.json` says `@robin-w151/pilark`; a changeset says `"@robin-w151/pilark": major`; `stateDir()` is the same in `src/store.ts` and `bin/pilark.mjs` |
+   | 03 Docs | `README.md`, `PRIVACY.md`, `AGENTS.md`, `docs/` | The introduction; the privacy promises are the same; the new rule for versions |
+
+   **Expected:** nothing you want changed. **Don't merge if the changeset is missing:** the merge would publish 0.11.0 under the new name at once.
 2. **Merge it**
    Select **Squash and merge**.
    **Expected:** in the **Release** run in the Actions tab, `version` and `registry` are green, `publish` and `tag` are skipped. A **Version Packages** pull request for 1.0.0 is open. Don't merge it yet.
@@ -34,8 +45,8 @@ Merging, repository settings and releasing need your GitHub account. This order 
    On the repository's page, select the gear next to **About** and enter: `Your pi sessions, wherever you are. End-to-end encrypted, no server needed. Formerly pi-mobile.`
    **Expected:** it shows on the page.
 5. **Check that `main` is still protected**
-   Open `Settings → Branches`.
-   **Expected:** the rule for `main` still requires `check` and `shots`.
+   Open `Settings → Rules → Rulesets → Protect main`.
+   **Expected:** it is active, and requires the status checks `check` and `shots`.
 6. **Release**
    Open **Version Packages**, select **Approve workflows to run** in the merge box, and wait until the checks are green. Check that the version is **1.0.0**, then merge.
    **Expected:** in the new **Release** run, `version`, `registry`, `publish` and `tag` are green, and the step **Publish** ends with `+ @robin-w151/pilark@1.0.0`.
@@ -71,6 +82,7 @@ git ls-remote --tags https://github.com/Robin-w151/pilark v1.0.0
 - **A Claude session can't reach the repository** → select `Robin-w151/pilark` for a new session. If it isn't listed, check that the Claude GitHub App has access to it.
 
 ## Acceptance criteria
+- [ ] Given the pull request, then you reviewed stories 01 to 03 before merging it.
 - [ ] Given <https://github.com/Robin-w151/pi-mobile>, when opened, then it leads to `Robin-w151/pilark`.
 - [ ] Given the package page, then 1.0.0 is listed and linked to the renamed repository.
 - [ ] Given the tags, then `v1.0.0` is there, and so are the older ones.

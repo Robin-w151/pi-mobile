@@ -11,7 +11,7 @@ pi-mobile gets a new name: **Pilark**. "Mobile" no longer fits, because the app 
 - G2: The package is `@robin-w151/pilark`, its command is `pilark`, and the repository is `Robin-w151/pilark`.
 - G3: Internal names say Pilark too. "pi-mobile" is left only in the history and the exceptions below.
 - G4: The first version is 1.0.0.
-- G5: After the switch, everything works as before. Settings, the computer's identity and attached files are kept; the phone pairs once.
+- G5: After the switch, everything works as before. The computer's settings, its identity and attached files are kept. The phone pairs once and starts with default settings.
 
 ## Non-goals
 - Working together with pi-mobile 0.11.0 or older, or reading what it stored.
@@ -25,7 +25,7 @@ pi-mobile gets a new name: **Pilark**. "Mobile" no longer fits, because the app 
 - **pi treats Pilark as another package.** Updating pi-mobile never leads to it. With both installed, pi loads both.
 - **The Home Screen app on iPhone** keeps the name it was added with. To show Pilark it has to be added again, and then it has its own empty storage. So pairing once more is needed anyway, and new storage keys cost nothing extra.
 - **The repository is a fork** of `jkeskikangas/pi-mobile`. License and author stay.
-- **Decided with the user on 2026-12-28:** the name is Pilark, after a trademark check ruled out Pigeon; a major release; internal names change too, because the user is the only one who uses it; the icon stays.
+- **Decided with the user on 2026-12-28:** the name is Pilark, after a trademark check ruled out Pigeon; a major release; internal names change too, because the user is the only one who uses it; the icon stays; the repository is renamed too; pairing once more and losing the phone's settings is fine.
 
 ### Name and trademark check on 2026-12-28
 | Where | Result for "pilark" |
@@ -60,7 +60,7 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 **Exceptions, which keep "pi-mobile"**
 - History: entries in `CHANGELOG.md`, epics 0001 to 0004 and this one, `plans/`, `specs/`, research notes.
 - One sentence in the README on the former name.
-- Test data where the words matter: `packages/pi-speech/test/` checks that a spoken "pi mobile" finds a project with that name, although "pi" is also a kind of session.
+- Test data where the words matter: `packages/pi-speech/test/` checks that a spoken "pi mobile" finds a project with that name, although "pi" is also a kind of session. The comment in `packages/pi-speech/src/herdr-targets.ts` that explains this keeps its example.
 - `test/ui/sw.mjs` and `test/ui/perf.mjs` where they open older builds.
 
 **What gets lost**
@@ -100,13 +100,12 @@ flowchart TD
 ```
 
 ## Risks & open questions
-- **Permission rules and `setup.sh`** on the Pi setup page name the old folder. Until story 05 has changed them, pi can't use attached files without asking.
+- **Permission rules and scripts** on the Pi setup page name the old folder. So story 06 copies them before Pilark starts. The old folder stays blocked, because it holds pairing keys if a switch fails halfway.
+- **The LaunchAgent on the Mac starts pi again every minute.** Story 06 stops it before the state folder moves.
 - **Claude sessions and environments** that name the old repository may need the new one selected after story 04.
 
 ## Assumptions
-Not confirmed yet:
-- **The repository is renamed too,** not only the package.
-- **Pairing the phone once more is fine,** and so is what gets lost.
+- Your Mac runs pi as the Pi setup page describes: with the LaunchAgent `local.pi-harness`, the sandbox `pi-main` and `restart-pi.sh`. Story 06 names what to do if it differs.
 
 ## Definition of done
 - All stories done, including the final human checkpoint ([07 Final review and test](07-final-review-and-test.md)) passed and signed off by the user.
