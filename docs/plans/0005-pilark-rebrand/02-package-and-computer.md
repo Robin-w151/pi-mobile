@@ -12,7 +12,7 @@ As the owner, I want package, command and code to say Pilark, so that there is o
 ## Description
 Everything in the epic's table "A clean cut" that isn't in the app:
 
-- **Package:** `package.json` (`name`, `description`, `repository`, `homepage`, `bin`), `package-lock.json`, `packages/pi-speech/package.json`. `author` and `LICENSE` stay. The description is `Your pi sessions, wherever you are: end-to-end encrypted, no server needed, answer any extension's dialogs, lock-screen notifications.`
+- **Package:** `package.json` (`name`, `description`, `repository`, `homepage`, `bin`), `package-lock.json`, `packages/pi-speech/package.json`. `author` is Robin Wunderbaldinger, with Jarno Keskikangas in `contributors`; `LICENSE` keeps Jarno's copyright line and has Robin's below it. The description is `Your pi sessions, wherever you are: end-to-end encrypted, no server needed, answer any extension's dialogs, lock-screen notifications.`
 - **Command:** `pilark` in `bin/pilark.mjs`.
 - **Texts:** notices, panels, usage and errors, also the title of the page without a build.
 - **State folder** `~/.pi/agent/pilark/`, in `src/store.ts` and `bin/pilark.mjs`, and the inbox pattern `ATTACHED_LINE` in `src/protocol.ts`.

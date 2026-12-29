@@ -24,7 +24,7 @@ pi-mobile gets a new name: **Pilark**. "Mobile" no longer fits, because the app 
 - **The release workflow publishes any version the registry doesn't have, once `main` has no changesets.** Under a new name no version exists yet. So the rename and its changeset must reach `main` in the same merge, or `@robin-w151/pilark@0.11.0` is published at once.
 - **pi treats Pilark as another package.** Updating pi-mobile never leads to it. With both installed, pi loads both.
 - **The Home Screen app on iPhone** keeps the name it was added with. To show Pilark it has to be added again, and then it has its own empty storage. So pairing once more is needed anyway, and new storage keys cost nothing extra.
-- **The repository is a fork** of `jkeskikangas/pi-mobile`. License and author stay.
+- **The repository is a fork** of `jkeskikangas/pi-mobile`. The license stays MIT and keeps Jarno Keskikangas' copyright notice, as MIT requires, with Robin Wunderbaldinger's below it. Robin is the package's author, Jarno a contributor.
 - **Decided with the user on 2026-12-28:** the name is Pilark, after a trademark check ruled out Pigeon; a major release; internal names change too, because the user is the only one who uses it; the app gets a new icon (at first it was to stay); the repository is renamed too; pairing once more and losing the phone's settings is fine.
 
 ### Name and trademark check on 2026-12-28

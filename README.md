@@ -210,4 +210,4 @@ Before changing the phone app, read [docs/ui.md](docs/ui.md) and [docs/design-pr
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Based on [pi-mobile](https://github.com/jkeskikangas/pi-mobile) by Jarno Keskikangas.

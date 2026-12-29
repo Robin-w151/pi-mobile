@@ -12,7 +12,10 @@
     "speech-to-text"
   ],
   "license": "MIT",
-  "author": "Jarno Keskikangas",
+  "author": "Robin Wunderbaldinger",
+  "contributors": [
+    "Jarno Keskikangas"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Robin-w151/pilark.git",
