@@ -7,7 +7,7 @@ import { getConnectionStore } from "../connection/connection.svelte.ts";
 import { store } from "../shared/storage.ts";
 import { byUrgency, urgency, withoutQuestion, withQuestion, type Questions } from "./rules.ts";
 
-const AGENT_KEY = "pi-mobile-agent";
+const AGENT_KEY = "pilark-agent";
 
 /**
  * A pi that starts, resumes or reloads a session drops its link and comes back under the same id a

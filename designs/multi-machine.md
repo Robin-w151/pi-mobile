@@ -19,7 +19,7 @@ UI rules come from `docs/ui.md` and `docs/design-principles.md`.
 
 1. **The phone is the only thing that is always with the owner**, and the only thing every session is for. So the phone holds the list of machines. Every machine is equal, and none relays for another. A relay would make one machine a single point of failure, and the owner's machines are exactly the kind that sleep (a laptop) or get deleted (boxes made for a week).
 2. **Trust flows from a device you already trust.** Apple adds a device to iCloud Keychain this way: an existing member sponsors the new one, and the person approves on a device they hold ([Apple security guide](https://support.apple.com/guide/security/sec0a319b35f/web)). Signal's linking runs the other way: the trusted phone scans a code shown by the new device. Attackers have abused that, phishing people into scanning malicious codes ([MITRE T1676](https://attack.mitre.org/techniques/T1676)). So a machine is added from a trusted machine and approved on the phone; nothing is enrolled by scanning a code someone shows you.
-3. **Use the channels that already authenticate.** pi creating a box from the laptop already has SSH to it. The phone already reaches every machine over Tailscale. pi-mobile adds no account, relay or server; it puts keys on top of those channels.
+3. **Use the channels that already authenticate.** pi creating a box from the laptop already has SSH to it. The phone already reaches every machine over Tailscale. Pilark adds no account, relay or server; it puts keys on top of those channels.
 4. **Easy means nothing to do.** One decision on the phone ("Add box?"), never a code, a key or a URL. A deleted box goes away by itself. A sleeping laptop says so in words.
 
 ## Context
@@ -51,18 +51,18 @@ v1 rejected merging on the phone for four reasons. Each one dissolves once machi
 | A hosted app shell or a stable address independent of machines | A page served from our domain would be code everyone trusts with their keys, against "nothing to trust". Tailscale Services gives a stable name, but [hosts must be tagged devices](https://tailscale.com/docs/features/tailscale-services), and a personal laptop usually isn't. Kept as an optional later (D7) |
 | Trusting machines because Tailscale says they're yours, with no enrolment | Boxes joined with auth keys are tag-owned, not user-owned, so identity lookups give a tag, not the owner ([whois patterns](https://packagist.org/packages/geocodio/laravel-tailscale-identity)); and anything that can join the tailnet would see sessions. Revisit only as an opt-in |
 | Machine-to-machine links | Not needed for G1. Presence stays per machine (D6) |
-| Provisioning boxes | pi or herdr does that; pi-mobile only adds a machine that exists |
+| Provisioning boxes | pi or herdr does that; Pilark only adds a machine that exists |
 
 ## Components
 
 | Component | Responsibility | Interface | Files |
 |---|---|---|---|
 | MachineIdentity | A stable machine id and an editable name per machine | `machine(): { id, name }` in `machine.json` | `src/store.ts` |
-| Enrol (new machine side) | Without pi running: create device records (one per phone, with fresh keys), adopt the fleet's VAPID key and the phones' push subscriptions, and report the machine's HTTPS origin, setting up `tailscale serve` if allowed | `pi-mobile enrol` CLI: JSON on stdin and stdout, never secrets in argv | `bin/pi-mobile.mjs` |
-| Sponsor (trusted machine side) | `/remote add <ssh-host>`: run `enrol` on the host over SSH with the same pi-mobile version, then queue an offer for each phone paired here; `/remote remove <name>` queues a removal | slash subcommands plus headless `pi-mobile add <host>` / `remove <name>` for scripts and pi | `src/index.ts`, `bin/pi-mobile.mjs` |
+| Enrol (new machine side) | Without pi running: create device records (one per phone, with fresh keys), adopt the fleet's VAPID key and the phones' push subscriptions, and report the machine's HTTPS origin, setting up `tailscale serve` if allowed | `pilark enrol` CLI: JSON on stdin and stdout, never secrets in argv | `bin/pilark.mjs` |
+| Sponsor (trusted machine side) | `/remote add <ssh-host>`: run `enrol` on the host over SSH with the same Pilark version, then queue an offer for each phone paired here; `/remote remove <name>` queues a removal | slash subcommands plus headless `pilark add <host>` / `remove <name>` for scripts and pi | `src/index.ts`, `bin/pilark.mjs` |
 | Offers | Persist offers and removals per phone until delivered (7-day TTL); deliver over that phone's sealed event stream and as a push ("Add box?") | hub event `machine_offer { machine, origin, d, k, from }`, `machine_removed { machine }` | `src/hub.ts`, `src/store.ts`, `src/protocol.ts` |
 | Hub CORS and CSP | Answer `/api/*` from the phone's app origin (sealed bodies, no credentials, so `Access-Control-Allow-Origin: *`); allow `connect-src` to `https://*.ts.net` plus configured HTTPS addresses | headers | `src/hub.ts` |
-| Fleet (phone) | The machine list `{ id, name, origin, d, k, added, lastSeen }`, one connection per machine (sealed RPC and SSE), merging their `info`/`prompt` events into one session map keyed `machine/agent` and routing calls to the right machine. Migrates the old single device into the list | `fleet.call(key, m, p)`, `fleet.on(event)`, `fleet.add(offer)`, `fleet.remove(id)` | `web/src/lib/connection/fleet.ts` (pure), `web/src/lib/connection/connection.svelte.ts` |
+| Fleet (phone) | The machine list `{ id, name, origin, d, k, added, lastSeen }`, one connection per machine (sealed RPC and SSE), merging their `info`/`prompt` events into one session map keyed `machine/agent` and routing calls to the right machine. | `fleet.call(key, m, p)`, `fleet.on(event)`, `fleet.add(offer)`, `fleet.remove(id)` | `web/src/lib/connection/fleet.ts` (pure), `web/src/lib/connection/connection.svelte.ts` |
 | Machines UI (phone) | Offer sheet ("Add box?"); machine chip on sessions when there is more than one machine; offline rows; the Computers sheet (rename shown, remove, Add a computer by scan or paste); machine picker for new sessions | components per `docs/ui.md` | `web/src/lib/computers/`, `web/src/lib/sessions/list/` |
 | Shell cache (phone) | Cache the app shell in the service worker, so the app opens while the machine that served it sleeps | cache-first for shell files, network-first for `/api` | `web/src/sw.js` |
 | Push fan-in | Every machine sends its own notifications with the shared VAPID key; the payload carries the machine; the tag is `pi-<machine>-<agent>` | `webpush.ts` unchanged; payload `{ machine, agent, title, body }` | `src/hub.ts`, `web/src/sw.js` |
@@ -93,7 +93,7 @@ graph LR
 | UC-10 voice | Voice across machines | Voice can't switch machines; speech fails on boxes without credentials |
 | INV-1 E2E | Fleet (per-machine keys) | — |
 | INV-2 no power over each other | Enrol (keys made per machine and per phone) | One machine's key would open another |
-| INV-3 single machine unchanged | Fleet migration | Existing phones would need a re-scan |
+| INV-3 single machine unchanged | Fleet migration (removed in 1.0.0: phones pair once more) | Existing phones would need a re-scan |
 | INV-4 consent | Offers + Machines UI (the phone asks) | A prompt-injected agent could silently enrol a hostile box |
 | INV-5 no single point | Fleet + Shell cache + Push fan-in | The machine that served the app would gate everything |
 | NFR-1 10 s | Fleet reconnect (backoff ≤ 5 s) | — |
@@ -109,8 +109,8 @@ sequenceDiagram
   participant L as Laptop (trusted)
   participant B as Box (new)
   participant P as Phone
-  O->>L: /remote add box  (or pi-mobile add box)
-  L->>B: ssh box npx -y @robin-w151/pi-mobile@V enrol  (stdin: phones' subscriptions, fleet VAPID key)
+  O->>L: /remote add box  (or pilark add box)
+  L->>B: ssh box npx -y @robin-w151/pilark@V enrol  (stdin: phones' subscriptions, fleet VAPID key)
   B-->>L: stdout: { machine, origin, devices: [{ phone, d, k }] }
   L->>P: machine_offer (sealed with that phone's laptop key) + push "Add box?"
   P->>O: sheet: "Add box? Added from laptop · box.tailnet.ts.net"  [Add] [Not now]
@@ -142,10 +142,10 @@ It works before any pi runs on the box; the box shows as offline until one does.
 
 | State | Lives in | Mutated by | Source of truth |
 |---|---|---|---|
-| Machine list and keys | phone `localStorage` `pi-mobile-machines` | Fleet only | phone |
+| Machine list and keys | phone `localStorage` `pilark-machines` | Fleet only | phone |
 | Device records for a phone | each machine's `devices.json` | pairing, Enrol, `revoke` | that machine |
 | Machine id and name | each machine's `machine.json` | MachineIdentity | that machine |
-| Pending offers and removals | sponsor's `offers.json`, per phone | Sponsor (add), hub (delivered) | sponsor until delivered |
+| Pending offers and removals | sponsor's `offers/`, one file per offer | Sponsor (add), hub (delivered) | sponsor until delivered |
 | Fleet VAPID key | every machine's `push.json`, the same pair | first machine; Enrol copies; the phone rotates | the phone's current subscription |
 | Push subscription | every machine's `push.json` | phone `push` RPC to each machine | phone |
 | Presence | each machine | local terminals | that machine (D6) |
@@ -216,7 +216,7 @@ If the owner tags the boxes, `tailscale serve --service=svc:pi` on each box give
 | `tailscale serve` or HTTPS isn't set up on the box | `enrol` fails with the exact command or admin setting; nothing is created |
 | The phone never opens the offer | It is delivered on next connect or as a push; it expires after 7 days; the box's unused device records are then revoked |
 | Two machines share a name | The phone adds a short id suffix; routing uses ids only |
-| Versions differ across machines | `hub` returns `protocol`; an incompatible machine shows "box needs a pi-mobile update" and is not used. `add` installs the sponsor's version |
+| Versions differ across machines | `hub` returns `protocol`; an incompatible machine shows "box needs a Pilark update" and is not used. `add` installs the sponsor's version |
 | The key leaks from a box | `remove` revokes it there and rotates VAPID; other machines are unaffected (D3) |
 | Machine names in public certificate logs | Tailscale HTTPS publishes `machine.tailnet.ts.net` in CT logs ([Tailscale](https://tailscale.com/docs/how-to/set-up-https-certificates)). The README says to name machines accordingly |
 | Chrome on Android gating local-network requests | Phone and machines are all on `*.ts.net` (100.64/10). `[verify]` how Chrome's Local Network Access classifies that range ([Chrome](https://developer.chrome.com/blog/local-network-access)); fallback: `targetAddressSpace` on fetch |
@@ -225,5 +225,5 @@ If the owner tags the boxes, `tailscale serve --service=svc:pi` on each box give
 
 - `web/src/lib/connection/fleet.ts` has no DOM access; `node --test` loads it, like `web/src/lib/voice/core.ts`.
 - Secrets never appear in a process argv: `test/machines.test.ts` asserts the sponsor spawns `ssh` with keys only on stdin.
-- `bin/pi-mobile.mjs` imports nothing from `src/`; `enrol` must run without pi.
-- No machine-to-machine network code. `rg "pi-mobile-peer" src` stays empty.
+- `bin/pilark.mjs` imports nothing from `src/`; `enrol` must run without pi.
+- No machine-to-machine network code. `rg "pilark-peer" src` stays empty.

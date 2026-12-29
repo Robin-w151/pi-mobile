@@ -34,7 +34,7 @@ export const NOT_SHARED = "This session is no longer shared.";
 
 /** An error in words. */
 export function documentError(message: string): string {
-	if (/unknown request document/.test(message)) return "Update pi-mobile in that pi to read its files on the phone.";
+	if (/unknown request document/.test(message)) return "Update Pilark in that pi to read its files on the phone.";
 	const words = message.replace(/^that document is/, "that file is"); // an older pi
 	const named = / (was deleted, and pi|is not a (text )?file)/.test(words); // it starts with the file's name, which stays as it is
 	return `${named ? words.charAt(0) : words.charAt(0).toUpperCase()}${words.slice(1).replace(/\.?$/, ".")}`;

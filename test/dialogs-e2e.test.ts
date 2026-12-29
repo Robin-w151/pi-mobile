@@ -1,4 +1,4 @@
-// Issue #4, end to end: a real pi (RPC mode) loads pi-mobile and a second extension that asks through
+// Issue #4, end to end: a real pi (RPC mode) loads Pilark and a second extension that asks through
 // ctx.ui.confirm/select/input. Every phone following the session sees each question card; answering on
 // a phone answers pi's own dialog, and answering in the terminal closes the cards.
 
@@ -27,14 +27,14 @@ const notes = () => out.filter((m) => m.type === "extension_ui_request" && m.met
 const dialogs = (method: string) => out.filter((m) => m.type === "extension_ui_request" && m.method === method);
 
 before(async () => {
-	mkdirSync(join(dir, "pi-mobile"), { recursive: true });
-	writeFileSync(join(dir, "pi-mobile", "config.json"), JSON.stringify({ port: await freePort(), enabled: true }));
+	mkdirSync(join(dir, "pilark"), { recursive: true });
+	writeFileSync(join(dir, "pilark", "config.json"), JSON.stringify({ port: await freePort(), enabled: true }));
 	// The hub runs here so the test can make loopback pairing links; pi links to it like any second pi.
 	hub = new Hub({ config: loadConfig(), secret: linkSecret() });
 	await hub.listen();
 	pi = spawn(process.execPath, [join(root, "node_modules/@earendil-works/pi-coding-agent/dist/cli.js"), "--mode", "rpc", "--no-session", "-e", join(root, "src/index.ts"), "-e", join(root, "test/fixtures/ask-ext.ts")], {
 		cwd: dir,
-		env: { ...process.env, PI_CODING_AGENT_DIR: dir, PI_MOBILE_TAILSCALE: "off" },
+		env: { ...process.env, PI_CODING_AGENT_DIR: dir, PILARK_TAILSCALE: "off" },
 	});
 	let buf = "";
 	pi.stdout.on("data", (d) => {

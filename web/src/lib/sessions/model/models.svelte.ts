@@ -5,7 +5,7 @@ import { getConnectionStore } from "../../connection/connection.svelte.ts";
 import { store } from "../../shared/storage.ts";
 import { readDefault, type DefaultModel } from "./default.ts";
 
-const DEFAULT_MODEL_KEY = "pi-mobile-default-model";
+const DEFAULT_MODEL_KEY = "pilark-default-model";
 
 export interface Model {
 	provider: string;

@@ -21,7 +21,7 @@ export async function redo({ connection, toasts }: { connection: ConnectionStore
 		return true;
 	} catch (e: any) {
 		// A pi older than its computer's hub doesn't know the request.
-		toasts.show(/unknown request redo/.test(e.message) ? "Update pi-mobile in that pi to redo from the phone" : e.message, ToastLevel.Error);
+		toasts.show(/unknown request redo/.test(e.message) ? "Update Pilark in that pi to redo from the phone" : e.message, ToastLevel.Error);
 		return false;
 	}
 }

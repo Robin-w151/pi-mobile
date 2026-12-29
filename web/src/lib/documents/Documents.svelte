@@ -17,7 +17,7 @@
 	import { documentGroups, documentMatches, documentSort, SORTS, type Sort } from "./sorting.ts";
 	import { keyOf } from "./tabs.ts";
 
-	const SORT_KEY = "pi-mobile-document-sort";
+	const SORT_KEY = "pilark-document-sort";
 
 	const { agent }: { agent: string } = $props();
 

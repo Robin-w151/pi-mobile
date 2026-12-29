@@ -199,7 +199,7 @@ export function registerVoiceMode(pi: ExtensionAPI, complete?: Complete, opts: V
 	/** The voice from the moment it starts (connecting) until it stops. */
 	let active: Active | undefined;
 	const done = complete ?? registryComplete(() => ctx!, () => loadVoiceConfig().model);
-	// The finishing check reconciles the whole draft: the session's model, even when the `model` setting or pi-mobile names another.
+	// The finishing check reconciles the whole draft: the session's model, even when the `model` setting or Pilark names another.
 	const careful = opts.careful ?? sessionComplete(() => ctx!);
 	const host = new VoiceHost({ ctx: () => ctx!, config: () => loadVoiceConfig(), stateDir: speechDir, complete: done });
 	const deps: VoiceModeDeps = {

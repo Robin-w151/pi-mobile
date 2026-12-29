@@ -303,7 +303,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 		try {
 			const hub = await connection.askHub(id);
 			if (hub.protocol !== undefined && hub.protocol !== PROTOCOL) {
-				const why = `${hub.host} runs a different pi-mobile version; update it to use it here`;
+				const why = `${hub.host} runs a different Pilark version; update it to use it here`;
 				this.toasts.show(why, ToastLevel.Warning);
 				this.stopLoading(id, why);
 				return;

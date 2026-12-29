@@ -1,8 +1,7 @@
 // pi-speech settings and state: ~/.pi/agent/pi-speech/ (config.json, voice-dictionary.json, bin/).
-// Voice settings used to live under "voice" in pi-mobile's config; they are copied over once.
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -85,22 +84,8 @@ export function systemLanguage(env = process.env, platform = process.platform, r
 
 export function speechDir(): string {
 	const dir = join(agentDir(), "pi-speech");
-	if (!existsSync(dir)) {
-		mkdirSync(dir, { recursive: true, mode: 0o700 });
-		migrateFromPiMobile(dir);
-	}
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
 	return dir;
-}
-
-/** One-time copy of the voice settings and learned dictionary from pi-mobile, where they lived before the split. */
-export function migrateFromPiMobile(dir: string, from = join(agentDir(), "pi-mobile")): void {
-	try {
-		const voice = JSON.parse(readFileSync(join(from, "config.json"), "utf8")).voice;
-		if (voice && typeof voice === "object" && !existsSync(join(dir, "config.json"))) writePrivate(join(dir, "config.json"), `${JSON.stringify(voice, null, 2)}\n`);
-	} catch {}
-	try {
-		if (!existsSync(join(dir, "voice-dictionary.json"))) copyFileSync(join(from, "voice-dictionary.json"), join(dir, "voice-dictionary.json"));
-	} catch {}
 }
 
 export function writePrivate(path: string, text: string): void {

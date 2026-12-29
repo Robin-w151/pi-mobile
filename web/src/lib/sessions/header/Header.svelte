@@ -44,7 +44,7 @@
 		if (counting) return everySecond(() => seconds++);
 	});
 
-	const name = $derived(info?.name ?? (connection.device && sessions.agents.size ? "Choose a session" : "pi mobile"));
+	const name = $derived(info?.name ?? (connection.device && sessions.agents.size ? "Choose a session" : "Pilark"));
 	const label = $derived.by(() => {
 		if (!info) return "Sessions";
 		const others = sessions.elsewhere.length;
@@ -53,7 +53,7 @@
 	const model = $derived(info?.model && (info.model.name || info.model.id));
 
 	const waiting = $derived([...sessions.prompts.values()].reduce((n, questions) => n + questions.size, 0));
-	const title = $derived(`${waiting ? `(${waiting}) ` : ""}${info ? info.name : "pi mobile"}`);
+	const title = $derived(`${waiting ? `(${waiting}) ` : ""}${info ? info.name : "Pilark"}`);
 </script>
 
 <svelte:head><title>{title}</title></svelte:head>

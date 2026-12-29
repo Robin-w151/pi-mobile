@@ -41,10 +41,10 @@ import type { WebSearch } from "./websearch.ts";
 import type { VoiceHost } from "../packages/pi-speech/src/host.ts";
 import { countWord, describeActivity, firstSentences, speakable } from "../packages/pi-speech/src/speech.ts";
 
-const AGENT_KEY = Symbol.for("pi-mobile.agent");
-const COUNTER_KEY = Symbol.for("pi-mobile.counter");
-const BRIDGE_KEY = Symbol.for("pi-mobile.bridge");
-const PATCHED = Symbol.for("pi-mobile.patched");
+const AGENT_KEY = Symbol.for("pilark.agent");
+const COUNTER_KEY = Symbol.for("pilark.counter");
+const BRIDGE_KEY = Symbol.for("pilark.bridge");
+const PATCHED = Symbol.for("pilark.patched");
 const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh"];
 
 type G = typeof globalThis & { [AGENT_KEY]?: string; [BRIDGE_KEY]?: Bridge; [COUNTER_KEY]?: number };
@@ -229,7 +229,7 @@ export class Bridge {
 			queued: safe(() => ctx.hasPendingMessages()) ?? false,
 			last,
 			herdr: inHerdr() || undefined,
-			spawn: process.env.PI_MOBILE_SPAWN || undefined,
+			spawn: process.env.PILARK_SPAWN || undefined,
 			since: this.status === "working" && this.runStartedAt ? this.runStartedAt : undefined,
 			// A run that just started counts as activity before its first message lands.
 			active: Math.max(active, this.status === "working" ? this.runStartedAt : 0) || undefined,
@@ -506,7 +506,7 @@ export class Bridge {
 				const cmd = this.pi
 					.getCommands()
 					.find((c: any) => c.source === "extension" && /^close(:\d+)?$/.test(c.name) && c.description === CLOSE_DESCRIPTION);
-				if (!cmd) throw new Error("this pi has no /close from pi-mobile; update pi-mobile there");
+				if (!cmd) throw new Error("this pi has no /close from Pilark; update Pilark there");
 				originalNotify(this.ctx)?.(`From ${device?.name ?? "remote"}: /${cmd.name}`, "info");
 				void Promise.resolve(this.pi.sendUserMessage(`/${cmd.name}`, { expandPromptTemplates: true })).catch(() => {});
 				return { ok: true };
@@ -661,7 +661,7 @@ export class Bridge {
 		const cmd = this.pi
 			.getCommands()
 			.find((c: any) => c.source === "extension" && /^redo(:\d+)?$/.test(c.name) && c.description === REDO_DESCRIPTION);
-		if (!cmd) throw new Error("this pi can't redo; update pi-mobile there");
+		if (!cmd) throw new Error("this pi can't redo; update Pilark there");
 		const edit = typeof p.text === "string";
 		let content;
 		let saved: string[] = [];

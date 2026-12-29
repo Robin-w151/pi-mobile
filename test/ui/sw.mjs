@@ -38,7 +38,7 @@ const OLD_COMMIT = "3031b96ac5eb5dcc77bbf4ede59252d12f505b87";
 const PATIENCE = 2500;
 const PARALLEL = 3;
 const TIMEOUT = 30_000;
-const dir = mkdtempSync(join(tmpdir(), "pi-mobile-sw-"));
+const dir = mkdtempSync(join(tmpdir(), "pilark-sw-"));
 
 // ── the three apps ─────────────────────────────────────────────────────────────
 
@@ -165,11 +165,11 @@ class Handset {
 		return p;
 	}
 
-	/** Opens the app and waits until its scripts have drawn the page. */
+	/** Opens the app and waits until its scripts have drawn the page. Builds of pi-mobile call their hooks `PiMobile`. */
 	async open(url) {
 		await this.page.goto("about:blank");
 		await this.page.goto(url, { waitUntil: "domcontentloaded" });
-		await this.page.waitForFunction(() => window.PiMobile && window.PiVoice);
+		await this.page.waitForFunction(() => (window.Pilark ?? window.PiMobile) && window.PiVoice);
 	}
 
 	/** Until one worker runs the page, with nothing left to install. */
@@ -181,7 +181,7 @@ class Handset {
 	}
 
 	paired() {
-		return this.page.waitForFunction(() => window.PiMobile.S.device?.d && !location.hash);
+		return this.page.waitForFunction(() => (window.Pilark ?? window.PiMobile).S.device?.d && !location.hash);
 	}
 
 	/** The names of the worker's caches. */
@@ -236,7 +236,19 @@ async function oneCopy(phone, app, not = []) {
 }
 
 /** Some code as the highlighter colours it. The page has just loaded, so this starts its worker. */
-const coloured = (phone) => phone.page.evaluate(async () => (await window.PiMobile.highlight("const a = 1;", "typescript")) ?? "plain");
+const coloured = (phone) => phone.page.evaluate(async () => (await window.Pilark.highlight("const a = 1;", "typescript")) ?? "plain");
+
+/** Pilark doesn't read what pi-mobile stored: it starts unpaired, and works after pairing once more. */
+async function pairAgain(phone, computer) {
+	const keys = () => phone.page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("pilark-")));
+	assert.ok(await phone.page.evaluate(() => localStorage.getItem("pi-mobile-machines")), "the old pairing is still stored");
+	await phone.page.waitForFunction(() => document.querySelector("#empty h2")?.textContent === "Connect to pi" && !window.Pilark.S.device);
+	assert.ok(!(await keys()).includes("pilark-machines"));
+	await phone.open(`${computer.origin}/${computer.pairingPath()}`);
+	await phone.paired();
+	await phone.page.waitForFunction(() => window.Pilark.S.online);
+	assert.ok((await keys()).includes("pilark-machines"));
+}
 
 // ── scenarios: each has its own computer and its own browser profile ──────────────
 
@@ -261,6 +273,7 @@ const scenarios = {
 		assert.equal(through.get("/"), true);
 		for (const [path, worker] of through) if (path !== "/sw.js") assert.equal(worker, !path.startsWith("/api/"), `${path} ${worker ? "came" : "didn't come"} from the worker`);
 		await oneCopy(phone, build); // nothing from the API is in it
+		assert.deepEqual(await phone.page.evaluate(() => Object.keys(localStorage).filter((k) => !k.startsWith("pilark-"))), [], "what the app stores has its name");
 		assert.deepEqual(phone.errors, []);
 
 		computer.stop();
@@ -273,7 +286,7 @@ const scenarios = {
 
 		// And it comes back by itself.
 		await computer.serve(build);
-		await phone.page.waitForFunction(() => window.PiMobile.S.online && document.querySelector("#banner").hidden);
+		await phone.page.waitForFunction(() => window.Pilark.S.online && document.querySelector("#banner").hidden);
 	},
 
 	/** A computer that is there but doesn't answer in time, and a copy that follows the network. */
@@ -290,7 +303,7 @@ const scenarios = {
 		await phone.page.goto("about:blank");
 		await phone.page.goto(`${computer.origin}/?accept=x`, { waitUntil: "domcontentloaded" });
 		const waited = Date.now() - start;
-		await phone.page.waitForFunction(() => window.PiMobile && window.PiVoice);
+		await phone.page.waitForFunction(() => window.Pilark && window.PiVoice);
 		assert.ok(computer.held.length > 0, "the hub was asked");
 		assert.ok(waited >= PATIENCE - 50, `the network gets ${PATIENCE} ms first (the copy came after ${waited} ms)`);
 		computer.release();
@@ -378,7 +391,7 @@ const scenarios = {
 			await phone.page.waitForFunction(() => !document.querySelector("#banner").hidden && /Reconnecting/.test(document.querySelector("#banner").innerText));
 		}
 		computer.down = 0;
-		await phone.page.waitForFunction(() => window.PiMobile.S.online && document.querySelector("#banner").hidden);
+		await phone.page.waitForFunction(() => window.Pilark.S.online && document.querySelector("#banner").hidden);
 
 		// The hub itself answers 503 when its app isn't built, and says how to build it.
 		await computer.serve(new Map());
@@ -386,14 +399,13 @@ const scenarios = {
 		assert.match(await phone.text(), /npm run build/);
 	},
 
-	/** A phone that still has the app and the worker from before SvelteKit. */
+	/** A phone that still has the app and the worker from before SvelteKit, when it was pi-mobile. */
 	async old({ old, build }, computer, phone) {
 		await computer.serve(old);
 		await phone.open(`${computer.origin}/${computer.pairingPath()}`);
 		await phone.paired();
 		await phone.settled();
 		assert.deepEqual(await phone.copies(), ["pi-shell-v6"]);
-		const device = await phone.page.evaluate(() => window.PiMobile.S.device.d);
 		const registration = () =>
 			phone.page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => ({ scope: r.scope, script: r.active?.scriptURL })));
 		const before = await registration();
@@ -408,7 +420,7 @@ const scenarios = {
 		assert.deepEqual(await registration(), before);
 		assert.deepEqual(before, [{ scope: `${computer.origin}/`, script: `${computer.origin}/sw.js` }]);
 		assert.deepEqual([...phone.registrations.keys()], ids, "the browser kept the registration, which holds the push subscription");
-		assert.equal(await phone.page.evaluate(() => window.PiMobile.S.device?.d), device, "still paired");
+		await pairAgain(phone, computer);
 		assert.deepEqual(phone.errors, []);
 
 		computer.stop();
@@ -427,6 +439,7 @@ const scenarios = {
 		await phone.open(`${computer.origin}/`);
 		await oneCopy(phone, build, ["pi-shell-v6"]);
 		await phone.settled();
+		await pairAgain(phone, computer);
 		const after = await notifications(phone, computer);
 		assert.deepEqual(after, before);
 

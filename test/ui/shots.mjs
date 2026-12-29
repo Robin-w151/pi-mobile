@@ -54,7 +54,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(opt.out, { recursive: true });
 
 // A silent microphone, so basic voice hears nothing instead of Chrome's fake beep.
-const silence = join(tmpdir(), "pi-mobile-silence.wav");
+const silence = join(tmpdir(), "pilark-silence.wav");
 if (!existsSync(silence)) {
 	const n = 16000 * 4;
 	const b = Buffer.alloc(44 + n * 2);
@@ -64,7 +64,7 @@ if (!existsSync(silence)) {
 }
 
 // A fake camera showing a QR code that isn't pi's (Chrome loops the clip), for the scan flow.
-const camera = join(tmpdir(), "pi-mobile-camera-qr.y4m");
+const camera = join(tmpdir(), "pilark-camera-qr.y4m");
 {
 	const { modules } = createRequire(import.meta.url)("qrcode").create("https://example.com/not-a-pi-code", { errorCorrectionLevel: "M" });
 	const W = 640, H = 480, scale = 10, n = modules.size;
@@ -310,7 +310,7 @@ async function session(theme, width, flow) {
 				} finally {
 					await closeSheet();
 					await say("many off");
-					await page.evaluate(() => localStorage.removeItem("pi-mobile-session-sort"));
+					await page.evaluate(() => localStorage.removeItem("pilark-session-sort"));
 				}
 			});
 			await step("a session that leaves under its sheet", async () => {
@@ -363,11 +363,11 @@ async function session(theme, width, flow) {
 					await sleep(500);
 					await tap("#menuBtn");
 					await tap(".sheet-panel .row", "Rename session");
-					const menu = await rename("totals fix", "pi mobile");
+					const menu = await rename("totals fix", "Pilark");
 					await closeSheet();
 					await tap("#menuBtn");
 					await tap(".sheet-panel .row", "Rename session");
-					await rename("", "pi mobile");
+					await rename("", "Pilark");
 					report.checks[`${tag} rename shows at once`] = { list, cleared, menu };
 					if (!list.includes("totals fix") || !cleared.includes("api") || !menu.includes("Session · totals fix") || !menu.includes("totals fix"))
 						throw new Error(`stale name after rename: ${JSON.stringify({ list, cleared, menu })}`);
@@ -729,7 +729,7 @@ async function session(theme, width, flow) {
 						throw new Error(JSON.stringify({ byType, found, none }));
 				} finally {
 					await closeSheet();
-					await page.evaluate(() => localStorage.removeItem("pi-mobile-document-sort"));
+					await page.evaluate(() => localStorage.removeItem("pilark-document-sort"));
 				}
 			});
 			// Compaction from the menu: while pi summarises, the header, the work bar and a still line at the end
@@ -1165,7 +1165,7 @@ async function session(theme, width, flow) {
 				// The transcript reloads (a /tree, a resync) while the pill is up: it goes with the selection.
 				await select();
 				await sleep(300);
-				await page.evaluate(() => window.PiMobile.loadCurrent());
+				await page.evaluate(() => window.Pilark.loadCurrent());
 				await sleep(800);
 				const reloaded = await page.evaluate(() => !document.querySelector("#citeBtn").hidden);
 				await page.evaluate(() => {
@@ -1465,7 +1465,7 @@ async function session(theme, width, flow) {
 				await shot("17b-closing");
 				const seen = await page.evaluate(() => document.querySelector("#sessionSub").textContent);
 				if (!seen.includes("Closing…")) throw new Error(`the shot came too late: ${seen}`);
-				await page.waitForFunction(() => window.PiMobile.S.view?.agent !== "f-api", { timeout: 4000 });
+				await page.waitForFunction(() => window.Pilark.S.view?.agent !== "f-api", { timeout: 4000 });
 				report.checks[`${tag} closing a session`] = { warned: await page.evaluate(() => [...document.querySelectorAll(".toast.warning")].some((t) => t.textContent.includes("stopped sharing"))) };
 			});
 			// Open on a batched edit leads to the list. The list goes dead with its session and works again when
@@ -1504,12 +1504,12 @@ async function session(theme, width, flow) {
 				await say("old pi off");
 				report.checks[`${tag} documents as the session leaves and returns`] = { open, left, back, old };
 				const on = "CHANGELOG.md on,rounding.md on";
-				if (open.rows !== on || left.rows !== on.replaceAll(" on", " off") || !left.note.includes("no longer shared") || left.retry || back.rows !== on || back.note || old.rows || !old.note.startsWith("Update pi-mobile") || old.retry)
+				if (open.rows !== on || left.rows !== on.replaceAll(" on", " off") || !left.note.includes("no longer shared") || left.retry || back.rows !== on || back.note || old.rows || !old.note.startsWith("Update Pilark") || old.retry)
 					throw new Error(JSON.stringify({ open, left, back, old }));
 			});
 			await step("earlier messages", async () => {
 				await say("long");
-				await page.evaluate(() => window.PiMobile.openAgent("f-long"));
+				await page.evaluate(() => window.Pilark.openAgent("f-long"));
 				await page.waitForSelector("#olderBtn:not([hidden])", { timeout: 10000 });
 				await page.evaluate(() => (document.querySelector("#scroller").scrollTop = 0));
 				await shot("20-earlier-messages");
@@ -1594,7 +1594,7 @@ async function session(theme, width, flow) {
 					await say(size === WIDE[0] ? "doc" : "doc table"); // by now it is as `doc` leaves it
 					await say("ask");
 					await page.evaluate(() => {
-						const { agents } = window.PiMobile.S;
+						const { agents } = window.Pilark.S;
 						const api = agents.get("f-api");
 						agents.set("f-api", { ...api, name: "a-session-with-a-rather-long-name", model: { ...api.model, name: "Quite a long model name 5.5 preview" } });
 					});
@@ -1611,7 +1611,7 @@ async function session(theme, width, flow) {
 					await page.waitForFunction(() => !document.querySelector("#banner").hidden);
 					await look("w3-reconnecting");
 					await page.evaluate(() => window.setOffline(false));
-					await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.PiMobile.S.view.loading, { timeout: 20000 });
+					await page.waitForFunction(() => document.querySelector("#banner").hidden && !window.Pilark.S.view.loading, { timeout: 20000 });
 				});
 				await step("long table", async () => {
 					await say("doc table");
@@ -1648,7 +1648,7 @@ async function session(theme, width, flow) {
 					await page.waitForFunction(() => document.querySelector(".doc-waits").textContent.includes("Reconnecting"));
 					await lookFull("wb-full-reconnecting", "Reconnecting…");
 					await page.evaluate(() => window.setOffline(false));
-					await page.waitForFunction(() => !document.querySelector(".doc-waits").textContent.includes("Reconnecting") && !window.PiMobile.S.view.loading, { timeout: 20000 });
+					await page.waitForFunction(() => !document.querySelector(".doc-waits").textContent.includes("Reconnecting") && !window.Pilark.S.view.loading, { timeout: 20000 });
 					await say("ask");
 					await say("doc");
 					await page.waitForSelector(".doc-fresh:not([hidden])");
@@ -1947,7 +1947,7 @@ async function session(theme, width, flow) {
 				// pi restarts while a draft forms: the sheet says so, and ✓ makes the whole recording an ordinary dictation.
 				await page.evaluate(() => {
 					document.querySelector("#input").value = "";
-					window.PiMobile.autosize();
+					window.Pilark.autosize();
 				});
 				await tap("#micBtn");
 				await page.waitForFunction(() => !document.querySelector("#draftSheet").hidden, { timeout: 15000 });
@@ -2013,7 +2013,7 @@ async function session(theme, width, flow) {
 			});
 			await step("add from the notification", async () => {
 				// What the service worker opens after "Add" on an offer's notification: no sheet, just added.
-				const phone = await page.evaluate(() => JSON.parse(localStorage.getItem("pi-mobile-device")).d);
+				const phone = await page.evaluate(() => JSON.parse(localStorage.getItem("pilark-machines")).find((m) => m.primary).d);
 				await page.goto(`${new URL(link).origin}/?accept=fx2${phone}`);
 				await assertNoSound(page);
 				await page.waitForFunction(() => document.querySelector("#composer")?.hidden === false, { timeout: 15000 });
@@ -2205,14 +2205,14 @@ async function session(theme, width, flow) {
 			});
 			await step("unpair, then pair again without a reload", async () => {
 				// A session that ended while unpaired must not come back with the new pairing.
-				await page.evaluate(() => window.PiMobile.S.agents.set("ghost", { agent: "ghost", name: "ghost" }));
+				await page.evaluate(() => window.Pilark.S.agents.set("ghost", { agent: "ghost", name: "ghost" }));
 				await tap("#menuBtn");
 				await tap(".sheet-panel .row", "Unpair this device");
 				await page.waitForSelector("#empty > .btn.primary");
 				await tap("#empty > .btn.primary", "Connect to pi");
 				await submit(await freshLink());
 				await paired();
-				const ghost = await page.evaluate(() => window.PiMobile.S.agents.has("ghost"));
+				const ghost = await page.evaluate(() => window.Pilark.S.agents.has("ghost"));
 				report.checks[`${tag} re-pairing without a reload drops the old sessions`] = !ghost;
 				if (ghost) throw new Error("a session from the old pairing survived re-pairing");
 			});
@@ -2256,7 +2256,7 @@ async function session(theme, width, flow) {
 				await shot("p1-picker");
 				await tap(".sheet-panel .row", "Cedar");
 				await shot("p2-picked");
-				report.checks[`${tag} persona stored`] = await page.evaluate(() => localStorage.getItem("pi-mobile-voice-persona"));
+				report.checks[`${tag} persona stored`] = await page.evaluate(() => localStorage.getItem("pilark-voice-persona"));
 				await page.keyboard.press("Escape");
 			});
 			await step("voice-mode picker", async () => {

@@ -8,7 +8,7 @@ import type { AgentInfo } from "./protocol.ts";
 import { PROTOCOL } from "./protocol.ts";
 import type { Config } from "./store.ts";
 
-const HUB_KEY = Symbol.for("pi-mobile.hub");
+const HUB_KEY = Symbol.for("pilark.hub");
 type Global = typeof globalThis & { [HUB_KEY]?: Hub };
 
 /** The hub hosted by this process, if any. Lives on globalThis so it survives /new, /resume and /reload. */
@@ -28,7 +28,7 @@ async function hostHub(config: Config, secret: string): Promise<boolean> {
 	const hub = new Hub({
 		config,
 		secret,
-		serve: config.tailscale === false || process.env.PI_MOBILE_TAILSCALE === "off" ? undefined : (port) => ensureServe(port),
+		serve: config.tailscale === false || process.env.PILARK_TAILSCALE === "off" ? undefined : (port) => ensureServe(port),
 		onIdle: () => {
 			if (g[HUB_KEY] === hub) closeProcessHub();
 		},
@@ -95,7 +95,7 @@ export class HubLink {
 	}
 
 	request<T = any>(m: string, p?: unknown): Promise<T> {
-		if (!this.ch?.isOpen) return Promise.reject(new Error("not connected to the pi-mobile hub"));
+		if (!this.ch?.isOpen) return Promise.reject(new Error("not connected to the Pilark hub"));
 		return this.ch.request<T>(m, p, 15_000);
 	}
 
@@ -170,7 +170,7 @@ function dial(port: number, secret: string): Promise<Channel> {
 		const req = request({
 			host: "127.0.0.1",
 			port,
-			headers: { connection: "Upgrade", upgrade: LINK_PROTOCOL, "x-pi-mobile-secret": secret },
+			headers: { connection: "Upgrade", upgrade: LINK_PROTOCOL, "x-pilark-secret": secret },
 		});
 		req.setTimeout(5000, () => req.destroy(Object.assign(new Error("hub did not answer"), { code: "ETIMEDOUT" })));
 		req.on("upgrade", (_res, socket, head) => {
@@ -180,7 +180,7 @@ function dial(port: number, secret: string): Promise<Channel> {
 		});
 		req.on("response", (res) => {
 			res.resume();
-			reject(new Error(`port ${port} is used by something that is not a pi-mobile hub (HTTP ${res.statusCode}); choose another port in /remote settings`));
+			reject(new Error(`port ${port} is used by something that is not a Pilark hub (HTTP ${res.statusCode}); choose another port in /remote settings`));
 		});
 		req.on("error", reject);
 		req.end();

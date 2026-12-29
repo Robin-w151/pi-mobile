@@ -51,7 +51,7 @@ test("pairing, encrypted rpc, routing to the linked pi, and streaming with repla
 	try {
 		const index = await fetch(`http://127.0.0.1:${hub.port}/`);
 		assert.equal(index.status, 200);
-		assert.match(await index.text(), /pi mobile/);
+		assert.match(await index.text(), /Pilark/);
 		assert.equal((await fetch(`http://127.0.0.1:${hub.port}/../package.json`)).status, 404);
 
 		const pairing = hub.createPairing();
@@ -151,7 +151,7 @@ test("the agent link requires the local secret", async () => {
 	const { hub, link, port } = await setup();
 	try {
 		const status = await new Promise<number>((resolve) => {
-			const req = request({ host: "127.0.0.1", port, headers: { connection: "Upgrade", upgrade: "pi-mobile-link", "x-pi-mobile-secret": "wrong" } });
+			const req = request({ host: "127.0.0.1", port, headers: { connection: "Upgrade", upgrade: "pilark-link", "x-pilark-secret": "wrong" } });
 			req.on("upgrade", () => resolve(101));
 			req.on("response", (res) => resolve(res.statusCode ?? 0));
 			req.on("error", () => resolve(-1));
@@ -214,7 +214,7 @@ test("a port held by something else is reported, not hijacked", async () => {
 	});
 	link.start();
 	try {
-		await until(() => states.some((s) => /not a pi-mobile hub/.test(s)));
+		await until(() => states.some((s) => /not a Pilark hub/.test(s)));
 	} finally {
 		link.stop();
 		other.close();

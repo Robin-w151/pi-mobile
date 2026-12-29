@@ -12,7 +12,7 @@ export const CLOSE_DESCRIPTION = "Close this pi, or start a new session if it is
 type HubRequest = <T>(m: string, p?: unknown) => Promise<T>;
 
 /**
- * Is another pi linked to this hub? `agents` is cheap; a hub hosted by an older pi-mobile doesn't
+ * Is another pi linked to this hub? `agents` is cheap; a hub hosted by an older Pilark doesn't
  * know it, so fall back to `status`, which every hub answers.
  */
 export async function othersOnHub(request: HubRequest, self: string): Promise<boolean> {

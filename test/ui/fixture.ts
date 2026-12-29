@@ -51,14 +51,14 @@ import { PhoneDrafts } from "../../packages/pi-speech/src/phone-drafts.ts";
 import type { VoiceConfig } from "../../packages/pi-speech/src/config.ts";
 
 const port = Number(process.argv[2] ?? 7979);
-const dir = mkdtempSync(join(tmpdir(), "pi-mobile-ui-"));
+const dir = mkdtempSync(join(tmpdir(), "pilark-ui-"));
 const SECRET = "u".repeat(43);
 const BOX_PORT = port + 1;
 // The page may call the second fixture computer (not on a tailnet, so it is listed explicitly).
 const config = { port, enabled: true, machineOrigins: [`http://127.0.0.1:${BOX_PORT}`] };
 const laptop = { id: "fx-laptop", name: "MacBook Pro" };
-// PI_MOBILE_FIXTURE_HTTPS=https://… pretends Tailscale Serve gave the hub that address (for the secure-address UI).
-const https = process.env.PI_MOBILE_FIXTURE_HTTPS;
+// PILARK_FIXTURE_HTTPS=https://… pretends Tailscale Serve gave the hub that address (for the secure-address UI).
+const https = process.env.PILARK_FIXTURE_HTTPS;
 let voiceConfig: VoiceConfig = {};
 const hub = new Hub({
 	config,
@@ -671,7 +671,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 for (const f of fakes) link(f, config, SECRET);
 
 // ── a second computer ──────────────────────────────────────────────────────────────────────────
-const boxDir = mkdtempSync(join(tmpdir(), "pi-mobile-ui-box-"));
+const boxDir = mkdtempSync(join(tmpdir(), "pilark-ui-box-"));
 const BOX_SECRET = "b".repeat(43);
 const boxConfig = { port: BOX_PORT, enabled: true };
 const box = { id: "fx-box", name: "hetzner-box" };
@@ -697,7 +697,7 @@ function boxOff(): void {
 /** What `/remote add` does, minus ssh and HTTPS: enrol the box for every phone here, offer it to each. */
 async function offerBox(prefix = "fx"): Promise<void> {
 	await boxOn();
-	const cli: any = await import(new URL("../../bin/pi-mobile.mjs", import.meta.url).href);
+	const cli: any = await import(new URL("../../bin/pilark.mjs", import.meta.url).href);
 	const phones = new DeviceStore(dir).list();
 	const push = new PushStore(dir);
 	const out = await cli.enrol({ from: laptop.name, vapid: push.vapid, origin: `http://127.0.0.1:${BOX_PORT}`, phones: phones.map((p) => ({ id: p.id, name: p.name, sub: push.entries().find(([id]) => id === p.id)?.[1] })) }, boxDir);
@@ -794,7 +794,7 @@ async function work(): Promise<void> {
 	emit(api, { type: "tool_update", id: "t9", output: "Creating pull request for fix/add-sign into main in acme/api\n\nhttps://github.com/acme/api/pull/" });
 }
 
-// A reasoning model's turn: a long run of thinking deltas at pi-mobile's 60 ms batching, then a short answer.
+// A reasoning model's turn: a long run of thinking deltas at Pilark's 60 ms batching, then a short answer.
 async function think(): Promise<void> {
 	api.info = { ...api.info, status: "working", since: Date.now(), active: Date.now() };
 	emit(api, { type: "info", info: api.info });
@@ -826,7 +826,7 @@ const months = [
 	...Array.from({ length: 40 }, (_, n) => `| Month ${n + 1} | ${120 + n * 7} | ${1204 + n * 31}.48 | ${1204 + n * 31}.50 | 0.02 | [report ${n + 1}](https://example.com/${n + 1}) |`),
 ].join("\n");
 
-// A long answer, in pieces at pi-mobile's 60 ms batching. `write`: headings, lists, tables and code.
+// A long answer, in pieces at Pilark's 60 ms batching. `write`: headings, lists, tables and code.
 async function write(text: string, pieces = 150): Promise<void> {
 	api.info = { ...api.info, status: "working", since: Date.now(), active: Date.now() };
 	emit(api, { type: "info", info: api.info });
@@ -1081,6 +1081,6 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 });
 
 const links = hub.createPairing().links;
-console.log(`pi-mobile UI fixture on port ${port}. Pair:`);
+console.log(`Pilark UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
 console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

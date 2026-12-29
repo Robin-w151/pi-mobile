@@ -105,18 +105,18 @@ async function pairWith(hub: Hub) {
 	return { d: p.d, k: Buffer.from(p.key).toString("base64url") };
 }
 
-test("a single pairing from before becomes the primary machine, and learns who it is", async () => {
+test("a pairing without the computer's id learns who it is", async () => {
 	const laptop = await machine("laptop", "A");
 	const dev = await pairWith(laptop.hub);
-	const { fleet, mem } = phoneFleet(laptop.url, { "pi-mobile-device": { ...dev, role: "control", host: "laptop" } });
+	const { fleet, mem } = phoneFleet(laptop.url);
+	fleet.add({ ...dev, name: "laptop", primary: true });
 	assert.equal(fleet.machines.length, 1);
 	assert.equal(fleet.primary()!.d, dev.d);
 	fleet.start();
 	await until(() => fleet.machines[0].machine === "laptop-id");
 	assert.equal(fleet.machineOf("A"), fleet.primary()!.id);
 	assert.deepEqual(await fleet.call("A", "snapshot", {}), { from: "laptop", m: "snapshot" });
-	assert.equal((mem.get("pi-mobile-machines") as any[]).length, 1);
-	assert.equal((mem.get("pi-mobile-device") as any).d, dev.d, "the single-pairing key stays for older code");
+	assert.deepEqual((mem.get("pilark-machines") as any[]).map((m) => [m.machine, m.d]), [["laptop-id", dev.d]]);
 });
 
 test("two machines in one list: calls route by session, and one going away leaves the other alone", async () => {
@@ -238,9 +238,9 @@ test("adding the same computer again replaces it instead of listing it twice", a
 	);
 });
 
-// What the app left in localStorage, written by its own code at commit 3031b96 (the last before SvelteKit) and at version
-// 0.5.1, plus the single pairing from before several computers. The keys and ids are invented. Losing one of these costs
-// the user a pairing: never change the file to get this green.
+// What the app stores in localStorage, written by its own code: at 1.0.0, the first version called Pilark, which reads
+// nothing from before. The keys and ids are invented. Losing one of these costs the user a pairing: when the format
+// changes, add what the new version writes, and never change what is here to get this green.
 const stored: Record<string, Record<string, string>> = JSON.parse(readFileSync(new URL("./fixtures/stored-pairings.json", import.meta.url), "utf8"));
 const MAC = "https://macbook.example.ts.net"; // serves the app
 const BOX = "https://box.example.ts.net";
@@ -252,7 +252,7 @@ for (const [version, data] of Object.entries(stored))
 			configurable: true,
 			value: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) },
 		});
-		const before = JSON.parse(data["pi-mobile-machines"] ?? "null");
+		const before = JSON.parse(data["pilark-machines"]);
 		const asked: [string, string | null, Uint8Array][] = [];
 		const fleet = createFleet({
 			seal: (key, value) => (asked.push(["", null, key]), seal(key, value)),
@@ -270,20 +270,16 @@ for (const [version, data] of Object.entries(stored))
 		const key = (first: number) => Uint8Array.from({ length: 32 }, (_, i) => first + i);
 
 		assert.equal(fleet.primary()?.d, "phoneOnMac");
-		assert.deepEqual(fleet.machines.map((m) => m.name), before ? ["MacBook Pro", "hetzner-box"] : ["MacBook Pro"]);
-		if (before) assert.deepEqual(fleet.machines.map(({ state: _s, error: _e, ...m }) => m), before);
+		assert.deepEqual(fleet.machines.map((m) => m.name), ["MacBook Pro", "hetzner-box"]);
+		assert.deepEqual(fleet.machines.map(({ state: _s, error: _e, ...m }) => m), before);
 		fleet.start();
-		assert.deepEqual(asked, [[MAC, "phoneOnMac", key(1)], ...(before ? [[BOX, "phoneOnBox", key(101)]] : [])], "each is asked at its address, as this phone, with its key");
+		assert.deepEqual(asked, [[MAC, "phoneOnMac", key(1)], [BOX, "phoneOnBox", key(101)]], "each is asked at its address, as this phone, with its key");
 
-		// A change writes both entries again, in the format every version reads.
+		// A change writes them again, in the format every version reads.
 		fleet.identify(fleet.primary()!.id, { id: "mac-1f0c", name: "Mac mini" });
-		const now = JSON.parse(mem.get("pi-mobile-machines")!);
-		const [mac] = JSON.parse(stored["3031b96"]["pi-mobile-machines"]);
-		assert.deepEqual(now[0], { ...(before?.[0] ?? { id: now[0].id, primary: true, added: 0, lastSeen: 0, d: mac.d, k: mac.k }), machine: "mac-1f0c", name: "Mac mini" });
-		if (before) assert.deepEqual(now[1], before[1]);
-		const single = JSON.parse(stored["3031b96"]["pi-mobile-device"]);
-		assert.deepEqual(JSON.parse(mem.get("pi-mobile-device")!), { ...single, host: "Mac mini" });
-		assert.deepEqual([...mem.keys()].sort(), ["pi-mobile-device", "pi-mobile-machines"]);
+		const [mac, box] = before;
+		assert.deepEqual(JSON.parse(mem.get("pilark-machines")!), [{ ...mac, name: "Mac mini" }, box]);
+		assert.deepEqual([...mem.keys()], ["pilark-machines"]);
 
 		// And a new pairing has the same fields.
 		const added = fleet.add({ d: "x", k: mac.k, machine: "third", name: "third", origin: "https://third.example.ts.net" });

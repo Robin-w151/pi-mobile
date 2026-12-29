@@ -20,7 +20,7 @@ import { findTab, nextAfter, twinOf } from "./tabs.ts";
 
 /** From this width on, chat and document fit beside each other. The only place that knows it: CSS goes by `--pane`. */
 const WIDE = "(min-width: 1000px)";
-const WIDTH_KEY = "pi-mobile-document-width";
+const WIDTH_KEY = "pilark-document-width";
 
 export interface DocumentsStoreInterface {
 	/** The window has room for a pane beside the chat. */

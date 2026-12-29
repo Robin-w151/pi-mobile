@@ -40,21 +40,21 @@ const SCENARIOS = {
 	open: async (page, _say, warm) => {
 		for (let i = 0; i < (warm ? 10 : 30); i++)
 			for (const agent of ["f-web", "f-api"]) {
-				await page.evaluate((a) => window.PiMobile.openAgent(a), agent);
+				await page.evaluate((a) => window.Pilark.openAgent(a), agent);
 				await page.waitForFunction((n) => document.querySelector("#empty").hidden && document.querySelectorAll("#transcript > *").length >= n, {}, agent === "f-api" ? 4 : 1);
 			}
 	},
 	long: async (page, say, warm) => {
 		say("long");
-		await page.waitForFunction(() => window.PiMobile.S.agents.has("f-long"));
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-long"));
 		for (let i = 0; i < (warm ? 2 : 5); i++) {
-			await page.evaluate(() => window.PiMobile.openAgent("f-long"));
-			await page.waitForFunction(() => window.PiMobile.S.view.agent === "f-long" && !window.PiMobile.S.view.loading);
-			for (let start; (start = await page.evaluate(() => window.PiMobile.S.view.start)); ) {
+			await page.evaluate(() => window.Pilark.openAgent("f-long"));
+			await page.waitForFunction(() => window.Pilark.S.view.agent === "f-long" && !window.Pilark.S.view.loading);
+			for (let start; (start = await page.evaluate(() => window.Pilark.S.view.start)); ) {
 				await page.evaluate(() => document.querySelector("#olderBtn").click());
-				await page.waitForFunction((n) => window.PiMobile.S.view.start < n, {}, start);
+				await page.waitForFunction((n) => window.Pilark.S.view.start < n, {}, start);
 			}
-			await page.evaluate(() => window.PiMobile.openAgent("f-api"));
+			await page.evaluate(() => window.Pilark.openAgent("f-api"));
 			await page.waitForFunction(() => document.querySelector("#i-a3"));
 		}
 	},
@@ -104,6 +104,8 @@ async function start(dir, port) {
 	const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ["--mute-audio", ...(process.getuid?.() === 0 ? ["--no-sandbox"] : [])] });
 	const [page] = await browser.pages();
 	await page.evaluateOnNewDocument(NO_SOUND);
+	// A build of pi-mobile, from before the new name, calls the hooks `PiMobile`.
+	await page.evaluateOnNewDocument(() => Object.defineProperty(window, "PiMobile", { configurable: true, set: (hooks) => (window.Pilark = hooks) }));
 	await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 	await page.goto(link);
 	await page.waitForFunction(() => document.querySelector("#composer")?.hidden === false);
@@ -111,7 +113,7 @@ async function start(dir, port) {
 		times: [],
 		/** Runs the scenario on a freshly opened app; returns the milliseconds it took. */
 		async measure() {
-			await page.evaluate(() => localStorage.setItem("pi-mobile-agent", '"f-api"'));
+			await page.evaluate(() => ["pilark-agent", "pi-mobile-agent"].forEach((key) => localStorage.setItem(key, '"f-api"')));
 			await page.reload();
 			await page.waitForFunction(() => document.querySelectorAll("#transcript .msg").length > 3);
 			const tell = (cmd) => fx.stdin.write(`${cmd}\n`);

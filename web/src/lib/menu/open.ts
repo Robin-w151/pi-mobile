@@ -4,7 +4,7 @@ import Menu from "./Menu.svelte";
 
 export function openMenu({ sheets, connection }: { sheets: SheetStoreInterface; connection: ConnectionStoreInterface }): void {
 	sheets.open(Menu, {}, {
-		title: "pi mobile",
+		title: "Pilark",
 		subtitle: () => `Connected to ${connection.several ? `${connection.machines.length} computers` : connection.device?.host || "your computer"}`,
 	});
 }

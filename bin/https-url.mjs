@@ -1,4 +1,4 @@
-// One rule for every HTTPS address pi-mobile accepts (config publicUrl, /remote settings, `pi-mobile add`).
+// One rule for every HTTPS address Pilark accepts (config publicUrl, /remote settings, `pilark add`).
 // Plain JavaScript and dependency-free: `bin/` runs via npx on a fresh box.
 
 /**

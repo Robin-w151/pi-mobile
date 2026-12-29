@@ -172,7 +172,7 @@ AirPods ── laptop voice process (pi-speech, in the local pi)
                 (herdr [--machine m] agent list / prompt / wait / read / send-keys)
 ```
 
-Decided 2026-10-12: the voice always runs in the local pi on the laptop; other sessions, local or remote, are reached through herdr's CLI (`packages/pi-speech/src/herdr-targets.ts`). pi-mobile's machine link is not used for this: the laptop is not a client of remote hubs. A pi on this computer is read from its session file (exact answer, edits, commands); others from their screen. Questions on another screen are answered with keys only for select and yes/no dialogs, and only after re-reading that the same question is still there; anything else needs the screen. A prompt is never resent: a herdr timeout does not prove nothing arrived.
+Decided 2026-10-12: the voice always runs in the local pi on the laptop; other sessions, local or remote, are reached through herdr's CLI (`packages/pi-speech/src/herdr-targets.ts`). Pilark's machine link is not used for this: the laptop is not a client of remote hubs. A pi on this computer is read from its session file (exact answer, edits, commands); others from their screen. Questions on another screen are answered with keys only for select and yes/no dialogs, and only after re-reading that the same question is still there; anything else needs the screen. A prompt is never resent: a herdr timeout does not prove nothing arrived.
 
 | pi side | Voice model event (GPT-Live) |
 |---|---|
@@ -187,7 +187,7 @@ New pieces:
 - **The said line.** pi's answer gets its spoken sentence as a first line; the brief writer exists (`speech.ts`).
 - **The typing gate.** Speech is held while keys arrive (`ctx.ui.onTerminalInput`), questions and failures excepted.
 
-Model: the same realtime API and ChatGPT sign-in as pi-mobile's voice mode (`gpt-realtime-2`, `realtime.ts`): `ask_pi` and a `park` tool, pi's events injected as context, soft barge-in handled client-side. The GPT-Live events in the table are the equivalent if it is ever adopted; nothing in the rules needs it. GPT-Live would add true full duplex (backchannels while listening) but needs an OpenAI API key and is billed per second.
+Model: the same realtime API and ChatGPT sign-in as Pilark's voice mode (`gpt-realtime-2`, `realtime.ts`): `ask_pi` and a `park` tool, pi's events injected as context, soft barge-in handled client-side. The GPT-Live events in the table are the equivalent if it is ever adopted; nothing in the rules needs it. GPT-Live would add true full duplex (backchannels while listening) but needs an OpenAI API key and is billed per second.
 
 Transport: WebRTC from Node with `werift` (pure TypeScript, no native build; ~8 MB, ~28 packages installed). Spike 2026-10-11 with the ChatGPT sign-in: `gpt-realtime-2` over `chatgpt.com/backend-api/codex/realtime/calls` connected from Node, the data channel opened, and the model spoke (429 audio packets, the full event stream). WebSocket on `chatgpt.com` (`/codex/realtime`, `/codex/live`) is refused by Cloudflare (HTTP 403 page); Codex itself uses WebSocket only with an API key.
 

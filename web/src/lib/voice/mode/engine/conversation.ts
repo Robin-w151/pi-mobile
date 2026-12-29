@@ -113,7 +113,7 @@ export class Conversation {
 		this.stream = stream;
 		this.micAn = analyserFor(stream);
 		const track = stream.getAudioTracks()[0];
-		track.onmute = () => this.note("The phone paused the microphone. Keep pi mobile on screen; on iPhone the mic stops when the screen locks.");
+		track.onmute = () => this.note("The phone paused the microphone. Keep Pilark on screen; on iPhone the mic stops when the screen locks.");
 		track.onunmute = () => this.note("");
 		track.onended = () => this.note("The microphone stopped. Tap the circle to restart.");
 		this.phone = new Phone();

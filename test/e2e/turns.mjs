@@ -49,7 +49,7 @@ await assertNoSound(page);
 await page.waitForSelector("#composer:not([hidden])", { timeout: 15000 });
 await page.evaluate(() => {
 	window.PiVoiceDebug = [];
-	localStorage.setItem("pi-mobile-voice-intro", "1");
+	localStorage.setItem("pilark-voice-intro", "1");
 });
 await page.click("#voiceBtn");
 const state = () => page.evaluate(() => document.getElementById("voice").dataset.state);
@@ -108,5 +108,5 @@ const committed = after("wait-stop", ">input_audio_buffer.commit");
 console.log("interruption: your turn committed and answered:", !!committed && !!after("wait-stop", ">response.create"));
 console.log("errors from the realtime API:", ev.filter((e) => e.type === "error").length);
 if (process.env.DEBUG) console.log(ev.map((e) => `${Math.round(e.t)} ${e.type}`).join("\n"));
-await page.screenshot({ path: "/tmp/pi-mobile-e2e-turns.png" });
+await page.screenshot({ path: "/tmp/pilark-e2e-turns.png" });
 await browser.close();

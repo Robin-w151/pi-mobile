@@ -6,7 +6,7 @@ import { store } from "../../shared/storage.ts";
 import { getPref, Pref, setPref } from "../prefs.ts";
 import { currentPersona, type Persona, phoneVoice, sampleLine, type VoiceList } from "./personas.ts";
 
-const PERSONAS_KEY = "pi-mobile-voice-personas";
+const PERSONAS_KEY = "pilark-voice-personas";
 
 export interface VoicesStoreInterface {
 	/** null before it was ever loaded. */

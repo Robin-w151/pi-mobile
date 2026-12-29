@@ -385,7 +385,7 @@ export type DraftFinish =
  * next unused number.
  *
  * The caller always keeps the whole recording; it is the fallback. `off`: no draft on this computer (an
- * older pi-mobile, or `maxFails` failures in a row before the draft showed): the pieces are dropped and
+ * older Pilark, or `maxFails` failures in a row before the draft showed): the pieces are dropped and
  * the recording is an ordinary dictation. `lost`: the computer lost a draft that is on screen (pi
  * restarted, idle too long, too many drafts) or never took the rest of it.
  */

@@ -44,7 +44,7 @@ export class Speech {
 		}
 	}
 
-	/** Speaks with the computer's voice when one is configured (voice.ttsUrl or OPENAI_API_KEY), else the phone's. */
+	/** Speaks with the computer's voice when one is configured (ttsUrl or OPENAI_API_KEY), else the phone's. */
 	async speak(text: string): Promise<void> {
 		const { voice } = this;
 		if (voice.closed) return;

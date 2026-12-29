@@ -12,13 +12,16 @@
     "speech-to-text"
   ],
   "license": "MIT",
-  "author": "Jarno Keskikangas",
+  "author": "Robin Wunderbaldinger",
+  "contributors": [
+    "Jarno Keskikangas"
+  ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Robin-w151/pi-mobile.git",
+    "url": "git+https://github.com/Robin-w151/pilark.git",
     "directory": "packages/pi-speech"
   },
-  "homepage": "https://github.com/Robin-w151/pi-mobile/tree/main/packages/pi-speech#readme",
+  "homepage": "https://github.com/Robin-w151/pilark/tree/main/packages/pi-speech#readme",
   "type": "module",
   "engines": {
     "node": ">=22"

@@ -21,7 +21,7 @@
 	import SessionRow from "./SessionRow.svelte";
 	import { ago, sessionGroups, sessionMatches, sessionSort, SORTS, Sort } from "./sorting.ts";
 
-	const SORT_KEY = "pi-mobile-session-sort";
+	const SORT_KEY = "pilark-session-sort";
 
 	const { place, sheet }: { place?: ListPlace; sheet: OpenSheet } = $props();
 

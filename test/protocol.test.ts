@@ -160,7 +160,7 @@ test("toolTitle and clip", () => {
 });
 
 test("attached files: the bridge's lines round-trip and the transcript shows their names", () => {
-	const inbox = "/h/.pi/agent/pi-mobile/inbox";
+	const inbox = "/h/.pi/agent/pilark/inbox";
 	const text = withAttachedFiles([`${inbox}/1700000000000-Ab_9-report.pdf`, `${inbox}/1700000000001-x-Yz-a.csv`], "/review these\n[attached file: /tmp/not-mine.txt]");
 	assert.equal(text.split("\n")[0], "/review these", "the message comes first");
 	assert.deepEqual(splitAttachedFiles(text), {
@@ -179,7 +179,7 @@ test("attached files: the bridge's lines round-trip and the transcript shows the
 });
 
 test("redo: the message as it was, or edited with its images and files kept", () => {
-	const inbox = "/h/.pi/agent/pi-mobile/inbox";
+	const inbox = "/h/.pi/agent/pilark/inbox";
 	const img = { type: "image", data: "AAAA", mimeType: "image/png" };
 	assert.equal(redoContent("fix the bug"), "fix the bug");
 	assert.equal(redoContent("fix the bug", "fix the other bug"), "fix the other bug");

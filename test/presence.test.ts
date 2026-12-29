@@ -9,7 +9,7 @@ import { freePort, until } from "./phone.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "remote-presence-"));
 process.env.PI_CODING_AGENT_DIR = dir;
-const { default: piMobile } = await import("../src/index.ts");
+const { default: pilark } = await import("../src/index.ts");
 const { closeProcessHub, processHub } = await import("../src/link.ts");
 const { stateDir } = await import("../src/store.ts");
 
@@ -52,7 +52,7 @@ test("typing in a pi terminal marks this machine's user as present", async () =>
 		getThinkingLevel: () => "off",
 		events: { emit: () => {}, on: () => {} },
 	};
-	piMobile(pi);
+	pilark(pi);
 	const fire = async (n: string, e: any = {}) => {
 		for (const h of handlers.get(n) ?? []) await h({ type: n, ...e }, ctx);
 	};

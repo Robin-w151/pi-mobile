@@ -1,10 +1,10 @@
-# pi mobile privacy policy
+# Pilark privacy policy
 
-_Last updated: 23 December 2026. Applies to the pi-mobile web app and the pi-mobile extension that serves it._
+_Last updated: 28 December 2026. Applies to the Pilark web app and the Pilark extension that serves it._
 
 ## The short version
 
-**The developer of pi-mobile collects nothing.** There is no account, no analytics, no tracking, no advertising and no server run by the developer. The app talks to the computers you pair it with, to OpenAI when you use voice mode, and, only if you turn notifications on, your computers send encrypted notifications through your browser's push service.
+**The developer of Pilark collects nothing.** There is no account, no analytics, no tracking, no advertising and no server run by the developer. The app talks to the computers you pair it with, to OpenAI when you use voice mode, and, only if you turn notifications on, your computers send encrypted notifications through your browser's push service.
 
 ## Where your data goes
 
@@ -40,7 +40,7 @@ Your computers keep their own data under your control: pi's sessions, the list o
 
 ## Children
 
-pi-mobile is a tool for software developers and is not directed at children.
+Pilark is a tool for software developers and is not directed at children.
 
 ## Changes
 
@@ -48,4 +48,4 @@ If the app ever sends data to someone new, this page changes first.
 
 ## Contact
 
-The maintainer of pi-mobile: https://github.com/Robin-w151.
+The maintainer of Pilark: https://github.com/Robin-w151.

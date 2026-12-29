@@ -9,7 +9,7 @@ export default function (pi: ExtensionAPI) {
     parameters: Type.Object({ environment: Type.String({ description: "staging or production" }) }),
     async execute(_id, params, _signal, _onUpdate, ctx) {
       const ok = await ctx.ui.confirm(`Deploy to ${params.environment}?`, "This ships the current main branch.");
-      appendFileSync(process.env.DEPLOY_LOG || "/tmp/pi-mobile-e2e-deploy.log", `${new Date().toISOString()} confirm=${ok}\n`);
+      appendFileSync(process.env.DEPLOY_LOG || "/tmp/pilark-e2e-deploy.log", `${new Date().toISOString()} confirm=${ok}\n`);
       return { content: [{ type: "text", text: ok ? `Deployed to ${params.environment}.` : "Deployment cancelled by the user." }], details: {} };
     },
   }));

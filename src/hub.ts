@@ -20,7 +20,7 @@ import { type PushSubscriptionJSON, sendPush, type Vapid } from "./webpush.ts";
 import { actionKey } from "./once.ts";
 import { loadVoiceConfig, type VoiceConfig } from "../packages/pi-speech/src/config.ts";
 
-export const LINK_PROTOCOL = "pi-mobile-link";
+export const LINK_PROTOCOL = "pilark-link";
 const PUSH_LOG_MAX = 256 * 1024;
 const WEB_DIR = fileURLToPath(new URL("../web/build/", import.meta.url));
 
@@ -53,13 +53,13 @@ try {
 } catch {}
 
 /** Shown on the phone and by `/remote` when there is no app to serve. */
-export const APP_MISSING = "The phone app isn't built. Run `npm run build` in the pi-mobile folder, then restart pi.";
+export const APP_MISSING = "The phone app isn't built. Run `npm run build` in the Pilark folder, then restart pi.";
 const APP_MISSING_PAGE = `<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>pi mobile</title>
+<title>Pilark</title>
 <p>${APP_MISSING}</p>
 </html>
 `;
@@ -217,7 +217,7 @@ export class Hub {
 		this.server.unref();
 		this.heartbeat = setInterval(() => this.ping(), 15_000);
 		this.heartbeat.unref();
-		// `pi-mobile add` and `remove` run outside the hub; pick their offers up within seconds.
+		// `pilark add` and `remove` run outside the hub; pick their offers up within seconds.
 		this.offerTimer = setInterval(() => this.deliverOffers(), 3000);
 		this.offerTimer.unref();
 		this.armIdle();
@@ -296,7 +296,7 @@ export class Hub {
 	// ── agent links ────────────────────────────────────────────────────────────────
 
 	private upgrade(req: IncomingMessage, socket: Duplex): void {
-		const given = Buffer.from(String(req.headers["x-pi-mobile-secret"] ?? ""));
+		const given = Buffer.from(String(req.headers["x-pilark-secret"] ?? ""));
 		const loopback = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "");
 		const ok =
 			req.headers.upgrade === LINK_PROTOCOL &&
@@ -313,7 +313,7 @@ export class Hub {
 		ch.onMessage = (msg) => {
 			if (msg.t === "hello") {
 				if (msg.protocol !== PROTOCOL) {
-					ch.send({ t: "rejected", reason: `protocol ${msg.protocol} ≠ hub protocol ${PROTOCOL}; update pi-mobile everywhere` });
+					ch.send({ t: "rejected", reason: `protocol ${msg.protocol} ≠ hub protocol ${PROTOCOL}; update Pilark everywhere` });
 					ch.close();
 					return;
 				}
