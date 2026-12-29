@@ -3014,6 +3014,64 @@ const scenarios = {
 		await page.waitForFunction(() => !document.querySelector("#docPane"));
 		assert.equal(await page.$eval("#app", (n) => n.getBoundingClientRect().width), 999, "too narrow for both");
 	},
+	/** You are at the end and write a long message, or the transcript gets shorter just before the message box grows: the browser may move the view then, but you didn't scroll up. */
+	async shorter({ page, say, open }) {
+		await open("f-api");
+		for (const anchor of ["auto", "none"]) {
+			await page.evaluate((a) => (live.scroller().style.overflowAnchor = a), anchor);
+			await page.evaluate(() => live.write("a sentence that takes some room in the box ".repeat(8).trim()));
+			await settled(page);
+			await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+			await settled(page);
+			const height = await page.evaluate(() => window.Pilark.input().clientHeight);
+			await page.focus("#input");
+			await page.keyboard.type("abc", { delay: 80 });
+			await sleep(200);
+			assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, `typing, anchoring ${anchor}: ${await page.evaluate(() => live.fromEnd())}`);
+			await page.evaluate(() => live.write(""));
+			assert.ok((await page.evaluate(() => window.Pilark.input().clientHeight)) < height, "the box gets small again");
+			await settled(page);
+		}
+		// Without the browser's own scroll anchoring, as in Safari: Chrome's mostly hides this one.
+		for (const [by, follows] of [[0, true], [40, false]]) {
+			await page.evaluate(() => {
+				const p = document.createElement("p");
+				p.id = "ending";
+				p.textContent = Array.from({ length: 600 }, (_, i) => `word${i}`).join(" ");
+				document.querySelector("#transcript").append(p);
+				live.scroller().scrollTop = live.scroller().scrollHeight;
+			});
+			await settled(page);
+			assert.ok((await page.evaluate(() => live.fromEnd())) <= 1);
+			// With `by`, you do scroll up then. The message comes after the frame without that text, before the next one.
+			await page.evaluate(
+				(by) =>
+					new Promise((done) => {
+						const { port1, port2 } = new MessageChannel();
+						port1.onmessage = () => {
+							if (by) live.scroller().scrollTop -= by;
+							live.write("a sentence that takes some room in the box ".repeat(8).trim());
+							done();
+						};
+						requestAnimationFrame(() => {
+							document.querySelector("#ending").remove();
+							port2.postMessage(null);
+						});
+					}),
+				by,
+			);
+			await settled(page);
+			assert.ok((await page.evaluate(() => live.scroller().scrollTop)) > 100, "there is something to scroll");
+			say("write");
+			await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "working" && live.last().textContent.includes("Part 2"));
+			await settled(page);
+			const fromEnd = await page.evaluate(() => live.fromEnd());
+			assert.equal(fromEnd <= 1, follows, `scrolled up by ${by}: ${fromEnd} px from the end`);
+			await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
+			await page.evaluate(() => live.write(""));
+			await settled(page);
+		}
+	},
 
 	/** The window's width changes, as a phone is turned or a window resized: the chat stays where you read it, or at its end, also while pi writes. */
 	async resizing({ page, say, open }) {

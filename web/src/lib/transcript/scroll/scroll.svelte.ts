@@ -84,6 +84,8 @@ export class Scroll implements ScrollInterface {
 	private scroller?: HTMLElement;
 	private on = true;
 	private top = 0;
+	/** Its height, as `sizes` last heard. */
+	private height = 0;
 	private touching = false;
 	private frame = 0;
 	/** The text at the top of the view, or the last one that was and where it is now; null while it follows the end. */
@@ -333,6 +335,7 @@ export class Scroll implements ScrollInterface {
 	attach = (s: HTMLElement): (() => void) => {
 		this.scroller = s;
 		this.width = s.clientWidth;
+		this.height = s.clientHeight;
 		const gone = new AbortController();
 		const on = <K extends keyof HTMLElementEventMap>(node: Element, type: K, listener: (e: HTMLElementEventMap[K]) => void, options: AddEventListenerOptions = {}) =>
 			node.addEventListener(type, listener as EventListener, { signal: gone.signal, passive: true, ...options });
@@ -344,6 +347,7 @@ export class Scroll implements ScrollInterface {
 		root.setProperty("--nav-gap", `${NAV_GAP}px`);
 		const sizes = new ResizeObserver(() => {
 			root.setProperty("--scroller-top", `${s.offsetTop}px`);
+			this.height = s.clientHeight;
 			if (s.clientWidth !== this.width) this.wrap();
 			else this.look();
 		});
@@ -358,9 +362,10 @@ export class Scroll implements ScrollInterface {
 			if (s.scrollTop === this.wrapped) return;
 			this.leaveWrapped();
 			// At the very end (also when shrinking content clamps scrollTop there) it follows again; any move up, by
-			// finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone.
+			// finger, wheel, keyboard or momentum, lets go. Growing content leaves scrollTop alone. Shrinking content may
+			// have moved it to the end just before the room below got higher, such as the message box: that isn't you.
 			if (this.atEnd()) this.on = true;
-			else if (s.scrollTop < this.top) this.on = false;
+			else if (s.scrollTop < this.top && Math.abs(s.scrollHeight - s.scrollTop - this.height) >= 4) this.on = false;
 			this.top = s.scrollTop;
 			this.look();
 		});

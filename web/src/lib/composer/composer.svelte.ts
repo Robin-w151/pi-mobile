@@ -153,8 +153,13 @@ class ComposerStore implements ComposerStoreInterface {
 	autosize = (): void => {
 		const t = this.field;
 		if (!t) return;
+		// Its row stays as high while the text is measured. Else the transcript is higher for that moment, and the browser
+		// moves one that is at its end: with each key, it went up by the height of the text.
+		const row = t.parentElement!;
+		row.style.minHeight = `${row.offsetHeight}px`;
 		t.style.height = "auto";
 		t.style.height = `${Math.min(t.scrollHeight, window.innerHeight * 0.4)}px`;
+		row.style.minHeight = "";
 		this.width = t.clientWidth;
 		this.text = t.value;
 		flushSync();
