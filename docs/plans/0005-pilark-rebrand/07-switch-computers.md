@@ -2,7 +2,7 @@
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** In progress
 **Depends on:** 06
 **Size:** S — short steps, easy to undo until the old app is removed
 

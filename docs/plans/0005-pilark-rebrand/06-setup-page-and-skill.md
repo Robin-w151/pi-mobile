@@ -2,7 +2,7 @@
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Claude
-**Status:** In progress
+**Status:** Done
 **Depends on:** 05
 **Size:** S — one script and some words on a page, plus one skill; both live outside this repository
 
@@ -29,7 +29,7 @@ As the owner, I want my setup guide and my update skill to know Pilark, so that 
 - [x] Given a second run, then nothing changes.
 - [x] Given the page, then "pi-mobile" is left only in the lines that switch from it and in the rule that blocks the old folder.
 - [x] Given the new rules, then pi can read `~/.pi/agent/pilark/inbox/`, and neither `devices.json` next to it nor anything in `~/.pi/agent/pi-mobile/`.
-- [ ] Given "update to the latest Pilark version", then the new skill is found, and the old one is gone.
+- [x] Given "update to the latest Pilark version", then the new skill is found, and the old one is gone.
 
 ## Technical notes
 - Read the page first and change it with single edits, so changes made meanwhile are kept. It is private and stays so.
