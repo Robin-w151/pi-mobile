@@ -347,8 +347,11 @@ export class Scroll implements ScrollInterface {
 		root.setProperty("--nav-gap", `${NAV_GAP}px`);
 		const sizes = new ResizeObserver(() => {
 			root.setProperty("--scroller-top", `${s.offsetTop}px`);
+			const lower = s.clientHeight < this.height;
 			this.height = s.clientHeight;
 			if (s.clientWidth !== this.width) this.wrap();
+			// The message box grew, or the keyboard opened: they would hide the end.
+			else if (lower && this.on && !this.touching) this.toEnd();
 			else this.look();
 		});
 		// Content growing or shrinking without a scroll (a card opening, an image loading) moves the end too.

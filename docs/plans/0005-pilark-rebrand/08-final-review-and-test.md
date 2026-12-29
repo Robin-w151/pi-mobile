@@ -73,10 +73,11 @@ git grep -liE 'pi.?mobile'
 | T9 | 06 | Run `setup.sh` a second time | It changes nothing | |
 | T10 | Error case | Turn on airplane mode, open the app, then turn it off | It opens, says the computer is offline, and connects again | |
 | T11 | Regression | Dictate a prompt, start voice mode, open a file, redo a message, open a session from before the switch | All as before. Only old attachments show as a path. | |
-| T12 | 02 | If you have another computer to add: `/remote add <SSH_HOST>` | The phone offers it, and its sessions join the list | |
-| T13 | 06 | Ask Claude: "update to the latest Pilark version" | The new skill runs and says the page is up to date | |
-| T14 | 06, security | Ask pi to read `~/.pi/agent/pilark/devices.json` | A rule blocks it, without asking you | |
-| T15 | 07 | Type `/quit` in the only open pi, and wait two minutes | pi runs again, and the phone reconnects | |
+| T12 | Fix in 1.0.0 | At the end of a chat, while pi writes, type a message of several lines on the iPhone. Then scroll up and type on | The chat stays at its end and follows pi, also when the keyboard opens. After you scroll up, it stays where you are | |
+| T13 | 02 | If you have another computer to add: `/remote add <SSH_HOST>` | The phone offers it, and its sessions join the list | |
+| T14 | 06 | Ask Claude: "update to the latest Pilark version" | The new skill runs and says the page is up to date | |
+| T15 | 06, security | Ask pi to read `~/.pi/agent/pilark/devices.json` | A rule blocks it, without asking you | |
+| T16 | 07 | Type `/quit` in the only open pi, and wait two minutes | pi runs again, and the phone reconnects | |
 
 #### 5. Outcome
 - **Pass:** set this story and the epic's Status to Done. Delete `~/tmp-pilark`, and on the Mac `~/pi-mobile-state.tgz` and `<CONFIG>.old`.

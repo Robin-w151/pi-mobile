@@ -17,7 +17,7 @@ Merging, repository settings and releasing need your GitHub account. This order 
 #### Prerequisites
 - [ ] You are fine with the name after reading the epic's "Name and trademark check". After this story it is published.
 - [x] Stories 01 to 04 are Done, on the branch `claude/fervent-heisenberg-vakxpr`
-- [ ] Pull request [#74](https://github.com/Robin-w151/pi-mobile/pull/74), with `check` and `shots` green. Its title and description cover the whole change, because they become the commit's message.
+- [ ] Pull request [#74](https://github.com/Robin-w151/pi-mobile/pull/74), with `check` and `shots` green. Its title and description cover the whole change: step 2 uses them for the commit.
 - [ ] No open **Version Packages** pull request with other changes. If there is one, release it first.
 
 #### Steps
@@ -33,10 +33,11 @@ Merging, repository settings and releasing need your GitHub account. This order 
    | 02 Package and computer | `package.json`, `bin/pilark.mjs`, `src/`, `packages/pi-speech/`, `.changeset/` | `package.json` says `@robin-w151/pilark`; a changeset says `"@robin-w151/pilark": major`; `stateDir()` is the same in `src/store.ts` and `bin/pilark.mjs` |
    | 03 Docs | `README.md`, `PRIVACY.md`, `AGENTS.md`, `docs/` | The introduction; the privacy promises are the same; the new rule for versions |
    | 04 Icon | `test/ui/icon.mjs`, `web/static/` | It is the icon you chose, and no other draft is in the repository |
+   | Not in a story: the chat stays at its end while you type | `composer.svelte.ts` and `scroll.svelte.ts` in `web/src/lib/`, `.changeset/follow-end.md` | The only change to how the app behaves. Type a message of several lines at the end of a chat; when you scroll up, the chat must stay where you are |
 
    **Expected:** nothing you want changed. **Don't merge if the changeset is missing:** the merge would publish 0.11.0 under the new name at once.
 2. **Merge it**
-   Select **Squash and merge**.
+   Select **Squash and merge**. Keep the title `feat!: pi-mobile becomes Pilark`, and replace the text below it with the pull request's description: GitHub fills in the messages of all commits there.
    **Expected:** in the **Release** run in the Actions tab, `version` and `registry` are green, `publish` and `tag` are skipped. A **Version Packages** pull request for 1.0.0 is open. Don't merge it yet.
 3. **Rename the repository**
    Go to `Settings → General → Repository name`, enter `pilark` and select **Rename** ([GitHub's docs](https://docs.github.com/en/repositories/creating-and-managing-repositories/renaming-a-repository)).

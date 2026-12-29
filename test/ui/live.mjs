@@ -3019,6 +3019,21 @@ const scenarios = {
 		await open("f-api");
 		for (const anchor of ["auto", "none"]) {
 			await page.evaluate((a) => (live.scroller().style.overflowAnchor = a), anchor);
+			// The box grows with each line, and then the page gets lower, as when the phone's keyboard opens.
+			await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
+			await settled(page);
+			const line = await page.evaluate(() => window.Pilark.input().clientHeight);
+			await page.focus("#input");
+			await page.keyboard.type("some words that need several lines in the box, one key at a time");
+			await settled(page);
+			assert.ok((await page.evaluate(() => window.Pilark.input().clientHeight)) > line, "the box grew");
+			assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, `a new line, anchoring ${anchor}: ${await page.evaluate(() => live.fromEnd())}`);
+			const view = page.viewport();
+			await page.setViewport({ ...view, height: view.height - 300 });
+			await settled(page);
+			assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, `a lower page, anchoring ${anchor}: ${await page.evaluate(() => live.fromEnd())}`);
+			await page.setViewport(view);
+			await settled(page);
 			await page.evaluate(() => live.write("a sentence that takes some room in the box ".repeat(8).trim()));
 			await settled(page);
 			await page.evaluate(() => (live.scroller().scrollTop = live.scroller().scrollHeight));
@@ -3067,6 +3082,7 @@ const scenarios = {
 			await settled(page);
 			const fromEnd = await page.evaluate(() => live.fromEnd());
 			assert.equal(fromEnd <= 1, follows, `scrolled up by ${by}: ${fromEnd} px from the end`);
+			if (!follows) break; // the last round
 			await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "idle", { timeout: 20_000 });
 			await page.evaluate(() => live.write(""));
 			await settled(page);
@@ -4433,8 +4449,10 @@ const scenarios = {
 		assert.notEqual(await below(), null, "up to the message box");
 		say("ask");
 		await page.waitForSelector("#prompts .prompt");
-		await page.evaluate(() => document.querySelector("#prompts .prompt").firstElementChild.setAttribute("id", "words"));
-		await upTo("#words", 1);
+		// The words themselves: its first child is an icon, which has none.
+		await page.evaluate(() => getSelection().setBaseAndExtent(live.last(), 0, document.querySelector("#prompts .prompt .eyebrow").lastChild, 2));
+		assert.match(await page.evaluate(() => getSelection().focusNode.data), /^pi asks/);
+		assert.ok((await page.evaluate(() => live.fromEnd())) <= 1, "the selected text is in view");
 		assert.equal(await below(), null, "into pi's question");
 	},
 

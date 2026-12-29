@@ -63,6 +63,7 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 - One sentence in the README on the former name.
 - Test data where the words matter: `packages/pi-speech/test/` checks that a spoken "pi mobile" finds a project with that name, although "pi" is also a kind of session. The comment in `packages/pi-speech/src/herdr-targets.ts` that explains this keeps its example.
 - `test/ui/sw.mjs` and `test/ui/perf.mjs` where they open older builds.
+- The changeset that explains the switch, until the release moves it into `CHANGELOG.md`.
 
 **What gets lost**
 - The pairing, and what the phone remembers: sort orders, default model, voice settings, the divider's position.
