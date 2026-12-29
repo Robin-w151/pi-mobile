@@ -1,6 +1,6 @@
 {
   "name": "@robin-w151/pilark",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Your pi sessions, wherever you are: end-to-end encrypted, no server needed, answer any extension's dialogs, lock-screen notifications.",
   "keywords": [
     "pi-package",
