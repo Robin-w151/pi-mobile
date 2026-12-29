@@ -88,7 +88,7 @@ git grep -liE 'pi.?mobile'
 - **pi asks before it reads an attached file** → the permission rules still name the old folder (story 07, step 3).
 
 ## Findings
-- No problems with the rename. T6 showed that `npx @robin-w151/pilark` also downloads pi, because `peerDependencies` lists it as required. It was the same in 0.11.0. Possible follow-up: mark pi as optional (318 MB → 55 MB), after checking `pi install`.
+- No problems with the rename. T6 showed that `npx @robin-w151/pilark` also downloads pi, because `peerDependencies` lists it as required. It was the same in 0.11.0. Fixed afterwards for 1.0.1: pi is optional now (318 MB → 55 MB), and `pi install` installs the same as before.
 
 ## Acceptance criteria
 - [x] Changes of all stories reviewed, 01 to 04 already in story 05; no open concerns (or concerns recorded as findings).
