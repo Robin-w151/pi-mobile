@@ -1,6 +1,6 @@
 # Epic 0005: pi-mobile becomes Pilark
 
-**Status:** In progress
+**Status:** Done
 **Created:** 2026-12-28
 
 ## Summary
@@ -80,10 +80,10 @@ Not checked: national marks such as Austrian and German ones, as TMview and WIPO
 | 02 | [Package, terminal and computer](02-package-and-computer.md) | Claude | M | 01 | Done |
 | 03 | [Docs](03-docs.md) | Claude | S | 02 | Done |
 | 04 | [New icon](04-new-icon.md) | Claude | M | – | Done |
-| 05 | [Merge, rename the repository, release 1.0.0](05-rename-and-release.md) | Human | M | 03, 04 | Todo |
-| 06 | [Pi setup page and update skill](06-setup-page-and-skill.md) | Claude | S | 05 | Todo |
-| 07 | [Switch your computers and phone](07-switch-computers.md) | Human | S | 06 | Todo |
-| 08 | [Final review and test](08-final-review-and-test.md) | Human | S | 07 | Todo |
+| 05 | [Merge, rename the repository, release 1.0.0](05-rename-and-release.md) | Human | M | 03, 04 | Done |
+| 06 | [Pi setup page and update skill](06-setup-page-and-skill.md) | Claude | S | 05 | Done |
+| 07 | [Switch your computers and phone](07-switch-computers.md) | Human | S | 06 | Done |
+| 08 | [Final review and test](08-final-review-and-test.md) | Human | S | 07 | Done |
 
 **Size overview:** 4×S, 4×M. Claude: 2×S, 3×M. Human: 2×S, 1×M. No L stories. Largest risks: story 05, because a published package and a renamed repository are hard to take back, and story 07, because the state folder moves.
 

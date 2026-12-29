@@ -2,7 +2,7 @@
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Claude
-**Status:** Todo
+**Status:** Done
 **Depends on:** 05
 **Size:** S — one script and some words on a page, plus one skill; both live outside this repository
 
@@ -22,14 +22,14 @@ As the owner, I want my setup guide and my update skill to know Pilark, so that 
 **The skill `update-pi-mobile-pin`** becomes `update-pilark`, with the new package, repository and tags. It expects a fixed version on the page, but the page's script uses `latest` by now. Correct that with it.
 
 ## Acceptance criteria
-- [ ] Given a sandbox with pi-mobile 0.11.0, when the new `setup.sh` runs, then `pi list` shows Pilark and no pi-mobile, and the state is in `~/.pi/agent/pilark`.
-- [ ] Given pi-mobile is installed and the registry can't be reached, when it runs, then package and folder stay as they were, `pilark/` isn't created, `.setup-done` is there, and `start-pi.sh` starts pi.
-- [ ] Given that failed run, when it runs again with the registry back, then the switch completes.
-- [ ] Given only the old configuration folder, when it runs, then it stops with the rename to do, and pi can still be started.
-- [ ] Given a second run, then nothing changes.
-- [ ] Given the page, then "pi-mobile" is left only in the lines that switch from it and in the rule that blocks the old folder.
-- [ ] Given the new rules, then pi can read `~/.pi/agent/pilark/inbox/`, and neither `devices.json` next to it nor anything in `~/.pi/agent/pi-mobile/`.
-- [ ] Given "update to the latest Pilark version", then the new skill is found, and the old one is gone.
+- [x] Given a sandbox with pi-mobile 0.11.0, when the new `setup.sh` runs, then `pi list` shows Pilark and no pi-mobile, and the state is in `~/.pi/agent/pilark`.
+- [x] Given pi-mobile is installed and the registry can't be reached, when it runs, then package and folder stay as they were, `pilark/` isn't created, `.setup-done` is there, and `start-pi.sh` starts pi.
+- [x] Given that failed run, when it runs again with the registry back, then the switch completes.
+- [x] Given only the old configuration folder, when it runs, then it stops with the rename to do, and pi can still be started.
+- [x] Given a second run, then nothing changes.
+- [x] Given the page, then "pi-mobile" is left only in the lines that switch from it and in the rule that blocks the old folder.
+- [x] Given the new rules, then pi can read `~/.pi/agent/pilark/inbox/`, and neither `devices.json` next to it nor anything in `~/.pi/agent/pi-mobile/`.
+- [x] Given "update to the latest Pilark version", then the new skill is found, and the old one is gone.
 
 ## Technical notes
 - Read the page first and change it with single edits, so changes made meanwhile are kept. It is private and stays so.

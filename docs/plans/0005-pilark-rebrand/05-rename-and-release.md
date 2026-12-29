@@ -2,7 +2,7 @@
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** Done
 **Depends on:** 03, 04
 **Size:** M — a review and a few steps, but the order matters, and publishing can't be undone cleanly
 
@@ -83,11 +83,11 @@ git ls-remote --tags https://github.com/Robin-w151/pilark v1.0.0
 - **A Claude session can't reach the repository** → select `Robin-w151/pilark` for a new session. If it isn't listed, check that the Claude GitHub App has access to it.
 
 ## Acceptance criteria
-- [ ] Given the pull request, then you reviewed stories 01 to 04 before merging it.
-- [ ] Given <https://github.com/Robin-w151/pi-mobile>, when opened, then it leads to `Robin-w151/pilark`.
-- [ ] Given the package page, then 1.0.0 is listed and linked to the renamed repository.
-- [ ] Given the tags, then `v1.0.0` is there, and so are the older ones.
-- [ ] Given `main`, then both checks are still required.
+- [x] Given the pull request, then you reviewed stories 01 to 04 before merging it.
+- [x] Given <https://github.com/Robin-w151/pi-mobile>, when opened, then it leads to `Robin-w151/pilark`.
+- [x] Given the package page, then 1.0.0 is listed and linked to the renamed repository.
+- [x] Given the tags, then `v1.0.0` is there, and so are the older ones.
+- [x] Given `main`, then both checks are still required.
 
 ## Technical notes
 - `.github/workflows/release.yml`, `.github/scripts/published.ts`. For the first release of a package, see [epic 0001, story 10](../0001-sveltekit-package/10-first-release.md).

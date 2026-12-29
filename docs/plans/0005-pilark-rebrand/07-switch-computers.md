@@ -2,7 +2,7 @@
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** Done
 **Depends on:** 06
 **Size:** S — short steps, easy to undo until the old app is removed
 
@@ -118,11 +118,11 @@ Until step 10, the old app on the phone still works with it. If the state is dam
 - **`bootout` says there is no such process** → the LaunchAgent isn't loaded. Go on, and check what else starts pi.
 
 ## Acceptance criteria
-- [ ] Given `pi list` on each computer, then Pilark is there and pi-mobile isn't.
-- [ ] Given the phone, then the Home Screen has one app, called Pilark, and it shows all sessions.
-- [ ] Given `/remote devices`, then the phone is there once.
-- [ ] Given the only open pi is closed, when two minutes pass, then the LaunchAgent has started it again.
-- [ ] Given a locked phone, when pi asks something, then exactly one notification arrives.
+- [x] Given `pi list` on each computer, then Pilark is there and pi-mobile isn't.
+- [x] Given the phone, then the Home Screen has one app, called Pilark, and it shows all sessions.
+- [x] Given `/remote devices`, then the phone is there once.
+- [x] Given the only open pi is closed, when two minutes pass, then the LaunchAgent has started it again.
+- [x] Given a locked phone, when pi asks something, then exactly one notification arrives.
 
 ## Technical notes
 - A new Home Screen app on iPhone has its own storage, so it always has to be paired.
