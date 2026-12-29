@@ -145,7 +145,7 @@ It works before any pi runs on the box; the box shows as offline until one does.
 | Machine list and keys | phone `localStorage` `pilark-machines` | Fleet only | phone |
 | Device records for a phone | each machine's `devices.json` | pairing, Enrol, `revoke` | that machine |
 | Machine id and name | each machine's `machine.json` | MachineIdentity | that machine |
-| Pending offers and removals | sponsor's `offers.json`, per phone | Sponsor (add), hub (delivered) | sponsor until delivered |
+| Pending offers and removals | sponsor's `offers/`, one file per offer | Sponsor (add), hub (delivered) | sponsor until delivered |
 | Fleet VAPID key | every machine's `push.json`, the same pair | first machine; Enrol copies; the phone rotates | the phone's current subscription |
 | Push subscription | every machine's `push.json` | phone `push` RPC to each machine | phone |
 | Presence | each machine | local terminals | that machine (D6) |

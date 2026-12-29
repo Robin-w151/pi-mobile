@@ -103,6 +103,8 @@ The app offers to turn notifications on (also under **⋯**). On iPhone, add the
 
 ## Voice
 
+In the terminal, dictation and voice mode need [ffmpeg](https://ffmpeg.org) for the microphone and speaker (`brew install ffmpeg` or `apt install ffmpeg`).
+
 Design notes, research and verification: [docs/voice.md](docs/voice.md).
 
 ### Dictation: speak instead of typing
@@ -164,6 +166,8 @@ No computer you already use can reach the new one? Run `/remote pair` on it, the
 - **Notifications.** Encrypted to your browser (RFC 8291), so the push service can't read them.
 - **Local link.** pi processes join over loopback with a secret in `~/.pi/agent/pilark/` (mode 0600).
 - **Caveat.** A paired full-control device can do anything pi can, so revoke lost phones.
+
+Where your data goes, and what the phone stores: [PRIVACY.md](PRIVACY.md).
 
 ## How it works
 

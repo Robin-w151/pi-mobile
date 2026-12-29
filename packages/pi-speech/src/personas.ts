@@ -80,7 +80,7 @@ export interface VoiceChoice {
 }
 
 /**
- * The phone's pick wins; without one, `voice.realtimeVoice` / `voice.ttsVoice` in the config still
+ * The phone's pick wins; without one, `realtimeVoice` / `ttsVoice` in the config still
  * apply. A local server running a model other than Kokoro has its own voice names, so its
  * `ttsVoice` is always kept and the persona only sets delivery and pace there.
  */

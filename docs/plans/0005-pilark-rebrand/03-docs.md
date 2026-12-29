@@ -31,7 +31,7 @@ As someone who reads the project, I want docs that say Pilark, so that every com
 
 ## Technical notes
 - Other people's packages in the README's comparison keep their names. The comparison is from October 2026: change only our own column's name, and don't give it a new date without checking it again.
-- `PRIVACY.md` is not in the package: `files` in `package.json` never listed it.
+- `PRIVACY.md` was not in the package until this epic: `files` in `package.json` now lists it.
 - Links inside the README, such as `#access-to-github-packages`, must still work.
 - The pictures in `docs/img/` show sessions, neither the name nor the icon.
 

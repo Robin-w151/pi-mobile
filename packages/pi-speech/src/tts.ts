@@ -1,6 +1,6 @@
 // Optional spoken output from the computer for basic voice mode (the realtime model speaks for
 // itself). Any OpenAI-compatible /v1/audio/speech works: a local server such as Voicebox or Kokoro
-// (`voice.ttsUrl`), or OpenAI's gpt-4o-mini-tts with OPENAI_API_KEY. Without either, the phone
+// (`ttsUrl`), or OpenAI's gpt-4o-mini-tts with OPENAI_API_KEY. Without either, the phone
 // uses its own speech synthesis.
 
 import type { VoiceConfig } from "./config.ts";

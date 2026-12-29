@@ -8,6 +8,7 @@ test("npm pack holds the extension, its speech code and the built app, and no ap
 	const files: string[] = JSON.parse(out)[0].files.map((f: { path: string }) => f.path);
 	// The Swift helper is compiled on the user's Mac, so its source has to ship too.
 	for (const f of ["src/index.ts", "packages/pi-speech/src/host.ts", "packages/pi-speech/src/apple-stt.swift"]) assert.ok(files.includes(f), `${f} is packed`);
+	for (const f of ["README.md", "PRIVACY.md", "LICENSE"]) assert.ok(files.includes(f), `${f} is packed`);
 	const app = ["index.html", "sw.js", "manifest.json", "icon.svg", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "qr.js", "qr.LICENSE", "highlight.LICENSE"];
 	for (const f of app) assert.ok(files.includes(`web/build/${f}`), `web/build/${f} is packed`);
 	// Every file the page names, under this build's name.
