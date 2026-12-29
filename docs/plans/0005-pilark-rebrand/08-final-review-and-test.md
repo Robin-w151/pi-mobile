@@ -2,7 +2,7 @@
 
 **Epic:** [0005 pi-mobile becomes Pilark](README.md)
 **Owner:** Human
-**Status:** In progress
+**Status:** Done
 **Depends on:** 07
 **Size:** S — mostly names, and a short round through the app
 
@@ -63,20 +63,20 @@ git grep -liE 'pi.?mobile'
 | # | Covers | Steps | Expected | Result |
 |---|--------|-------|----------|--------|
 | T1 | G5, happy path | On the iPhone, open the app, choose a session, send a prompt, and answer a question from the lock screen | All works, with one notification | Pass, in story 07 |
-| T2 | G1, G6, 01, 04 | Look at the Home Screen, the menu, the header without a session, and the browser's tab | Pilark everywhere, with the icon you chose; it is easy to recognise at each size | |
-| T3 | G1, 02 | In pi, run `/remote`, `/remote settings` and `/remote devices` | The panels say Pilark, and your settings are kept | |
-| T4 | G3, 02, 06 | Attach a file, send it, and ask pi to read it | It is in `~/.pi/agent/pilark/inbox/`, pi reads it without asking, and the phone shows an attachment | |
-| T5 | 01 | Change the sort of the session list and the voice, then close and open the app | Both are kept | |
-| T6 | G2, 02 | In the sandbox, in your home folder: `npx @robin-w151/pilark machines` | It lists the computers you added, or says there are none | |
+| T2 | G1, G6, 01, 04 | Look at the Home Screen, the menu, the header without a session, and the browser's tab | Pilark everywhere, with the icon you chose; it is easy to recognise at each size | Pass |
+| T3 | G1, 02 | In pi, run `/remote`, `/remote settings` and `/remote devices` | The panels say Pilark, and your settings are kept | Pass |
+| T4 | G3, 02, 06 | Attach a file, send it, and ask pi to read it | It is in `~/.pi/agent/pilark/inbox/`, pi reads it without asking, and the phone shows an attachment | Pass |
+| T5 | 01 | Change the sort of the session list and the voice, then close and open the app | Both are kept | Pass |
+| T6 | G2, 02 | In the sandbox, in your home folder: `npx @robin-w151/pilark machines` | It lists the computers you added, or says there are none | Pass, on the second try: the first hit an npm package published minutes before |
 | T7 | G2, G4, 05 | Open the old address of the repository, and the package page | It leads to `Robin-w151/pilark`; the package is 1.0.0 | Pass: the release log and the renamed repository |
-| T8 | 03 | Read the introduction, "Install" and "Use" in the README | It describes the app as you use it; names, commands and paths are right | |
-| T9 | 06 | Run `setup.sh` a second time | It changes nothing | |
-| T10 | Error case | Turn on airplane mode, open the app, then turn it off | It opens, says the computer is offline, and connects again | |
-| T11 | Regression | Dictate a prompt, start voice mode, open a file, redo a message, open a session from before the switch | All as before. Only old attachments show as a path. | |
-| T12 | Fix in 1.0.0 | At the end of a chat, while pi writes, type a message of several lines on the iPhone. Then scroll up and type on | The chat stays at its end and follows pi, also when the keyboard opens. After you scroll up, it stays where you are | |
+| T8 | 03 | Read the introduction, "Install" and "Use" in the README | It describes the app as you use it; names, commands and paths are right | Pass |
+| T9 | 06 | Run `setup.sh` a second time | It changes nothing | Pass |
+| T10 | Error case | Turn on airplane mode, open the app, then turn it off | It opens, says the computer is offline, and connects again | Pass |
+| T11 | Regression | Dictate a prompt, start voice mode, open a file, redo a message, open a session from before the switch | All as before. Only old attachments show as a path. | Pass |
+| T12 | Fix in 1.0.0 | At the end of a chat, while pi writes, type a message of several lines on the iPhone. Then scroll up and type on | The chat stays at its end and follows pi, also when the keyboard opens. After you scroll up, it stays where you are | Pass |
 | T13 | 02 | If you have another computer to add: `/remote add <SSH_HOST>` | The phone offers it, and its sessions join the list | Not applicable: only one computer |
-| T14 | 06 | Ask Claude: "update to the latest Pilark version" | The new skill runs and says the page is up to date | |
-| T15 | 06, security | Ask pi to read `~/.pi/agent/pilark/devices.json` | A rule blocks it, without asking you | |
+| T14 | 06 | Ask Claude: "update to the latest Pilark version" | The new skill runs and says the page is up to date | Pass |
+| T15 | 06, security | Ask pi to read `~/.pi/agent/pilark/devices.json` | A rule blocks it, without asking you | Pass |
 | T16 | 07 | Type `/quit` in the only open pi, and wait two minutes | pi runs again, and the phone reconnects | Pass, in story 07 |
 
 #### 5. Outcome
@@ -88,13 +88,13 @@ git grep -liE 'pi.?mobile'
 - **pi asks before it reads an attached file** → the permission rules still name the old folder (story 07, step 3).
 
 ## Findings
-- (filled in by the user during review and testing)
+- No problems with the rename. T6 showed that `npx @robin-w151/pilark` also downloads pi, because `peerDependencies` lists it as required. It was the same in 0.11.0. Possible follow-up: mark pi as optional (318 MB → 55 MB), after checking `pi install`.
 
 ## Acceptance criteria
-- [ ] Changes of all stories reviewed, 01 to 04 already in story 05; no open concerns (or concerns recorded as findings).
+- [x] Changes of all stories reviewed, 01 to 04 already in story 05; no open concerns (or concerns recorded as findings).
 - [x] Automated checks pass. (Run by Claude on `v1.0.0` in Linux: 419 tests, 64 browser scenarios, 7 service worker scenarios, both type checks.)
-- [ ] Every manual test case passes, covering every epic goal and every story's acceptance criteria.
-- [ ] User signs off; epic Status set to Done.
+- [x] Every manual test case passes, covering every epic goal and every story's acceptance criteria.
+- [x] User signs off; epic Status set to Done.
 
 ## Out of scope
 - Fixing problems found here: they become new stories.
