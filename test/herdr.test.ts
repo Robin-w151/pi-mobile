@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { extensionArgs, inHerdr, modelArgs, paneCloseHelper, registerHerdrBlocked, spawnPi, startableModel } from "../src/herdr.ts";
+import { agentName, extensionArgs, inHerdr, modelArgs, nameHerdrPane, paneCloseHelper, registerHerdrBlocked, registerHerdrNames, spawnPi, startableModel } from "../src/herdr.ts";
 import { Hub } from "../src/hub.ts";
 import { HubLink } from "../src/link.ts";
 import { DeviceStore, PushStore } from "../src/store.ts";
@@ -45,6 +45,115 @@ test("pi dialogs mark the herdr pane blocked, balanced open/close", async () => 
 		["herdr:blocked", { active: false, label: "Allow rm?" }],
 	]);
 	for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+});
+
+test("a session name becomes one herdr takes for an agent", () => {
+	assert.equal(agentName("Bug hunt"), "bug-hunt");
+	assert.equal(agentName("  Größe: Übersicht!  "), "grosse-ubersicht");
+	assert.equal(agentName("2026 plan"), "pi-2026-plan");
+	assert.equal(agentName("--_x"), "x");
+	assert.equal(agentName("日本 🎉"), undefined);
+	for (const name of ["a".repeat(80), `${"a".repeat(31)} b`, "9".repeat(40)]) assert.match(agentName(name)!, /^[a-z][a-z0-9_-]{0,31}$/);
+	assert.equal(agentName(`${"a".repeat(31)} b`), "a".repeat(31), "no dash at the end");
+});
+
+/** A herdr with pi in w1:p1, answering as herdr 0.9.5 does. `taken`: names of other live agents. */
+function fakeHerdr(o: { label?: string; name?: string; taken?: string[]; neighbour?: string } = {}) {
+	const state = { label: o.label ?? "project", name: o.name as string | undefined };
+	const call = async (method: string, p: any): Promise<any> => {
+		const pane = { pane_id: "w1:p1", tab_id: "w1:t1", workspace_id: "w1", agent: "pi" };
+		if (method === "pane.get") return { pane };
+		if (method === "pane.list") return { panes: [pane, { pane_id: "w1:p2", tab_id: "w1:t1", agent: o.neighbour }, { pane_id: "w1:p3", tab_id: "w1:t2", agent: "pi" }] };
+		if (method === "tab.get") return { tab: { label: state.label } };
+		if (method === "agent.get") return { agent: { name: state.name } };
+		if (method === "tab.rename") return void (state.label = p.label);
+		assert.equal(method, "agent.rename");
+		assert.equal(p.target, "w1:p1");
+		if (o.taken?.includes(p.name)) throw Object.assign(new Error("already used"), { code: "agent_name_taken" });
+		state.name = p.name ?? undefined;
+	};
+	return { state, call: call as any };
+}
+const change = { pane: "w1:p1", from: undefined, to: undefined, renamed: true, cwd: "/work/project" };
+
+test("a renamed session renames its herdr tab and agent", async () => {
+	let h = fakeHerdr({ name: "project-x1y" });
+	await nameHerdrPane({ ...change, to: "Bug hunt" }, h.call);
+	assert.deepEqual(h.state, { label: "Bug hunt", name: "bug-hunt" });
+	await nameHerdrPane({ ...change, from: "Bug hunt", to: "日本" }, h.call);
+	assert.deepEqual(h.state, { label: "日本", name: undefined }, "no stale agent name");
+
+	h = fakeHerdr({ taken: ["bug-hunt", "bug-hunt-2"] });
+	await nameHerdrPane({ ...change, to: "Bug hunt" }, h.call);
+	assert.deepEqual(h.state, { label: "Bug hunt", name: "bug-hunt-3" }, "another session has the name");
+	await nameHerdrPane({ ...change, from: "Bug hunt" }, h.call);
+	assert.deepEqual(h.state, { label: "project", name: undefined }, "cleared: the folder again");
+
+	h = fakeHerdr({ label: "mine", neighbour: "claude" });
+	await nameHerdrPane({ ...change, to: "Bug hunt" }, h.call);
+	assert.deepEqual(h.state, { label: "mine", name: "bug-hunt" }, "a tab another agent shares keeps its label");
+});
+
+test("herdr names that didn't come from the session stay when it is cleared or changes", async () => {
+	const h = fakeHerdr({ label: "mine", name: "reviewer" });
+	await nameHerdrPane({ ...change, from: "Bug hunt" }, h.call);
+	await nameHerdrPane({ ...change, from: "Bug hunt", to: "Other", renamed: false }, h.call);
+	await nameHerdrPane({ ...change, to: "Other", renamed: false }, h.call);
+	assert.deepEqual(h.state, { label: "mine", name: "reviewer" });
+});
+
+test("the tab still gets its name when herdr doesn't know the agent", async () => {
+	const h = fakeHerdr();
+	const call: any = async (method: string, p: any) => {
+		if (method === "agent.rename") throw Object.assign(new Error("agent target w1:p1 not found"), { code: "agent_not_found" });
+		return h.call(method, p);
+	};
+	await assert.rejects(nameHerdrPane({ ...change, to: "Bug hunt" }, call), /not found/);
+	assert.equal(h.state.label, "Bug hunt");
+});
+
+test("herdr's names follow the session: renames in order, /new and /resume, nothing outside herdr", async () => {
+	const saved = { ...process.env };
+	for (const k of ["HERDR_ENV", "HERDR_SOCKET_PATH", "HERDR_PANE_ID"]) delete process.env[k];
+	const h = fakeHerdr();
+	let name: string | undefined;
+	// As pi does: every session loads the extension again.
+	const load = () => {
+		const handlers = new Map<string, (e: any, c: any) => void>();
+		registerHerdrNames({ on: (n: string, f: any) => handlers.set(n, f), getSessionName: () => name } as any, h.call);
+		return (event: string, e: any, mode = "tui") => handlers.get(event)?.(e, { mode, cwd: "/work/project" });
+	};
+	const settled = () => new Promise((r) => setTimeout(r, 10));
+	try {
+		load()("session_info_changed", { name: "x" });
+		await settled();
+		assert.equal(h.state.label, "project", "outside herdr");
+
+		Object.assign(process.env, { HERDR_ENV: "1", HERDR_SOCKET_PATH: "/x.sock", HERDR_PANE_ID: "w1:p1" });
+		let fire = load();
+		fire("session_start", { reason: "startup" });
+		fire("session_info_changed", { name: "x" }, "print");
+		await settled();
+		assert.equal(h.state.label, "project", "a pi that a tool started in the pane");
+		fire("session_info_changed", { name: "One" });
+		fire("session_info_changed", { name: "Two" });
+		await settled();
+		assert.deepEqual(h.state, { label: "Two", name: "two" });
+
+		fire = load();
+		fire("session_start", { reason: "new" });
+		await settled();
+		assert.deepEqual(h.state, { label: "project", name: undefined }, "a new session has no name");
+		fire("session_info_changed", { name: "Three" });
+		await settled();
+		name = "Two";
+		load()("session_start", { reason: "resume" });
+		await settled();
+		assert.deepEqual(h.state, { label: "Two", name: "two" });
+	} finally {
+		for (const k of Object.keys(process.env)) if (!(k in saved)) delete process.env[k];
+		Object.assign(process.env, saved);
+	}
 });
 
 test("a new session opens a tab in the workspace already in that folder, else a new workspace", async () => {

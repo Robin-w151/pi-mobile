@@ -90,7 +90,9 @@ function host() {
 		getSessionName: () => sessionName,
 		setSessionName: (n: string) => {
 			sessionName = n;
+			void fire("session_info_changed", { name: n || undefined });
 		},
+		events: { emit: () => {} },
 		getThinkingLevel: () => thinking,
 		setThinkingLevel: (l: string) => {
 			thinking = l;
@@ -140,7 +142,14 @@ let agent = "";
 before(async () => {
 	const port = await freePort();
 	writeFileSync(join(stateDir(), "config.json"), JSON.stringify({ port }));
+	// The extension looks for herdr's pane when it loads; only the rename test has a herdr that answers.
+	const env = { ...process.env };
+	Object.assign(process.env, { HERDR_ENV: "1", HERDR_SOCKET_PATH: "/none.sock", HERDR_PANE_ID: "w1:p1" });
 	h = host();
+	for (const k of ["HERDR_ENV", "HERDR_SOCKET_PATH", "HERDR_PANE_ID"]) {
+		if (env[k] === undefined) delete process.env[k];
+		else process.env[k] = env[k];
+	}
 	await h.fire("session_start", { reason: "startup" });
 	await until(() => !!processHub() && h.statuses.at(-1) === "/remote");
 	phone = new Phone();
@@ -293,6 +302,35 @@ test("files from the phone are saved for pi to read, and the message points at t
 	const ten = Buffer.alloc(10 * 1024 * 1024).toString("base64");
 	const tenFile = { name: "ten.bin", mimeType: "application/octet-stream", data: ten };
 	await assert.rejects(call("send", { text: "x", files: [tenFile, tenFile, { ...tenFile, data: "YQ==" }] }), /too large together/);
+});
+
+test("a rename on the phone reaches herdr's tab and agent", async () => {
+	const names: Record<string, unknown> = {};
+	const socket = join(stateDir(), "names.sock");
+	const herdr = createServer((s) =>
+		s.on("data", (d) => {
+			const { id, method, params } = JSON.parse(String(d));
+			if (method.endsWith(".rename")) names[method] = params;
+			const pane = { pane_id: "w1:p1", tab_id: "w1:t1", workspace_id: "w1" };
+			s.write(`${JSON.stringify({ id, result: { pane, panes: [pane] } })}\n`);
+		}),
+	);
+	await new Promise<void>((r) => herdr.listen(socket, r));
+	const was = process.env.HERDR_SOCKET_PATH;
+	process.env.HERDR_SOCKET_PATH = socket;
+	try {
+		await call("rename", { name: "Bug hunt" });
+		await until(() => Object.keys(names).length === 2);
+		assert.deepEqual(names, {
+			"tab.rename": { tab_id: "w1:t1", label: "Bug hunt" },
+			"agent.rename": { target: "w1:p1", name: "bug-hunt" },
+		});
+	} finally {
+		if (was === undefined) delete process.env.HERDR_SOCKET_PATH;
+		else process.env.HERDR_SOCKET_PATH = was;
+		herdr.close();
+		h.setName(undefined);
+	}
 });
 
 test("a new session starts with the phone's default model, or pi's own where that isn't available", async () => {

@@ -18,7 +18,7 @@ import { truncateToWidth, visibleWidth, wrapTextWithAnsi } from "@earendil-works
 import { agentId, Bridge } from "./bridge.ts";
 import { othersOnHub, registerClose } from "./close.ts";
 import { registerRedo } from "./redo.ts";
-import { registerHerdrBlocked } from "./herdr.ts";
+import { registerHerdrBlocked, registerHerdrNames } from "./herdr.ts";
 import { LOOPBACK_LABEL } from "./expose.ts";
 import { APP_MISSING } from "./hub.ts";
 import { closeProcessHub, type LinkState } from "./link.ts";
@@ -87,6 +87,7 @@ export default function pilark(pi: ExtensionAPI): void {
 
 	pi.registerFlag("remote", { type: "boolean", description: "Share this session with your phone (Pilark)" });
 	registerHerdrBlocked(pi);
+	registerHerdrNames(pi);
 
 	// Voice (pi-speech): dictation and voice mode in this terminal (alt+m, /dictate; /voice, alt+v), and the
 	// host side of the phone's voice mode.
