@@ -4,6 +4,9 @@
 /** The text of the code in a video's current frame, or null. */
 export type QrReader = (video: HTMLVideoElement) => Promise<string | null>;
 
+/** The vendored decoder didn't load. */
+export class NoDecoder extends Error {}
+
 /** This browser can open a camera at all: not without HTTPS, for example. */
 export const canScan = (): boolean => !!navigator.mediaDevices?.getUserMedia;
 
@@ -29,6 +32,7 @@ export async function readPicture(file: Blob): Promise<string[]> {
 			// A terminal may show the code light on dark.
 			const text = decode(picture, picture.width, picture.height, side, "attemptBoth");
 			if (text) return [text];
+			await new Promise((r) => setTimeout(r)); // each look takes a while: the page moves on in between
 		}
 		return [];
 	} finally {
@@ -71,7 +75,10 @@ function loadJsQr(): Promise<void> {
 		const script = document.createElement("script");
 		script.src = "qr.js";
 		script.onload = () => resolve();
-		script.onerror = reject;
+		script.onerror = () => {
+			script.remove();
+			reject(new NoDecoder("qr.js didn't load"));
+		};
 		document.head.appendChild(script);
 	});
 }

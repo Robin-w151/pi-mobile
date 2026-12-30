@@ -62,7 +62,7 @@ const laptop = { id: "fx-laptop", name: "MacBook Pro" };
 const https = process.env.PILARK_FIXTURE_HTTPS;
 let voiceConfig: VoiceConfig = {};
 const devices = new DeviceStore(dir);
-let refusedDevices: ReturnType<typeof devices.list> = [];
+const refusedDevices: ReturnType<typeof devices.list> = [];
 const hub = new Hub({
 	config,
 	secret: SECRET,
@@ -1075,8 +1075,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "box again") await offerBox("fx2");
 	if (cmd === "box remove") removeBox();
 	// This phone is refused, as after `/remote devices` or with a wrong clock, and accepted again.
-	if (cmd === "refuse" && !refusedDevices.length) {
-		refusedDevices = devices.remove(devices.list().map((d) => d.id));
+	if (cmd === "refuse") {
+		refusedDevices.push(...devices.remove(devices.list().map((d) => d.id)));
 		(hub as any).dropStreams(refusedDevices.map((d) => d.id));
 	}
 	if (cmd === "accept") for (const d of refusedDevices.splice(0)) devices.add(d);

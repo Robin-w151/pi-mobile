@@ -311,6 +311,8 @@ class TranscriptStore implements TranscriptStoreInterface {
 			const mine = new Set(hub.agents.map((a) => a.agent));
 			for (const a of connection.agentsOf(id)) if (!mine.has(a)) sessions.remove(a);
 			connection.adopt(id, [...mine]);
+			// Paired again, a computer is a new one here: what ended meanwhile belongs to none.
+			for (const a of [...sessions.agents.keys()]) if (!connection.machineOf(a) && !sessions.leaving.has(a)) sessions.remove(a);
 			for (const a of hub.agents) {
 				this.checkClosing(a);
 				sessions.setAgent(a);

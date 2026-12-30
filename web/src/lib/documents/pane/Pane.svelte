@@ -34,8 +34,9 @@
 		if (!documents.full) return null;
 		if (sessions.questions.length) return Waits.Question;
 		if (sessions.elsewhere.length) return Waits.Elsewhere;
-		if (connection.refused.length) return Waits.Refused;
-		return connection.reconnecting ? Waits.Connection : null;
+		// The session's own computer before another one that refused this phone.
+		if (connection.reconnecting) return Waits.Connection;
+		return connection.refused.length ? Waits.Refused : null;
 	});
 	let text = $state<Document>();
 	$effect.pre(() => {

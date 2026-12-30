@@ -188,10 +188,13 @@
 	<Row lead="plus" title="Add a computer" sub="Or run /remote add <host> in pi" onclick={() => openAddComputer(stores)} />
 </Group>
 
-<Section text={connection.several ? `Devices on ${connection.device?.host || "this computer"}` : "Devices"} />
+<!-- The computer that serves the app keeps the devices; it alone can be unpaired while others stay. -->
+<Section text={connection.several && connection.primary() ? `Devices on ${connection.device?.host || "this computer"}` : "Devices"} />
 <Group>
-	<Row lead="qr" title="Pair another device" onclick={() => openPairing(stores)} />
-	<Row lead="phone" title="Manage devices" onclick={() => openDevices(stores)} />
+	{#if connection.primary()}
+		<Row lead="qr" title="Pair another device" onclick={() => openPairing(stores)} />
+		<Row lead="phone" title="Manage devices" onclick={() => openDevices(stores)} />
+	{/if}
 	<Row lead="logout" title="Unpair this device" cls="danger" onclick={unpair} />
 </Group>
 <p class="note"><Icon name="lock" />End-to-end encrypted · Pilark {VERSION}</p>

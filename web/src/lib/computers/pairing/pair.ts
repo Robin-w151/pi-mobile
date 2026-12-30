@@ -4,10 +4,10 @@
 
 import type { ConnectionStoreInterface } from "../../connection/connection.svelte.ts";
 import { open, seal, unb64u } from "../../connection/crypto.ts";
-import { pairingLink } from "../../connection/fleet.ts";
+import { MachineState, pairingLink } from "../../connection/fleet.ts";
 
 /** The part of the connection store that pairing needs. */
-export type Pairings = Pick<ConnectionStoreInterface, "device" | "primary" | "add" | "remove">;
+export type Pairings = Pick<ConnectionStoreInterface, "device" | "primary" | "state" | "add" | "remove">;
 
 /** A pairing code, as `pairingLink` finds it in a link. */
 export type Code = Pick<NonNullable<ReturnType<typeof pairingLink>>, "id" | "key">;
@@ -52,8 +52,8 @@ export async function pairByAddress(code: Code, connection: Pairings, origin: st
 }
 
 /**
- * Pairs by a link that was pasted, scanned or in a picture: with the computer that serves this app while it isn't paired,
- * with another one after that. Returns its name.
+ * Pairs by a link that was pasted, scanned or in a picture: with the computer that serves this app while it isn't paired
+ * or refuses this phone, with another one after that. Returns its name.
  */
 export async function pairByLink(text: string, connection: Pairings, origin: string): Promise<string> {
 	const link = pairingLink(text);
@@ -62,7 +62,9 @@ export async function pairByLink(text: string, connection: Pairings, origin: str
 	const { url } = link;
 	// While unpaired, the link must come from the computer that serves this app: it becomes the primary.
 	const primary = url.origin === origin;
-	if (primary && connection.primary()) throw new Error("That's the computer this app runs on");
+	const old = primary ? connection.primary() : undefined;
+	// One that refuses this phone may have removed it: a fresh code replaces that pairing.
+	if (old && connection.state(old.id) !== MachineState.Refused) throw new Error("That's the computer this app runs on");
 	if (!primary && !connection.device) throw new Error(`That link is for ${url.host}. Run /remote pair on the computer this app opens (${new URL(origin).host})`);
 	if (!primary && url.protocol !== "https:") throw new Error("Only HTTPS addresses work here (for example its Tailscale address)");
 	let res: Response;
@@ -72,6 +74,7 @@ export async function pairByLink(text: string, connection: Pairings, origin: str
 		throw new Error(`Couldn't reach ${url.host}. Is it on your tailnet, with pi running?`);
 	}
 	const out = await answer(res, link);
+	if (old) connection.remove(old.id);
 	const entry = { d: out.d, k: out.k, machine: out.machine?.id, name: out.host };
 	connection.add(primary ? { ...entry, primary: true } : { ...entry, origin: url.origin });
 	return out.host;

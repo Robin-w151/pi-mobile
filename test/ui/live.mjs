@@ -4717,7 +4717,7 @@ const scenarios = {
 	},
 
 	/** A computer that answers 401 stays paired, with what is on screen, until you try again or unpair. */
-	async refusing({ page, say, errors }) {
+	async refusing({ page, say, heard, open, errors }) {
 		const card = () => page.$eval(".refused", (c) => c.innerText).catch(() => null);
 		const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem("pilark-machines")).map((m) => [m.name, m.k]));
 		const click = (selector) => page.evaluate((s) => document.querySelector(s).click(), selector);
@@ -4748,6 +4748,46 @@ const scenarios = {
 		assert.equal(await card(), null);
 		assert.ok(await page.$("#i-a3"));
 
+		// It removed the phone, and a session ended meanwhile: a fresh code pairs again, without that session.
+		say("refuse");
+		await page.waitForSelector(".refused");
+		say("quit");
+		const from = heard().length;
+		say("pair");
+		while (!/#p=\S+\n/.test(heard().slice(from))) await sleep(20);
+		await page.evaluate((l) => {
+			live.menu("Add a computer");
+			document.querySelector('#sheetBody input[type="url"]').value = l;
+			live.inSheet("Add computer").click();
+		}, /https?:\S+#p=\S+/.exec(heard().slice(from))[0]);
+		await page.waitForFunction(() => live.toasts().includes("MacBook Pro added"));
+		await page.waitForFunction(() => window.Pilark.S.view?.agent !== "f-api" && !window.Pilark.S.view?.loading);
+		assert.deepEqual(await page.evaluate(() => [window.Pilark.S.agents.has("f-api"), window.Pilark.S.agents.has("f-web")]), [false, true]);
+		assert.equal(await card(), null);
+		assert.equal((await stored()).length, 1);
+		say("back");
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-api"));
+		await open("f-api");
+
+		// A document in the whole window: its bar leads to the card.
+		await page.setViewport({ width: 1280, height: 800, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+		say("doc");
+		await page.waitForSelector(".tool-open");
+		await page.evaluate(() => document.querySelector(".tool-open").click());
+		await page.waitForSelector("#docFull");
+		await page.click("#docFull");
+		say("refuse");
+		await page.waitForFunction(() => document.querySelector(".doc-waits .attention")?.textContent.trim() === "MacBook Pro refused this phone");
+		await click(".doc-waits .attention");
+		await settled(page);
+		assert.deepEqual(await page.evaluate(() => [document.activeElement.textContent, document.querySelector("#app").hidden]), ["Try again", false]);
+		await click('.doc-head .icon-btn[aria-label^="Close"]');
+		await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+		say("accept");
+		await sleep(300);
+		await click(".refused .primary");
+		await page.waitForFunction(() => !document.querySelector(".refused") && window.Pilark.S.agents.has("f-api") && !window.Pilark.S.view.loading);
+
 		// With a second computer, only the one that refuses is unpaired, and it can be paired again.
 		say("box");
 		await page.waitForFunction(() => live.title() === "Add hetzner-box?");
@@ -4759,15 +4799,31 @@ const scenarios = {
 		page.on("dialog", (d) => (answer ? d.accept() : d.dismiss()));
 		await click(".refused .danger");
 		assert.equal((await stored()).length, 2, "you said no");
+		// The other one is away: it says that beside the card.
+		await open("f-deploy");
+		say("box off");
+		await page.waitForFunction(() => document.querySelector("#banner").innerText.includes("Reconnecting to hetzner-box…"));
+		assert.match(await card(), /^MacBook Pro refused/);
+		say("box on");
+		await page.waitForFunction(() => document.querySelector("#banner").hidden);
+		// It takes its time to answer: the card says what happens.
+		await page.evaluate(() => {
+			const { fetch } = window;
+			window.fetch = async (...a) => (String(a[0]).startsWith(location.origin) && (await new Promise((r) => (window.goOn = r))), fetch(...a));
+		});
 		answer = true;
 		await click(".refused .danger");
+		assert.deepEqual(await page.$$eval(".refused button", (l) => l.map((b) => [b.textContent, b.disabled])), [["Unpairing…", true], ["Try again", true]]);
+		await page.evaluate(() => goOn());
 		await page.waitForFunction(() => !document.querySelector(".refused") && window.Pilark.S.view?.agent === "f-deploy");
 		assert.deepEqual((await stored()).map(([name]) => name), ["hetzner-box"]);
+		await page.evaluate(() => document.querySelector("#menuBtn").click());
+		assert.deepEqual(await page.evaluate(() => ["Pair another device", "Manage devices", "Unpair this device"].map((w) => !!live.inSheet(w))), [false, false, true]);
 		assert.deepEqual(errors.splice(0).filter((e) => !LOST.test(e) && !e.includes("401")), []);
 	},
 
 	/** A picture of the code, such as a screenshot of a terminal, whose lines have gaps between them. */
-	async picturing({ page, say, heard }) {
+	async picturing({ page, say, heard, errors }) {
 		page.on("dialog", (d) => d.accept());
 		await page.evaluate(() => live.menu("Unpair this device"));
 		await page.waitForFunction(() => !window.Pilark.S.device);
@@ -4803,6 +4859,12 @@ const scenarios = {
 			);
 		};
 		const says = (words) => page.waitForFunction((w) => live.toasts().some((t) => t.startsWith(w)), {}, words);
+		// The decoder doesn't load at first (Chrome here has none of its own): the picture isn't to blame.
+		await page.evaluate(() => (document.head.appendChild = (script) => ((script.src = "missing.js"), document.head.append(script))));
+		await choose("");
+		await says("Couldn't load what reads the code");
+		await page.evaluate(() => delete document.head.appendChild);
+		assert.ok(errors.splice(0).every((e) => /404|missing\.js/.test(e)));
 		await choose("");
 		await says("No QR code found in that picture");
 		await choose("https://example.com/");
@@ -5646,6 +5708,7 @@ const scenarios = {
 		await page.evaluate(() => window.Pilark.rpc("hub").catch(() => {}));
 		await page.waitForSelector(".refused");
 		assert.equal(await page.evaluate(() => !!window.Pilark.S.device), true, "still paired");
+		assert.equal(await page.evaluate(() => phone.told('The computer "MacBook Pro" refused this phone; ')), 1);
 		page.on("dialog", (d) => d.accept());
 		await click(".refused .danger");
 		await page.waitForFunction(() => !window.Pilark.S.device);

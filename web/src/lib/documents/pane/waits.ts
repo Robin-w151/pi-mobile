@@ -4,9 +4,9 @@ export const Waits = {
 	Question: "question",
 	/** Other sessions need you. */
 	Elsewhere: "elsewhere",
-	/** A computer refused this phone. */
-	Refused: "refused",
 	/** The session's computer can't be reached. */
 	Connection: "connection",
+	/** A computer refused this phone. */
+	Refused: "refused",
 } as const;
 export type Waits = (typeof Waits)[keyof typeof Waits];

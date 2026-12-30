@@ -31,7 +31,7 @@ export interface Machine {
 /** Refused: it answered 401, so it may have removed this phone, or a clock is wrong. Only you decide what follows (`retry`, `remove`). */
 export const MachineState = { Connecting: "connecting", Online: "online", Offline: "offline", Refused: "refused" } as const;
 export type MachineState = (typeof MachineState)[keyof typeof MachineState];
-export type MachineWithState = Machine & { state: MachineState; error: string };
+export type MachineWithState = Machine & { state: MachineState };
 
 /** What a pairing gives: the entry for `add`. */
 export interface NewMachine {
@@ -95,7 +95,6 @@ interface Conn {
 	stopped: boolean;
 	/** You asked to try again after it refused, and it hasn't answered yet. */
 	retrying: boolean;
-	error: string;
 	running?: boolean;
 }
 
@@ -120,16 +119,15 @@ export function createFleet(deps: FleetDeps) {
 	function conn(id: string): Conn {
 		let c = conns.get(id);
 		if (!c) {
-			c = { state: MachineState.Connecting, hubId: null, seq: 0, clientId: null, focus: "", abort: null, backoff: 500, lastData: 0, stopped: false, retrying: false, error: "" };
+			c = { state: MachineState.Connecting, hubId: null, seq: 0, clientId: null, focus: "", abort: null, backoff: 500, lastData: 0, stopped: false, retrying: false };
 			conns.set(id, c);
 		}
 		return c;
 	}
-	function setState(id: string, state: MachineState, error = ""): void {
+	function setState(id: string, state: MachineState): void {
 		const c = conn(id);
-		if (c.state === state && c.error === error) return;
+		if (c.state === state) return;
 		c.state = state;
-		c.error = error;
 		if (state === MachineState.Online) {
 			const m = byId(id);
 			if (m) {
@@ -401,7 +399,7 @@ export function createFleet(deps: FleetDeps) {
 	return {
 		Unauthorized,
 		get machines(): MachineWithState[] {
-			return machines.map((m) => ({ ...m, ...pick(conn(m.id)) }));
+			return machines.map((m) => ({ ...m, state: conn(m.id).state }));
 		},
 		primary: () => machines.find((m) => m.primary),
 		get: byId,
@@ -424,7 +422,6 @@ export function createFleet(deps: FleetDeps) {
 		watch,
 	};
 }
-const pick = (c: Conn) => ({ state: c.state, error: c.error });
 /** Phone actions that change a session: each carries an idempotency key (issue #1). */
 const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close", "redo"]);
 /** Pi remembers a key for 15 minutes; the phone reuses one for 10. */

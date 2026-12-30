@@ -288,7 +288,7 @@ for (const [version, data] of Object.entries(stored))
 
 		assert.equal(fleet.primary()?.d, "phoneOnMac");
 		assert.deepEqual(fleet.machines.map((m) => m.name), ["MacBook Pro", "hetzner-box"]);
-		assert.deepEqual(fleet.machines.map(({ state: _s, error: _e, ...m }) => m), before);
+		assert.deepEqual(fleet.machines.map(({ state: _s, ...m }) => m), before);
 		fleet.start();
 		assert.deepEqual(asked, [[MAC, "phoneOnMac", key(1)], [BOX, "phoneOnBox", key(101)]], "each is asked at its address, as this phone, with its key");
 

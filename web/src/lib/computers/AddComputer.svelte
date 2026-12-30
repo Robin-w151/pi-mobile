@@ -15,7 +15,7 @@
 	import { openScan } from "./open.ts";
 	import { connect } from "./pairing/connect.ts";
 	import { pairByLink } from "./pairing/pair.ts";
-	import { canScan, readPicture } from "./scan/qr.ts";
+	import { canScan, NoDecoder, readPicture } from "./scan/qr.ts";
 
 	interface Props {
 		/** From a scan: used at once, as if pasted. */
@@ -71,8 +71,8 @@
 			found = texts.find(pairingLink);
 			if (!texts.length) wrong = "No QR code found in that picture. Make sure the whole code is in it, or crop it to the code";
 			else if (!found) wrong = "That code isn't from pi. Use the one /remote pair shows";
-		} catch {
-			wrong = "Couldn't read that picture. Try a screenshot, or paste the link";
+		} catch (e) {
+			wrong = e instanceof NoDecoder ? "Couldn't load what reads the code. Check your connection and try again, or paste the link" : "Couldn't read that picture. Try a screenshot, or paste the link";
 		}
 		reading = false;
 		if (!sheet.isOpen) return;
