@@ -1,5 +1,15 @@
 # @robin-w151/pilark
 
+## 1.3.0
+
+### Minor Changes
+
+- 7684e78: **New session** asks on the phone whether to trust a folder when pi finds settings, extensions or skills for it. Before, pi asked only in its terminal, and the session never showed up on the phone. **Trust** is remembered for the folder, in the terminal too; **Trust once** and **Don't trust** apply to the new session only. Update Pilark on the computer and restart pi there to get the question.
+
+### Patch Changes
+
+- 7b28941: **New session** on the phone no longer fails when the shell in the new herdr tab takes a moment to start: Pilark waits up to 10 seconds for it. If the shell is still busy after that, for example because it asks for a passphrase, the phone tells you to look at the tab.
+
 ## 1.2.0
 
 ### Minor Changes
