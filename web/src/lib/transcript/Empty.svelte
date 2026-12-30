@@ -11,7 +11,13 @@
 	const sessions = getSessionsStore();
 	const transcript = getTranscriptStore();
 
-	const empty = $derived(transcript.empty);
+	/** What it waits for refused this phone: Refused.svelte says so, and nothing is on its way. */
+	const refused = $derived.by(() => {
+		const kind = transcript.empty?.kind;
+		if (kind === "loading") return connection.refused.some((m) => m.id === connection.machineOf(sessions.current));
+		return kind === "connecting" && connection.refused.length === connection.machines.length;
+	});
+	const empty = $derived(refused ? null : transcript.empty);
 
 	// A live region announces what changes in it, not what it starts with: while a session loads, the words come a frame
 	// after the role.
@@ -34,7 +40,7 @@
 		<ol>
 			<li><span>On iPhone, add this page to your Home Screen and open it from there</span></li>
 			<li><span>In pi on your computer, run <code>/remote pair</code></span></li>
-			<li><span>Tap Connect to pi, then scan its QR code or paste its link</span></li>
+			<li><span>Tap Connect to pi, then scan its QR code, choose a picture of it or paste its link</span></li>
 		</ol>
 		<!-- A Home Screen app on iPhone has none of Safari's storage and no address bar: it pairs here. -->
 		<button class="btn primary" onclick={() => openAddComputer({ sheets, connection })}>Connect to pi</button>

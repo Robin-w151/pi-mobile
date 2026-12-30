@@ -24,6 +24,7 @@
 	import Section from "../shared/sheet/Section.svelte";
 	import { getSheetStore, type OpenSheet } from "../shared/sheet/sheet.svelte.ts";
 	import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
+	import { VERSION } from "../shared/version.ts";
 	import { getTranscriptStore } from "../transcript/transcript.svelte.ts";
 	import { getVoiceModeStore } from "../voice/mode/voice-mode.svelte.ts";
 	import { openVoices } from "../voice/settings/open.ts";
@@ -105,8 +106,8 @@
 		try {
 			await connection.rpc("revoke", { ids: [connection.device?.d] });
 		} catch (e) {
-			// The computer may be gone for good, so this phone forgets it anyway. Unauthorized: it had revoked this phone already.
-			if (!(e instanceof Unauthorized)) reason = "Unpaired on this phone only. To revoke its access, run /remote devices on your computer";
+			// The computer may be gone for good, so this phone forgets it anyway. Unauthorized: it probably removed this phone, but a wrong clock looks the same.
+			reason = e instanceof Unauthorized ? "Unpaired. If your computer still lists this phone, revoke it with /remote devices" : "Unpaired on this phone only. To revoke its access, run /remote devices on your computer";
 		}
 		unpaired({ connection, transcript, offers }, reason);
 	}
@@ -187,10 +188,13 @@
 	<Row lead="plus" title="Add a computer" sub="Or run /remote add <host> in pi" onclick={() => openAddComputer(stores)} />
 </Group>
 
-<Section text={connection.several ? `Devices on ${connection.device?.host || "this computer"}` : "Devices"} />
+<!-- The computer that serves the app keeps the devices; it alone can be unpaired while others stay. -->
+<Section text={connection.several && connection.primary() ? `Devices on ${connection.device?.host || "this computer"}` : "Devices"} />
 <Group>
-	<Row lead="qr" title="Pair another device" onclick={() => openPairing(stores)} />
-	<Row lead="phone" title="Manage devices" onclick={() => openDevices(stores)} />
+	{#if connection.primary()}
+		<Row lead="qr" title="Pair another device" onclick={() => openPairing(stores)} />
+		<Row lead="phone" title="Manage devices" onclick={() => openDevices(stores)} />
+	{/if}
 	<Row lead="logout" title="Unpair this device" cls="danger" onclick={unpair} />
 </Group>
-<p class="note"><Icon name="lock" />End-to-end encrypted</p>
+<p class="note"><Icon name="lock" />End-to-end encrypted · Pilark {VERSION}</p>

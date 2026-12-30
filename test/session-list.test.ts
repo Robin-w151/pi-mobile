@@ -47,7 +47,7 @@ test("how long ago, in short words", () => {
 });
 
 test("a computer that can't be reached says since when", () => {
-	assert.equal(awayLine({ state: "revoked", lastSeen: NOW }, NOW), "Removed this phone");
+	assert.equal(awayLine({ state: "refused", lastSeen: NOW }, NOW), "Refused this phone");
 	assert.equal(awayLine({ state: "offline", lastSeen: 0 }, NOW), "Not reached yet");
 	const time = awayLine({ state: "offline", lastSeen: NOW }, NOW);
 	assert.match(time, /^Offline since .*\d:\d\d/);

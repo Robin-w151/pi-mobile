@@ -15,6 +15,7 @@
 // `lose` makes the computer lose every open draft (as when pi restarts).
 // Several machines: `box` starts a second computer (port + 1) and offers it to paired phones, as
 // `/remote add` does; `box off` / `box on` take it away and bring it back; `box remove` does what `/remote remove` does.
+// `refuse` makes the first computer refuse every phone (401), `accept` lets the same ones in again.
 // `compact` compacts the first session as pi does when its context fills up (`compact fail`: it fails;
 // `uncompact` puts the transcript back); the phone's Compact context does the same.
 // `doc` has pi edit the document it wrote (docs/plans/rounding.md) and `doc delete` removes the file, to see an open one change.
@@ -60,10 +61,12 @@ const laptop = { id: "fx-laptop", name: "MacBook Pro" };
 // PILARK_FIXTURE_HTTPS=https://… pretends Tailscale Serve gave the hub that address (for the secure-address UI).
 const https = process.env.PILARK_FIXTURE_HTTPS;
 let voiceConfig: VoiceConfig = {};
+const devices = new DeviceStore(dir);
+const refusedDevices: ReturnType<typeof devices.list> = [];
 const hub = new Hub({
 	config,
 	secret: SECRET,
-	devices: new DeviceStore(dir),
+	devices,
 	push: new PushStore(dir),
 	offers: new OfferStore(dir),
 	machine: laptop,
@@ -1071,6 +1074,12 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "box") await offerBox();
 	if (cmd === "box again") await offerBox("fx2");
 	if (cmd === "box remove") removeBox();
+	// This phone is refused, as after `/remote devices` or with a wrong clock, and accepted again.
+	if (cmd === "refuse") {
+		refusedDevices.push(...devices.remove(devices.list().map((d) => d.id)));
+		(hub as any).dropStreams(refusedDevices.map((d) => d.id));
+	}
+	if (cmd === "accept") for (const d of refusedDevices.splice(0)) devices.add(d);
 	if (cmd === "box off") boxOff();
 	if (cmd === "many") manyOn();
 	if (cmd === "many off") manyOff();
@@ -1083,4 +1092,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`Pilark UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | refuse | accept | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");

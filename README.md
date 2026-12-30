@@ -91,7 +91,7 @@ On iPhone, the Home Screen app doesn't share Safari's storage, so pairing Safari
 
 1. Open Pilark from its Home Screen icon and tap **Connect to pi**.
 2. In pi on your computer, run `/remote pair`.
-3. Tap **Scan QR code** and point the camera at the code, or paste its link into **Pairing link** and tap **Connect**.
+3. Tap **Scan QR code** and point the camera at the code. Or tap **QR code from picture** and choose a screenshot of it, for example from an SSH session on the phone. Or paste its link into **Pairing link** and tap **Connect**.
 
 Each code works once and expires after 10 minutes, so use a fresh one if Safari already took it.
 
@@ -153,7 +153,7 @@ Every session on every computer, in one list on the phone, each labelled with it
 3. **When a box goes:** `/remote remove box`, or remove it on the phone under **⋯ → Computers**.
 4. **Every day:** one list. While the laptop sleeps it shows as "Offline since 14:02"; the boxes keep working and keep sending notifications, and the app still opens. Voice mode can switch between computers ("the api session on the box"), and **New session** asks which computer to start pi on.
 
-No computer you already use can reach the new one? Run `/remote pair` on it, then on the phone **⋯ → Computers → Add a computer** and scan its QR code or paste its link.
+No computer you already use can reach the new one? Run `/remote pair` on it, then on the phone **⋯ → Computers → Add a computer** and scan its QR code, choose a picture of it or paste its link.
 
 `add` sets Pilark up on the box over SSH: it runs `npx @robin-w151/pilark` there, so the box needs Node.js and its own [access to GitHub Packages](#access-to-github-packages). It also needs Tailscale there, with HTTPS turned on for your tailnet (it tells you the exact fix if not). Your phone needs Tailscale too. Machine names appear in public certificate logs as `box.<tailnet>.ts.net`, so name machines accordingly. Run pi on the box inside herdr or tmux so it survives your SSH disconnects. Pilark only listens on loopback; phones reach it through Tailscale HTTPS. Design: [designs/multi-machine.md](designs/multi-machine.md).
 

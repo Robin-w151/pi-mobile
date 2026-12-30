@@ -223,7 +223,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (compacted) this.showCompacted(compacted);
 			if (this.list.isEmpty) this.empty = { kind: "new" };
 		} catch (e: any) {
-			if (e instanceof Unauthorized) return; // the connection's `revoked` handles it
+			if (e instanceof Unauthorized) return; // Refused.svelte says so; trying again loads this again
 			// The connection dropped meanwhile, e.g. the pi that served it was closed and another one takes over: its
 			// hello loads this again. Not when the computer answered with an error.
 			const dropped = online && !e.answered && (await this.connection.dropped(agent));
@@ -311,6 +311,8 @@ class TranscriptStore implements TranscriptStoreInterface {
 			const mine = new Set(hub.agents.map((a) => a.agent));
 			for (const a of connection.agentsOf(id)) if (!mine.has(a)) sessions.remove(a);
 			connection.adopt(id, [...mine]);
+			// Paired again, a computer is a new one here: what ended meanwhile belongs to none.
+			for (const a of [...sessions.agents.keys()]) if (!connection.machineOf(a) && !sessions.leaving.has(a)) sessions.remove(a);
 			for (const a of hub.agents) {
 				this.checkClosing(a);
 				sessions.setAgent(a);

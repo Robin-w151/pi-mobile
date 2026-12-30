@@ -3,7 +3,7 @@
 import { MachineState, type MachineWithState } from "./fleet.ts";
 
 export function awayLine(m: Pick<MachineWithState, "state" | "lastSeen">, now = Date.now()): string {
-	if (m.state === MachineState.Revoked) return "Removed this phone";
+	if (m.state === MachineState.Refused) return "Refused this phone";
 	if (!m.lastSeen) return "Not reached yet";
 	const t = new Date(m.lastSeen);
 	const today = t.toDateString() === new Date(now).toDateString();

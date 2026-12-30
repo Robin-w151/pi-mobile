@@ -3,7 +3,6 @@
 import { tick } from "svelte";
 import { connect, unpaired } from "../computers/pairing/connect.ts";
 import { type Code, pairByAddress } from "../computers/pairing/pair.ts";
-import { computerRevoked } from "../computers/remove.ts";
 import { pairingLink } from "../connection/fleet.ts";
 import { ToastLevel } from "../shared/toasts/toasts.svelte.ts";
 import type { Stores } from "./stores.ts";
@@ -22,7 +21,8 @@ export function start(stores: Stores): () => void {
 	// First of all, so nothing else sees the pairing code.
 	const code = readAddress(stores);
 
-	connection.listen({ revoked: (id, reason) => computerRevoked(stores, id, reason) });
+	// Refused.svelte says it the first time; after Try again it would only seem to flicker.
+	connection.listen({ refused: (id, again) => again && stores.toasts.show(`${connection.get(id)?.name || "The computer"} still refuses this phone`, ToastLevel.Error) });
 	notifications.start();
 	// What was tapped on a notification while the app is open (sw.js).
 	navigator.serviceWorker?.addEventListener("message", ({ data }) => {

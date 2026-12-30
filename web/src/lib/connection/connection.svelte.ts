@@ -40,8 +40,8 @@ export interface ConnectionListener {
 	state?(id: string): void;
 	/** It said what it can do: `features` and `voiceOff` are up to date. */
 	hub?(id: string, hub: HubReply): void;
-	/** It no longer knows this phone; it is still in `machines`. */
-	revoked?(id: string, reason: string): void;
+	/** It doesn't accept this phone; it is still in `machines`. `again`: also after a `retry`. */
+	refused?(id: string, again: boolean): void;
 }
 
 export interface ConnectionStoreInterface {
@@ -52,6 +52,8 @@ export interface ConnectionStoreInterface {
 	readonly online: boolean;
 	/** The computer of the session on screen can't be reached: that the app reconnects, in words; else empty. */
 	readonly reconnecting: string;
+	/** Computers that don't accept this phone: each waits for you to try again or unpair. */
+	readonly refused: ReadonlyArray<Readonly<MachineWithState>>;
 	/** The session on screen, which calls go to unless they name one. Changed by the sessions store (`show`). */
 	readonly onScreen: string | null;
 	/** What each computer's hub can do. */
@@ -88,6 +90,8 @@ export interface ConnectionStoreInterface {
 	stop: () => void;
 	/** Reconnects frozen connections; `foreground`: the app just came back to the screen. */
 	watch: (foreground?: boolean) => void;
+	/** Connects again to a computer that refused this phone. */
+	retry: (id: string) => void;
 	add: (entry: NewMachine) => Readonly<Machine>;
 	/** Forgets a computer; returns the sessions that went with it. */
 	remove: (id: string) => string[];
@@ -123,7 +127,7 @@ class ConnectionStore implements ConnectionStoreInterface {
 			this.last = id;
 			this.tell((l) => l.state?.(id));
 		},
-		onRevoked: (id, reason) => this.tell((l) => l.revoked?.(id, reason)),
+		onRefused: (id, again) => this.tell((l) => l.refused?.(id, again)),
 	});
 
 	/** The computer whose state changed last. Until one did, the app is connecting for the first time and says so itself. */
@@ -137,6 +141,7 @@ class ConnectionStore implements ConnectionStoreInterface {
 		const m = this.machines.find((x) => x.primary) ?? this.machines[0];
 		return m ? { d: m.d, k: m.k, role: "control", host: m.name, id: m.id } : null;
 	});
+	refused = $derived(this.machines.filter((m) => m.state === MachineState.Refused));
 	online = $derived.by(() => {
 		const id = this.onScreen ? this.machineOf(this.onScreen) : undefined;
 		return id ? this.state(id) === MachineState.Online : this.live().anyOnline();
@@ -144,7 +149,12 @@ class ConnectionStore implements ConnectionStoreInterface {
 
 	reconnecting = $derived.by(() => {
 		if (!this.device || this.online || !this.get(this.last)) return "";
-		const name = this.several && this.get(this.machineOf(this.onScreen) || this.last)?.name;
+		// One that refused this phone isn't being reconnected to: `refused` says so.
+		const waiting = (id: string | undefined) => (id && this.state(id) !== MachineState.Refused ? this.get(id) : undefined);
+		const home = this.machineOf(this.onScreen);
+		const machine = home ? waiting(home) : (waiting(this.last) ?? this.machines.find((m) => waiting(m.id)));
+		if (!machine) return "";
+		const name = this.several && machine.name;
 		return name ? `Reconnecting to ${name}…` : "Reconnecting…";
 	});
 
@@ -216,6 +226,7 @@ class ConnectionStore implements ConnectionStoreInterface {
 	start = () => this.fleet.start();
 	stop = () => this.fleet.stop();
 	watch = (foreground = false) => this.fleet.watch(Date.now(), foreground);
+	retry = (id: string) => this.fleet.retry(id);
 	add = (entry: NewMachine) => this.fleet.add(entry);
 	remove = (id: string) => this.fleet.remove(id);
 	adopt = (id: string, agents: readonly string[]) => this.fleet.adopt(id, agents);

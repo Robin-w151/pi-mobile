@@ -68,7 +68,7 @@ function phoneFleet(origin: string, seed: Record<string, unknown> = {}, fetchImp
 	const mem = new Map<string, unknown>(Object.entries(seed));
 	const events: { id: string; ev: any }[] = [];
 	const states: string[] = [];
-	const revoked: string[] = [];
+	const refused: [string, boolean][] = [];
 	const fleet = createFleet({
 		seal,
 		open: (k: Uint8Array, s: string) => {
@@ -87,7 +87,7 @@ function phoneFleet(origin: string, seed: Record<string, unknown> = {}, fetchImp
 		},
 		onEvent: (id: string, ev: any) => events.push({ id, ev }),
 		onState: (id: string) => states.push(`${id}:${fleet.state(id)}`),
-		onRevoked: (id: string) => revoked.push(id),
+		onRefused: (id: string, again: boolean) => refused.push([id, again]),
 		onChange: () => (told = seen()),
 	});
 	// What the connection store shows: it reads the fleet again only when onChange says so.
@@ -95,7 +95,7 @@ function phoneFleet(origin: string, seed: Record<string, unknown> = {}, fetchImp
 	let told = "";
 	const upToDate = () => assert.equal(told, seen(), "onChange came after the last change");
 	cleanup.push(() => fleet.stop());
-	return { fleet, mem, events, states, revoked, upToDate };
+	return { fleet, mem, events, states, refused, upToDate };
 }
 
 /** Pairs a test phone with a hub and returns the device (as the app stores it). */
@@ -200,10 +200,10 @@ test("actions carry an idempotency key: reused when retrying after a lost reply,
 	assert.ok(laptop.keys.slice(6).every((k) => typeof k === "string"));
 });
 
-test("a machine that revokes this phone is reported; removing one forgets its sessions", async () => {
+test("a machine that refuses this phone stays until you try again or remove it; removing one forgets its sessions", async () => {
 	const laptop = await machine("laptop", "A");
 	const box = await machine("box", "B");
-	const { fleet, revoked, upToDate } = phoneFleet(laptop.url);
+	const { fleet, mem, refused, upToDate } = phoneFleet(laptop.url);
 	fleet.add({ ...(await pairWith(laptop.hub)), primary: true });
 	const dev = await pairWith(box.hub);
 	const entry = fleet.add({ ...dev, machine: "box-id", name: "box", origin: box.url });
@@ -211,9 +211,26 @@ test("a machine that revokes this phone is reported; removing one forgets its se
 	await until(() => !!fleet.machineOf("B"));
 
 	await fleet.rpc(entry.id, "revoke", { ids: [dev.d] });
-	await until(() => revoked.includes(entry.id));
-	assert.equal(fleet.state(entry.id), "revoked");
+	await until(() => refused.length === 1);
+	assert.deepEqual(refused, [[entry.id, false]]);
+	assert.equal(fleet.state(entry.id), "refused");
+	assert.equal((mem.get("pilark-machines") as any[]).length, 2, "still paired");
+	await assert.rejects(fleet.call("B", "status", {}), fleet.Unauthorized);
+	assert.equal(fleet.state(fleet.primary()!.id), "online");
+	upToDate();
 
+	fleet.retry(entry.id);
+	await until(() => refused.length === 2);
+	assert.deepEqual(refused[1], [entry.id, true]);
+	assert.equal(fleet.state(entry.id), "refused");
+
+	// It knows the phone again, e.g. a clock was put right: the same pairing works.
+	new DeviceStore(box.dir).add({ id: dev.d, key: dev.k, name: "iPhone", role: "control", createdAt: Date.now() });
+	fleet.retry(entry.id);
+	await until(() => fleet.state(entry.id) === "online");
+	await until(() => !!fleet.machineOf("B"));
+	assert.deepEqual(await fleet.call("B", "status", {}), { from: "box", m: "status" });
+	assert.equal(refused.length, 2);
 	upToDate();
 
 	assert.deepEqual(fleet.remove(entry.id), ["B"]);
@@ -271,7 +288,7 @@ for (const [version, data] of Object.entries(stored))
 
 		assert.equal(fleet.primary()?.d, "phoneOnMac");
 		assert.deepEqual(fleet.machines.map((m) => m.name), ["MacBook Pro", "hetzner-box"]);
-		assert.deepEqual(fleet.machines.map(({ state: _s, error: _e, ...m }) => m), before);
+		assert.deepEqual(fleet.machines.map(({ state: _s, ...m }) => m), before);
 		fleet.start();
 		assert.deepEqual(asked, [[MAC, "phoneOnMac", key(1)], [BOX, "phoneOnBox", key(101)]], "each is asked at its address, as this phone, with its key");
 

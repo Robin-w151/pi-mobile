@@ -4,6 +4,7 @@ import { getContext, setContext } from "svelte";
 import { SvelteMap, SvelteSet } from "svelte/reactivity";
 import type { AgentInfo, Prompt } from "../../../../src/protocol.ts";
 import { getConnectionStore } from "../connection/connection.svelte.ts";
+import { MachineState } from "../connection/fleet.ts";
 import { store } from "../shared/storage.ts";
 import { byUrgency, urgency, withoutQuestion, withQuestion, type Questions } from "./rules.ts";
 
@@ -94,6 +95,7 @@ class SessionsStore implements SessionsStoreInterface {
 		if (!this.agents.has(agent)) return "This session is no longer shared.";
 		if (this.closing.has(agent)) return "This session is closing.";
 		if (this.leaving.has(agent)) return "Reconnecting…";
+		if (this.connection.state(this.connection.machineOf(agent) ?? "") === MachineState.Refused) return `${this.connection.machineName(agent) || "Its computer"} refused this phone.`;
 		return this.connection.reachable(agent) ? "" : `${this.connection.machineName(agent) || "Its computer"} can't be reached right now.`;
 	};
 

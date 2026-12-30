@@ -191,14 +191,15 @@ class VoiceModeStore implements VoiceModeStoreInterface {
 		const { connection, offline, conversation } = this;
 		const state = connection.state(id);
 		const back = state === MachineState.Online && offline.delete(id);
-		if (!back && (state !== MachineState.Offline || offline.has(id))) return;
+		const refused = state === MachineState.Refused;
+		if (!back && ((state !== MachineState.Offline && !refused) || offline.has(id))) return;
 		if (!back) offline.add(id);
 		if (!conversation || connection.machineOf(conversation.agent) !== id) return;
 		const name = connection.get(id)?.name || "The computer";
 		if (!back) conversation.sound("failed");
 		conversation.tell(
-			back ? `${name} is back.` : `${name} went offline.`,
-			`[PI] The computer "${name}" ${back ? "is reachable again" : "went offline; its sessions can't be reached until it's back. Other sessions still work"}. Say only: "${name} ${back ? "is back" : "went offline"}."`,
+			back ? `${name} is back.` : refused ? `${name} refused this phone.` : `${name} went offline.`,
+			`[PI] The computer "${name}" ${back ? "is reachable again" : refused ? "refused this phone; its sessions can't be reached until the user tries again or pairs again on the phone. Other sessions still work" : "went offline; its sessions can't be reached until it's back. Other sessions still work"}. Say only: "${name} ${back ? "is back" : refused ? "refused this phone" : "went offline"}."`,
 		);
 	}
 	// After the app has applied the event (prompts, statuses), so voice reads the updated state.

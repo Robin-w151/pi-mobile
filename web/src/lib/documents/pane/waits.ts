@@ -6,5 +6,7 @@ export const Waits = {
 	Elsewhere: "elsewhere",
 	/** The session's computer can't be reached. */
 	Connection: "connection",
+	/** A computer refused this phone. */
+	Refused: "refused",
 } as const;
 export type Waits = (typeof Waits)[keyof typeof Waits];

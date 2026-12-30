@@ -45,6 +45,7 @@ function phone(origin: string) {
 			return m ? { d: m.d, k: m.k, role: "control" as const, host: m.name, id: m.id } : null;
 		},
 		primary: fleet.primary,
+		state: fleet.state,
 		add: fleet.add,
 		remove: fleet.remove,
 	};
@@ -86,6 +87,34 @@ test("a link pairs with the serving computer first, then adds others", async () 
 	assert.deepEqual(fleet.machines.map((m) => [m.name, !!m.primary, m.origin]), [["Mac", true, ""], ["Box", false, BOX]]);
 	assert.equal(mac.devices.list().length, 1);
 	assert.equal(box.devices.list()[0].id, fleet.machines[1].d);
+});
+
+test("once only the serving computer is unpaired, its link pairs with it again as the one that serves the app", async () => {
+	const mac = await computer("mac", "Mac");
+	const box = await computer("box", "Box");
+	const { fleet, byLink } = phone(mac.url);
+	reachBox(box.url);
+	await byLink(mac.link());
+	await byLink(box.link(BOX));
+	fleet.remove(fleet.primary()!.id);
+	assert.equal(await byLink(mac.link()), "Mac");
+	assert.deepEqual(fleet.machines.map((m) => [m.name, !!m.primary, m.origin]), [["Box", false, BOX], ["Mac", true, ""]]);
+});
+
+test("a fresh code replaces the pairing with the serving computer once that refuses the phone", async () => {
+	const mac = await computer("mac", "Mac");
+	const { fleet, byLink } = phone(mac.url);
+	await byLink(mac.link());
+	const old = fleet.primary()!;
+	mac.devices.remove([old.d]);
+	await assert.rejects(fleet.rpc(old.id, "hub"), fleet.Unauthorized);
+	assert.equal(fleet.state(old.id), "refused");
+	await assert.rejects(byLink(mac.link().replace("#p=", "#p=x")), /expired or already used/);
+	assert.equal(fleet.primary()!.d, old.d, "a code that fails changes nothing");
+	assert.equal(await byLink(mac.link()), "Mac");
+	assert.deepEqual(fleet.machines.map((m) => [m.name, !!m.primary]), [["Mac", true]]);
+	assert.notEqual(fleet.primary()!.d, old.d);
+	assert.equal(await fleet.rpc(fleet.primary()!.id, "hub").then((h) => h.host), "Mac");
 });
 
 test("a pairing that fails says why and leaves everything that is paired as it was", async () => {

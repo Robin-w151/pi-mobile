@@ -1,8 +1,13 @@
+import { readFileSync } from "node:fs";
 import adapter from "@sveltejs/adapter-static";
 import { withPwa } from "@vite-pwa/sveltekit";
 import { defineConfig } from "vite";
 
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
+
 export default defineConfig({
+	// The menu shows it (src/lib/shared/version.ts).
+	define: { __PILARK_VERSION__: JSON.stringify(version) },
 	plugins: [
 		withPwa(
 			{

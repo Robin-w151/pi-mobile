@@ -1,7 +1,7 @@
 <!-- One computer: its sessions, where it is reached, and removing it from this phone. -->
 <script lang="ts">
 	import { getConnectionStore } from "../connection/connection.svelte.ts";
-	import type { MachineWithState } from "../connection/fleet.ts";
+	import { MachineState, type MachineWithState } from "../connection/fleet.ts";
 	import { getNotificationsStore } from "../notifications/notifications.svelte.ts";
 	import { everySecond } from "../sessions/clock.ts";
 	import { byRecency } from "../sessions/list/sorting.ts";
@@ -73,7 +73,7 @@
 <div class="linkbox">{m.primary ? location.origin : m.origin}</div>
 <p class="note sheet-gone" role="status" hidden={here}>This computer is no longer on this phone.</p>
 {#if m.primary}
-	<p class="note">This computer serves the app on this phone. To stop using it, unpair this device from the menu.</p>
+	<p class="note">This computer serves the app on this phone. {m.state === MachineState.Refused ? "It refused this phone: close this, then choose Try again or Unpair." : "To stop using it, unpair this device from the menu."}</p>
 {:else}
 	<button class="btn" style:color="var(--err)" disabled={!here} onclick={remove}><Icon name="logout" />Remove from this phone</button>
 {/if}

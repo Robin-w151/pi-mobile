@@ -18,7 +18,7 @@
 // long table, full width, tabs, the divider, one that can't be read, and a tablet that is turned),
 // machines (a second computer offered, added, listed, offline and back), scan (Add a computer's QR scan
 // sheet: a live camera reading a code that isn't pi's, through BarcodeDetector and through the vendored
-// jsQR, then camera access off and no camera), pairing (an unpaired Home Screen app beside a paired
+// jsQR, then camera access off and no camera), pairing (a computer that refuses the phone, and an unpaired Home Screen app beside a paired
 // "Safari" in its own browser context: Connect to pi, used, wrong and other-computer links, pairing by
 // paste and by scan, staying paired after reload, and a used code in the address offering a retry).
 // Needs Chrome or Chromium: CHROME=/path/to/chrome when it isn't in the usual place. Exits 1 on any axe
@@ -128,7 +128,7 @@ async function session(theme, width, flow) {
 	let tag = tagOf(flow === "split" ? WIDE[0].width : width);
 	page.on("pageerror", (e) => report.errors.push(`${tag} ${flow}: ${e.message}`));
 	// The machines flow switches a computer off on purpose, and the pairing flow uses spent codes: those errors are expected.
-	const expected = (text) => (flow === "machines" && /ERR_CONNECTION_REFUSED/.test(text)) || (flow === "pairing" && /status of 410/.test(text));
+	const expected = (text) => (flow === "machines" && /ERR_CONNECTION_REFUSED/.test(text)) || (flow === "pairing" && /status of (410|401)/.test(text));
 	page.on("console", (m) => m.type() === "error" && !expected(m.text()) && report.errors.push(`${tag} ${flow} console: ${m.text()}`));
 
 	const say = async (cmd) => {
@@ -2202,6 +2202,17 @@ async function session(theme, width, flow) {
 				await paired();
 				if (!(await safariPage.evaluate(() => !document.querySelector("#composer").hidden))) throw new Error("pairing the Home Screen app disconnected Safari");
 				report.checks[`${tag} Home Screen app pairs by link on its own and stays paired`] = true;
+			});
+			await step("a computer that refuses this phone", async () => {
+				await say("refuse");
+				await page.waitForSelector(".refused");
+				await shot("p4-refused");
+				await page.reload();
+				await page.waitForSelector(".refused");
+				await shot("p5-refused-on-opening");
+				await say("accept");
+				await tap(".refused .pill", "Try again");
+				await paired();
 			});
 			await step("unpair, then pair again without a reload", async () => {
 				// A session that ended while unpaired must not come back with the new pairing.
