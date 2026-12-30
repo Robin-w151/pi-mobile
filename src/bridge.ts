@@ -524,8 +524,8 @@ export class Bridge {
 				if (trust === Trust.Always) await saveTrust(cwd);
 				const model = startableModel(p.model, safe(() => this.ctx.modelRegistry.getAvailable()) ?? []);
 				const started = await spawnPi({ cwd, prompt: typeof p.prompt === "string" ? p.prompt : undefined, model, trust, spawnId: String(p.spawnId ?? "") });
-				// `model`: whether it starts with the one the phone asked for.
-				return { ...started, model: !!model };
+				// `model`: whether it starts with the one the phone asked for. `asksTrust`: this Pilark would have asked about trust.
+				return { ...started, model: !!model, asksTrust: true };
 			}
 			case "commands":
 				return this.pi

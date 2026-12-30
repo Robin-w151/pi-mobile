@@ -62,6 +62,7 @@
 	let asked = $state<{ folder: string; path: string }>();
 	const question = $derived(asked?.folder === folder.trim() ? asked : undefined);
 	let trustNote = $state<HTMLElement>();
+	let answers = $state<HTMLElement>();
 
 	async function start(trust: Trust = Trust.Ask) {
 		if (starting) return;
@@ -80,11 +81,13 @@
 				asked = { folder: cwd, path: started.trust };
 				await tick();
 				// The button you tapped is gone. Not an answer: nothing should look chosen already.
-				trustNote?.focus();
+				trustNote?.focus({ preventScroll: true });
+				answers?.scrollIntoView({ block: "end" });
 				return;
 			}
 			sheet.close();
-			if (!wanted || started?.model) toasts.show("Starting pi…");
+			// A pi older than its computer's hub doesn't ask about trust here, but in its terminal.
+			if (!wanted || started?.model) toasts.show(started?.asksTrust ? "Starting pi…" : "Starting pi… If it doesn't appear here, look at its terminal");
 			else if (started?.model === false) toasts.show(`Starting pi with its own default: it can't use ${wanted.name} there`);
 			// A pi older than its computer's hub doesn't know of the model, and doesn't answer.
 			else toasts.show("Starting pi with its own default: update Pilark there and restart pi to use yours");
@@ -111,8 +114,8 @@
 <p class="note sheet-gone" role="status" hidden={!why}>{why}</p>
 {#if question}
 	<Section text="Trust this folder?" />
-	<p class="sub-note" tabindex="-1" bind:this={trustNote}>{question.path} has its own pi settings, extensions or skills. If you trust it, pi loads them, and extensions can run any code on {where()}.</p>
-	<Group>
+	<p class="sub-note" tabindex="-1" bind:this={trustNote}>pi found settings, extensions or skills for {question.path}. If you trust the folder, pi loads them, and they can run any code on {where()}.</p>
+	<div class="answers" bind:this={answers}><Group>
 		<Row title="Trust" sub={starting === Trust.Always ? undefined : "Starts pi and remembers it for this folder"} disabled={!!starting || !!why} onclick={() => start(Trust.Always)}>
 			{#snippet extra()}{#if starting === Trust.Always}{@render going("sub")}{/if}{/snippet}
 		</Row>
@@ -122,7 +125,7 @@
 		<Row title="Don't trust" sub={starting === Trust.No ? undefined : "Starts pi without them"} disabled={!!starting || !!why} onclick={() => start(Trust.No)}>
 			{#snippet extra()}{#if starting === Trust.No}{@render going("sub")}{/if}{/snippet}
 		</Row>
-	</Group>
+	</Group></div>
 {:else}
 	<button class="btn primary" disabled={!!starting || !!why} onclick={() => start()}>{#if starting}{@render going()}{:else}Start pi{/if}</button>
 {/if}

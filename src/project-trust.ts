@@ -3,17 +3,18 @@
 /** pi itself, as extensions get it. Imported when needed: Pilark's other entry points run without pi. */
 const loadPi = () => import("@earendil-works/pi-coding-agent");
 
-/** Whether a new pi in `cwd` would stop to ask. By pi's own rules; a pi before 0.79 has none, and never asks. */
+/**
+ * Whether a new pi in `cwd` would stop to ask. By pi's own rules; a pi before 0.79 has none, and never asks.
+ * Throws when pi can't read its trust.json: a new pi would end with that error, in its terminal.
+ */
 export async function asksForTrust(cwd: string): Promise<boolean> {
-	try {
-		const pi = await loadPi();
-		if (!pi.hasTrustRequiringProjectResources?.(cwd)) return false;
-		const dir = pi.getAgentDir();
-		if (new pi.ProjectTrustStore(dir).get(cwd) !== null) return false;
-		return pi.SettingsManager.create(cwd, dir, { projectTrusted: false }).getDefaultProjectTrust() === "ask";
-	} catch {
-		return false; // e.g. a broken trust.json: pi says so itself, in its terminal
-	}
+	const pi = await loadPi();
+	if (!pi.ProjectTrustStore || !pi.hasTrustRequiringProjectResources) return false;
+	const dir = pi.getAgentDir();
+	// First, because pi reads it for every folder.
+	const decision = new pi.ProjectTrustStore(dir).get(cwd);
+	if (decision !== null || !pi.hasTrustRequiringProjectResources(cwd)) return false;
+	return pi.SettingsManager.create(cwd, dir, { projectTrusted: false }).getDefaultProjectTrust() === "ask";
 }
 
 /** Saves that the folder is trusted, as pi's own question does. */

@@ -45,7 +45,8 @@ test("a decision for the folder or its parent, or pi's default, answers it", asy
 	rmSync(join(agentDir, "settings.json"));
 	assert.equal(await asksForTrust(own), true);
 	writeFileSync(join(agentDir, "trust.json"), "broken");
-	assert.equal(await asksForTrust(own), false, "pi reports that itself");
+	await assert.rejects(asksForTrust(own), /trust\.json/, "a new pi would end with this error");
+	await assert.rejects(asksForTrust(folder("plain")), /trust\.json/, "in any folder");
 });
 
 test("the answer becomes pi's argument", () => {

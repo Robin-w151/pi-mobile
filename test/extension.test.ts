@@ -357,7 +357,8 @@ test("a new session in a folder pi doesn't know asks on the phone first", async 
 		await spawn("no");
 		await spawn(); // an older phone app
 		await spawn("always");
-		assert.equal((await spawn("ask")).trust, undefined, "remembered");
+		const { trust, asksTrust } = await spawn("ask");
+		assert.deepEqual([trust, asksTrust], [undefined, true], "remembered");
 		assert.deepEqual(starts.map((a) => a.filter((x) => x.includes("approve"))), [["--approve"], ["--no-approve"], [], ["--approve"], []]);
 	} finally {
 		if (was === undefined) delete process.env.HERDR_SOCKET_PATH;
