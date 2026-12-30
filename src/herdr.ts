@@ -243,11 +243,35 @@ export interface SpawnRequest {
 	spawnId: string;
 }
 
+/** How long herdr may take to start pi. */
+const START_MS = 60_000;
+/** How long the shell of a new tab may take to show its prompt. */
+const SHELL_MS = 10_000;
+
+/** Starts pi in a pane that was just opened. herdr refuses until its shell shows a prompt, so this asks again until then. */
+async function startAgent(params: { pane_id: string } & Record<string, unknown>, call: typeof herdrCall, wait: (ms: number) => Promise<unknown>): Promise<void> {
+	for (let waited = 0; ; waited += 200) {
+		try {
+			// Longer than herdr's own timeout: its answer says whether pi started.
+			return void (await call("agent.start", { ...params, timeout_ms: START_MS }, START_MS + 5000));
+		} catch (e: any) {
+			// Only this error is sure to mean that nothing runs yet: after any other, asking again could start pi twice.
+			if (e?.code !== "agent_pane_busy") throw e;
+			if (waited < SHELL_MS) {
+				await wait(200);
+				continue;
+			}
+			await call("pane.close", { pane_id: params.pane_id }).catch(() => {});
+			throw new Error("the shell in the new herdr tab wasn't ready in time; try again");
+		}
+	}
+}
+
 /**
  * Opens a tab in the herdr workspace already working in `cwd` (or a new workspace there) and
  * starts pi in it, shared with the phone, optionally with a first prompt.
  */
-export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrCall): Promise<{ name: string; paneId: string }> {
+export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrCall, wait = pause): Promise<{ name: string; paneId: string }> {
 	const cwd = req.cwd.replace(/^~(?=\/|$)/, process.env.HOME ?? "~");
 	if (!isAbsolute(cwd)) throw new Error("choose an absolute folder");
 	let isDir = false;
@@ -270,14 +294,14 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 	// A leading dash would be read as a pi flag.
 	const raw = req.prompt?.trim();
 	const prompt = raw?.startsWith("-") ? ` ${raw}` : raw;
-	await call("agent.start", {
+	const params = {
 		name,
 		kind: "pi",
 		pane_id: paneId,
 		// The prompt goes before --remote: pi lets a boolean extension flag swallow the next argument.
 		args: [...extensionArgs(), ...modelArgs(req.model), ...(prompt ? [prompt] : []), "--remote"],
-		timeout_ms: 60_000,
-	});
+	};
+	await startAgent(params, call, wait);
 	return { name, paneId };
 }
 
