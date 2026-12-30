@@ -24,6 +24,7 @@
 	import Section from "../shared/sheet/Section.svelte";
 	import { getSheetStore, type OpenSheet } from "../shared/sheet/sheet.svelte.ts";
 	import { getToastsStore, ToastLevel } from "../shared/toasts/toasts.svelte.ts";
+	import { VERSION } from "../shared/version.ts";
 	import { getTranscriptStore } from "../transcript/transcript.svelte.ts";
 	import { getVoiceModeStore } from "../voice/mode/voice-mode.svelte.ts";
 	import { openVoices } from "../voice/settings/open.ts";
@@ -193,4 +194,4 @@
 	<Row lead="phone" title="Manage devices" onclick={() => openDevices(stores)} />
 	<Row lead="logout" title="Unpair this device" cls="danger" onclick={unpair} />
 </Group>
-<p class="note"><Icon name="lock" />End-to-end encrypted</p>
+<p class="note"><Icon name="lock" />End-to-end encrypted · Pilark {VERSION}</p>

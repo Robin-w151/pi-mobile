@@ -4672,6 +4672,10 @@ const scenarios = {
 
 	/** A computer's sheet follows it: its sessions by recent activity, away, back, removed on another computer. Then one is removed that doesn't answer. */
 	async computers({ page, say, errors }) {
+		const { version } = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+		await page.evaluate(() => document.querySelector("#menuBtn").click());
+		assert.equal(await page.evaluate(() => document.querySelector("#sheetBody > .note:last-child").textContent.trim()), `End-to-end encrypted · Pilark ${version}`);
+		await page.keyboard.press("Escape");
 		const add = async (cmd) => {
 			say(cmd);
 			await page.waitForFunction(() => live.title() === "Add hetzner-box?");
