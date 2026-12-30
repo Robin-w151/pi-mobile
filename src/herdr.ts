@@ -63,21 +63,26 @@ export function registerHerdrBlocked(pi: ExtensionAPI): void {
 	});
 }
 
-const NAME_KEY = Symbol.for("pilark.herdrName");
-/** The session name herdr was last told, or started with. On globalThis, because /new and /resume load the extension again. */
-type NameGlobal = typeof globalThis & { [NAME_KEY]?: string };
+const NAMES_KEY = Symbol.for("pilark.herdrNames");
+/**
+ * `name`: the session's name as herdr was last told, or as pi started. `last`: the update under way. `count`: how many
+ * there were. On globalThis, because /new and /resume load the extension again.
+ */
+type NamesGlobal = typeof globalThis & { [NAMES_KEY]?: { name?: string; last: Promise<unknown>; count: number } };
 
 /** The longest agent name herdr takes. */
 const AGENT_NAME_MAX = 32;
+/** Letters that Unicode doesn't take apart into a Latin letter and a mark. */
+const LETTERS: Record<string, string> = { ß: "ss", æ: "ae", œ: "oe", ø: "o", ł: "l", đ: "d", ð: "d", þ: "th", ı: "i" };
 
 /**
- * A session name as a herdr agent name (`[a-z][a-z0-9_-]{0,31}`): "Bug hunt" is `bug-hunt`.
+ * A name as a herdr agent name (`[a-z][a-z0-9_-]{0,31}`): "Bug hunt" is `bug-hunt`.
  * Undefined when nothing of it can be written that way.
  */
 export function agentName(name: string): string | undefined {
 	const slug = name
 		.toLowerCase()
-		.replace(/ß/g, "ss")
+		.replace(/[ßæœøłđðþı]/g, (c) => LETTERS[c])
 		.normalize("NFKD")
 		.replace(/\p{M}/gu, "")
 		.replace(/[^a-z0-9_]+/g, "-")
@@ -98,48 +103,72 @@ export interface NameChange {
 	/** The session's name before and now; undefined: it goes by its folder. */
 	from: string | undefined;
 	to: string | undefined;
-	/** Someone renamed this session. Otherwise pi changed sessions, and only names that came from `from` follow. */
+	/** Someone renamed this session. Otherwise pi started or changed sessions, and a tab label you chose stays. */
 	renamed: boolean;
 	cwd: string;
+	/** The agent name Pilark started this pi with (PILARK_AGENT). */
+	started?: string;
 }
 
+export interface NameOptions {
+	call?: typeof herdrCall;
+	/** A newer change is waiting: stop looking for the agent. */
+	outdated?: () => boolean;
+	wait?: (ms: number) => Promise<unknown>;
+}
+
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref());
+
 /**
- * Gives pi's herdr tab and agent the session's name. A tab that other agents share keeps its label. Without a name, only
- * labels that came from the last one go: the tab is called after the folder again, and the agent has no name.
+ * Gives pi's herdr tab and agent the session's name. The agent's name is also its address in herdr, so one you chose
+ * stays. So does the label of a tab that other agents share, unless it is this session's last name. Without a name, only
+ * what came from the last one goes: the tab is called after the folder again, and the agent has no name.
  */
-export async function nameHerdrPane(change: NameChange, call: typeof herdrCall = herdrCall): Promise<void> {
-	const { pane, from, to, renamed, cwd } = change;
+export async function nameHerdrPane(change: NameChange, { call = herdrCall, outdated = () => false, wait = pause }: NameOptions = {}): Promise<void> {
+	const { pane, from, to, renamed, cwd, started } = change;
 	const ask = <T>(method: string, params: unknown) => call<T>(method, params, 5000);
 	const own = (await ask<{ pane: { pane_id: string; tab_id: string; workspace_id: string } }>("pane.get", { pane_id: pane })).pane;
 
 	const nameTab = async () => {
-		const { panes } = await ask<{ panes: { pane_id: string; tab_id: string; agent?: string | null }[] }>("pane.list", { workspace_id: own.workspace_id });
-		if (panes.some((p) => p.tab_id === own.tab_id && p.pane_id !== own.pane_id && p.agent)) return;
-		const label = to ?? (basename(cwd) || cwd);
-		if (!to || !renamed) {
-			const { tab } = await ask<{ tab: { label: string } }>("tab.get", { tab_id: own.tab_id });
-			if (!from || tab.label !== from) return; // a label of its own
+		const folder = basename(cwd) || cwd;
+		const { label } = (await ask<{ tab: { label: string } }>("tab.get", { tab_id: own.tab_id })).tab;
+		if (!from || label !== from) {
+			if (!to) return;
+			// herdr numbers the tabs that nobody named; New session names them after the folder.
+			if (!renamed && label !== folder && !/^\d*$/.test(label)) return;
+			const { panes } = await ask<{ panes: { pane_id: string; tab_id: string; agent?: string | null }[] }>("pane.list", { workspace_id: own.workspace_id });
+			if (panes.some((p) => p.tab_id === own.tab_id && p.pane_id !== own.pane_id && p.agent)) return;
 		}
-		await ask("tab.rename", { tab_id: own.tab_id, label });
+		if (label !== (to ?? folder)) await ask("tab.rename", { tab_id: own.tab_id, label: to ?? folder });
 	};
 
-	const nameAgent = async () => {
-		const names = agentNames(to);
-		if (!names.length || !renamed) {
-			const { agent } = await ask<{ agent: { name?: string | null } }>("agent.get", { target: own.pane_id });
-			if (!agent.name || !agentNames(from).includes(agent.name)) return;
-			if (!names.length) return void (await ask("agent.rename", { target: own.pane_id, name: null }));
-		}
-		for (const name of names) {
+	/** The agent's name. herdr needs a few seconds to see a pi that just started. */
+	const currentAgent = async () => {
+		for (let tries = 0; ; tries++) {
 			try {
-				return void (await ask("agent.rename", { target: own.pane_id, name }));
+				return (await ask<{ agent: { name?: string | null } }>("agent.get", { target: own.pane_id })).agent.name ?? undefined;
+			} catch (e: any) {
+				if (e?.code !== "agent_not_found" || tries >= 15 || outdated()) throw e;
+				await wait(1000);
+			}
+		}
+	};
+	const nameAgent = async () => {
+		const name = await currentAgent();
+		const names = agentNames(to);
+		const old = !!name && agentNames(from).includes(name);
+		if (name && (names.includes(name) || (!old && name !== started))) return;
+		for (const next of names) {
+			try {
+				return void (await ask("agent.rename", { target: own.pane_id, name: next }));
 			} catch (e: any) {
 				if (e?.code !== "agent_name_taken") throw e;
 			}
 		}
+		if (old) await ask("agent.rename", { target: own.pane_id, name: null });
 	};
 
-	// Each on its own: herdr may not know the agent yet, and the tab can still have its name.
+	// Each on its own: the tab gets its name also when herdr doesn't know the agent.
 	const failed = (await Promise.allSettled([nameTab(), nameAgent()])).find((r) => r.status === "rejected");
 	if (failed) throw failed.reason;
 }
@@ -148,24 +177,26 @@ export async function nameHerdrPane(change: NameChange, call: typeof herdrCall =
 export function registerHerdrNames(pi: ExtensionAPI, call: typeof herdrCall = herdrCall): void {
 	const pane = process.env.HERDR_PANE_ID;
 	if (!inHerdr() || !pane) return;
-	const g = globalThis as NameGlobal;
-	let last: Promise<unknown> = Promise.resolve();
-	const follow = (to: string | undefined, renamed: boolean, cwd: string) => {
-		const from = g[NAME_KEY];
-		g[NAME_KEY] = to;
-		if (from === to && !renamed) return;
+	const names = ((globalThis as NamesGlobal)[NAMES_KEY] ??= { last: Promise.resolve(), count: 0 });
+	const follow = (from: string | undefined, to: string | undefined, renamed: boolean, cwd: string) => {
+		names.name = to;
+		const count = ++names.count;
+		const change = { pane, from, to, renamed, cwd, started: process.env.PILARK_AGENT };
 		// One after the other, so that the latest name stays. herdr's names are extra: a failure is not the session's.
-		last = last.then(() => nameHerdrPane({ pane, from, to, renamed, cwd }, call)).catch(() => {});
+		names.last = names.last.then(() => nameHerdrPane(change, { call, outdated: () => names.count !== count })).catch(() => {});
 	};
 	// Only the pi in the pane: one that a tool starts there (`pi -p`) has the same HERDR_PANE_ID.
 	pi.on("session_info_changed", (e, ctx) => {
-		if (ctx.mode === "tui") follow(e.name || undefined, true, ctx.cwd);
+		if (ctx.mode === "tui") follow(names.name, e.name || undefined, true, ctx.cwd);
 	});
 	pi.on("session_start", (e, ctx) => {
 		if (ctx.mode !== "tui") return;
 		const name = pi.getSessionName() || undefined;
-		if (e.reason === "startup" || e.reason === "reload") g[NAME_KEY] = name;
-		else follow(name, false, ctx.cwd);
+		// herdr keeps a tab's label when it restarts, but not the agent's name.
+		if (e.reason === "startup") {
+			names.name = name;
+			if (name) follow(name, name, false, ctx.cwd);
+		} else if (name !== names.name) follow(names.name, name, false, ctx.cwd);
 	});
 }
 
@@ -225,15 +256,17 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 	} catch {}
 	if (!isDir) throw new Error(`${cwd} is not a folder on this machine`);
 
-	const env = { PILARK_SPAWN: req.spawnId };
 	const label = basename(cwd) || cwd;
+	const suffix = randomId(3).toLowerCase().replace(/[^a-z0-9]/g, "x");
+	const name = `${(agentName(label) ?? "pi").slice(0, AGENT_NAME_MAX - 1 - suffix.length)}-${suffix}`;
+	// PILARK_AGENT: the new pi may replace this name when its session gets one.
+	const env = { PILARK_SPAWN: req.spawnId, PILARK_AGENT: name };
 	const panes = (await call<{ panes: { cwd?: string | null; workspace_id: string }[] }>("pane.list", {})).panes ?? [];
 	const home = panes.find((p) => p.cwd === cwd)?.workspace_id;
 	const created = home
 		? await call<{ root_pane: { pane_id: string } }>("tab.create", { workspace_id: home, cwd, env, label, focus: false })
 		: await call<{ root_pane: { pane_id: string } }>("workspace.create", { cwd, env, label, focus: false });
 	const paneId = created.root_pane.pane_id;
-	const name = `${label}-${randomId(3).toLowerCase().replace(/[^a-z0-9]/g, "x")}`;
 	// A leading dash would be read as a pi flag.
 	const raw = req.prompt?.trim();
 	const prompt = raw?.startsWith("-") ? ` ${raw}` : raw;

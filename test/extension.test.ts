@@ -312,7 +312,7 @@ test("a rename on the phone reaches herdr's tab and agent", async () => {
 			const { id, method, params } = JSON.parse(String(d));
 			if (method.endsWith(".rename")) names[method] = params;
 			const pane = { pane_id: "w1:p1", tab_id: "w1:t1", workspace_id: "w1" };
-			s.write(`${JSON.stringify({ id, result: { pane, panes: [pane] } })}\n`);
+			s.write(`${JSON.stringify({ id, result: { pane, panes: [pane], tab: { label: "project" }, agent: {} } })}\n`);
 		}),
 	);
 	await new Promise<void>((r) => herdr.listen(socket, r));
