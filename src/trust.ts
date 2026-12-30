@@ -1,6 +1,6 @@
 // pi asks in the terminal whether to trust a folder that brings its own extensions, skills or settings. It asks before
 // it starts the session, so before Pilark can show anything on the phone. So Pilark asks first, and tells pi the answer.
-// The phone app imports this file too: what needs pi is in project-trust.ts.
+// The phone app has the same values in web/src/lib/sessions/list/trust.ts.
 
 /** What the phone says about trust when it starts a session. */
 export const Trust = {

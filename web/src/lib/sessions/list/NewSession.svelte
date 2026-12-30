@@ -1,7 +1,6 @@
 <!-- Starts pi in a herdr tab on a computer: pick it (if several can), a folder, and maybe a first prompt. -->
 <script lang="ts">
 	import { tick } from "svelte";
-	import { Trust } from "../../../../../src/trust.ts";
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
 	import Field from "../../shared/sheet/Field.svelte";
 	import Group from "../../shared/sheet/Group.svelte";
@@ -14,6 +13,7 @@
 	import { getModelsStore } from "../model/models.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { openNewSession } from "./open.ts";
+	import { Trust } from "./trust.ts";
 
 	interface Props {
 		/** The computer it starts on. */
