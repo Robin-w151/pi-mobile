@@ -8,6 +8,7 @@ import { basename, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { randomId } from "./crypto.ts";
+import { type Trust, trustArgs } from "./trust.ts";
 
 export function inHerdr(env = process.env): boolean {
 	return env.HERDR_ENV === "1" && !!env.HERDR_SOCKET_PATH;
@@ -239,8 +240,22 @@ export interface SpawnRequest {
 	prompt?: string;
 	/** The model to start with; without one, pi takes the default of its settings. */
 	model?: ModelRef;
+	/** Your answer to whether pi may trust the folder; without one, pi asks in its terminal if it has to. */
+	trust?: Trust;
 	/** Echoed back by the new session (PILARK_SPAWN) so the phone can open it. */
 	spawnId: string;
+}
+
+/** The folder the phone named, as an absolute path. Throws when there is none. */
+export function sessionFolder(folder: string): string {
+	const cwd = folder.replace(/^~(?=\/|$)/, process.env.HOME ?? "~");
+	if (!isAbsolute(cwd)) throw new Error("choose an absolute folder");
+	let isDir = false;
+	try {
+		isDir = statSync(cwd).isDirectory();
+	} catch {}
+	if (!isDir) throw new Error(`${cwd} is not a folder on this machine`);
+	return cwd;
 }
 
 /** How long herdr may take to start pi. */
@@ -269,14 +284,7 @@ async function startAgent(params: { pane_id: string } & Record<string, unknown>,
  * starts pi in it, shared with the phone, optionally with a first prompt.
  */
 export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrCall, wait = pause): Promise<{ name: string; paneId: string }> {
-	const cwd = req.cwd.replace(/^~(?=\/|$)/, process.env.HOME ?? "~");
-	if (!isAbsolute(cwd)) throw new Error("choose an absolute folder");
-	let isDir = false;
-	try {
-		isDir = statSync(cwd).isDirectory();
-	} catch {}
-	if (!isDir) throw new Error(`${cwd} is not a folder on this machine`);
-
+	const cwd = sessionFolder(req.cwd);
 	const label = basename(cwd) || cwd;
 	const suffix = randomId(3).toLowerCase().replace(/[^a-z0-9]/g, "x");
 	const name = `${(agentName(label) ?? "pi").slice(0, AGENT_NAME_MAX - 1 - suffix.length)}-${suffix}`;
@@ -296,7 +304,7 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 		kind: "pi",
 		pane_id: paneId,
 		// The prompt goes before --remote: pi lets a boolean extension flag swallow the next argument.
-		args: [...extensionArgs(), ...modelArgs(req.model), ...(prompt ? [prompt] : []), "--remote"],
+		args: [...extensionArgs(), ...modelArgs(req.model), ...trustArgs(req.trust), ...(prompt ? [prompt] : []), "--remote"],
 	};
 	await startAgent(params, call, wait);
 	return { name, paneId };

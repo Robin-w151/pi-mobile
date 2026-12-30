@@ -1800,6 +1800,94 @@ const scenarios = {
 		assert.match(await page.$eval("#sheetBody", (b) => b.textContent), /Starts with the default from pi's settings: update Pilark on .+ to use yours/);
 	},
 
+	/** New session in a folder pi doesn't trust yet: asked in the sheet, about that folder only, and nothing starts before. */
+	async trusting({ page, say, heard }) {
+		const tap = (words) => page.evaluate((w) => live.inSheet(w).click(), words);
+		const sheet = () => page.$eval("#sheetBody", (b) => b.textContent);
+		const type = (folder) =>
+			page.evaluate((f) => {
+				const input = document.querySelector("#sheetBody input");
+				input.value = f;
+				input.dispatchEvent(new Event("input", { bubbles: true }));
+			}, folder);
+		const ask = async (folder = "/home/you/new-clone") => {
+			await page.evaluate(() => document.querySelector("#sessionBtn").click());
+			await tap("New session");
+			await page.waitForFunction(() => live.title() === "New session");
+			await type(folder);
+			await page.evaluate(() => {
+				const prompt = document.querySelector("#sheetBody textarea");
+				prompt.value = "Look around";
+				prompt.dispatchEvent(new Event("input", { bubbles: true }));
+			});
+			await tap("Start pi");
+			await page.waitForFunction(() => document.querySelector("#sheetBody").textContent.includes("Trust this folder?"));
+		};
+		await ask();
+		await settled(page);
+		assert.doesNotMatch(heard(), /^spawn/m, "nothing started");
+		assert.ok(await page.evaluate(() => document.activeElement.textContent.startsWith("pi found settings, extensions or skills for /home/you/new-clone.")), "the focus is on the question");
+		assert.equal(await page.$eval("#sheetBody textarea", (t) => t.value), "Look around");
+		// The session goes on under the question, which stays; another folder is another question.
+		say("work");
+		await page.waitForFunction(() => window.Pilark.S.agents.get("f-api").status === "working");
+		assert.match(await sheet(), /Trust this folder/);
+		await type("/home/you/other");
+		assert.doesNotMatch(await sheet(), /Trust this folder/);
+		assert.match(await sheet(), /Start pi/);
+		await type("/home/you/new-clone");
+		const waits = () => page.$$eval("#sheetBody .going", (l) => l.map((x) => x.closest("button").textContent.trim().replace(/\s+/g, " ")));
+		await tap("Don't trust");
+		await settled(page);
+		assert.deepEqual(await waits(), ["Don't trust Starting pi…"], "on the answer you tapped");
+		assert.ok(await page.evaluate(() => live.inSheet("Trust once").disabled));
+		await page.waitForFunction(() => window.Pilark.S.view.agent.startsWith("f-new"));
+		assert.match(heard(), /^spawn .*new-clone trust no$/m);
+		await page.evaluate(() => document.querySelector("#sessionBtn").click());
+		await tap("New session");
+		await type("/home/you/slow-shell");
+		await tap("Start pi");
+		await settled(page);
+		assert.deepEqual(await waits(), ["Starting pi…"]);
+		await page.waitForFunction(() => !document.querySelector("#sheetBody .going"));
+		await ask();
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+		await settled(page);
+		assert.equal(heard().match(/^spawn/gm).length, 2, "closing the sheet starts nothing");
+
+		// Closed before the computer answers.
+		await page.evaluate(() => document.querySelector("#sessionBtn").click());
+		await tap("New session");
+		await type("/home/you/new-clone");
+		await page.evaluate(() => (live.inSheet("Start pi").click(), document.querySelector(".sheet-close").click()));
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("needs to know if you trust /home/you/new-clone")));
+		assert.ok(await page.$eval("#sheet", (s) => s.hidden), "it doesn't open again");
+
+		// A small screen: the answers are on it. A start that fails keeps the question, and works again.
+		await page.setViewport({ ...page.viewport(), width: 375, height: 553 });
+		await ask("/home/you/busy-clone");
+		await settled(page);
+		await page.evaluate(() => Promise.all(document.querySelector(".sheet-panel").getAnimations().map((x) => x.finished)));
+		const seen = await page.$$eval("#sheetBody .group .row", (l) => l.map((r) => r.getBoundingClientRect()).map((b) => [b.top, b.bottom, innerHeight]));
+		assert.ok(seen.length === 3 && seen.every(([top, bottom, height]) => top >= 0 && bottom <= height), JSON.stringify(seen));
+		await tap("Trust once");
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("still busy")));
+		assert.match(await sheet(), /Trust this folder/);
+		assert.deepEqual([await waits(), await page.evaluate(() => live.inSheet("Trust once").disabled)], [[], false]);
+		await tap("Trust once");
+		await page.waitForFunction(() => window.Pilark.S.agents.get(window.Pilark.S.view.agent)?.cwd === "/home/you/busy-clone");
+		assert.match(heard(), /^spawn .*busy-clone trust once$/m);
+
+		// A pi with an older Pilark doesn't ask here: where to look.
+		say("old pi");
+		await page.evaluate(() => window.Pilark.openAgent("f-api"));
+		await page.evaluate(() => document.querySelector("#sessionBtn").click());
+		await tap("New session");
+		await type("/home/you/other");
+		await tap("Start pi");
+		await page.waitForFunction(() => live.toasts().some((t) => t.includes("look at its terminal")));
+	},
+
 	/** An open document: pi edits it, it is deleted, its session leaves. What you read doesn't move. */
 	async document({ page, say }) {
 		await page.setViewport({ ...page.viewport(), width: 280 }); // where "Deleted" gives the sheet's head another line
