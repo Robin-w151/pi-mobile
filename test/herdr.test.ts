@@ -240,7 +240,7 @@ test("a new session opens a tab in the workspace already in that folder, else a 
 	await assert.rejects(spawnPi({ cwd: join(project, "missing"), spawnId: "x" }, fake), /not a folder/);
 });
 
-test("a new session waits for the shell of its tab, and closes the tab when there is none", async () => {
+test("a new session waits for the shell of its tab, and leaves the tab open when it stays busy", async () => {
 	const start = async (busy: number, code = "agent_pane_busy") => {
 		const calls: [string, any, number?][] = [];
 		const fake = async (method: string, params: any, timeoutMs?: number): Promise<any> => {
@@ -250,21 +250,22 @@ test("a new session waits for the shell of its tab, and closes the tab when ther
 			if (method === "agent.start" && busy-- > 0) throw Object.assign(new Error("refused"), { code });
 			return {};
 		};
-		const error = await spawnPi({ cwd: tmp(), spawnId: "s" }, fake, async () => {}).then(() => undefined, (e) => e.message as string);
-		return { error, starts: calls.filter(([m]) => m === "agent.start"), closed: calls.filter(([m]) => m === "pane.close").map(([, p]) => p.pane_id) };
+		let waited = 0;
+		const error = await spawnPi({ cwd: tmp(), spawnId: "s" }, fake, async (ms) => void (waited += ms)).then(() => undefined, (e) => e.message as string);
+		return { error, waited, starts: calls.filter(([m]) => m === "agent.start"), closed: calls.some(([m]) => m === "pane.close") };
 	};
 
 	const slow = await start(3);
-	assert.deepEqual([slow.error, slow.starts.length, slow.closed], [undefined, 4, []]);
+	assert.deepEqual([slow.error, slow.starts.length, slow.waited], [undefined, 4, 600]);
 	const [, params, timeout] = slow.starts[0];
 	assert.ok(timeout! > params.timeout_ms, "herdr answers before Pilark gives up");
 
 	const never = await start(Infinity);
-	assert.match(never.error!, /wasn't ready/);
-	assert.deepEqual(never.closed, ["w9:p1"]);
+	assert.match(never.error!, /still busy/);
+	assert.deepEqual([never.waited, never.closed], [10_000, false], "something in the tab may wait for you");
 
 	const other = await start(1, "agent_start_timeout");
-	assert.deepEqual([other.error, other.starts.length, other.closed], ["refused", 1, []], "pi may be running there: not started twice, not closed");
+	assert.deepEqual([other.error, other.starts.length, other.closed], ["refused", 1, false], "pi may be running there: not started twice, not closed");
 });
 
 test("pi reads the model's arguments as that very model", async () => {

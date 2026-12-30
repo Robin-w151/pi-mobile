@@ -245,10 +245,10 @@ export interface SpawnRequest {
 
 /** How long herdr may take to start pi. */
 const START_MS = 60_000;
-/** How long the shell of a new tab may take to show its prompt. */
+/** How long the shell of a new tab may be busy with what its startup files run. */
 const SHELL_MS = 10_000;
 
-/** Starts pi in a pane that was just opened. herdr refuses until its shell shows a prompt, so this asks again until then. */
+/** Starts pi in a pane that was just opened. herdr refuses while the shell runs another program in it, so this asks again. */
 async function startAgent(params: { pane_id: string } & Record<string, unknown>, call: typeof herdrCall, wait: (ms: number) => Promise<unknown>): Promise<void> {
 	for (let waited = 0; ; waited += 200) {
 		try {
@@ -257,12 +257,9 @@ async function startAgent(params: { pane_id: string } & Record<string, unknown>,
 		} catch (e: any) {
 			// Only this error is sure to mean that nothing runs yet: after any other, asking again could start pi twice.
 			if (e?.code !== "agent_pane_busy") throw e;
-			if (waited < SHELL_MS) {
-				await wait(200);
-				continue;
-			}
-			await call("pane.close", { pane_id: params.pane_id }).catch(() => {});
-			throw new Error("the shell in the new herdr tab wasn't ready in time; try again");
+			// The tab stays: that program may wait for you, e.g. for the passphrase of an SSH key.
+			if (waited >= SHELL_MS) throw new Error("the shell in the new herdr tab is still busy; look at that tab on your computer");
+			await wait(200);
 		}
 	}
 }
