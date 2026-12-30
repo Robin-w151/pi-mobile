@@ -46,6 +46,10 @@
 		</button>
 	{:else if what === Waits.Elsewhere}
 		<Attention />
+	{:else if what === Waits.Refused && connection.refused[0]}
+		<button class="attention" onclick={() => documents.showChat(() => document.querySelector<HTMLElement>(".refused .primary"))}>
+			<Icon name="alert" /><span class="grow"><b>{connection.refused[0].name || "Your computer"}</b> refused this phone</span><Icon name="chev-right" class="chev" />
+		</button>
 	{:else if what === Waits.Connection}
 		<div class="attention offline"><span class="spinner" aria-hidden="true"></span><span class="grow">{connection.reconnecting}</span></div>
 	{/if}

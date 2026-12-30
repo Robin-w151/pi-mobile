@@ -223,7 +223,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 			if (compacted) this.showCompacted(compacted);
 			if (this.list.isEmpty) this.empty = { kind: "new" };
 		} catch (e: any) {
-			if (e instanceof Unauthorized) return; // the connection's `revoked` handles it
+			if (e instanceof Unauthorized) return; // Refused.svelte says so; trying again loads this again
 			// The connection dropped meanwhile, e.g. the pi that served it was closed and another one takes over: its
 			// hello loads this again. Not when the computer answered with an error.
 			const dropped = online && !e.answered && (await this.connection.dropped(agent));

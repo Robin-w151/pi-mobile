@@ -52,8 +52,8 @@ export async function pairByAddress(code: Code, connection: Pairings, origin: st
 }
 
 /**
- * Pairs by a link that was pasted or scanned: with the computer that serves this app while there is no pairing, with
- * another one after that. Returns its name.
+ * Pairs by a link that was pasted, scanned or in a picture: with the computer that serves this app while it isn't paired,
+ * with another one after that. Returns its name.
  */
 export async function pairByLink(text: string, connection: Pairings, origin: string): Promise<string> {
 	const link = pairingLink(text);
@@ -62,7 +62,7 @@ export async function pairByLink(text: string, connection: Pairings, origin: str
 	const { url } = link;
 	// While unpaired, the link must come from the computer that serves this app: it becomes the primary.
 	const primary = url.origin === origin;
-	if (primary && connection.device) throw new Error("That's the computer this app runs on");
+	if (primary && connection.primary()) throw new Error("That's the computer this app runs on");
 	if (!primary && !connection.device) throw new Error(`That link is for ${url.host}. Run /remote pair on the computer this app opens (${new URL(origin).host})`);
 	if (!primary && url.protocol !== "https:") throw new Error("Only HTTPS addresses work here (for example its Tailscale address)");
 	let res: Response;

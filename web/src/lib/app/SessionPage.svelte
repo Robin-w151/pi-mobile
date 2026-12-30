@@ -3,6 +3,7 @@
 	import Composer from "../composer/Composer.svelte";
 	import Questions from "../composer/questions/Questions.svelte";
 	import Banner from "../connection/Banner.svelte";
+	import Refused from "../connection/Refused.svelte";
 	import { getDocumentsStore } from "../documents/documents.svelte.ts";
 	import Pane from "../documents/pane/Pane.svelte";
 	import Onboard from "../notifications/Onboard.svelte";
@@ -20,6 +21,7 @@
 	<div id="app" hidden={documents.full}>
 		<Header />
 		<Banner onshow={transcript.scroll.underChip} />
+		<Refused />
 		<Attention id="attention" />
 		<Onboard />
 		<Transcript><CiteTranscript /></Transcript>

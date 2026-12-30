@@ -105,8 +105,8 @@
 		try {
 			await connection.rpc("revoke", { ids: [connection.device?.d] });
 		} catch (e) {
-			// The computer may be gone for good, so this phone forgets it anyway. Unauthorized: it had revoked this phone already.
-			if (!(e instanceof Unauthorized)) reason = "Unpaired on this phone only. To revoke its access, run /remote devices on your computer";
+			// The computer may be gone for good, so this phone forgets it anyway. Unauthorized: it probably removed this phone, but a wrong clock looks the same.
+			reason = e instanceof Unauthorized ? "Unpaired. If your computer still lists this phone, revoke it with /remote devices" : "Unpaired on this phone only. To revoke its access, run /remote devices on your computer";
 		}
 		unpaired({ connection, transcript, offers }, reason);
 	}

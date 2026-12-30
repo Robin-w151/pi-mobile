@@ -28,7 +28,8 @@ export interface Machine {
 	lastSeen: number;
 }
 
-export const MachineState = { Connecting: "connecting", Online: "online", Offline: "offline", Revoked: "revoked" } as const;
+/** Refused: it answered 401, so it may have removed this phone, or a clock is wrong. Only you decide what follows (`retry`, `remove`). */
+export const MachineState = { Connecting: "connecting", Online: "online", Offline: "offline", Refused: "refused" } as const;
 export type MachineState = (typeof MachineState)[keyof typeof MachineState];
 export type MachineWithState = Machine & { state: MachineState; error: string };
 
@@ -75,7 +76,8 @@ export interface FleetDeps {
 	onHello?(id: string, ev: HelloEvent): unknown;
 	onEvent?(id: string, ev: MachineEvent): void;
 	onState?(id: string): void;
-	onRevoked?(id: string, reason: string): void;
+	/** It doesn't accept this phone. It stays in the list, unconnected. `again`: also after a `retry`. */
+	onRefused?(id: string, again: boolean): void;
 	/** The list of machines, what is known about one, or which sessions run where changed. */
 	onChange?(): void;
 }
@@ -91,6 +93,8 @@ interface Conn {
 	backoff: number;
 	lastData: number;
 	stopped: boolean;
+	/** You asked to try again after it refused, and it hasn't answered yet. */
+	retrying: boolean;
 	error: string;
 	running?: boolean;
 }
@@ -116,7 +120,7 @@ export function createFleet(deps: FleetDeps) {
 	function conn(id: string): Conn {
 		let c = conns.get(id);
 		if (!c) {
-			c = { state: MachineState.Connecting, hubId: null, seq: 0, clientId: null, focus: "", abort: null, backoff: 500, lastData: 0, stopped: false, error: "" };
+			c = { state: MachineState.Connecting, hubId: null, seq: 0, clientId: null, focus: "", abort: null, backoff: 500, lastData: 0, stopped: false, retrying: false, error: "" };
 			conns.set(id, c);
 		}
 		return c;
@@ -147,8 +151,8 @@ export function createFleet(deps: FleetDeps) {
 			body: JSON.stringify({ d: mc.d, b: deps.seal(key, { t: Date.now(), m, p }) }),
 		});
 		if (res.status === 401) {
-			revoked(id, "This phone was removed from that computer");
-			throw new Unauthorized("this device is no longer paired");
+			refused(id);
+			throw refusal(mc);
 		}
 		const body = await res.json();
 		if (!body.b) throw new Error(body.error || `HTTP ${res.status}`);
@@ -178,6 +182,7 @@ export function createFleet(deps: FleetDeps) {
 	async function call(agent: string | null, m: string, p?: unknown): Promise<any> {
 		const id = machineOf(agent);
 		if (!id) throw new Error("that pi session is no longer connected");
+		if (conn(id).state === MachineState.Refused) throw refusal(byId(id));
 		if (conn(id).state === MachineState.Offline) throw new Error(`${byId(id)?.name || "That computer"} is offline`);
 		if (!ACTIONS.has(m)) return rpc(id, "agent", { agent, m, p: p || {} });
 		// An action whose reply was lost may have reached pi: repeating it with the same params reuses its key,
@@ -231,7 +236,7 @@ export function createFleet(deps: FleetDeps) {
 			try {
 				const b = deps.seal(key, { t: Date.now(), hub: c.hubId, since: c.seq, focus: c.focus || undefined });
 				const res = await deps.fetch(`${originOf(mc)}/api/stream?d=${encodeURIComponent(mc.d)}&b=${b}`, { signal: ctrl.signal, cache: "no-store" });
-				if (res.status === 401) return revoked(id, "This phone was removed from that computer");
+				if (res.status === 401) return refused(id);
 				if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
 				const reader = res.body.getReader();
 				const dec = new TextDecoder();
@@ -271,6 +276,7 @@ export function createFleet(deps: FleetDeps) {
 		for (const ev of events) {
 			if (ev.type === "hello") {
 				c.backoff = 500;
+				c.retrying = false;
 				c.hubId = ev.hubId;
 				c.seq = ev.seq;
 				c.clientId = ev.client;
@@ -290,12 +296,28 @@ export function createFleet(deps: FleetDeps) {
 		}
 	}
 
-	function revoked(id: string, reason: string): void {
+	const refusal = (m: Machine | undefined) => new Unauthorized(`${m?.name || "That computer"} refused this phone`);
+	/** A 401 can also mean a wrong clock or a lost device list, so the pairing stays until you remove it. */
+	function refused(id: string): void {
 		const c = conn(id);
+		if (!byId(id) || c.state === MachineState.Refused) return;
+		const again = c.retrying;
+		c.retrying = false;
 		c.stopped = true;
+		c.clientId = null;
 		c.abort?.abort();
-		setState(id, MachineState.Revoked, reason);
-		deps.onRevoked?.(id, reason);
+		setState(id, MachineState.Refused);
+		deps.onRefused?.(id, again);
+	}
+	/** Connects again to a computer that refused this phone. */
+	function retry(id: string): void {
+		const c = conn(id);
+		if (!byId(id) || c.state !== MachineState.Refused) return;
+		c.retrying = true;
+		c.stopped = false;
+		c.backoff = 500;
+		setState(id, MachineState.Connecting);
+		if (running) startOne(id);
 	}
 
 	function start(): void {
@@ -393,6 +415,7 @@ export function createFleet(deps: FleetDeps) {
 		adopt,
 		agentsOf,
 		focus,
+		retry,
 		add,
 		remove,
 		identify,

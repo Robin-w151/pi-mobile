@@ -263,6 +263,14 @@ main#scroller.under-chip { padding-top: 52px; }
 .attention b { font-weight: 650; }
 .attention .chev { width: 18px; height: 18px; color: var(--muted); }
 
+.refused { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 12px; margin: 8px 12px 0; padding: 12px; border-radius: var(--r-s); background: var(--err-soft); font-size: 14px; }
+.refused > .i { color: var(--err); }
+.refused-text { display: flex; flex-direction: column; gap: 2px; color: var(--text-2); overflow-wrap: anywhere; }
+.refused-text b { font-size: 15px; font-weight: 600; color: var(--text); }
+.refused-actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.refused-actions .pill { height: auto; min-height: 44px; background: var(--surface); }
+.refused-actions .pill.primary { background: var(--accent); }
+.refused-actions .pill.danger { color: var(--err); }
 .onboard { display: flex; align-items: center; gap: 4px; margin: 8px 12px 0; padding: 4px; border-radius: var(--r-s); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-1); }
 .onboard.deferred { display: none; }
 .onboard-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 8px; text-align: left; border-radius: calc(var(--r-s) - 4px); }
@@ -780,7 +788,7 @@ html.kb .doc-pane { padding-bottom: 8px; }
 	.dot.working::after, .dot.waiting::after { display: none; }
 }
 @media (forced-colors: active) {
-	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .onboard, .banner,
+	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .refused, .onboard, .banner,
 	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
 	.primary, .chips button[aria-pressed="true"], .seg button[aria-pressed="true"] { border-width: 3px; }
 	.doc-tab[aria-selected="true"] > span { border: 1px solid CanvasText; padding: 0 9px; line-height: 30px; }

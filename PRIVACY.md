@@ -15,7 +15,7 @@ _Last updated: 28 December 2026. Applies to the Pilark web app and the Pilark ex
 | Your voice in **basic voice** (when realtime voice isn't available) | **Your computer**, which turns it into text and may speak replies using the speech services it is set up with (OpenAI or another provider). Without one for speaking, your browser's own speech reads the replies | Voice mode without the realtime model. |
 | Your recording in **dictation** | **Your computer**, which transcribes it with its speech service and tidies the text with its AI model (either may be OpenAI or another provider) | To turn speech into text you can review before sending. |
 | A notification (only if you turn notifications on) | **Your browser's push service**: Apple for Safari and iPhone Home Screen apps, Google for Chrome, Mozilla for Firefox. Your computer sends it there directly | So you hear when pi finishes or needs you. The text is encrypted to your browser (RFC 8291), so the push service can't read it. It sees your subscription's address, your computer's IP address and public push key, and when a notification is sent, how large it is and how urgent. |
-| The camera picture while you scan a pairing code | Nowhere: the code is read on the phone | To pair without typing. |
+| The camera picture while you scan a pairing code, or the picture of one you choose | Nowhere: the code is read on the phone | To pair without typing. |
 
 The browser asks for the microphone, the camera and notifications before the app can use them. You can take each back at any time in the browser's or the phone's settings for this site; notifications also under **⋯ → Turn off notifications**.
 

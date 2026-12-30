@@ -88,6 +88,18 @@ test("a link pairs with the serving computer first, then adds others", async () 
 	assert.equal(box.devices.list()[0].id, fleet.machines[1].d);
 });
 
+test("once only the serving computer is unpaired, its link pairs with it again as the one that serves the app", async () => {
+	const mac = await computer("mac", "Mac");
+	const box = await computer("box", "Box");
+	const { fleet, byLink } = phone(mac.url);
+	reachBox(box.url);
+	await byLink(mac.link());
+	await byLink(box.link(BOX));
+	fleet.remove(fleet.primary()!.id);
+	assert.equal(await byLink(mac.link()), "Mac");
+	assert.deepEqual(fleet.machines.map((m) => [m.name, !!m.primary, m.origin]), [["Box", false, BOX], ["Mac", true, ""]]);
+});
+
 test("a pairing that fails says why and leaves everything that is paired as it was", async () => {
 	const mac = await computer("mac", "Mac");
 	const box = await computer("box", "Box");

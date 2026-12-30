@@ -31,7 +31,7 @@ export interface AddOptions {
 
 /** Pairs this app with the computer that serves it (while unpaired), or adds another computer, by a pairing link. */
 export function openAddComputer({ sheets, connection }: OpenStores, { link, paste }: AddOptions = {}): void {
-	sheets.open(AddComputer, { link }, { title: () => (connection.device ? "Add a computer" : "Connect to pi"), focusSel: paste ? "input" : undefined });
+	sheets.open(AddComputer, { link }, { title: () => (connection.device ? "Add a computer" : "Connect to pi"), focusSel: paste ? 'input[type="url"]' : undefined });
 }
 
 /** Reads a pairing link with the camera. Call it in the tap, which iOS needs to ask for the camera. */

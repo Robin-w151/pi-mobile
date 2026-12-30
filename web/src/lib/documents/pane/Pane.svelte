@@ -34,6 +34,7 @@
 		if (!documents.full) return null;
 		if (sessions.questions.length) return Waits.Question;
 		if (sessions.elsewhere.length) return Waits.Elsewhere;
+		if (connection.refused.length) return Waits.Refused;
 		return connection.reconnecting ? Waits.Connection : null;
 	});
 	let text = $state<Document>();
