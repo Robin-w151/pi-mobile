@@ -814,7 +814,17 @@ async function session(theme, width, flow) {
 				await tap("#sessionBtn");
 				await tap(".sheet-panel .btn", "New session");
 				await shot("12b-new-session-default");
-				await closeSheet();
+				await page.evaluate(() => {
+					const folder = document.querySelector(".sheet-panel input");
+					folder.value = "/home/you/new-clone";
+					folder.dispatchEvent(new Event("input", { bubbles: true }));
+				});
+				await tap(".sheet-panel .btn.primary", "Start pi");
+				await page.waitForFunction(() => document.querySelector(".sheet-panel").textContent.includes("Trust this folder?"));
+				await shot("12c-new-session-trust");
+				await tap(".sheet-panel .row", "Trust once");
+				await shot("12d-new-session-starting");
+				await page.waitForFunction(() => document.querySelector("#sessionName")?.textContent === "new-clone", { timeout: 10000 });
 				await openPicker();
 				await tap(".sheet-panel .row-more");
 				await closeSheet();

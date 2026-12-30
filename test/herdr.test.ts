@@ -230,6 +230,10 @@ test("a new session opens a tab in the workspace already in that folder, else a 
 	await spawnPi({ cwd: project, prompt: "go", model: { provider: "openrouter", id: "a/b:free" }, spawnId: "s3" }, fake);
 	assert.deepEqual(calls[2][1].args.slice(-6), ["--provider", "openrouter", "--model", "openrouter/a/b:free", "go", "--remote"]);
 
+	calls.length = 0;
+	await spawnPi({ cwd: project, prompt: "go", trust: "no", spawnId: "s5" }, fake);
+	assert.deepEqual(calls[2][1].args.slice(-3), ["--no-approve", "go", "--remote"]);
+
 	for (const folder of ["My.Project", "2026", "日本", "a".repeat(60)]) {
 		mkdirSync(join(project, folder));
 		const { name } = await spawnPi({ cwd: join(project, folder), spawnId: "s4" }, fake);

@@ -1,7 +1,7 @@
 // Drives the extension through a fake pi host and a test phone speaking the real protocol.
 
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer } from "node:net";
 import { join } from "node:path";
@@ -330,6 +330,39 @@ test("a rename on the phone reaches herdr's tab and agent", async () => {
 		else process.env.HERDR_SOCKET_PATH = was;
 		herdr.close();
 		h.setName(undefined);
+	}
+});
+
+test("a new session in a folder pi doesn't know asks on the phone first", async () => {
+	const starts: string[][] = [];
+	const socket = join(stateDir(), "herdr-trust.sock");
+	const herdr = createServer((s) =>
+		s.on("data", (d) => {
+			const { id, method, params } = JSON.parse(String(d));
+			if (method === "agent.start") starts.push(params.args);
+			s.write(`${JSON.stringify({ id, result: { panes: [], root_pane: { pane_id: "p1" } } })}\n`);
+		}),
+	);
+	await new Promise<void>((r) => herdr.listen(socket, r));
+	const was = process.env.HERDR_SOCKET_PATH;
+	process.env.HERDR_SOCKET_PATH = socket;
+	try {
+		const cwd = join(stateDir(), "new-clone");
+		mkdirSync(join(cwd, ".pi", "extensions"), { recursive: true });
+		const spawn = (trust?: string) => call("spawn", { cwd, spawnId: "s", trust });
+		assert.deepEqual(await spawn("ask"), { trust: cwd });
+		assert.equal(starts.length, 0, "nothing starts before the answer");
+		await spawn("once");
+		assert.deepEqual(await spawn("ask"), { trust: cwd }, "once isn't remembered");
+		await spawn("no");
+		await spawn(); // an older phone app
+		await spawn("always");
+		assert.equal((await spawn("ask")).trust, undefined, "remembered");
+		assert.deepEqual(starts.map((a) => a.filter((x) => x.includes("approve"))), [["--approve"], ["--no-approve"], [], ["--approve"], []]);
+	} finally {
+		if (was === undefined) delete process.env.HERDR_SOCKET_PATH;
+		else process.env.HERDR_SOCKET_PATH = was;
+		herdr.close();
 	}
 });
 

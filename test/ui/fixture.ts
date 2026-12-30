@@ -508,13 +508,19 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			if (m === "spawn") {
 				const onBox = cfg === boxConfig;
 				const cwd = String(p.cwd);
+				// A folder with its own extensions that pi doesn't know yet (src/trust.ts).
+				if (p.trust === "ask" && basename(cwd) === "new-clone") return { trust: cwd };
 				const model = fakes.map((x) => x.info.model).find((x) => !!x && x.provider === p.model?.provider && x.id === p.model?.id);
-				console.log(`spawn ${onBox ? box.name : laptop.name} ${cwd}${model ? ` ${model.id}` : ""}`);
-				const n = Date.now();
-				const nf: Fake = { info: { ...f.info, agent: `f-new${n}`, pid: n % 100000, sessionId: `s${n}`, name: basename(cwd), task: p.prompt || undefined, cwd, status: "idle", cost: 0, last: undefined, spawn: p.spawnId, ...(model && { model }) }, items: [], n: 0 };
-				(onBox ? boxFakes : fakes).push(nf);
-				link(nf, cfg, secret);
-				return { name: nf.info.name, paneId: `p${n}`, ...(!oldPi && { model: !!model }) };
+				console.log(`spawn ${onBox ? box.name : laptop.name} ${cwd}${model ? ` ${model.id}` : ""}${p.trust && p.trust !== "ask" ? ` trust ${p.trust}` : ""}`);
+				const begin = () => {
+					const n = Date.now();
+					const nf: Fake = { info: { ...f.info, agent: `f-new${n}`, pid: n % 100000, sessionId: `s${n}`, name: basename(cwd), task: p.prompt || undefined, cwd, status: "idle", cost: 0, last: undefined, spawn: p.spawnId, ...(model && { model }) }, items: [], n: 0 };
+					(onBox ? boxFakes : fakes).push(nf);
+					link(nf, cfg, secret);
+					return { name: nf.info.name, paneId: `p${n}`, ...(!oldPi && { model: !!model }) };
+				};
+				// While the shell of the new tab is busy, the phone waits.
+				return basename(cwd) === "new-clone" || basename(cwd) === "slow-shell" ? new Promise((r) => setTimeout(() => r(begin()), 1500)) : begin();
 			}
 			// As pi does (src/bridge.ts): the new name arrives in an info event a beat after the reply.
 			if (m === "rename") {
