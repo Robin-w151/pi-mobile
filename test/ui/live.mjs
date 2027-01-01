@@ -78,6 +78,11 @@ async function start(port) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Two frames: what was drawn is laid out, and scroll events have come. */
 const settled = (page) => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+/** The fixture logs `line`. What the phone sends gets there a moment after the page has changed. */
+const logs = async (heard, line) => {
+	for (const end = Date.now() + 5000; !line.test(heard()) && Date.now() < end; ) await sleep(20);
+	assert.match(heard(), line);
+};
 
 /** For the pages. */
 function helpers() {
@@ -4538,6 +4543,7 @@ const scenarios = {
 		assert.notEqual(await below(), null, "up to the message box");
 		say("ask");
 		await page.waitForSelector("#prompts .prompt");
+		await settled(page); // the question takes room from the transcript, which goes back to its end a frame later
 		// The words themselves: its first child is an icon, which has none.
 		await page.evaluate(() => getSelection().setBaseAndExtent(live.last(), 0, document.querySelector("#prompts .prompt .eyebrow").lastChild, 2));
 		assert.match(await page.evaluate(() => getSelection().focusNode.data), /^pi asks/);
@@ -5412,7 +5418,7 @@ const scenarios = {
 		);
 		assert.deepEqual(await has(), EVERYTHING);
 		assert.equal(await page.evaluate(() => phone.told("Voice mode started. The developer is following the session \"api\".")), 1);
-		assert.match(heard(), /^voiceState f-api true$/m);
+		await logs(heard, /^voiceState f-api true$/m);
 
 		// Your turn, then pi's. The words come as they are said.
 		await page.evaluate(() => phone.hear({ type: "input_audio_buffer.speech_started" }, { type: "conversation.item.input_audio_transcription.delta", delta: "Is it" }));
@@ -5525,7 +5531,7 @@ const scenarios = {
 		await page.keyboard.press("Escape");
 		await settled(page);
 		assert.deepEqual(await has(), NOTHING);
-		assert.match(heard(), /^voiceState f-api false$/m);
+		await logs(heard, /^voiceState f-api false$/m);
 	},
 
 	/** Basic voice: requests, a question by voice and by touch, talking over it, push to talk. */
