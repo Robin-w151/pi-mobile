@@ -13,7 +13,7 @@ Technical enabler: New session and Resume ask the same question about trust and 
 `NewSession.svelte` holds the question "Trust this folder?" with its three answers, and the handling of a start: the spawn ID, waiting for the session, errors. Move what both need into files of their own. Nothing changes for the user.
 
 - **The question** becomes a component: the folder, the computer, which answer is starting, whether it is disabled, and what happens on an answer.
-- **The start** becomes a function without markup: it sets the spawn ID, sends the request, clears the ID when nothing was started, and says whether pi asks for trust.
+- **The start** becomes a function without markup: it says what the phone waits for, sends the request, stops waiting when nothing was started, and says whether pi asks for trust. What it waits for and the request are parameters, because Resume waits for a session ID and keeps waiting after a lost connection (story 05). New session goes on with its spawn ID, as today.
 - **Who carries the request**, "any reachable pi in herdr on that computer", and the reason when there is none, become a function too.
 
 ## Acceptance criteria

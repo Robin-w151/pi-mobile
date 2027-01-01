@@ -14,7 +14,7 @@ A tap on a row resumes that session.
 
 1. The row says "Starting pi…" with a spinner, and the other rows are disabled.
 2. If pi doesn't know yet whether to trust the folder, the sheet shows the shared question "Trust this folder?" in place of the list. **Back** returns to the list, with search and place as they were.
-3. When herdr has started pi, the sheet closes with the toast "Starting pi…", and the phone opens the session when it arrives.
+3. When herdr has started pi, the sheet closes with the toast "Starting pi…", and the phone opens the session when a pi with its ID arrives.
 4. The session opens at its end, with its conversation, like any other.
 
 **What else can happen**
@@ -25,38 +25,42 @@ A tap on a row resumes that session.
 | The session or its folder is gone | The reason as a toast. The list loads again |
 | The shell in the new tab is busy | The reason as a toast. The session can be tapped again |
 | You close the sheet before the answer | pi still starts, and the phone opens the session. If trust is missing, a toast says that nothing started |
-| The connection drops during the start | As in New session. A repeated tap doesn't start a second pi |
+| It is starting already, also from another phone | The phone waits for it, as after its own start |
+| The connection drops before the answer | The phone goes on waiting, and opens the session once it is there, also if it arrived during the gap. After two minutes it stops waiting. A repeated tap doesn't start a second pi |
 
-**Wording:** the app says in two places that `/resume` opens a closed session (`close.ts`). Where the phone can resume it, it says "Resume in the session list opens it again." Elsewhere the old words stay.
+**Wording:** the app says in two places that `/resume` opens a closed session (`close.ts`). Where the phone can resume it, it says "Resume in the session list opens it again." That needs a computer with the feature and a pi in herdr that is still there afterwards. A last pi in herdr counts, because it stays open. Elsewhere the old words stay.
 
 ## Acceptance criteria
 - [ ] Given a closed session, when tapping it, then pi starts and the phone shows the session with its earlier messages.
-- [ ] Given you send a message in it, then pi answers with the earlier conversation as context.
+- [ ] Given you send a message in it, then pi answers with the earlier conversation as context. (Needs a real model: checked in 06, T1.)
 - [ ] Given a default model chosen on the phone, then the resumed session keeps its own model.
 - [ ] Given an untrusted folder, then nothing starts before you answer, and each answer does what it does in New session.
 - [ ] Given Back from that question, then the list is as you left it.
 - [ ] Given the session was opened elsewhere meanwhile, then the phone goes to it, and no second pi starts.
 - [ ] Given two quick taps, then one pi starts.
+- [ ] Given the connection drops after the tap, when it is back, then the phone opens the resumed session, whether it arrived during the gap or arrives later.
+- [ ] Given the computer answers with an error, then the phone stops waiting.
 - [ ] Given a start that fails, then the reason shows, and another tap works.
 - [ ] Given you change to another session while pi starts, then the phone still opens the resumed one, as New session does.
-- [ ] Given you close a session from the phone, then the text in its sheet names a way back that works on that computer.
+- [ ] Given you close a session from the phone, then the text in its sheet names a way back that works on that computer, also when the only pi in herdr closes and another one stays.
 - [ ] README and `docs/ui.md` describe Resume, and there is a changeset.
 
 ## Technical notes
 - `ClosedSessions.svelte` (04), `TrustQuestion.svelte` and the start function (03).
-- The request goes to the pi that gave the list, or to another one in herdr on that computer if it has left.
-- `{ open: agent }`: `transcript.openAgent(agent)`, if the phone knows it already. Otherwise wait for its info, as for a spawn.
+- The request goes to the pi that gave the list, because only it is sure to know the session's folder. If it has left, load the list again from another one.
+- **Waiting for a session ID:** the sessions store has `spawning` for a spawn ID; add the session ID beside it. `arrived` in `web/src/lib/transcript/transcript.svelte.ts` runs only for info events, so also look through the sessions that come with a resync. `connection.call` marks an error that the computer gave with `answered`: only that one ends the waiting, a lost connection doesn't.
+- `{ open: agent }`: `transcript.openAgent(agent)`, if the phone knows it already. Otherwise, and for `{ starting: true }`, wait for the session's ID.
 - After each `await`, check `sheet.isOpen` and that the computer is still the chosen one (`AGENTS.md`, "Stale views").
-- `closeText` in `close.ts` needs to know whether that computer has the feature. `test/session-list.test.ts` checks the present words.
-- **Fixture:** `resume` starts a fake session with items, as `spawn` does, with the spawn ID. One session in an untrusted folder, one that fails once, one that is open by then.
+- `closeText` in `close.ts` needs to know whether that computer has the feature, and whether a pi in herdr remains. `test/session-list.test.ts` checks the present words.
+- **Fixture:** `resume` starts a fake session with items, as `spawn` does, with the ID of the closed one. One session in an untrusted folder, one that fails once, one that is open by then, one that is starting already.
 - **README:** "Start sessions from the phone" in the section herdr, the list under "On the phone", and the sentence that other remotes show closed sessions, which stays true: Pilark resumes them, but doesn't show them without starting pi.
 - **Changeset:** minor. It says that the computer's Pilark must be updated and pi restarted, and that herdr is needed.
 
 ## Testing
-- **`live.mjs`:** a new scenario `resuming` with every case in the table above, the trust question with Back, and two quick taps.
+- **`live.mjs`:** a new scenario `resuming` with every case in the table above, the trust question with Back, two quick taps, and a lost connection with the session arriving during the gap and after it.
 - **Shots:** in `app`: the row while it starts, and the trust question.
-- **Unit:** the changed words in `test/session-list.test.ts`.
-- Run `check`, `live`, `sw` and the shots of `app` and `machines` once at the end.
+- **Unit:** the changed words in `test/session-list.test.ts`, with the last pi, the only one in herdr, and an older computer.
+- Run `check`, `live`, `sw` and the shots of `app` and `machines` with `--width 390,320` once at the end.
 
 ## Out of scope
 - Undo after closing, resuming by voice, and computers without herdr.

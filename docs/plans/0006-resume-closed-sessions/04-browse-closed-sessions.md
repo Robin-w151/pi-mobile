@@ -38,7 +38,7 @@ The session list gets a second button, **Resume**, beside **New session**. It op
 - A session that opens on that computer leaves the list, and one that closes joins it. The search, the scroll position and the focus stay.
 - An answer for a computer you have left is dropped.
 
-Until story 05, a tap on a row does nothing yet.
+Until story 05, the rows aren't buttons. Both stories ship together.
 
 ## Acceptance criteria
 - [ ] Given closed sessions, when tapping Resume, then they show with name, time and first prompt, the latest first.
@@ -62,7 +62,7 @@ Until story 05, a tap on a row does nothing yet.
 
 ## Testing
 - **Unit:** `closed.ts` in a new `test/closed-list.test.ts`.
-- **Shots:** in the flow `app`: list, search, no match, none, error, loading. In `machines`: the choice of the computer.
+- **Shots:** in the flow `app`: list, search, no match, none, error, loading. In `machines`: the choice of the computer. Run both with `--width 390,320`, because CI checks only 390 px and doesn't run `machines`. At 320 px, a check like `long session list` in `shots.mjs` makes sure that both buttons are on screen.
 - **`live.mjs`:** a session opens and closes under the open sheet, a computer goes offline, a late answer, an old pi.
 - `docs/ui.md` §4 (Session list) and its list of shots.
 

@@ -4,7 +4,7 @@
 **Owner:** Human
 **Status:** Todo
 **Depends on:** 05
-**Size:** S — one flow with a handful of cases, on one computer with herdr and one phone
+**Size:** M — one feature, but eleven cases, two computers, VoiceOver and a changed pi installation
 
 ## User story
 As the owner of this project, I want to review and test all changes of epic 0006 before it is marked done, so that nothing ships that I haven't seen working.
@@ -20,7 +20,7 @@ Final gate of the epic: review the code changes of all stories, then test the wh
 - [ ] A computer with Node 22 or newer, pi, herdr and Chrome, and with Tailscale as usual
 - [ ] An iPhone with the Home Screen app, paired with that computer
 - [ ] For T9: a second computer
-- [ ] The version that is installed now, for going back: `pi list` shows it
+- [ ] `<PILARK_SOURCE>`: Pilark's source exactly as `pi list` shows it now, with its version if it has one, for example `npm:@robin-w151/pilark`. Note it for going back
 
 #### 1. Review the changes
 ```sh
@@ -29,10 +29,10 @@ git fetch && git diff origin/main...origin/<FEATURE_BRANCH> --stat
 | Story | Main files changed | Look closely at |
 |-------|--------------------|-----------------|
 | 01 List | `src/closed-sessions.ts`, `src/hub.ts`, `src/bridge.ts`, `src/protocol.ts` | No path or message text goes to the phone; what happens when the hub can't say which sessions are open |
-| 02 Resume | `src/bridge.ts`, `src/herdr.ts`, `web/src/lib/connection/fleet.ts` | The checks before a start, `resume` in both lists `ACTIONS`, the order of pi's arguments |
+| 02 Resume | `src/bridge.ts`, `src/herdr.ts`, `web/src/lib/connection/fleet.ts` | The checks before a start, when a session counts as starting, `resume` in both lists `ACTIONS`, the order of pi's arguments |
 | 03 Trust question | `web/src/lib/sessions/list/` | Only moved, nothing changed |
 | 04 Browse | `web/src/lib/sessions/list/` | Late answers are dropped; words for an older pi |
-| 05 Resume on the phone | `web/src/lib/sessions/list/`, `README.md`, `.changeset/` | What happens after each `await`; the changeset reads well |
+| 05 Resume on the phone | `web/src/lib/sessions/`, `web/src/lib/transcript/transcript.svelte.ts`, `README.md`, `.changeset/` | When the phone stops waiting for a session; what happens after each `await`; the changeset reads well |
 
 #### 2. Set up a test environment
 1. **Get a clean checkout and build it**
@@ -45,7 +45,7 @@ git fetch && git diff origin/main...origin/<FEATURE_BRANCH> --stat
    **Expected:** no errors, and `web/build/` exists.
 2. **Use it in pi instead of the installed version**
    ```sh
-   pi remove npm:@robin-w151/pilark
+   pi remove <PILARK_SOURCE>
    pi install ~/tmp-pilark
    ```
    **Expected:** `pi list` shows the checkout.
@@ -61,13 +61,26 @@ npm run check
 npm test --ignore-scripts
 node test/ui/live.mjs
 node --experimental-strip-types --no-warnings test/ui/sw.mjs
-node test/ui/shots.mjs --only app,machines --width 390
+node test/ui/shots.mjs --only app,machines --width 390,320
 ```
 Set `CHROME=<PATH_TO_CHROME>` first if Chrome isn't in its usual place.
 
 **Expected:** all succeed. Look at the pictures of Resume in `shots/`, in light and dark.
 
-These cases are covered by tests, not by hand: old pi or hub, lost answers, two quick taps, more than 100 sessions, broken files, late answers of another computer.
+**Covered by tests, not by hand.** Claude fills in the names while building the stories. Check that each is in the list of passed tests.
+
+| Story | What | Where | Name |
+|-------|------|-------|------|
+| 01 | More than 100 sessions, broken files, no text, no sessions folder | `test/closed-sessions.test.ts` | TODO: fill in with 01 |
+| 01 | A custom session folder beside the default one | `test/closed-sessions.test.ts` | TODO: fill in with 01 |
+| 01 | An older hub, and one that can't say what is open | `test/extension.test.ts` | TODO: fill in with 01 |
+| 02 | The herdr workspace, and the order of pi's arguments | `test/herdr.test.ts` | TODO: fill in with 02 |
+| 02 | The session file or folder is gone; an unknown ID or a path | `test/extension.test.ts` | TODO: fill in with 02 |
+| 02 | Two requests at once, one during a slow start, a retry after a failure | `test/extension.test.ts` | TODO: fill in with 02 |
+| 04 | An older pi, late answers of another computer, a session that opens or closes under the list | `live.mjs` | TODO: fill in with 04 |
+| 04 | Both buttons at 320 px, with 30 sessions | `shots.mjs` | TODO: fill in with 04 |
+| 05 | Two quick taps, a lost connection, a session opened elsewhere during the tap | `live.mjs`: `resuming` | TODO: fill in with 05 |
+| 05 | The words when you close a session | `test/session-list.test.ts` | TODO: fill in with 05 |
 
 #### 4. Manual test cases
 | # | Covers | Steps | Expected | Result |
@@ -85,12 +98,18 @@ These cases are covered by tests, not by hand: old pi or hub, lost answers, two 
 | T11 | 04 | Turn on VoiceOver and go through the list | Each row says name, time, first prompt and folder | |
 
 #### 5. Outcome
-- **Pass:** merge the pull request, and set this story and the epic's Status to Done. The release is merging "Version Packages". Then go back to the published version:
-  ```sh
-  pi remove ~/tmp-pilark
-  pi install npm:@robin-w151/pilark
-  ```
+- **Pass:** merge the pull request, and set this story and the epic's Status to Done. The release is merging "Version Packages". Once it is published, go back to the published version (below), and restart every pi.
 - **Fail:** write each problem under Findings below (test number, what happened, what you expected). Claude turns findings into fix stories before this checkpoint, or into a follow-up epic. Then repeat this story.
+
+#### 6. Go back to the published version
+After a pass, or at any time if the test version gets in your way:
+```sh
+pi remove ~/tmp-pilark
+pi install <PILARK_SOURCE>
+```
+If your source names a version, use the new one after the release. Then quit every pi, start one again and reload the app.
+
+**Expected:** `pi list` shows the published package. Sessions you resumed stay usable.
 
 #### Troubleshooting
 - **There is no Resume** → an older pi still hosts the hub. Quit every pi, start one again and reload the app. It also needs a pi that runs in herdr.

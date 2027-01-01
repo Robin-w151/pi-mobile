@@ -48,15 +48,16 @@ The phone shows only sessions whose pi is running. Once a session is closed, you
 ```
 phone: Resume ─ closedSessions ─▶ a pi in herdr ─ listAll() minus the open ones ─▶ list
 phone: tap ─ resume {id} ─▶ the same pi ─ checks ─▶ herdr tab: pi --session <path> --remote
-phone ◀─ info with the spawn ID ─ the resumed pi
+phone ◀─ info with the session's ID ─ the resumed pi
 ```
 
 - **Two new requests to the bridge**, `closedSessions` and `resume`, beside `spawn`. `resume` isn't a parameter of `spawn`, because an older pi would ignore it and start an empty session.
 - **pi reads its own files.** Pilark uses pi's exported `SessionManager` and doesn't parse session files itself.
 - **Open sessions** are those of the pis linked to the hub, by session ID. They are left out of the list, and checked again before a start.
-- **The start is the one of New session:** trust question, herdr tab, waiting for the shell, spawn ID. Only the arguments differ. pi restores the model, so the phone's default model isn't sent.
+- **The start is the one of New session:** trust question, herdr tab, waiting for the shell. Only the arguments differ, and the phone waits for the session's ID instead of a spawn ID. It knows that ID before the start, so it finds the session also when the answer got lost. pi restores the model, so the phone's default model isn't sent.
 - **On the phone**, **Resume** stands beside **New session** and opens a list built like the session list. A tap resumes, without another question unless the folder needs trust.
 - **A hub feature `resume`** shows the button only where it works.
+- **All stories go on one feature branch,** merged after story 06. Story 04 alone would ship rows that do nothing.
 
 **Alternatives considered**
 - **Resume inside a running pi** with `ctx.switchSession()`, as `/resume` does. It works without herdr, but takes the place of the session that runs there. It could follow for computers without herdr.
@@ -71,9 +72,9 @@ phone ◀─ info with the spawn ID ─ the resumed pi
 | 03 | [Shared trust question](03-shared-trust-question.md) | Claude | S | – | Todo |
 | 04 | [Browse closed sessions on the phone](04-browse-closed-sessions.md) | Claude | M | 02 | Todo |
 | 05 | [Resume from the phone](05-resume-from-phone.md) | Claude | M | 03, 04 | Todo |
-| 06 | [Final review and test](06-final-review-and-test.md) | Human | S | 05 | Todo |
+| 06 | [Final review and test](06-final-review-and-test.md) | Human | M | 05 | Todo |
 
-**Size overview:** 2×S, 4×M. Claude: 1×S, 4×M. Human: 1×S. No L stories. Largest risks: story 02, because a wrong check can open a session twice or start an empty one, and story 05, because the list and the computer can change while you wait.
+**Size overview:** 1×S, 5×M. Claude: 1×S, 4×M. Human: 1×M. No L stories. Largest risks: story 02, because a wrong check can open a session twice or start an empty one, and story 05, because the list and the computer can change while you wait.
 
 ## Story order
 ```mermaid
@@ -82,7 +83,7 @@ flowchart LR
   S02 --> S04["04 Browse closed sessions on the phone - M"]
   S03["03 Shared trust question - S"] --> S05["05 Resume from the phone - M"]
   S04 --> S05
-  S05 --> S06["06 Final review and test - S"]
+  S05 --> S06["06 Final review and test - M"]
   classDef claude fill:#e8f0fe,stroke:#4a6fd1,color:#1a1a1a
   classDef human fill:#fff4e5,stroke:#d18a00,color:#1a1a1a
   class S01,S02,S03,S04,S05 claude
@@ -91,10 +92,15 @@ flowchart LR
 
 ## Risks & open questions
 - **A pi that isn't shared is invisible.** After `/remote off`, or in a pi without Pilark, a session can be open without the hub knowing. It then shows as closed, and resuming it opens it twice. pi's own `/resume` has the same gap. Nothing gets lost, but the conversation splits into two branches (`/tree` shows both).
-- **Sessions you hid from the phone** with `/remote off` appear in the list once they have messages. Paired phones have full control already, so this opens no new access. Is that fine, or should such sessions stay hidden?
+- **One-off runs fill places.** Runs such as `pi -p` save sessions too. They are listed (see Decisions), so many of them can push older sessions out of the 100.
 - **Two phones at once.** Until a resumed pi is linked, only the pi that started it knows. Two phones that ask two different pis in the same few seconds could open a session twice.
 - **Very large histories on slow computers.** Reading took 0.4 s here, but a small cloud box may need several seconds. The phone shows that it is loading.
 - **herdr itself wasn't part of the trial.** Pilark already passes arguments to pi through `agent.start`; story 02 tries `--session` with a real herdr.
+
+## Decisions
+By the user on 2027-01-01:
+- **Sessions hidden with `/remote off` are listed** once they are closed. A paired phone has full control already, so this opens no new access.
+- **One-off runs such as `pi -p` are listed,** as in pi's own `/resume`.
 
 ## Assumptions
 Not confirmed yet:
