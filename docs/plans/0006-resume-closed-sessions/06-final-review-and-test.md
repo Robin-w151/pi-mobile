@@ -77,8 +77,8 @@ Set `CHROME=<PATH_TO_CHROME>` first if Chrome isn't in its usual place.
 | 02 | The herdr workspace, and the order of pi's arguments | `test/herdr.test.ts` | "a new session opens a tab in the workspace already in that folder, else a new workspace" |
 | 02 | The session file or folder is gone; an unknown ID or a path | `test/extension.test.ts` | "resume: nothing starts without herdr, for a session open elsewhere, or when its file or folder is gone"; "resume: a closed session starts in herdr, in its folder, known only by its ID" |
 | 02 | Two requests at once, one during a slow start, a retry after a failure | `test/extension.test.ts` | "resume: one pi for two requests at once, a repeat, and one during a slow start; again after a failure" |
-| 04 | An older pi, late answers of another computer, a session that opens or closes under the list | `live.mjs` | TODO: fill in with 04 |
-| 04 | Both buttons at 320 px, with 30 sessions | `shots.mjs` | TODO: fill in with 04 |
+| 04 | An older pi, late answers of another computer, a session that opens or closes under the list | `live.mjs` | `resumable`; `resumableThere` |
+| 04 | Both buttons at 320 px, with 30 sessions | `shots.mjs` | "both buttons under 30 sessions" |
 | 05 | Two quick taps, a lost connection, a session opened elsewhere during the tap | `live.mjs`: `resuming` | TODO: fill in with 05 |
 | 05 | The words when you close a session | `test/session-list.test.ts` | TODO: fill in with 05 |
 

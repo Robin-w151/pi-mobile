@@ -6,7 +6,7 @@
 //   npm run shots -- --forced            forced colours (Windows high contrast)
 //   npm run shots -- --reduced           reduced motion
 //
-// Flows: app (unpaired, sessions, renaming one, transcript, tools, questions, files, compaction, sheets), messages
+// Flows: app (unpaired, sessions, closed sessions, renaming one, transcript, tools, questions, files, compaction, sheets), messages
 // (the composer: commands, attachments, sending, the keyboard; focus ring, cite, redo, following the end, and what
 // happens to open views when the session is renewed, closed or leaves), voice (dictation and
 // every voice-mode state, settings, push to talk), draft (a long dictation forming into a draft with
@@ -311,6 +311,27 @@ async function session(theme, width, flow) {
 					await closeSheet();
 					await say("many off");
 					await page.evaluate(() => localStorage.removeItem("pilark-session-sort"));
+				}
+			});
+			await step("both buttons under 30 sessions", async () => {
+				try {
+					await say("many 30");
+					await page.waitForFunction(() => window.Pilark.S.agents.size >= 30, { timeout: 10000 });
+					await tap("#sessionBtn");
+					const fit = await page.evaluate(() => {
+						const list = document.querySelector(".sessions-list");
+						const buttons = [...document.querySelectorAll(".btn-row .btn")].map((b) => {
+							const r = b.getBoundingClientRect();
+							return { text: b.textContent, top: r.top, whole: r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && b.scrollWidth <= b.clientWidth };
+						});
+						return { scrolls: list.scrollHeight > list.clientHeight, buttons };
+					});
+					report.checks[`${tag} both buttons under 30 sessions`] = fit;
+					if (!fit.scrolls || fit.buttons.map((b) => b.text).join() !== "New session,Resume" || fit.buttons.some((b) => !b.whole || (width >= 320 && b.top !== fit.buttons[0].top))) throw new Error(`buttons: ${JSON.stringify(fit)}`);
+					await shot("03i-sessions-30");
+				} finally {
+					await closeSheet();
+					await say("many off");
 				}
 			});
 			await step("a session that leaves under its sheet", async () => {
@@ -799,6 +820,49 @@ async function session(theme, width, flow) {
 				await shot("11b-models-default");
 				await tap(".sheet-panel .row-more");
 				await closeSheet();
+			});
+			await step("closed sessions", async () => {
+				const says = (words) => page.waitForFunction((w) => document.querySelector(".sheet-state")?.textContent.includes(w), { timeout: 10000 }, words);
+				const open = async () => {
+					await closeSheet();
+					await tap("#sessionBtn");
+					await tap(".sheet-panel .btn", "Resume");
+				};
+				try {
+					await say("closed");
+					await say("closed slow");
+					await open();
+					await says("Looking for closed sessions…");
+					await shot("12e-closed-loading");
+					await say("closed go");
+					await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length > 4, { timeout: 10000 });
+					await shot("12f-closed");
+					const sheet = await page.evaluate(() => ({ focus: document.activeElement?.id, rows: [...document.querySelectorAll("#closedList .row")].map((r) => [...r.querySelectorAll(".title, .last")].map((e) => e.textContent).join(": ")) }));
+					report.checks[`${tag} closed sessions`] = sheet;
+					if (sheet.focus !== "sheetTitle" || sheet.rows.join() !== "Rounding,web,Importer: Its folder is gone,infra,Release notes,api") throw new Error(`closed sessions: ${JSON.stringify(sheet)}`);
+					await say("closed many");
+					await open();
+					await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length === 100, { timeout: 10000 });
+					await page.evaluate(() => (document.querySelector("#closedList").scrollTop = 1e6));
+					await shot("12g-closed-many-end");
+					await tap(".sheet-search input");
+					await page.keyboard.type("release march");
+					await shot("12h-closed-search");
+					await page.$eval(".sheet-search input", (e) => (e.value = ""));
+					await page.keyboard.type("there is nothing");
+					await shot("12i-closed-no-match");
+					await say("closed none");
+					await open();
+					await says("No closed sessions on");
+					await shot("12j-closed-none");
+					await say("closed fails");
+					await open();
+					await says("try again");
+					await shot("12k-closed-error");
+				} finally {
+					await closeSheet();
+					await say("closed");
+				}
 			});
 			await step("new-session", async () => {
 				await tap("#sessionBtn");
@@ -2064,6 +2128,17 @@ async function session(theme, width, flow) {
 				await page.waitForFunction(() => [...document.querySelectorAll(".toast")].some((t) => t.textContent.includes("added")), { timeout: 10000 });
 				report.checks[`${tag} added from the notification without a sheet`] = await page.evaluate(() => !document.querySelector("#sheetTitle")?.textContent.startsWith("Add "));
 				await shot("m8-added-from-notification");
+			});
+			await step("closed sessions of the box", async () => {
+				await tap("#sessionBtn");
+				await tap(".sheet-panel .btn", "Resume");
+				await tap(".sheet-panel .seg button", "hetzner-box");
+				await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length, { timeout: 10000 });
+				const there = await page.evaluate(() => ({ picked: document.querySelector('.sheet-panel .seg button[aria-pressed="true"]')?.textContent, titles: [...document.querySelectorAll("#closedList .title")].map((t) => t.textContent) }));
+				report.checks[`${tag} closed sessions of the box`] = there;
+				if (JSON.stringify(there) !== JSON.stringify({ picked: "hetzner-box", titles: ["Staging", "backup"] })) throw new Error(`closed sessions: ${JSON.stringify(there)}`);
+				await shot("m8b-closed-box");
+				await closeSheet();
 			});
 			await step("new session on the box", async () => {
 				// herdr's New session with two computers: pick the box, see its folders, and it starts there.

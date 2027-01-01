@@ -15,9 +15,19 @@ export interface StartStores {
 	};
 }
 
+interface NamedStores extends StartStores {
+	connection: StartStores["connection"] & { get: (id: string) => { name: string } | undefined };
+}
+
 /** The sessions on a computer. */
 export function sessionsOn(machine: string | undefined, { connection, sessions }: StartStores): AgentInfo[] {
 	return [...sessions.agents.values()].filter((a) => connection.machineOf(a.agent) === machine);
+}
+
+/** The computers to choose from, with their names: those with a session in herdr, and `machine` also when it has none any more. */
+export function computersFor(machine: string | undefined, { connection, sessions }: NamedStores): [id: string, name: string][] {
+	const ids = [...sessions.agents.values()].filter((a) => a.herdr || connection.machineOf(a.agent) === machine).map((a) => connection.machineOf(a.agent));
+	return [...new Set(ids)].filter((id) => id !== undefined).map((id) => [id, connection.get(id)?.name || "Computer"]);
 }
 
 /** Any session in herdr on a computer carries the request. `why`: the reason when none can, in words. */

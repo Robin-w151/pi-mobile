@@ -11,7 +11,7 @@
 	import { getModelsStore } from "../model/models.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { openNewSession } from "./open.ts";
-	import { needsTrust, sessionsOn, starterOn, startPi } from "./start.ts";
+	import { computersFor, needsTrust, sessionsOn, starterOn, startPi } from "./start.ts";
 	import Starting from "./Starting.svelte";
 	import { Trust } from "./trust.ts";
 	import TrustQuestion from "./TrustQuestion.svelte";
@@ -40,12 +40,7 @@
 		if (!models.defaultModel) return "";
 		return takesModel(connection, machine) ? `Starts with your default, ${models.defaultModel.name}, if ${where()} can use it.` : `Starts with the default from pi's settings: update Pilark on ${where()} to use yours.`;
 	});
-	/** The computers to choose from; this one also when it can't start a session any more. */
-	const computers = $derived(
-		[...new Set([...sessions.agents.values()].filter((a) => a.herdr || connection.machineOf(a.agent) === machine).map((a) => connection.machineOf(a.agent)))]
-			.filter((id) => id !== undefined)
-			.map((id) => [id, connection.get(id)?.name || "Computer"] as const),
-	);
+	const computers = $derived(computersFor(machine, { connection, sessions }));
 
 	// Suggested once: then it's yours.
 	// svelte-ignore state_referenced_locally
