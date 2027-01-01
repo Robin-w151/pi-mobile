@@ -76,6 +76,7 @@
 	let untrusted = $state.raw<{ id: string; path: string } | null>(null);
 	const question = $derived(untrusted && all.some((s) => s.id === untrusted!.id && !s.missing) ? untrusted : null);
 	let trustQuestion = $state<TrustQuestion>();
+	let backButton = $state<HTMLButtonElement>();
 	/** How far the list was scrolled when the question took its place, and where the row you tapped was. */
 	let place = { scroll: 0, top: 0 };
 	/** The last session this sheet asked for. */
@@ -140,6 +141,9 @@
 				await tick();
 				// The row you tapped is hidden.
 				trustQuestion?.focus();
+				// Back stands under the answers. To the sheet's end, which also clears the home indicator.
+				const panel = backButton?.closest(".sheet-panel");
+				if (panel) panel.scrollTop = panel.scrollHeight;
 				return;
 			}
 			const { reply } = answer;
@@ -272,5 +276,5 @@
 <button class="pill sheet-retry" hidden={!offered} onclick={again}>Try again</button>
 {#if question}
 	<TrustQuestion bind:this={trustQuestion} path={question.path} where={where()} starting={starting?.trust} disabled={!!why} onanswer={(trust) => resume(question.id, trust)} />
-	<button class="btn" disabled={!!starting} onclick={back}>Back</button>
+	<button bind:this={backButton} class="btn" disabled={!!starting} onclick={back}>Back</button>
 {/if}

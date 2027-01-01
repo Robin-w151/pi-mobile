@@ -2166,9 +2166,9 @@ const scenarios = {
 		await page.evaluate(() => (document.querySelector('#closedList [data-id="c4"]').click(), document.querySelector(".sheet-close").click()));
 		await toast("pi didn't start: it needs to know if you trust /Users/you/work/infra");
 		assert.equal(await shown(), "c1");
-		// On a small screen the answers and Back are on it.
+		// On a small screen the answers and Back are on it, also when the question doesn't fit: how tall it is depends on the font.
 		const size = page.viewport();
-		await page.setViewport({ ...size, width: 375, height: 553 });
+		await page.setViewport({ ...size, width: 375, height: 480 });
 		await openList();
 		await listed();
 		await tap("infra");
