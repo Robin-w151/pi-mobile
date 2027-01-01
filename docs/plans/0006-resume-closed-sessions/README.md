@@ -69,7 +69,7 @@ phone ◀─ info with the session's ID ─ the resumed pi
 |---|-------|-------|------|------------|--------|
 | 01 | [List closed sessions on the computer](01-list-closed-sessions.md) | Claude | M | – | Done |
 | 02 | [Resume a session in herdr](02-resume-in-herdr.md) | Claude | M | 01 | Done |
-| 03 | [Shared trust question](03-shared-trust-question.md) | Claude | S | – | Todo |
+| 03 | [Shared trust question](03-shared-trust-question.md) | Claude | S | – | Done |
 | 04 | [Browse closed sessions on the phone](04-browse-closed-sessions.md) | Claude | M | 02 | Todo |
 | 05 | [Resume from the phone](05-resume-from-phone.md) | Claude | M | 03, 04 | Todo |
 | 06 | [Final review and test](06-final-review-and-test.md) | Human | M | 05 | Todo |
