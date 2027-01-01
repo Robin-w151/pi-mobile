@@ -835,7 +835,7 @@ async function think(): Promise<void> {
 	emit(api, { type: "info", info: api.info });
 }
 
-/** Wider than a document gets in full width, 1100 px. */
+/** Wider than the text of a document, which is up to 1000 px, and not as wide as a table gets in full width. */
 const months = [
 	"| Month | Orders | Total before the fix | Total after the fix | Difference | Largest order | Smallest order | Discounts | Refunds | Checked in |",
 	"|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",

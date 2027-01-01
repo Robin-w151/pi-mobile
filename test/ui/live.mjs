@@ -3282,15 +3282,16 @@ const scenarios = {
 				await near(now, `with ${height} more above and back, anchoring ${anchor}`, 2);
 			}
 			await page.evaluate(() => document.querySelector("#opened").remove());
-			// Just scrolled: it goes by where you are, not by where you were. Between the two the text wraps anew, so lines half as long would move it further.
+			// Just scrolled: it goes by where you are, not by where you were.
+			// Right after a scroll the text from before is kept, and what is between the two wraps anew: at 500 px it is about twice as high.
 			await read();
 			for (const by of [60, 250, 2500, -1800]) {
 				await page.evaluate((by) => (live.scroller().scrollTop += by), by);
 				await settled(page);
 				const now = await line(true);
-				await size(720);
+				await size(500);
 				const is = await line();
-				assert.ok(Math.abs(is - now) <= Math.min(Math.abs(by), 450) + 26, `just scrolled by ${by}, anchoring ${anchor}: from ${now} to ${is}`);
+				assert.ok(Math.abs(is - now) <= Math.min(2 * Math.abs(by), 750) + 26, `just scrolled by ${by}, anchoring ${anchor}: from ${now} to ${is}`);
 				await size(1280);
 				await near(now, `just scrolled by ${by} and back, anchoring ${anchor}`, 2);
 			}
@@ -4016,6 +4017,45 @@ const scenarios = {
 		await open("f-api");
 		await openIt();
 		assert.deepEqual(await widths(), [590, 690]);
+	},
+
+	/** A wide window: how much of it the chat, a sheet and a document take. */
+	async widths({ page, say, open }) {
+		await page.setViewport({ width: 1600, height: 900, deviceScaleFactor: 1 });
+		await page.reload();
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
+		await open("f-api");
+		/** How wide each is, when it is in the middle of the window. */
+		const widths = (...selectors) =>
+			page.evaluate(
+				(all) =>
+					all.map((s) => {
+						const { left, right, width } = document.querySelector(s).getBoundingClientRect();
+						return Math.abs(left + right - innerWidth) <= 20 ? Math.round(width) : `${s}: ${left} to ${right}`; // a scroll bar may take some
+					}),
+				selectors,
+			);
+		assert.deepEqual(await widths("#transcript", "#composer > :not([hidden])"), [1000, 1000], "the chat");
+		await page.evaluate(() => document.querySelector("#sessionBtn").click());
+		await page.waitForSelector(".sheet-panel .row");
+		await settled(page);
+		assert.deepEqual(await widths(".sheet-panel"), [880], "a sheet");
+		await page.evaluate(() => document.querySelector(".sheet-close").click());
+
+		say("doc table");
+		await page.waitForFunction(() => [...document.querySelectorAll(".tool-open")].some((b) => b.getAttribute("aria-label").includes("docs/plans/rounding.md")));
+		await page.evaluate(() => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label").includes("docs/plans/rounding.md")).click());
+		await page.waitForFunction(() => document.querySelectorAll(".doc-body tr").length > 40);
+		await page.click("#docFull");
+		await page.evaluate(() => {
+			const code = document.createElement("pre");
+			code.textContent = "x".repeat(400);
+			document.querySelector(".doc-body > .md").append(code);
+		});
+		await settled(page);
+		assert.deepEqual(await widths(".doc-body h1", ".doc-body pre"), [1000, 1400], "the text and code");
+		const [table] = await widths(".doc-body table");
+		assert.ok(table > 1000 && table <= 1400, `a table wider than the text: ${table}`);
 	},
 
 	/** A document in the whole window: your places in it and in the hidden chat, which goes on, and what the bar over it says. */

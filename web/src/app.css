@@ -667,7 +667,7 @@ html.kb .doc-pane { padding-bottom: 8px; }
 /* Full width: the document has the window, and the chat is hidden. The text stays as wide as it is, in the middle; tables,
    code and source files get more when they need it. A code block grows from the text's width to both sides, and so does a table, which starts
    at the text's left edge while it is narrower: 100% is its own width in `translate`. */
-.workspace.full { --wide: 1100px; }
+.workspace.full { --wide: 1400px; }
 .workspace.full .doc-pane { border-left: 0; }
 .workspace.full .doc-body, .workspace.full .doc-body:has(> .source:not(.wrap)) { padding-inline: max(var(--doc-pad), (100% - var(--wide)) / 2); }
 .workspace.full .doc-body > .md > *, .workspace.full .doc-body > .source.wrap > pre, .workspace.full .doc-body > .note { max-width: var(--measure); margin-inline: auto; }
