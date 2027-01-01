@@ -1648,7 +1648,7 @@ async function session(theme, width, flow) {
 								out: [...document.querySelectorAll(".doc-head > *, .doc-waits > *, .doc-body, .doc-body table, .doc-actions > *")].filter((n) => box(n).width && (box(n).left < 0 || box(n).right > innerWidth)).map((n) => n.className || n.tagName),
 							};
 						});
-						const table = Math.min(1100, size.width - 32) >= at.table.width && Math.abs(at.table.left + at.table.width / 2 - size.width / 2) <= 8 && at.table.width > 720;
+						const table = at.table.width <= Math.min(1400, size.width - 32) && at.table.width >= Math.min(1001, size.width - 32) && Math.abs(at.table.left + at.table.width / 2 - size.width / 2) <= 8;
 						if (at.chat || at.pane !== size.width || at.bar !== words || at.out.length || at.middles.some((x) => Math.abs(x - size.width / 2) > 8) || !table) throw new Error(`${name}: ${JSON.stringify(at)}`);
 					};
 					await page.evaluate(() => (document.querySelector(".doc-body").scrollTop = 0));
@@ -1724,7 +1724,7 @@ async function session(theme, width, flow) {
 						});
 						report.checks[`${tag} ${path} in full width`] = at;
 						const source = path === "report.ts";
-						if (at.page || at.sideways !== source || (source ? Math.abs(at.left - Math.max(16, (size.width - 1100) / 2)) > 8 : at.width !== 720)) throw new Error(`${path}: ${JSON.stringify(at)}`);
+						if (at.page || at.sideways !== source || (source ? Math.abs(at.left - Math.max(16, (size.width - 1400) / 2)) > 8 : at.width !== Math.min(1000, size.width - 32))) throw new Error(`${path}: ${JSON.stringify(at)}`);
 						await tap("#docFull");
 					}
 					await tap(".doc-more");
