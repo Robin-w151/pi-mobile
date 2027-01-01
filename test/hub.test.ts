@@ -317,6 +317,30 @@ test("ten sessions: one pairing sees all; detailed events flow only for the focu
 	}
 });
 
+test("the hub tells a pi which sessions are open, and in which pi", async () => {
+	const { hub, link, port } = await setup();
+	let sessionId = "s1";
+	const other = new HubLink({
+		config: () => ({ port, enabled: false }),
+		secret: SECRET,
+		info: () => ({ ...info("B"), sessionId }),
+		onRequest: () => null,
+	});
+	other.start();
+	try {
+		await until(() => other.linked);
+		assert.deepEqual(await link.request("agents"), { agents: ["A", "B"], sessions: { sess: "A", s1: "B" } });
+		sessionId = "s2";
+		other.send({ t: "ev", ev: { type: "info", info: { ...info("B"), sessionId } } });
+		await other.request("agents"); // comes after the event
+		assert.deepEqual((await link.request("agents")).sessions, { sess: "A", s2: "B" }, "after /new");
+	} finally {
+		link.stop();
+		other.stop();
+		hub.close();
+	}
+});
+
 test("devices paired with the removed view-only role are locked out", async () => {
 	const { writeFileSync } = await import("node:fs");
 	const dir = tmp();

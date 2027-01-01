@@ -39,6 +39,22 @@ export interface AgentInfo {
 	compacting?: { since: number; reason: CompactReason };
 }
 
+/** A pi session on the computer that no linked pi has open. It never says where its file is. */
+export interface ClosedSession {
+	id: string;
+	/** The name you gave it, if any. */
+	name?: string;
+	/** First line of the first prompt, as in AgentInfo. */
+	task?: string;
+	cwd: string;
+	/** When it last had a message (ms epoch). */
+	active: number;
+	/** How many messages it has. */
+	messages: number;
+	/** Its folder no longer exists. */
+	missing?: true;
+}
+
 /** What started a compaction: `/compact` or the phone, the context threshold, or a context overflow. */
 export type CompactReason = "manual" | "threshold" | "overflow";
 
@@ -148,6 +164,12 @@ export function splitAttachedFiles(text: string): { files: string[]; paths: stri
 	const files = paths.map((p) => p.replace(/^.*[\\/]/, "").replace(INBOX_PREFIX, ""));
 	if (i > 0 && lines[i - 1] === "") i--;
 	return { files, paths, text: lines.slice(0, i).join("\n") };
+}
+
+/** What a session is working on, from its first prompt: the first line of its own words, or its first file's name. */
+export function taskOf(prompt: string): string | undefined {
+	const { files, text } = splitAttachedFiles(prompt);
+	return (text.trim() || files[0] || "").split("\n")[0].slice(0, 100) || undefined;
 }
 
 export type UserImage = { type: "image"; data: string; mimeType: string };

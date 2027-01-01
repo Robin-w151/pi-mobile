@@ -7,6 +7,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { freePort, Phone, until } from "./phone.ts";
+import { writeSession } from "./session-files.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "remote-ext-"));
 process.env.PI_CODING_AGENT_DIR = dir;
@@ -330,6 +331,95 @@ test("a rename on the phone reaches herdr's tab and agent", async () => {
 		else process.env.HERDR_SOCKET_PATH = was;
 		herdr.close();
 		h.setName(undefined);
+	}
+});
+
+/** Session files in pi's default folder, as the closed sessions' tests need them; the phone's pi has "sess-1" open. */
+function sessionFiles(...ids: string[]) {
+	const sessions = join(dir, "sessions");
+	for (const [i, id] of ids.entries()) writeSession(join(sessions, "--work--"), { id, cwd: dir, at: Date.parse("2026-10-09T10:00:00Z") + i });
+	return { sessions, remove: () => rmSync(sessions, { recursive: true, force: true }) };
+}
+const closedIds = async () => (await call("closedSessions")).sessions.map((s: any) => s.id);
+
+test("the phone gets the closed sessions, without those open in any linked pi", async () => {
+	const files = sessionFiles("sess-1", "sess-2", "sess-3");
+	const custom = join(dir, "custom-sessions");
+	const sm = h.ctx.sessionManager;
+	const port = JSON.parse(readFileSync(join(stateDir(), "config.json"), "utf8")).port;
+	const other = new HubLink({
+		config: () => ({ port, enabled: true }),
+		secret: linkSecret(),
+		info: () => ({ agent: "other", pid: 2, sessionId: "sess-3", name: "other", cwd: "/tmp", status: "idle" }),
+		onRequest: () => null,
+	});
+	try {
+		const answer = await call("closedSessions");
+		assert.deepEqual(answer.sessions.map((s: any) => s.id), ["sess-3", "sess-2"]);
+		assert.doesNotMatch(JSON.stringify(answer), /jsonl/, "no path to a session file");
+		other.start();
+		await until(() => other.linked);
+		assert.deepEqual(await closedIds(), ["sess-2"], "open in another pi");
+		phone.events = [];
+		other.stop();
+		await phone.waitFor((e) => e.type === "gone" && e.agent === "other");
+
+		writeSession(custom, { id: "custom", cwd: dir, at: Date.parse("2026-10-09T11:00:00Z") });
+		Object.assign(sm, { usesDefaultSessionDir: () => false, getSessionDir: () => custom });
+		assert.deepEqual(await closedIds(), ["custom", "sess-3", "sess-2"]);
+	} finally {
+		other.stop();
+		delete sm.usesDefaultSessionDir;
+		delete sm.getSessionDir;
+		rmSync(custom, { recursive: true, force: true });
+		files.remove();
+	}
+});
+
+test("after /new, /resume or /close as the last pi, the earlier session is closed and the present one is not", async () => {
+	const files = sessionFiles("sess-1", "sess-2");
+	const sm = h.ctx.sessionManager;
+	const was = sm.getSessionId;
+	// The same pi process with another session, as the hub hears of it.
+	const change = async (id: string) => {
+		phone.events = [];
+		sm.getSessionId = () => id;
+		await h.fire("session_info_changed");
+		await phone.waitFor((e) => e.type === "info" && e.info.sessionId === id);
+	};
+	try {
+		assert.deepEqual(await closedIds(), ["sess-2"]);
+		await change("sess-2");
+		assert.deepEqual(await closedIds(), ["sess-1"]);
+		await change("sess-new"); // also what /close does in the last pi
+		assert.deepEqual(await closedIds(), ["sess-2", "sess-1"]);
+	} finally {
+		await change("sess-1");
+		sm.getSessionId = was;
+		files.remove();
+	}
+});
+
+test("closed sessions: an older hub still tells which are open, and a hub that can't is an error", async () => {
+	const files = sessionFiles("sess-1", "sess-2");
+	const hub = processHub() as any;
+	const answer = hub.agentRequest;
+	const asked: string[] = [];
+	let status = true;
+	hub.agentRequest = function (m: string, p: unknown) {
+		asked.push(m);
+		if (m === "agents") return { agents: answer.call(this, m, p).agents };
+		if (m === "status" && !status) throw new Error("unknown hub request status");
+		return answer.call(this, m, p);
+	};
+	try {
+		assert.deepEqual(await closedIds(), ["sess-2"]);
+		assert.deepEqual(asked, ["agents", "status"]);
+		status = false;
+		await assert.rejects(call("closedSessions"), /can't tell which sessions are open/);
+	} finally {
+		delete hub.agentRequest;
+		files.remove();
 	}
 });
 

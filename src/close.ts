@@ -9,7 +9,7 @@ import { closeHerdrPaneAfterExit } from "./herdr.ts";
 /** How the bridge finds this command: pi renames duplicates (`close:1`, `close:2`) when another extension has a `/close`. */
 export const CLOSE_DESCRIPTION = "Close this pi, or start a new session if it is the last one";
 
-type HubRequest = <T>(m: string, p?: unknown) => Promise<T>;
+export type HubRequest = <T>(m: string, p?: unknown) => Promise<T>;
 
 /**
  * Is another pi linked to this hub? `agents` is cheap; a hub hosted by an older Pilark doesn't

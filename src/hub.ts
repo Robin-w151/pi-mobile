@@ -370,7 +370,11 @@ export class Hub {
 				}));
 			case "agents":
 				// Who else is linked: `/close` keeps the last pi open, since the phone page is served from inside pi.
-				return { agents: [...this.agents.keys()] };
+				// `sessions`: which pi has which session open, so a closed one can be told from an open one.
+				return {
+					agents: [...this.agents.keys()],
+					sessions: Object.fromEntries([...this.agents].map(([agent, a]) => [a.info.sessionId, agent])),
+				};
 			case "restart":
 				setTimeout(() => this.opts.onRestart?.(), 50);
 				return { ok: true };

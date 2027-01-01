@@ -1,6 +1,6 @@
 # Epic 0006: Resume closed sessions
 
-**Status:** Planned
+**Status:** In progress
 **Created:** 2027-01-01
 
 ## Summary
@@ -67,7 +67,7 @@ phone ◀─ info with the session's ID ─ the resumed pi
 ## Stories
 | # | Story | Owner | Size | Depends on | Status |
 |---|-------|-------|------|------------|--------|
-| 01 | [List closed sessions on the computer](01-list-closed-sessions.md) | Claude | M | – | Todo |
+| 01 | [List closed sessions on the computer](01-list-closed-sessions.md) | Claude | M | – | Done |
 | 02 | [Resume a session in herdr](02-resume-in-herdr.md) | Claude | M | 01 | Todo |
 | 03 | [Shared trust question](03-shared-trust-question.md) | Claude | S | – | Todo |
 | 04 | [Browse closed sessions on the phone](04-browse-closed-sessions.md) | Claude | M | 02 | Todo |
@@ -94,6 +94,7 @@ flowchart LR
 - **A pi that isn't shared is invisible.** After `/remote off`, or in a pi without Pilark, a session can be open without the hub knowing. It then shows as closed, and resuming it opens it twice. pi's own `/resume` has the same gap. Nothing gets lost, but the conversation splits into two branches (`/tree` shows both).
 - **One-off runs fill places.** Runs such as `pi -p` save sessions too. They are listed (see Decisions), so many of them can push older sessions out of the 100.
 - **Two phones at once.** Until a resumed pi is linked, only the pi that started it knows. Two phones that ask two different pis in the same few seconds could open a session twice.
+- **Just after the hub moves.** When another pi takes over the hub, it knows only the pis that have linked again, which takes up to about 5 seconds. Until then an open session can look closed, and resuming it would open it twice.
 - **Very large histories on slow computers.** Reading took 0.4 s here, but a small cloud box may need several seconds. The phone shows that it is loading.
 - **herdr itself wasn't part of the trial.** Pilark already passes arguments to pi through `agent.start`; story 02 tries `--session` with a real herdr.
 
