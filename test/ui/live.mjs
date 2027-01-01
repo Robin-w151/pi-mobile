@@ -4543,6 +4543,7 @@ const scenarios = {
 		assert.notEqual(await below(), null, "up to the message box");
 		say("ask");
 		await page.waitForSelector("#prompts .prompt");
+		await settled(page); // the question takes room from the transcript, which goes back to its end a frame later
 		// The words themselves: its first child is an icon, which has none.
 		await page.evaluate(() => getSelection().setBaseAndExtent(live.last(), 0, document.querySelector("#prompts .prompt .eyebrow").lastChild, 2));
 		assert.match(await page.evaluate(() => getSelection().focusNode.data), /^pi asks/);
