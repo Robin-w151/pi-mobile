@@ -835,10 +835,11 @@ async function think(): Promise<void> {
 	emit(api, { type: "info", info: api.info });
 }
 
+/** Wider than a document gets in full width, 1100 px. */
 const months = [
-	"| Month | Orders | Total before the fix | Total after the fix | Difference | Checked in |",
-	"|---|---:|---:|---:|---:|---|",
-	...Array.from({ length: 40 }, (_, n) => `| Month ${n + 1} | ${120 + n * 7} | ${1204 + n * 31}.48 | ${1204 + n * 31}.50 | 0.02 | [report ${n + 1}](https://example.com/${n + 1}) |`),
+	"| Month | Orders | Total before the fix | Total after the fix | Difference | Largest order | Smallest order | Discounts | Refunds | Checked in |",
+	"|---|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+	...Array.from({ length: 40 }, (_, n) => `| Month ${n + 1} | ${120 + n * 7} | ${1204 + n * 31}.48 | ${1204 + n * 31}.50 | 0.02 | ${88 + n}.90 | 4.20 | ${14 + n} | ${n % 5} | [report ${n + 1}](https://example.com/${n + 1}) |`),
 ].join("\n");
 
 // A long answer, in pieces at Pilark's 60 ms batching. `write`: headings, lists, tables and code.

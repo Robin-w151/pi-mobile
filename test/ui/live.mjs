@@ -3203,15 +3203,17 @@ const scenarios = {
 					const range = document.createRange();
 					range.setStart(text, index);
 					range.setEnd(text, index + 1);
-					return range.getBoundingClientRect().top - live.scroller().getBoundingClientRect().top;
+					const { top, bottom } = range.getBoundingClientRect();
+					const from = live.scroller().getBoundingClientRect().top;
+					return { top: top - from, bottom: bottom - from };
 				};
 				window.reading = {
 					/** Into a text, `px` below its start. */
-					into: (px, text = p.firstChild) => (live.scroller().scrollTop += at(text, 0) + px),
-					/** Marks the line at the top, or says where it is now. */
+					into: (px, text = p.firstChild) => (live.scroller().scrollTop += at(text, 0).top + px),
+					/** Marks the line at the top, also one that is cut, as the transcript does; or says where it is now. */
 					line: (mark, text = p.firstChild) => {
-						if (mark) for (reading.text = text, reading.index = 0; at(text, reading.index) < -5; ) reading.index += 5;
-						return at(reading.text, reading.index);
+						if (mark) for (reading.text = text, reading.index = 0; at(text, reading.index).bottom <= 1; ) reading.index += 5;
+						return at(reading.text, reading.index).top;
 					},
 				};
 			});
@@ -3280,13 +3282,13 @@ const scenarios = {
 				await near(now, `with ${height} more above and back, anchoring ${anchor}`, 2);
 			}
 			await page.evaluate(() => document.querySelector("#opened").remove());
-			// Just scrolled: it goes by where you are, not by where you were.
+			// Just scrolled: it goes by where you are, not by where you were. Between the two the text wraps anew, so lines half as long would move it further.
 			await read();
 			for (const by of [60, 250, 2500, -1800]) {
 				await page.evaluate((by) => (live.scroller().scrollTop += by), by);
 				await settled(page);
 				const now = await line(true);
-				await size(500);
+				await size(720);
 				const is = await line();
 				assert.ok(Math.abs(is - now) <= Math.min(Math.abs(by), 450) + 26, `just scrolled by ${by}, anchoring ${anchor}: from ${now} to ${is}`);
 				await size(1280);

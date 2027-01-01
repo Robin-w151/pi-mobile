@@ -34,7 +34,7 @@ Weights are 500/550/600/650/700. Titles get `letter-spacing: -.01em`. Numbers th
 ### 2.2 Space and size
 
 - A 4 px grid. The usual steps are 4, 6, 8, 10, 12, 14, 16, 20 and 24.
-- Gutters: 16 px on the transcript and in sheets, 12 px for cards and bars under the header. Reading width is capped at `--measure` (720 px). Sheets are capped at 640 px and voice mode at 560 px.
+- Gutters: 16 px on the transcript and in sheets, 12 px for cards and bars under the header. Reading width is capped at `--measure` (1000 px). Sheets are capped at 880 px and voice mode at 560 px.
 - Touch targets are at least 44 px:
 
   | Element | Height |
