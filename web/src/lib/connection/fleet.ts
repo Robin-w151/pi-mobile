@@ -11,11 +11,13 @@ export class Unauthorized extends Error {}
 
 /**
  * Whether a request that failed may have reached the computer all the same: its answer got lost. Not when the computer
- * answered with an error (`answered`), refused this phone, or nothing was sent (`unsent`).
+ * answered with an error (`answered`), refused this phone, or nothing was sent (`unsent`). The hub also answers when it
+ * lost the pi that had the request, or got nothing from it in time.
  */
 export const mayHaveArrived = (error: unknown): boolean => {
 	const { answered, unsent } = (error ?? {}) as { answered?: true; unsent?: true };
-	return !answered && !unsent && !(error instanceof Unauthorized);
+	const lost = !!answered && /^(link closed|\w+ timed out)$/.test((error as Error).message);
+	return (!answered || lost) && !unsent && !(error instanceof Unauthorized);
 };
 /** Nothing was sent. */
 const unsent = (message: string) => Object.assign(new Error(message), { unsent: true });

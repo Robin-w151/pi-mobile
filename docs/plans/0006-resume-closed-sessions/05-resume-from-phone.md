@@ -48,7 +48,7 @@ A tap on a row resumes that session.
 ## Technical notes
 - `ClosedSessions.svelte` (04), `TrustQuestion.svelte` and the start function (03).
 - The request goes to the pi that gave the list, because only it is sure to know the session's folder. If it has left, the list loads again from another one; that one reads its files itself if it doesn't know the session yet.
-- **Waiting for a session ID:** the sessions store has `spawning` for a spawn ID; add the session ID beside it. `arrived` in `web/src/lib/transcript/transcript.svelte.ts` runs only for info events, so also look through the sessions that come with a resync. `connection.call` marks an error that the computer gave with `answered`: that one ends the waiting, a lost connection doesn't. Errors from before anything was sent are marked `unsent` in `fleet.ts` and end it too, unless an earlier tap may have started the session (`mayHaveArrived`). `resuming` in the sessions store holds the ID, with the two-minute limit. Looking through a resync also finds a **New session** that started during the gap.
+- **Waiting for a session ID:** the sessions store has `spawning` for a spawn ID; add the session ID beside it. `arrived` in `web/src/lib/transcript/transcript.svelte.ts` runs only for info events, so also look through the sessions that come with a resync. `connection.call` marks an error that the computer gave with `answered`: that one ends the waiting, a lost connection doesn't. Errors from before anything was sent are marked `unsent` in `fleet.ts` and end it too, unless an earlier tap may have started the session (`mayHaveArrived`). The hub's own "link closed" and "… timed out" count as a lost connection: the pi that carried the request is gone, but herdr may go on. `resuming` in the sessions store holds the ID, with the two-minute limit. Looking through a resync also finds a **New session** that started during the gap.
 - `{ open: agent }`: `transcript.openAgent(agent)`, if the phone knows it already. Otherwise, and for `{ starting: true }`, wait for the session's ID.
 - After each `await`, check `sheet.isOpen` and that the computer is still the chosen one (`AGENTS.md`, "Stale views").
 - `closeText` in `close.ts` needs to know whether that computer has the feature, and whether a pi in herdr remains. `test/session-list.test.ts` checks the present words.
@@ -57,7 +57,7 @@ A tap on a row resumes that session.
 - **Changeset:** minor. It says that the computer's Pilark must be updated and pi restarted, and that herdr is needed.
 
 ## Testing
-- **`live.mjs`:** a new scenario `resuming` with the cases in the table above, the trust question with Back and two quick taps; `resumingLost` has the lost connection, with the session arriving during the gap, also when the gap can't be replayed, and after it, and the two minutes.
+- **`live.mjs`:** a new scenario `resuming` with the cases in the table above, the trust question with Back and two quick taps; `resumingLost` has the lost connection, with the session arriving during the gap, also when the gap can't be replayed, and after it, and the two minutes. `resumingLeft`: the session leaves while its question is open, and the pi that carries the request quits.
 - **Shots:** in `app`: the row while it starts, and the trust question.
 - **Unit:** the changed words in `test/session-list.test.ts`, with the last pi, the only one in herdr, and an older computer.
 - Run `check`, `live`, `sw` and the shots of `app` and `machines` with `--width 390,320` once at the end.

@@ -78,10 +78,10 @@ The pictures take more than 10 minutes in both themes; add `--theme dark` for a 
 | 01 | An older hub, and one that can't say what is open | `test/extension.test.ts` | "closed sessions: an older hub still tells which are open, and a hub that can't is an error" |
 | 02 | The herdr workspace, and the order of pi's arguments | `test/herdr.test.ts` | "a new session opens a tab in the workspace already in that folder, else a new workspace" |
 | 02 | The session file or folder is gone; an unknown ID or a path | `test/extension.test.ts` | "resume: nothing starts without herdr, for a session open elsewhere, or when its file or folder is gone"; "resume: a closed session starts in herdr, in its folder, known only by its ID" |
-| 02 | Two requests at once, one during a slow start, a retry after a failure | `test/extension.test.ts` | "resume: one pi for two requests at once, a repeat, and one during a slow start; again after a failure" |
+| 02 | Two requests at once, one during a slow start, a retry after a failure | `test/extension.test.ts` | "resume: one pi for two requests at once, a repeat, and one during a slow start; again after a failure"; "resume: a session of a custom session folder" |
 | 04 | An older pi, late answers of another computer, a session that opens or closes under the list | `live.mjs` | `resumable`; `resumableThere` |
 | 04 | Both buttons at 320 px, with 30 sessions | `shots.mjs` | "both buttons under 30 sessions" |
-| 05 | Two quick taps, a lost connection, a session opened elsewhere during the tap | `live.mjs` | `resuming`; `resumingLost` |
+| 05 | Two quick taps, a lost connection, a session opened elsewhere during the tap | `live.mjs` | `resuming`; `resumingLost`; `resumingLeft` |
 | 05 | The words when you close a session | `test/session-list.test.ts` | "closing names the way back that works there: Resume with a pi in herdr that stays, else /resume" |
 
 #### 4. Manual test cases
@@ -117,7 +117,6 @@ If your source names a version, use the new one after the release. Then quit eve
 - **There is no Resume** → an older pi still hosts the hub. Quit every pi, start one again and reload the app. It also needs a pi that runs in herdr.
 - **"Restart pi on …"** → that pi was started before the update.
 - **pi doesn't appear after a tap** → look at the new herdr tab: its shell or pi may be waiting for an answer.
-- **"Workspace … not found" right after closing a session** → herdr was still closing the old tab. Nothing started: tap again.
 - **A session you have open shows as closed** → its pi isn't shared. Run `/remote` in it.
 
 ## Findings

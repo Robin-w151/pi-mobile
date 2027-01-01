@@ -153,6 +153,10 @@
 			if (tapped === mine) tapped = null;
 		}
 	}
+	// When the session leaves the list, its question doesn't come back with it.
+	$effect(() => {
+		if (untrusted && !question) untrusted = null;
+	});
 	/** From the question to the list as you left it. */
 	async function back(): Promise<void> {
 		const { id } = untrusted!;

@@ -462,7 +462,7 @@ test("a new session in a folder pi doesn't know asks on the phone first", async 
 async function resumeHerdr() {
 	const was = { ...process.env };
 	const timing = { ...resumeTiming };
-	const herdr = { calls: [] as [string, any][], starts: [] as string[][], start: async (): Promise<string | void> => {}, close: () => {} };
+	const herdr = { calls: [] as [string, any][], starts: [] as string[][], start: async (): Promise<string | void> => {}, code: "agent_pane_not_found", close: () => {} };
 	const socket = join(stateDir(), "herdr-resume.sock");
 	const server = createServer((s) =>
 		s.on("data", async (d) => {
@@ -470,7 +470,7 @@ async function resumeHerdr() {
 			herdr.calls.push([method, params]);
 			if (method === "agent.start") herdr.starts.push(params.args);
 			const error = method === "agent.start" ? await herdr.start() : undefined;
-			s.write(`${JSON.stringify(error ? { id, error: { code: "agent_start_failed", message: error } } : { id, result: { panes: [], root_pane: { pane_id: "p1" } } })}\n`);
+			s.write(`${JSON.stringify(error ? { id, error: { code: herdr.code, message: error } } : { id, result: { panes: [], root_pane: { pane_id: "p1" } } })}\n`);
 		}),
 	);
 	await new Promise<void>((r) => server.listen(socket, r));
@@ -518,6 +518,24 @@ test("resume: a closed session starts in herdr, in its folder, known only by its
 	} finally {
 		herdr.close();
 		files.remove();
+	}
+});
+
+test("resume: a session of a custom session folder", async () => {
+	const custom = join(dir, "custom-sessions");
+	const path = writeSession(custom, { id: "sess-7", cwd: dir, at: Date.parse("2026-10-09T12:00:00Z") });
+	const sm = h.ctx.sessionManager;
+	const herdr = await resumeHerdr();
+	try {
+		await assert.rejects(resume("sess-7"), /no longer on this computer/, "a pi that doesn't use that folder");
+		Object.assign(sm, { usesDefaultSessionDir: () => false, getSessionDir: () => custom });
+		await resume("sess-7");
+		assert.deepEqual(herdr.starts.map((a) => a.slice(-3)), [["--session", path, "--remote"]]);
+	} finally {
+		delete sm.usesDefaultSessionDir;
+		delete sm.getSessionDir;
+		rmSync(custom, { recursive: true, force: true });
+		herdr.close();
 	}
 });
 
@@ -569,6 +587,7 @@ test("resume: a folder pi doesn't trust yet asks on the phone first", async () =
 	try {
 		assert.deepEqual(await resume("sess-6"), { trust: cwd });
 		assert.deepEqual(await call("resume", { id: "sess-6" }), { trust: cwd }, "no answer is not a yes");
+		assert.deepEqual(await Promise.all([resume("sess-6"), resume("sess-6")]), [{ trust: cwd }, { trust: cwd }], "nobody waits for a start that doesn't come");
 		assert.equal(herdr.calls.length, 0, "nothing starts before the answer");
 		await resume("sess-6", "once");
 		assert.deepEqual(await resume("sess-6"), { trust: cwd }, "once isn't remembered");
@@ -606,6 +625,17 @@ test("resume: one pi for two requests at once, a repeat, and one during a slow s
 		herdr.start = async () => {};
 		assert.ok((await resume("sess-2")).paneId, "another try at once");
 		assert.equal(herdr.starts.length, 4);
+
+		// herdr gave up waiting, but pi may still come: no second one until the time to link is over.
+		resumeTiming.linkMs = 300;
+		Object.assign(herdr, { code: "agent_start_timeout", start: async () => "pi didn't start in time" });
+		await assert.rejects(resume("sess-3"), /didn't start in time/);
+		assert.deepEqual(await resume("sess-3"), { starting: true });
+		assert.equal(herdr.starts.length, 5);
+		herdr.start = async () => {};
+		const { [Symbol.for("pilark.startingSessions")]: starting } = globalThis as any;
+		await until(() => !starting.has("sess-3"));
+		assert.ok((await resume("sess-3")).paneId);
 	} finally {
 		herdr.close();
 		files.remove();
@@ -631,7 +661,7 @@ test("resume: a started session counts as starting until it is linked, and can b
 		assert.equal(herdr.starts.length, 2);
 
 		// That one never comes.
-		const starting = (globalThis as any)[Symbol.for("pilark.startingSessions")] as Set<string>;
+		const starting = (globalThis as any)[Symbol.for("pilark.startingSessions")] as Map<string, unknown>;
 		assert.ok(starting.has("sess-2"), "kept across /new and /reload");
 		starting.clear();
 		resumeTiming.linkMs = 30;

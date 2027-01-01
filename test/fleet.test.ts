@@ -307,5 +307,7 @@ test("a request that failed may have arrived only when its answer got lost", () 
 	assert.equal(mayHaveArrived(new TypeError("Failed to fetch")), true);
 	assert.equal(mayHaveArrived(new Error("HTTP 502")), true);
 	assert.equal(mayHaveArrived(Object.assign(new Error("no such folder"), { answered: true })), false);
+	for (const lost of ["link closed", "resume timed out"]) assert.equal(mayHaveArrived(Object.assign(new Error(lost), { answered: true })), true, lost);
+	assert.equal(mayHaveArrived(Object.assign(new Error("herdr agent.start timed out"), { answered: true })), false, "that one comes from pi");
 	assert.equal(mayHaveArrived(new Unauthorized("box refused this phone")), false);
 });

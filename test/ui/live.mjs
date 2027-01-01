@@ -2220,6 +2220,32 @@ const scenarios = {
 		assert.equal(await shown(), "c2");
 	},
 
+	/** The session you are asked about opens elsewhere; then the pi that carries the request quits during the start. */
+	async resumingLeft({ page, say, heard }) {
+		const { openList, rows, settledOn, tap, opened, toast } = resume(page);
+		const asks = () => page.evaluate(() => document.querySelector("#sheetBody").textContent.includes("Trust this folder?"));
+		await openList();
+		await settledOn("Rounding", "web", "Importer", "infra", "Release notes", "api");
+		await tap("infra");
+		await page.waitForFunction(() => document.querySelector("#sheetBody").textContent.includes("Trust this folder?"));
+		say("closed open c4");
+		await settledOn("Rounding", "web", "Importer", "Release notes", "api");
+		assert.equal(await asks(), false, "the question goes with its session");
+		say("closed quit");
+		await page.waitForFunction(() => document.querySelector("#closedList .title").textContent === "infra");
+		await settled(page);
+		assert.deepEqual([await asks(), (await rows()).length], [false, 6], "and doesn't come back with it");
+
+		say("closed slow");
+		await sleep(200);
+		await tap("Rounding");
+		await logs(heard, /^asked to resume \{"id":"c1"/m);
+		say("quit");
+		await toast("The connection dropped. If pi started, the session opens here.");
+		say("closed go");
+		await opened("c1");
+	},
+
 	/** The connection drops after the tap: the phone waits, and opens the session, which arrives during the gap or after it. */
 	async resumingLost({ page, errors, say, heard }) {
 		const { openList, settledOn, tap, opened, toast } = resume(page);

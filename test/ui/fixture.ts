@@ -35,7 +35,7 @@
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
 // Closed sessions, for Resume: a few on each computer, and those that quit here. `closed many`: over 100; `closed none`; `closed fail`: an error,
 // once (`closed fails`: until `closed`); `closed slow`: the answers wait for `closed go`; `closed`: as at first, and at once.
-// `closed open` opens the latest one in the laptop's terminal, `closed quit` ends it again.
+// `closed open` opens the latest one (or `closed open c4`, by its ID) in the laptop's terminal, `closed quit` ends it again.
 // Resuming one: infra asks about trust, Release notes fails at first, web is starting already (also from another phone), the older
 // api is open by then. `closed taken`: the next one is open in the second session's pi, which the phone hasn't heard. With
 // `closed slow` a start waits for `closed go` too, with `closed none` the session is gone.
@@ -1269,16 +1269,16 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		closedState = closedState === "slow" ? "" : closedState;
 		for (const r of heldClosed.splice(0)) r();
 	}
-	if (cmd === "closed open") {
-		const { id, name, task, cwd } = CLOSED.laptop[0]!;
-		const f: Fake = { info: { ...api.info, agent: "f-again", pid: 401, sessionId: id, name: name!, task, cwd, status: "idle", last: undefined, active: Date.now() }, items: [], n: 0 };
+	if (/^closed open( c\d)?$/.test(cmd)) {
+		const { id, name, task, cwd } = CLOSED.laptop.find((s) => cmd.endsWith(s.id)) ?? CLOSED.laptop[0]!;
+		const f: Fake = { info: { ...api.info, agent: "f-again", pid: 401, sessionId: id, name: name || basename(cwd), task, cwd, status: "idle", last: undefined, active: Date.now() }, items: [], n: 0 };
 		fakes.push(f);
 		link(f, config, SECRET);
 	}
 	if (cmd === "closed quit") {
 		const [f] = fakes.splice(fakes.findIndex((x) => x.info.agent === "f-again"), 1);
 		f!.link?.stop();
-		CLOSED.laptop[0]!.active = Date.now();
+		CLOSED.laptop.find((s) => s.id === f!.info.sessionId)!.active = Date.now();
 	}
 	if (cmd === "many off") manyOff();
 	if (cmd === "long") longOn();

@@ -27,7 +27,7 @@ Before anything starts, in this order:
 - If the hub can't say what is open, the request fails.
 - pi starts with the session's path, the trust answer and `--remote`. No model and no prompt: pi restores the session's model and thinking level.
 - **A session counts as starting** from before the first wait of these checks, so that two requests can't both pass them. That ends when a check fails, when the phone is asked about trust, or when the start fails. After a successful start it lasts until the session is linked, at most one more minute.
-- If the start fails, the same session can be tried again at once.
+- If the start fails, the same session can be tried again at once. Only when herdr's error leaves open whether pi is running, such as a timeout, does the session count as starting for the minute.
 - The hub names a new feature, `resume`.
 
 ## Acceptance criteria
@@ -42,7 +42,7 @@ Before anything starts, in this order:
 - [x] Given two requests for the session at the same moment, or a second one during the start, then one pi starts and the second answer is `{ starting: true }`.
 - [x] Given the answer got lost, and the session was closed again, when it is resumed once more within 10 minutes, then pi starts.
 - [x] Given a start that takes longer than a minute, then a second request still starts nothing.
-- [x] Given the start failed, then a new request starts it.
+- [x] Given the start failed and nothing runs, then a new request starts it. Given herdr can't say, then a second request within the minute starts nothing.
 - [x] Given an `id` that is a path or unknown, then it is refused.
 - [x] `spawn` works as before.
 
@@ -55,6 +55,9 @@ Before anything starts, in this order:
 - **Open:** the map `sessions` of story 01 gives the agent for `{ open }`.
 - `spawnId` in `SpawnRequest` becomes optional, and `PILARK_SPAWN` is set only with one.
 - `src/hub.ts`: add `resume` to `features`, and to the assertion in `test/hub.test.ts`.
+- **Two requests at once:** the second waits until the first is through the checks. If the first gives up, e.g. to ask about trust, the second makes the checks itself, so it never hears `starting` when nothing starts.
+- **Errors of `agent.start`:** `mayRun` in `src/herdr.ts` tells the ones after which pi may still come up.
+- **A workspace that is just closing:** `spawnPi` opens a new one when `tab.create` answers `workspace_not_found`, also for New session.
 - **When it is linked:** the hub doesn't announce it, so the computer asks every second which sessions are open.
 - Names: `registerHerdrNames` handles a pi that starts with a named session. But herdr refuses to rename an agent that it is still starting (`agent_launch_pending`, about 4 seconds), so `nameHerdrPane` tries again.
 
@@ -67,7 +70,7 @@ Before anything starts, in this order:
 - A named session opened in its folder with its ID and conversation. Tab and agent got its name. Of two requests at once one started, and the other got `{ starting: true }`. Afterwards the answer was `{ open }`. Closed from the phone, it could be resumed again.
 - An untrusted folder: the question, and no new tab. Then "once" and "no" each opened the session.
 - `agent.start` answers at once, before pi is ready, also when pi then crashes. Then the session counts as starting for the minute.
-- Resumed right after its pi had gone, a session once failed with "workspace w4 not found": herdr was still closing the old tab. Nothing started, and it can be tried again.
+- Resumed right after its pi had gone, a session once failed with "workspace w4 not found": herdr was still closing the old tab. Since the review Pilark opens a new workspace then. That fallback is tested with the fake herdr; the real one answers `workspace_not_found` for an unknown workspace.
 
 ## Out of scope
 - Resuming without herdr, in another folder, or as a fork.

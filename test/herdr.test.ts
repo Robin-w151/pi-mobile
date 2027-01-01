@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { agentName, extensionArgs, inHerdr, modelArgs, nameHerdrPane, paneCloseHelper, registerHerdrBlocked, registerHerdrNames, spawnPi, startableModel } from "../src/herdr.ts";
+import { agentName, extensionArgs, inHerdr, mayRun, modelArgs, nameHerdrPane, paneCloseHelper, registerHerdrBlocked, registerHerdrNames, spawnPi, startableModel } from "../src/herdr.ts";
 import { Hub } from "../src/hub.ts";
 import { HubLink } from "../src/link.ts";
 import { DeviceStore, PushStore } from "../src/store.ts";
@@ -250,6 +250,17 @@ test("a new session opens a tab in the workspace already in that folder, else a 
 	assert.equal(calls[1][0], "workspace.create");
 	assert.deepEqual(calls[2][1].args.slice(-3), ["--session", file, "--remote"]);
 
+	// The workspace closes with its last tab, just after herdr listed it.
+	const closing = (code: string) => async (method: string, params: any) => {
+		if (method === "tab.create") throw Object.assign(new Error("workspace w3 not found"), { code });
+		return fake(method, params);
+	};
+	calls.length = 0;
+	await spawnPi({ cwd: project, session: file }, closing("workspace_not_found"));
+	assert.deepEqual(calls.map(([m]) => m), ["pane.list", "workspace.create", "agent.start"]);
+	assert.equal("workspace_id" in calls[1][1], false);
+	await assert.rejects(spawnPi({ cwd: project, session: file }, closing("tab_create_failed")), /w3 not found/);
+
 	for (const folder of ["My.Project", "2026", "日本", "a".repeat(60)]) {
 		mkdirSync(join(project, folder));
 		const { name } = await spawnPi({ cwd: join(project, folder), spawnId: "s4" }, fake);
@@ -271,8 +282,8 @@ test("a new session waits for the shell of its tab, and leaves the tab open when
 			return {};
 		};
 		let waited = 0;
-		const error = await spawnPi({ cwd: tmp(), spawnId: "s" }, fake, async (ms) => void (waited += ms)).then(() => undefined, (e) => e.message as string);
-		return { error, waited, starts: calls.filter(([m]) => m === "agent.start"), closed: calls.some(([m]) => m === "pane.close") };
+		const failed = await spawnPi({ cwd: tmp(), spawnId: "s" }, fake, async (ms) => void (waited += ms)).then(() => undefined, (e) => e as Error);
+		return { error: failed?.message, runs: mayRun(failed), waited, starts: calls.filter(([m]) => m === "agent.start"), closed: calls.some(([m]) => m === "pane.close") };
 	};
 
 	const slow = await start(3);
@@ -282,10 +293,12 @@ test("a new session waits for the shell of its tab, and leaves the tab open when
 
 	const never = await start(Infinity);
 	assert.match(never.error!, /still busy/);
-	assert.deepEqual([never.waited, never.closed], [10_000, false], "something in the tab may wait for you");
+	assert.deepEqual([never.waited, never.closed, never.runs], [10_000, false, false], "something in the tab may wait for you");
 
 	const other = await start(1, "agent_start_timeout");
-	assert.deepEqual([other.error, other.starts.length, other.closed], ["refused", 1, false], "pi may be running there: not started twice, not closed");
+	assert.deepEqual([other.error, other.starts.length, other.closed, other.runs], ["refused", 1, false, true], "pi may be running there: not started twice, not closed");
+	const refused = await start(1, "agent_pane_not_found");
+	assert.deepEqual([refused.error, refused.starts.length, refused.runs], ["refused", 1, false]);
 });
 
 test("pi reads the model's arguments as that very model", async () => {
