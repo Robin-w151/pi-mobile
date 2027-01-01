@@ -94,8 +94,9 @@
 	<div class="compose-box">
 		<button bind:this={attachBtn} id="attachBtn" class="icon-btn attach" aria-label="Attach image or file" title="Attach image or file" disabled={composer.sending} onclick={() => files.click()}><Icon name="plus" /></button>
 		<input bind:this={files} id="fileInput" type="file" multiple hidden {@attach picked} />
+		<!-- On touch keyboards Enter adds a newline (`onkeydown`), so its key must not look like Send: `enterkeyhint` is "enter". -->
 		<!-- Read-only while a message is on its way, not disabled: that would put the phone's keyboard away. -->
-		<textarea bind:this={field} id="input" rows="1" {placeholder} enterkeyhint="send" autocomplete="off" aria-label="Message" readonly={composer.sending} {@attach composer.attach} {onkeydown} {onpaste}></textarea>
+		<textarea bind:this={field} id="input" rows="1" {placeholder} enterkeyhint="enter" autocomplete="off" aria-label="Message" readonly={composer.sending} {@attach composer.attach} {onkeydown} {onpaste}></textarea>
 		<DraftHint />
 		<Mic />
 		<button bind:this={voiceBtn} id="voiceBtn" class="send voice-go" aria-label="Voice mode" title="Voice mode: talk with pi hands-free" hidden={!voice} onclick={voiceMode.start}><Icon name="wave" /></button>
