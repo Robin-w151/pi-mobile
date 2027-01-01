@@ -423,7 +423,7 @@ export function createFleet(deps: FleetDeps) {
 	};
 }
 /** Phone actions that change a session: each carries an idempotency key (issue #1). */
-const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close", "redo"]);
+const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close", "redo", "resume"]);
 /** Pi remembers a key for 15 minutes; the phone reuses one for 10. */
 const ACTION_KEY_MS = 10 * 60_000;
 function actionKey(): string {

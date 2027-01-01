@@ -74,9 +74,9 @@ Set `CHROME=<PATH_TO_CHROME>` first if Chrome isn't in its usual place.
 | 01 | More than 100 sessions, broken files, no text, no sessions folder | `test/closed-sessions.test.ts` | "closed sessions: the 100 latest of many, and more"; "closed sessions: broken files, empty sessions and ones without a folder are left out"; "closed sessions: a first prompt with files goes by its words, only files by the first one's name, no text by nothing"; "closed sessions: no sessions folder is an empty list" |
 | 01 | A custom session folder beside the default one | `test/closed-sessions.test.ts` | "closed sessions: a custom session folder beside the default one, each session once" |
 | 01 | An older hub, and one that can't say what is open | `test/extension.test.ts` | "closed sessions: an older hub still tells which are open, and a hub that can't is an error" |
-| 02 | The herdr workspace, and the order of pi's arguments | `test/herdr.test.ts` | TODO: fill in with 02 |
-| 02 | The session file or folder is gone; an unknown ID or a path | `test/extension.test.ts` | TODO: fill in with 02 |
-| 02 | Two requests at once, one during a slow start, a retry after a failure | `test/extension.test.ts` | TODO: fill in with 02 |
+| 02 | The herdr workspace, and the order of pi's arguments | `test/herdr.test.ts` | "a new session opens a tab in the workspace already in that folder, else a new workspace" |
+| 02 | The session file or folder is gone; an unknown ID or a path | `test/extension.test.ts` | "resume: nothing starts without herdr, for a session open elsewhere, or when its file or folder is gone"; "resume: a closed session starts in herdr, in its folder, known only by its ID" |
+| 02 | Two requests at once, one during a slow start, a retry after a failure | `test/extension.test.ts` | "resume: one pi for two requests at once, a repeat, and one during a slow start; again after a failure" |
 | 04 | An older pi, late answers of another computer, a session that opens or closes under the list | `live.mjs` | TODO: fill in with 04 |
 | 04 | Both buttons at 320 px, with 30 sessions | `shots.mjs` | TODO: fill in with 04 |
 | 05 | Two quick taps, a lost connection, a session opened elsewhere during the tap | `live.mjs`: `resuming` | TODO: fill in with 05 |

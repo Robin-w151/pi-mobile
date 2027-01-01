@@ -613,7 +613,7 @@ export class Hub {
 					machine: this.machine,
 					protocol: PROTOCOL,
 					// What this hub can do, so the phone app offers only what works here.
-					features: ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo", "documents", "spawnModel"],
+					features: ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo", "documents", "spawnModel", "resume"],
 					// `realtime: "off"` in the voice config turns voice mode off here, as `/voice` in the terminal does.
 					voiceMode: (this.opts.voiceConfig ?? loadVoiceConfig)().realtime !== "off",
 					seq: this.seq,

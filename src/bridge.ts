@@ -8,7 +8,7 @@ import { randomId } from "./crypto.ts";
 import { actionKey, Once } from "./once.ts";
 
 /** Phone requests that change the session: run at most once per idempotency key. */
-const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close", "redo"]);
+const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close", "redo", "resume"]);
 import { HubLink, type LinkState } from "./link.ts";
 import {
 	type AgentEvent,
@@ -36,10 +36,11 @@ import {
 import { listDocuments, readDocument } from "./documents.ts";
 import { type Config, stateDir } from "./store.ts";
 import { inHerdr, sessionFolder, spawnPi, startableModel } from "./herdr.ts";
-import { asksForTrust, saveTrust } from "./project-trust.ts";
-import { isTrust, Trust } from "./trust.ts";
+import { settleTrust } from "./project-trust.ts";
+import { isTrust } from "./trust.ts";
 import { CLOSE_DESCRIPTION } from "./close.ts";
 import { closedSessions, customSessionDir, openSessions } from "./closed-sessions.ts";
+import { resumeSession } from "./resume.ts";
 import { dropRedo, queueRedo, REDO_DESCRIPTION, redoTiming } from "./redo.ts";
 import type { WebSearch } from "./websearch.ts";
 import type { VoiceHost } from "../packages/pi-speech/src/host.ts";
@@ -521,15 +522,26 @@ export class Bridge {
 			case "spawn": {
 				const cwd = sessionFolder(String(p.cwd ?? ""));
 				// A phone with an older app says nothing about trust: pi asks in its terminal.
-				const trust = isTrust(p.trust) ? p.trust : undefined;
+				const { ask, trust } = await settleTrust(cwd, isTrust(p.trust) ? p.trust : undefined);
 				// Nothing is started: the phone asks, and sends the request again with the answer.
-				if (trust === Trust.Ask && (await asksForTrust(cwd))) return { trust: cwd };
-				if (trust === Trust.Always) await saveTrust(cwd);
+				if (ask) return { trust: cwd };
 				const model = startableModel(p.model, safe(() => this.ctx.modelRegistry.getAvailable()) ?? []);
 				const started = await spawnPi({ cwd, prompt: typeof p.prompt === "string" ? p.prompt : undefined, model, trust, spawnId: String(p.spawnId ?? "") });
 				// `model`: whether it starts with the one the phone asked for. `asksTrust`: this Pilark would have asked about trust.
 				return { ...started, model: !!model, asksTrust: true };
 			}
+			// Opens a closed session again (src/resume.ts). The phone's `attempt` only makes each tap a request of its own:
+			// the same one would get its first answer again, also after the session was closed once more.
+			case "resume":
+				return resumeSession(p, {
+					request: (m, p) => this.hubRequest(m, p),
+					customDir: customSessionDir(this.ctx.sessionManager),
+					laterRequest: async (m, p) => {
+						const bridge = activeBridge();
+						if (!bridge) throw new Error("not connected to the Pilark hub");
+						return bridge.hubRequest(m, p);
+					},
+				});
 			case "commands":
 				return this.pi
 					.getCommands()

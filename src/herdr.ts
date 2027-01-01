@@ -143,30 +143,30 @@ export async function nameHerdrPane(change: NameChange, { call = herdrCall, outd
 		if (label !== (to ?? folder)) await ask("tab.rename", { tab_id: own.tab_id, label: to ?? folder });
 	};
 
-	/** The agent's name. herdr needs a few seconds to see a pi that just started. */
-	const currentAgent = async () => {
+	/** herdr needs a few seconds to see a pi that just started, and then until it can rename one it started itself. */
+	const askAgent = async <T>(method: string, params: object) => {
 		for (let tries = 0; ; tries++) {
 			try {
-				return (await ask<{ agent: { name?: string | null } }>("agent.get", { target: own.pane_id })).agent.name ?? undefined;
+				return await ask<T>(method, { target: own.pane_id, ...params });
 			} catch (e: any) {
-				if (e?.code !== "agent_not_found" || tries >= 15 || outdated()) throw e;
+				if (!["agent_not_found", "agent_launch_pending"].includes(e?.code) || tries >= 15 || outdated()) throw e;
 				await wait(1000);
 			}
 		}
 	};
 	const nameAgent = async () => {
-		const name = await currentAgent();
+		const name = (await askAgent<{ agent: { name?: string | null } }>("agent.get", {})).agent.name ?? undefined;
 		const names = agentNames(to);
 		const old = !!name && agentNames(from).includes(name);
 		if (name && (names.includes(name) || (!old && name !== started))) return;
 		for (const next of names) {
 			try {
-				return void (await ask("agent.rename", { target: own.pane_id, name: next }));
+				return void (await askAgent("agent.rename", { name: next }));
 			} catch (e: any) {
 				if (e?.code !== "agent_name_taken") throw e;
 			}
 		}
-		if (old) await ask("agent.rename", { target: own.pane_id, name: null });
+		if (old) await askAgent("agent.rename", { name: null });
 	};
 
 	// Each on its own: the tab gets its name also when herdr doesn't know the agent.
@@ -242,8 +242,10 @@ export interface SpawnRequest {
 	model?: ModelRef;
 	/** Your answer to whether pi may trust the folder; without one, pi asks in its terminal if it has to. */
 	trust?: Trust;
-	/** Echoed back by the new session (PILARK_SPAWN) so the phone can open it. */
-	spawnId: string;
+	/** The file of the session to resume; without one, pi starts a new session. */
+	session?: string;
+	/** Echoed back by the new session (PILARK_SPAWN) so the phone can open it. A resumed one has its own ID. */
+	spawnId?: string;
 }
 
 /** The folder the phone named, as an absolute path. Throws when there is none. */
@@ -281,7 +283,7 @@ async function startAgent(params: { pane_id: string } & Record<string, unknown>,
 
 /**
  * Opens a tab in the herdr workspace already working in `cwd` (or a new workspace there) and
- * starts pi in it, shared with the phone, optionally with a first prompt.
+ * starts pi in it, shared with the phone, optionally with a first prompt or a session to resume.
  */
 export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrCall, wait = pause): Promise<{ name: string; paneId: string }> {
 	const cwd = sessionFolder(req.cwd);
@@ -289,7 +291,7 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 	const suffix = randomId(3).toLowerCase().replace(/[^a-z0-9]/g, "x");
 	const name = `${(agentName(label) ?? "pi").slice(0, AGENT_NAME_MAX - 1 - suffix.length)}-${suffix}`;
 	// PILARK_AGENT: the new pi may replace this name when its session gets one.
-	const env = { PILARK_SPAWN: req.spawnId, PILARK_AGENT: name };
+	const env = { ...(req.spawnId === undefined ? {} : { PILARK_SPAWN: req.spawnId }), PILARK_AGENT: name };
 	const panes = (await call<{ panes: { cwd?: string | null; workspace_id: string }[] }>("pane.list", {})).panes ?? [];
 	const home = panes.find((p) => p.cwd === cwd)?.workspace_id;
 	const created = home
@@ -304,7 +306,7 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 		kind: "pi",
 		pane_id: paneId,
 		// The prompt goes before --remote: pi lets a boolean extension flag swallow the next argument.
-		args: [...extensionArgs(), ...modelArgs(req.model), ...trustArgs(req.trust), ...(prompt ? [prompt] : []), "--remote"],
+		args: [...extensionArgs(), ...modelArgs(req.model), ...(req.session ? ["--session", req.session] : []), ...trustArgs(req.trust), ...(prompt ? [prompt] : []), "--remote"],
 	};
 	await startAgent(params, call, wait);
 	return { name, paneId };

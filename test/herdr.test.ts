@@ -60,9 +60,9 @@ test("a session name becomes one herdr takes for an agent", () => {
 
 /**
  * A herdr with pi in a pane, answering as herdr 0.9.5 does. `taken`: names of other live agents. `unseen`: how often it
- * doesn't know the agent yet. `slow`: answers take a moment.
+ * doesn't know the agent yet. `pending`: how often it can't rename it yet. `slow`: answers take a moment.
  */
-function fakeHerdr(o: { label?: string; name?: string; taken?: string[]; neighbour?: string; pane?: string; unseen?: number; slow?: boolean } = {}) {
+function fakeHerdr(o: { label?: string; name?: string; taken?: string[]; neighbour?: string; pane?: string; unseen?: number; pending?: number; slow?: boolean } = {}) {
 	const state = { label: o.label ?? "project", name: o.name as string | undefined };
 	const id = o.pane ?? "w1:p1";
 	const herdr = { ...o, state, call: undefined as any };
@@ -77,6 +77,7 @@ function fakeHerdr(o: { label?: string; name?: string; taken?: string[]; neighbo
 		if (herdr.unseen && herdr.unseen-- > 0) throw Object.assign(new Error("agent target not found"), { code: "agent_not_found" });
 		if (method === "agent.get") return { agent: { name: state.name } };
 		assert.equal(method, "agent.rename");
+		if (herdr.pending && herdr.pending-- > 0) throw Object.assign(new Error("agent name cannot change while startup is pending"), { code: "agent_launch_pending" });
 		if (herdr.taken?.includes(p.name)) throw Object.assign(new Error("already used"), { code: "agent_name_taken" });
 		state.name = p.name ?? undefined;
 	};
@@ -141,6 +142,11 @@ test("a pi that just started: the tab has its name at once, the agent when herdr
 	await nameHerdrPane({ ...change, to: "Two", renamed: false }, { call: h.call, wait });
 	assert.deepEqual(h.state, { label: "Two", name: "two" });
 	assert.equal(waits.length, 2);
+
+	h = fakeHerdr({ name: "project-x1y", pending: 3 });
+	waits.length = 0;
+	await nameHerdrPane({ ...change, from: "Two", to: "Two", renamed: false, started: "project-x1y" }, { call: h.call, wait });
+	assert.deepEqual([h.state, waits.length], [{ label: "Two", name: "two" }, 3], "a resumed session, which herdr is still starting");
 
 	h = fakeHerdr({ unseen: 100 });
 	await assert.rejects(nameHerdrPane({ ...change, to: "Two" }, { call: h.call, wait }), /not found/, "it gives up");
@@ -233,6 +239,16 @@ test("a new session opens a tab in the workspace already in that folder, else a 
 	calls.length = 0;
 	await spawnPi({ cwd: project, prompt: "go", trust: "no", spawnId: "s5" }, fake);
 	assert.deepEqual(calls[2][1].args.slice(-3), ["--no-approve", "go", "--remote"]);
+
+	calls.length = 0;
+	const file = join(other, "2026_id.jsonl");
+	const resumed = await spawnPi({ cwd: project, session: file, trust: "once" }, fake);
+	assert.deepEqual(calls[1], ["tab.create", { workspace_id: "w3", cwd: project, env: { PILARK_AGENT: resumed.name }, label: project.split("/").pop(), focus: false }]);
+	assert.deepEqual(calls[2][1].args.slice(-4), ["--session", file, "--approve", "--remote"], "a closed session, known by its own ID");
+	calls.length = 0;
+	await spawnPi({ cwd: other, session: file }, fake);
+	assert.equal(calls[1][0], "workspace.create");
+	assert.deepEqual(calls[2][1].args.slice(-3), ["--session", file, "--remote"]);
 
 	for (const folder of ["My.Project", "2026", "日本", "a".repeat(60)]) {
 		mkdirSync(join(project, folder));
