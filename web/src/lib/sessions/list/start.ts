@@ -30,10 +30,14 @@ export function computersFor(machine: string | undefined, { connection, sessions
 	return [...new Set(ids)].filter((id) => id !== undefined).map((id) => [id, connection.get(id)?.name || "Computer"]);
 }
 
-/** Any session in herdr on a computer carries the request. `why`: the reason when none can, in words. */
-export function starterOn(machine: string | undefined, where: string, stores: StartStores): { agent?: string; why: string } {
+/**
+ * Any session in herdr on a computer carries the request, one of `tooOld` only when there is no other. `why`: the reason
+ * when none can, in words.
+ */
+export function starterOn(machine: string | undefined, where: string, stores: StartStores, tooOld: ReadonlySet<string> = new Set()): { agent?: string; why: string } {
 	const there = sessionsOn(machine, stores);
-	const agent = there.find((a) => a.herdr && !stores.sessions.unavailable(a.agent))?.agent;
+	const able = there.filter((a) => a.herdr && !stores.sessions.unavailable(a.agent));
+	const agent = (able.find((a) => !tooOld.has(a.agent)) ?? able[0])?.agent;
 	if (agent) return { agent, why: "" };
 	return { why: there.some((a) => !stores.connection.reachable(a.agent)) ? `${where} can't be reached right now.` : `No pi in herdr is shared on ${where} right now.` };
 }

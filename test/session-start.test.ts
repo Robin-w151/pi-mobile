@@ -19,6 +19,9 @@ test("the first session in herdr on that computer that can be asked", () => {
 	assert.deepEqual(sessionsOn("box", all).map((a) => a.agent), ["box/a", "box/b", "box/c"]);
 	assert.deepEqual(starterOn("box", "box", all), { agent: "box/c", why: "" });
 	assert.deepEqual(starterOn("laptop", "laptop", all), { agent: "laptop/a", why: "" });
+
+	const two = stores({ "box/a": { herdr: true }, "box/b": { herdr: true }, "box/c": {} });
+	assert.deepEqual([[], ["box/a"], ["box/a", "box/b"]].map((old) => starterOn("box", "box", two, new Set(old)).agent), ["box/a", "box/b", "box/a"], "one that is too old only when there is no other");
 });
 
 test("no session can be asked: an offline computer, or none in herdr", () => {

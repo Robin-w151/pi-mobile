@@ -1920,7 +1920,7 @@ const scenarios = {
 
 	/** Resume's list while sessions open and close under it: the search, the focus and what you read stay. Late answers, errors, and a pi or computer that is too old. */
 	async resumable({ page, say }) {
-		const { openList, rows, note, settledOn } = resume(page);
+		const { openList, rows, note, settledOn, tap } = resume(page);
 		const list = () => page.evaluate(() => [document.activeElement === document.querySelector(".sheet-search input"), document.querySelector(".sheet-search input").value, document.querySelector("#closedList").scrollTop]);
 
 		await openList();
@@ -1997,7 +1997,17 @@ const scenarios = {
 		await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length > 5);
 		assert.deepEqual([await note(), await page.$eval(".sheet-retry", (b) => b.hidden), await page.evaluate(() => document.activeElement.id)], ["", true, "sheetTitle"]);
 
-		// A pi older than its hub, then a hub that is too old, and no pi in herdr.
+		// The first pi is older than its hub: the next one is asked, and resumes.
+		await page.$eval(".sheet-close", (b) => b.click());
+		say("old pi first");
+		await sleep(200);
+		await openList();
+		await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length > 5);
+		assert.equal(await note(), "");
+		await tap("infra");
+		await page.waitForFunction(() => live.inSheet("Trust once"));
+
+		// All are, then a hub that is too old, and no pi in herdr.
 		await page.$eval(".sheet-close", (b) => b.click());
 		say("old pi");
 		await sleep(200);

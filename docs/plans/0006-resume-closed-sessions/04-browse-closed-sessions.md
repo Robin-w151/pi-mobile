@@ -30,7 +30,7 @@ The session list gets a second button, **Resume**, beside **New session**. It op
 | Loading | A spinner with "Looking for closed sessions…" |
 | None | "No closed sessions on laptop." |
 | Failed | The reason, with **Try again** |
-| The hub knows it, but that pi is older | "Restart pi on laptop to resume its sessions here." |
+| The hub knows it, but every pi in herdr there is older | "Restart pi on laptop to resume its sessions here." |
 | The computer's Pilark is too old | "Update Pilark on laptop to resume its sessions here." |
 | No pi in herdr, or offline | The same words as in New session |
 
@@ -56,6 +56,7 @@ Until story 05, the rows aren't buttons. Both stories ship together.
 - New `ClosedSessions.svelte` in `web/src/lib/sessions/list/`, opened by a function in `open.ts` beside `openNewSession`. Words and matching without runes in `closed.ts`; reuse `ago` from `sorting.ts`, `hasWords` from `shared/sheet/words.ts` and `shortPath` from `status.ts`.
 - Parts: `.sheet-controls`, `.sheet-list` with `--held`, `Search.svelte`, `Segmented.svelte`, in a sheet with `cls: "col"` (`docs/ui.md` §4, "Sorted and searched list"). `Row.svelte` is a button, so until 05 a row is a `div.row.plain` with the same parts, and the list itself can be focused, to scroll it with the keyboard.
 - Changing the computer opens the sheet again for the other one, as New session does, and takes the search along. `computersFor` in `start.ts` gives the choice to both sheets; `offersResume` in `open.ts` says whether the button shows.
+- A pi that is too old answers "unknown request": then the next pi in herdr is asked, and the sheet says "Restart pi on …" only when all are too old (`tooOld` in `starterOn`). Asked for by the user after the review.
 - A list that is there stays when the computer goes offline or a later request fails; the reason stands under it. The row you read keeps its place by code, because not every browser does that itself.
 - The sheet loads again when the set of session IDs on that computer changes, and when the computer comes back. Count the requests and drop late answers, as `web/src/lib/sessions/model/models.svelte.ts` does.
 - Also hide, at once, every closed session whose ID is that of a listed one. It covers the time until the new answer.

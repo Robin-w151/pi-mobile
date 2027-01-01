@@ -28,7 +28,7 @@
 // `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
 // `doc more`: pi writes three more, one with the name of the first in another folder, and one with a long name.
 // `doc many`: one batched edit of 250 source files (src/parts/), more than the list takes. `doc web 4`: the second session has 4 files.
-// `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents and no default model for a new session (until `old pi off`).
+// `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents and no default model for a new session (until `old pi off`). `old pi first`: only the laptop's first pi is old.
 // `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
 // `resume`: the first pi goes on with a session of 500 items, as after /resume.
 // `keep`: snapshots also contain what sessions write from now on, as real ones do, e.g. to test a reconnect.
@@ -378,6 +378,7 @@ const wrote = (id: string, name: string, args: object, ts: number) => [
 	{ type: "message", message: { role: "toolResult", toolCallId: id, content: [], timestamp: ts } },
 ];
 let oldPi = false;
+let oldFirst = false;
 let docEntries: any[] = [
 	...wrote("t0", "write", { path: "notes/first-look.md", content: "# First look\n\nThe totals are off by twice the second operand.\n" }, now - 595_000),
 	...wrote("t4", "write", { path: "docs/plans/rounding.md", content: PLAN }, now - 574_000),
@@ -811,7 +812,7 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			if (m === "voiceStatus") return { speech: "pi is idle.", status: f.info.status, elapsedMs: 0, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
 			if (m === "brief") return { speech: "Done. The totals now add instead of subtract.", more: [], report: "", by: "fixture" };
 			if (oldPi && m.startsWith("document")) throw new Error(`unknown request ${m}`);
-			if (oldPi && (m === "closedSessions" || m === "resume")) throw new Error(`unknown request ${m}`);
+			if ((oldPi || (oldFirst && f === api)) && (m === "closedSessions" || m === "resume")) throw new Error(`unknown request ${m}`);
 			if (m === "closedSessions") return listClosed(cfg === boxConfig);
 			if (m === "resume") return resumeClosed(f, cfg, secret, p);
 			if (m === "documents") return listDocuments(entriesOf(f), docDir).then((documents) => ({ documents }));
@@ -1203,6 +1204,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 		link(api, config, SECRET);
 	}
 	if (cmd === "old pi" || cmd === "old pi off") oldPi = cmd === "old pi";
+	if (cmd.startsWith("old pi")) oldFirst = cmd === "old pi first";
 	if (cmd === "doc delete") {
 		rmSync(docFile, { force: true });
 		emit(api, { type: "info", info: api.info });
@@ -1290,4 +1292,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`Pilark UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | refuse | accept | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many 30 | many off | long | closed | closed many | closed none | closed fail | closed fails | closed slow | closed go | closed open | closed quit | closed taken");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi first | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | refuse | accept | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many 30 | many off | long | closed | closed many | closed none | closed fail | closed fails | closed slow | closed go | closed open | closed quit | closed taken");

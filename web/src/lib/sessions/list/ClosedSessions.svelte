@@ -40,7 +40,9 @@
 	let list: HTMLElement;
 
 	const computers = $derived(computersFor(machine, stores));
-	const starter = $derived(starterOn(machine, where(), stores));
+	/** The pis there that don't know closed sessions: they were started before an update, maybe others weren't. */
+	let tooOld = $state.raw<ReadonlySet<string>>(new Set());
+	const starter = $derived(starterOn(machine, where(), stores, tooOld));
 	/** Why this computer can't be asked. What it listed before stays. */
 	const why = $derived(starter.why || (canResume(connection, machine) ? "" : updateToResume(where())));
 	/** The sessions open there, as far as the phone knows. */
@@ -84,8 +86,9 @@
 
 	async function load(): Promise<void> {
 		const mine = ++asked;
+		const { agent } = starter;
 		try {
-			const sessions: ClosedList = await connection.call("closedSessions", {}, starter.agent);
+			const sessions: ClosedList = await connection.call("closedSessions", {}, agent);
 			if (mine !== asked) return;
 			answer = sessions;
 			now = Date.now();
@@ -93,6 +96,11 @@
 			retry = false;
 		} catch (e: any) {
 			if (mine !== asked) return;
+			if (agent && !canAskAgain(e.message)) {
+				tooOld = new Set([...tooOld, agent]);
+				// Another pi is asked next, by the effect below.
+				if (starter.agent !== agent) return;
+			}
 			trouble = closedError(e.message, where());
 			retry = canAskAgain(e.message);
 		}

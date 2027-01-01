@@ -115,7 +115,7 @@ If your source names a version, use the new one after the release. Then quit eve
 
 #### Troubleshooting
 - **There is no Resume** → an older pi still hosts the hub. Quit every pi, start one again and reload the app. It also needs a pi that runs in herdr.
-- **"Restart pi on …"** → that pi was started before the update.
+- **"Restart pi on …"** → every pi in herdr there was started before the update.
 - **pi doesn't appear after a tap** → look at the new herdr tab: its shell or pi may be waiting for an answer.
 - **A session you have open shows as closed** → its pi isn't shared. Run `/remote` in it.
 
