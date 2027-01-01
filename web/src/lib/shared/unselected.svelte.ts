@@ -1,4 +1,4 @@
-// Drawing in the text of a file you may be selecting in: that would drop what you selected.
+// Drawing in a text you may be selecting in: that would drop what you selected.
 
 import { on } from "svelte/events";
 

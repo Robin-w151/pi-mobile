@@ -11,7 +11,7 @@
 	import { highlight } from "../shared/highlight/highlighter.ts";
 	import { languageToColour, PIECES_MAX, piecesOf } from "./kind.ts";
 	import type { Reader } from "./reader.svelte.ts";
-	import { whenUnselected } from "./unselected.svelte.ts";
+	import { whenUnselected } from "../shared/unselected.svelte.ts";
 
 	/** `text` is what `reader` shows. `wrap`: for prose. */
 	const { reader, text, wrap }: { reader: Reader; text: string; wrap: boolean } = $props();

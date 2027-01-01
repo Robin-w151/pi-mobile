@@ -298,7 +298,8 @@ test("a worker that fails to load, or can't be made, gives null, one that fails 
 test("highlight.js is only in the worker's file, which stays small", () => {
 	const dir = new URL("../web/build/_app/immutable/", import.meta.url);
 	const scripts = readdirSync(dir, { recursive: true }).map(String).filter((f) => f.endsWith(".js"));
-	const [workers, others] = [scripts.filter((f) => /^workers[\\/]/.test(f)), scripts.filter((f) => !/^workers[\\/]/.test(f))];
+	// The other worker is that of the diagrams (test/diagrams.test.ts).
+	const [workers, others] = [scripts.filter((f) => /^workers[\\/]worker-/.test(f)), scripts.filter((f) => !/^workers[\\/]/.test(f))];
 	assert.equal(workers.length, 1);
 	assert.ok(others.length > 0);
 	const text = (f: string) => readFileSync(new URL(f, dir), "utf8");

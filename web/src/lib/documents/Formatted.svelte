@@ -2,22 +2,30 @@
 	A Markdown file, formatted. Its code blocks that name their language are plain at first, and get their colours one after the
 	other when the highlighter answers. They are the same characters in the same <code>, so nothing moves, and a block keeps
 	how far you scrolled it. While you select, only the blocks in the selection wait. Messages don't use this, so they pay
-	nothing for it.
+	nothing for it. Diagrams take the place of their code, and what you read stays in its place.
 -->
 <script lang="ts">
 	import { untrack } from "svelte";
+	import { getImagesStore } from "../transcript/images/images.svelte.ts";
+	import { showDiagrams } from "../shared/diagrams/show.ts";
 	import { highlight } from "../shared/highlight/highlighter.ts";
 	import { doc } from "../shared/markdown/md.ts";
 	import { scrollable } from "../shared/markdown/scrollable.ts";
 	import { blocksToColour, PIECES_MAX, piecesOf } from "./kind.ts";
 	import type { Reader } from "./reader.svelte.ts";
-	import { whenUnselected } from "./unselected.svelte.ts";
+	import { whenUnselected } from "../shared/unselected.svelte.ts";
 
 	/** `text` is what `reader` shows. */
 	const { reader, text }: { reader: Reader; text: string } = $props();
 
 	let formatted: HTMLElement;
 	const draw = whenUnselected();
+	// svelte-ignore state_referenced_locally (another reader gets another component)
+	const diagrams = showDiagrams({ scroller: ".doc-body", resize: reader.resize, open: getImagesStore().viewDiagram });
+	$effect(() => {
+		void text; // another one is on the page now
+		return diagrams(formatted);
+	});
 
 	$effect(() => {
 		const all = [...formatted.querySelectorAll<HTMLElement>("pre[data-lang]")];

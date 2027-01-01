@@ -110,6 +110,18 @@ export class Reader {
 		draw();
 		this.goBack();
 	};
+	/** Does what `draw` does to the height of `node` in the text on the page: what you read below it stays there. */
+	resize = (node: HTMLElement, draw: () => void): void => {
+		const { view } = this;
+		if (!view?.contains(node)) return draw();
+		const fromEnd = view.scrollHeight - view.scrollTop;
+		const above = node.getBoundingClientRect().bottom <= view.getBoundingClientRect().top;
+		draw();
+		if (above) view.scrollTop = view.scrollHeight - fromEnd;
+		// Your place counts characters, and a diagram has none.
+		this.place = null;
+		this.mark();
+	};
 	/**
 	 * Notes your place. When the window changes, the text may be laid out anew before anything here hears of it, and what
 	 * is at the top now isn't what you read. So it is noted as you scroll, and stays as it was once the width is another.

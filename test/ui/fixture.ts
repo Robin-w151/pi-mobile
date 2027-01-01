@@ -22,6 +22,7 @@
 // `doc code` has pi edit the source file it wrote (src/report.ts). `doc languages` has it write files in several languages,
 // one with an unknown ending, and two around the size up to which source code is coloured.
 // `doc blocks` has it write a Markdown file with code blocks in several languages (docs/blocks.md), another text every second time.
+// `diagrams` streams a message with Mermaid diagrams, and code that isn't one. `doc diagrams` has pi write them to a file (docs/diagrams.md).
 // `doc source` has it write a source file of nearly 500 KB (src/ledger.ts), about the longest the phone gets whole, and one with very short lines (src/numbers.json).
 // `doc long` has pi make it too long for the phone, `doc broken` puts a folder in its place, so it can't be read; `doc` repairs both.
 // `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
@@ -179,8 +180,8 @@ if [ -f report.csv ]; then echo "read it"; fi
 if plain: return "no language"
 \`\`\`
 
-\`\`\`mermaid
-graph TD; A["return"] --> B
+\`\`\`plantuml
+A --> B : return
 \`\`\`
 
     def indented(): return 1
@@ -190,6 +191,57 @@ return "<b>"
 \`\`\`
 
 ${"Then compare them with the old report, line by line.\n\n".repeat(20)}`;
+/** For `diagrams` and `doc diagrams`: one as narrow as a phone, one wider than the screen, one in a list, and one Mermaid can't draw. */
+const DIAGRAMS = `# How a total is made
+
+Every line is read, then added once.
+
+\`\`\`mermaid
+flowchart TD
+  accTitle: From file to total
+  A[Read report.csv] --> B{Any lines?}
+  B -->|yes| C[Add the amounts]
+  B -->|no| D[Say so]
+  subgraph once [Only once]
+    C --> E[Round]
+  end
+  E --> F[(report.html)]
+\`\`\`
+
+Who asks whom:
+
+\`\`\`mermaid
+sequenceDiagram
+  participant Phone
+  participant Hub
+  participant pi
+  participant Model
+  Phone->>Hub: Fix the totals
+  Hub->>pi: prompt
+  pi->>Model: The task and the files
+  Model-->>pi: add() subtracts
+  Note over pi,Model: Until nothing is left to do
+  pi-->>Phone: All green
+\`\`\`
+
+- The states of a run:
+
+  \`\`\`Mermaid
+  stateDiagram-v2
+    [*] --> Working
+    Working --> Waiting: a question
+    Waiting --> Working: your answer
+    Working --> [*]
+  \`\`\`
+
+Not a diagram:
+
+\`\`\`mermaid
+flowchart TD
+  A[Read --> "
+\`\`\`
+
+${"Then compare the totals with the old report, line by line.\n\n".repeat(20)}`;
 let rewritten = false;
 
 /** Whether the report has pi's edit. `doc code` again takes it back. */
@@ -950,6 +1002,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "think") await think();
 	if (cmd === "write") await write(Array.from({ length: 6 }, (_, i) => `## Part ${i + 1}\n\n${md}\n\n`).join(""));
 	if (cmd === "table") await write(`${months}\n\n${md}`, 60);
+	if (cmd === "diagrams") await write(DIAGRAMS, 20);
 	if (cmd === "turn") await turn();
 	if (cmd === "turn end" || cmd === "turn fail") ending?.(cmd === "turn fail");
 	if (cmd === "ask") {
@@ -998,11 +1051,11 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 			await wait(5); // the next one's time, by which files are sorted
 		}
 	}
-	if (cmd === "doc blocks") {
+	if (cmd === "doc blocks" || cmd === "doc diagrams") {
 		const id = stepId();
-		const path = "docs/blocks.md";
-		const content = rewritten ? BLOCKS.replace("def total(lines):", "async def total_of(lines, places=2):").replace("Read the file", "Read the whole file") : BLOCKS;
-		rewritten = !rewritten;
+		const path = cmd === "doc blocks" ? "docs/blocks.md" : "docs/diagrams.md";
+		const content = cmd === "doc diagrams" ? DIAGRAMS : rewritten ? BLOCKS.replace("def total(lines):", "async def total_of(lines, places=2):").replace("Read the file", "Read the whole file") : BLOCKS;
+		if (cmd === "doc blocks") rewritten = !rewritten;
 		writeFileSync(join(docDir, path), content);
 		docEntries.push(...wrote(id, "write", { path, content }, Date.now()));
 		emit(api, { type: "item", item: { k: "assistant", id: `a${id}`, ts: Date.now(), blocks: [fileStep(id, "write", path)] } });

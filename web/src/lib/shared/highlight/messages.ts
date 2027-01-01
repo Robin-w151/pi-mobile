@@ -1,5 +1,6 @@
 // What the page and the highlighter's worker say to each other.
 
+import type { FromWorker } from "../worker-queue.ts";
 import type { Language } from "./languages.ts";
 
 export interface HighlightRequest {
@@ -8,5 +9,8 @@ export interface HighlightRequest {
 	language: Language;
 }
 
-/** `ready` comes once, when the worker has loaded. An answer without `html`: the code can't be coloured. */
-export type FromHighlighter = { kind: "ready" } | { kind: "answer"; id: number; html?: string };
+/** Without `html`: the code can't be coloured. */
+export interface Coloured {
+	html?: string;
+}
+export type FromHighlighter = FromWorker<Coloured>;

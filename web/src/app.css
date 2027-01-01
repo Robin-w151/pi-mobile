@@ -323,6 +323,8 @@ main#scroller { flex: 1; overflow-y: auto; overscroll-behavior: contain; -webkit
 .viewer-btn { position: fixed; width: 44px; height: 44px; border-radius: 50%; background: var(--d-panel-2); color: var(--d-text); display: inline-flex; align-items: center; justify-content: center; box-shadow: var(--shadow-1); }
 .viewer-btn .i { width: 20px; height: 20px; stroke-width: 2.2; }
 .viewer-btn.close { top: calc(12px + var(--safe-t)); right: 12px; }
+.viewer-btn.copy { top: calc(12px + var(--safe-t)); right: 68px; }
+body:has(.viewer) .toasts { z-index: 90; }
 .viewer-btn.prev, .viewer-btn.next { bottom: calc(20px + var(--safe-b)); }
 .viewer-btn.prev { left: calc(50% - 56px); }
 .viewer-btn.prev .i { transform: scaleX(-1); }
@@ -381,6 +383,10 @@ details.msg.custom > .md { padding: 0 12px 10px; overflow-wrap: anywhere; }
 .md code { font-family: var(--mono); font-size: .86em; background: var(--code-bg); border: 1px solid var(--border); padding: 1px 5px; border-radius: calc(var(--r-s) / 2); }
 .md pre, pre.out { font-family: var(--mono); font-size: 13px; line-height: 1.5; background: var(--code-bg); border: 1px solid var(--border); padding: 12px 14px; border-radius: var(--r-s); overflow-x: auto; margin: 0 0 10px; white-space: pre; tab-size: 4; }
 .md pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+/* A diagram in the place of its code. Its ground is part of the image. */
+.diagram { display: block; width: fit-content; max-width: 100%; margin: 0 0 10px; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-s); cursor: zoom-in; }
+.diagram img { display: block; max-width: 100%; height: auto; }
+.md li > .diagram { margin-top: 8px; }
 .md a { color: var(--accent-ink); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 .md strong { font-weight: 650; }
 /* Room for the header that stays over the table, or the keyboard's focus could be under it. */
@@ -672,7 +678,7 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .workspace.full .doc-body, .workspace.full .doc-body:has(> .source:not(.wrap)) { padding-inline: max(var(--doc-pad), (100% - var(--wide)) / 2); }
 .workspace.full .doc-body > .md > *, .workspace.full .doc-body > .source.wrap > pre, .workspace.full .doc-body > .note { max-width: var(--measure); margin-inline: auto; }
 .workspace.full .doc-body > .md > pre { width: fit-content; min-width: min(100%, var(--measure)); max-width: 100%; }
-.workspace.full .doc-body > .md > table { max-width: 100%; margin-left: max(0px, (100% - var(--measure)) / 2); translate: min(0px, (var(--measure) - 100%) / 2); }
+.workspace.full .doc-body > .md > :is(table, .diagram) { max-width: 100%; margin-left: max(0px, (100% - var(--measure)) / 2); translate: min(0px, (var(--measure) - 100%) / 2); }
 /* What waits in the hidden chat, as wide as the text below. */
 .doc-waits .attention { width: 100%; max-width: var(--measure); margin: 4px auto 10px; }
 .attention.offline { background: var(--panel-2); border-color: var(--border); color: var(--text-2); }
@@ -789,7 +795,7 @@ html.kb .doc-pane { padding-bottom: 8px; }
 }
 @media (forced-colors: active) {
 	.compose-box, .prompt, .group, .row, .tool > summary, .model-btn, .seg button, .pill, .btn, .send, .attention, .refused, .onboard, .banner,
-	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
+	.prompt .pact button, .chips button, .sheet-close, .stop-btn, .toast, .sheet-panel, .thumb, .diagram, .viewer-btn, .sheet-search input { border: 1px solid CanvasText; }
 	.primary, .chips button[aria-pressed="true"], .seg button[aria-pressed="true"] { border-width: 3px; }
 	.doc-tab[aria-selected="true"] > span { border: 1px solid CanvasText; padding: 0 9px; line-height: 30px; }
 	.doc-divider:hover::before, .doc-divider .grip::before { background: CanvasText; }

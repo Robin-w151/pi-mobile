@@ -11,6 +11,7 @@
 // Find elements by their ID and class. Add something here only for what a test can't see or do on the page.
 
 import type { Stores } from "../app/stores.ts";
+import { draw } from "./diagrams/diagrams.ts";
 import { highlight } from "./highlight/highlighter.ts";
 
 function hooks({ connection, sessions, transcript, composer }: Stores) {
@@ -40,6 +41,8 @@ function hooks({ connection, sessions, transcript, composer }: Stores) {
 		autosize: composer.autosize,
 		/** Colours code in its worker: sw.mjs starts it offline. */
 		highlight,
+		/** Draws a diagram in its worker: sw.mjs does it offline too. */
+		draw,
 	};
 }
 

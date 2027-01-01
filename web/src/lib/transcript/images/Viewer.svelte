@@ -1,18 +1,22 @@
 <!--
-	One image over the whole screen. Tap the picture to see it at full size (scroll to pan), tap again to fit, tap
+	One image, or a diagram, over the whole screen. Tap the picture to see it at full size (scroll to pan), tap again to fit, tap
 	outside to close. Swipe sideways for the next image, down to close; the picture follows the finger.
 -->
 <script lang="ts">
 	import { onMount } from "svelte";
+	import { copyText } from "../../shared/clipboard.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
+	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
 	import { getImagesStore, type Viewing } from "./images.svelte.ts";
 
 	const { viewing }: { viewing: Viewing } = $props();
 	// What it opened with: for others it opens afresh.
 	// svelte-ignore state_referenced_locally
-	const { image, count } = viewing;
+	const { load, count, diagram } = viewing;
 
 	const images = getImagesStore();
+	const toasts = getToastsStore();
+	const name = diagram ? diagram.title || "Diagram" : "Image";
 	let viewer: HTMLElement;
 	let closeButton: HTMLElement;
 
@@ -41,7 +45,7 @@
 		src = undefined;
 		note = "Loading image…";
 		try {
-			const loaded = await images.load(image, want);
+			const loaded = await load(want);
 			if (want === index) src = loaded;
 		} catch (e: any) {
 			if (want === index) note = `Couldn't load the image: ${e.message}`;
@@ -91,7 +95,7 @@
 	class={["viewer", { zoomed }]}
 	role="dialog"
 	aria-modal="true"
-	aria-label={count === 1 ? "Image" : `Image ${index + 1} of ${count}`}
+	aria-label={count === 1 ? name : `Image ${index + 1} of ${count}`}
 	style:--pull={Math.min(1, pull.y / 300)}
 	onclick={() => !zoomed && images.close()}
 	{ontouchstart}
@@ -105,6 +109,7 @@
 		<p class="viewer-note" hidden={!!src}>{note}</p>
 	</div>
 	<button bind:this={closeButton} class="viewer-btn close" type="button" aria-label="Close" onclick={only(images.close)}><Icon name="x" /></button>
+	{#if diagram && navigator.clipboard}<button class="viewer-btn copy" type="button" aria-label="Copy the diagram's code" onclick={only(() => void copyText(diagram.code, toasts))}><Icon name="copy" /></button>{/if}
 	{#if count > 1}
 		<div class="viewer-count" aria-hidden="true">{index + 1} of {count}</div>
 		<button class="viewer-btn prev" type="button" aria-label="Previous image" onclick={only(() => step(-1))}><Icon name="chev-right" /></button>

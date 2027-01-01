@@ -1529,6 +1529,24 @@ async function session(theme, width, flow) {
 				await page.waitForFunction((n) => document.querySelectorAll("#transcript > *").length > n, { timeout: 10000 }, before);
 				report.checks[`${tag} earlier messages`] = { before, after: await items() };
 			});
+			// Mermaid diagrams in pi's message, and one in full size.
+			await step("diagrams", async () => {
+				await openApi();
+				await say("diagrams");
+				await page.waitForFunction(() => document.querySelector("#transcript").lastElementChild.textContent.includes("Not a diagram") && !window.Pilark.S.view.stream, { timeout: 10000 });
+				for (const [i, name] of ["21-diagram", "21b-diagram-wide"].entries()) {
+					await page.waitForFunction((n) => {
+						const at = [...document.querySelectorAll('#transcript .diagram, #transcript pre[data-lang="mermaid"]')][n];
+						at.scrollIntoView({ block: "center" });
+						return at.matches(".diagram");
+					}, { timeout: 10000 }, i);
+					await shot(name);
+				}
+				await page.evaluate(() => document.querySelectorAll("#transcript .diagram")[1].click());
+				await page.waitForSelector(".viewer img:not([hidden])");
+				await shot("21c-diagram-viewer");
+				await page.evaluate(() => document.querySelector(".viewer-btn.close").click()); // not `tap`, which takes what is `fixed` for hidden
+			});
 		}
 
 		if (flow === "split") {
@@ -1729,6 +1747,21 @@ async function session(theme, width, flow) {
 					}
 					await tap(".doc-more");
 					await tap("#docActions .row", "Close all files");
+				});
+				await step("diagrams", async () => {
+					await say("doc diagrams");
+					await page.waitForSelector('[aria-label="Open docs/diagrams.md"]');
+					await page.evaluate(() => [...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === "Open docs/diagrams.md").click());
+					await page.waitForFunction(() => document.querySelectorAll(".doc-body .diagram").length >= 2);
+					await chatBack();
+					await look("wh-diagrams");
+					await tap("#docFull");
+					await shot("wh-diagrams-full");
+					await tap("#docFull");
+					await tap(".doc-more");
+					await tap("#docActions .row", "All files");
+					await tap(".sheet-close");
+					await page.evaluate(() => document.querySelector(".doc-head [aria-label^=Close]").click());
 				});
 				await step("divider", async () => {
 					await say("doc table");

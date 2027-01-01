@@ -38,5 +38,6 @@ test("the service worker lists what the app needs to start: files that exist, ea
 	assert.ok(named.length >= 2, "the page names its script and its stylesheet");
 	for (const p of ["/", ...named, "/manifest.json", "/icon.svg", "/icon-192.png", "/icon-512.png", "/apple-touch-icon.png"]) assert.ok(paths.includes(p), `${p} is listed`);
 	assert.ok(!paths.includes("/qr.js"), "most visits never scan");
+	assert.deepEqual(paths.filter((p) => p.includes("/workers/")).map((p) => p.replace(/-.{8}\.js$/, "")), ["/_app/immutable/workers/worker"], "the highlighter, but not Mermaid, which is large");
 	assert.ok(!paths.includes("/_app/version.json"));
 });

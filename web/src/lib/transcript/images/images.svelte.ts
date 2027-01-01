@@ -1,8 +1,9 @@
 // The images in the transcript. Its items carry only a count: the phone fetches each image when it is shown. And the
-// viewer, which shows one at full size.
+// viewer, which shows one at full size, or a diagram.
 
 import { flushSync, getContext, setContext } from "svelte";
 import { getConnectionStore } from "../../connection/connection.svelte.ts";
+import type { Drawing } from "../../shared/diagrams/diagrams.ts";
 
 /** Whose images: a message's or a tool result's. */
 export interface ImageOwner {
@@ -14,9 +15,12 @@ export interface ImageOwner {
 }
 /** What the viewer shows: `index` first, of `count`. */
 export interface Viewing {
-	readonly image: ImageOwner;
+	/** An image's address. */
+	readonly load: (i: number) => Promise<string>;
 	readonly index: number;
 	readonly count: number;
+	/** Set when it is a diagram. */
+	readonly diagram?: Drawing;
 }
 
 export interface ImagesStoreInterface {
@@ -27,6 +31,8 @@ export interface ImagesStoreInterface {
 	load: (image: ImageOwner, i: number) => Promise<string>;
 	/** Opens the viewer. */
 	view: (image: ImageOwner, index: number, count: number) => void;
+	/** Opens it with a diagram. */
+	viewDiagram: (diagram: Drawing) => void;
 	/** Closes it, and gives the focus back to what opened it. */
 	close: () => void;
 }
@@ -50,10 +56,12 @@ class ImagesStore implements ImagesStoreInterface {
 		this.loaded.set(key, image);
 		return image;
 	};
-	view = (image: ImageOwner, index: number, count: number): void => {
+	view = (image: ImageOwner, index: number, count: number): void => this.show({ load: (i) => this.load(image, i), index, count });
+	viewDiagram = (diagram: Drawing): void => this.show({ load: async () => diagram.src, index: 0, count: 1, diagram });
+	private show(viewing: Viewing): void {
 		if (!this.viewing) this.opener = document.activeElement;
-		this.viewing = { image, index, count };
-	};
+		this.viewing = viewing;
+	}
 	close = (): void => {
 		if (!this.viewing) return;
 		this.viewing = null;

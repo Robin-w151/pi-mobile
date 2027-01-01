@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { chat, depths, doc } from "../web/src/lib/shared/markdown/md.ts";
+import { chat, depths, doc, hasDiagram } from "../web/src/lib/shared/markdown/md.ts";
 import { scrollable } from "../web/src/lib/shared/markdown/scrollable.ts";
 
 test("chat keeps line breaks; a document's hard-wrapped lines flow", () => {
@@ -25,6 +25,15 @@ test("lists nest, and hold code and paragraphs", () => {
 	assert.equal(doc("- a\n\t- b"), "<ul><li>a<ul><li>b</li></ul></li></ul>", "tabs");
 	assert.equal(doc("made in\n2024. Then"), "<p>made in 2024. Then</p>");
 	assert.equal(doc("-\n- b"), "<ul><li></li><li>b</li></ul>");
+});
+
+test("a diagram's code block says that it is one, also in a message, where no other block names its language", () => {
+	for (const f of [chat, doc]) {
+		for (const word of ["mermaid", "Mermaid", "mermaid title"]) assert.equal(f(`\`\`\`${word}\nA --> "B"\n\`\`\``), '<pre data-lang="mermaid"><code>A --&gt; &quot;B&quot;</code></pre>', word);
+	}
+	assert.equal(chat("```python\nx\n```"), "<pre><code>x</code></pre>");
+	assert.ok(hasDiagram(chat("a\n\n> ~~~mermaid\n> A\n> ~~~")));
+	for (const text of ["```python\nmermaid\n```", 'a data-lang="mermaid" b', '`<pre data-lang="mermaid">`']) assert.ok(!hasDiagram(chat(text)), text);
 });
 
 test("a document's code blocks name their language: the first word after the fence", () => {

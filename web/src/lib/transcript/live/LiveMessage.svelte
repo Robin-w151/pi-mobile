@@ -3,6 +3,7 @@
 	message that was loaded is an AssistantMessage.
 -->
 <script lang="ts">
+	import { chatDiagrams } from "../diagrams.ts";
 	import Outcome from "../messages/Outcome.svelte";
 	import DocumentStep from "../tools/DocumentStep.svelte";
 	import ToolStep from "../tools/ToolStep.svelte";
@@ -11,12 +12,14 @@
 	import LiveThinking from "./LiveThinking.svelte";
 
 	const { message, agent }: { message: LiveMessage; agent: string } = $props();
+
+	const diagrams = chatDiagrams();
 </script>
 
 <div id="i-{message.item?.id ?? message.key}" class="msg assistant" data-ts={message.item?.ts}>
 	{#each message.parts as part (part)}
 		{#if part.t === "text"}
-			<div class="md" {@attach part.attach}></div>
+			<div class="md" {@attach part.attach} {@attach message.item && diagrams}></div>
 		{:else if part.t === "thinking"}
 			<LiveThinking {part} />
 		{:else if !part.step}
