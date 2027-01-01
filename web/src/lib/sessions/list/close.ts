@@ -3,6 +3,7 @@
 import type { AgentInfo } from "../../../../../src/protocol.ts";
 import { ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
 import type { Questions } from "../rules.ts";
+import { canResume } from "./closed.ts";
 
 export interface CloseText {
 	/** The last session on a computer doesn't quit: it starts a new session, so the phone can still reach that computer. */
@@ -24,17 +25,30 @@ export interface CloseStores {
 		machineName: (agent: string) => string;
 		agentsOf: (id: string) => string[];
 		readonly device: { host: string } | null;
+		readonly features: ReadonlyMap<string, ReadonlySet<string>>;
 	};
 	sessions: {
 		readonly agents: ReadonlyMap<string, AgentInfo>;
 		readonly prompts: ReadonlyMap<string, Questions>;
+		readonly closing: ReadonlySet<string>;
 		startClosing: (agent: string) => void;
 		stopClosing: (agent: string) => boolean;
 	};
 	toasts: { show: (text: string, level?: "error") => void };
 }
 
-export function closeText(info: AgentInfo, { connection }: Pick<CloseStores, "connection">): CloseText {
+type TextStores = Pick<CloseStores, "connection"> & { sessions: Pick<CloseStores["sessions"], "agents" | "closing"> };
+
+/** How the session comes back: from the phone, if its computer can resume it and a pi in herdr is still there afterwards. */
+function wayBack(info: AgentInfo, last: boolean, { connection, sessions }: TextStores): string {
+	const machine = connection.machineOf(info.agent);
+	const stays = ({ agent }: AgentInfo) => (agent === info.agent ? last : !sessions.closing.has(agent));
+	const inHerdr = [...sessions.agents.values()].some((a) => a.herdr && connection.machineOf(a.agent) === machine && stays(a));
+	return inHerdr && canResume(connection, machine) ? "Resume in the session list opens it again." : "/resume opens it.";
+}
+
+export function closeText(info: AgentInfo, stores: TextStores): CloseText {
+	const { connection } = stores;
 	const computer = connection.machineName(info.agent) || connection.device?.host || "your computer";
 	if (connection.agentsOf(connection.machineOf(info.agent) ?? "").length <= 1)
 		return {
@@ -43,7 +57,7 @@ export function closeText(info: AgentInfo, { connection }: Pick<CloseStores, "co
 			icon: "refresh",
 			short: `Last pi on ${computer}: it stays open`,
 			confirm: `Start a new session in ${info.name}? The last pi on ${computer} stays open so this phone can reach it.`,
-			note: `This is the only pi on ${computer}, so it starts a new session instead of quitting. The old one stays on disk: /resume opens it.`,
+			note: `This is the only pi on ${computer}, so it starts a new session instead of quitting. The old one stays on disk: ${wayBack(info, true, stores)}`,
 		};
 	const quits = `uits pi on ${computer}${info.herdr ? " and closes its herdr tab" : ""}`;
 	return {
@@ -52,7 +66,7 @@ export function closeText(info: AgentInfo, { connection }: Pick<CloseStores, "co
 		icon: "x",
 		short: info.herdr ? "Quits pi and closes its herdr tab" : `Q${quits}`,
 		confirm: `Close ${info.name}? This q${quits}.`,
-		note: `Q${quits}. The session stays on disk: /resume opens it.`,
+		note: `Q${quits}. The session stays on disk: ${wayBack(info, false, stores)}`,
 	};
 }
 

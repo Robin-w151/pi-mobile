@@ -30,7 +30,7 @@
 	const why = $derived(sessions.unavailable(agent));
 	// A session that left isn't the last one on its computer: the words stay as they were.
 	let known: CloseText | undefined;
-	const text = $derived(known && !sessions.agents.has(agent) ? known : (known = closeText(session, { connection })));
+	const text = $derived(known && !sessions.agents.has(agent) ? known : (known = closeText(session, { connection, sessions })));
 
 	// An unnamed session goes by its folder: that is the hint, not a name to edit. Only at first: then it's yours.
 	// svelte-ignore state_referenced_locally

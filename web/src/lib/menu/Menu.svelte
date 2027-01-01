@@ -50,7 +50,7 @@
 	const documents = $derived(hasDocuments(connection, sessions.current));
 	/** Its computer's voice config allows voice mode. */
 	const canTalk = $derived(!!info && !!machine && !connection.voiceOff.has(machine));
-	const closing = $derived(info && closeText(info, { connection }));
+	const closing = $derived(info && closeText(info, { connection, sessions }));
 	const persona = $derived(voices.current);
 	/** Narrow screens hide the header's model chip (`.model-btn` in app.css), so the menu offers it. */
 	const narrow = new MediaQuery("(max-width: 300px)");

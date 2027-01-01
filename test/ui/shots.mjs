@@ -859,6 +859,23 @@ async function session(theme, width, flow) {
 					await open();
 					await says("try again");
 					await shot("12k-closed-error");
+					await say("closed");
+					await open();
+					await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length > 4, { timeout: 10000 });
+					await tap("#closedList .row", "infra");
+					await page.waitForFunction(() => document.querySelector(".sheet-panel").textContent.includes("Trust this folder?"), { timeout: 10000 });
+					await shot("12l-closed-trust");
+					await tap(".sheet-panel .btn", "Back");
+					await say("closed slow");
+					await tap("#closedList .row", "Release notes");
+					await shot("12m-closed-starting");
+					const waits = await page.evaluate(() => ({ starting: document.querySelector("#closedList .going")?.closest(".row").querySelector(".title").textContent, free: [...document.querySelectorAll("#closedList .row:enabled")].length }));
+					report.checks[`${tag} a closed session that starts`] = waits;
+					if (waits.starting !== "Release notes" || waits.free !== 1) throw new Error(`a closed session that starts: ${JSON.stringify(waits)}`);
+					// Its first start fails, so no session joins the later pictures.
+					await say("closed go");
+					await page.waitForFunction(() => !document.querySelector("#closedList .going"), { timeout: 10000 });
+					await page.evaluate(() => document.querySelectorAll(".toast").forEach((t) => t.remove()));
 				} finally {
 					await closeSheet();
 					await say("closed");

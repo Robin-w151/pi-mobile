@@ -32,6 +32,7 @@ test("only a computer whose hub knows it lists closed sessions", () => {
 test("an error in words, and whether to try again", () => {
 	const old = "unknown request closedSessions";
 	assert.deepEqual([closedError(old, "laptop"), canAskAgain(old)], ["Restart pi on laptop to resume its sessions here.", false]);
+	assert.equal(closedError("unknown request resume", "laptop"), "Restart pi on laptop to resume its sessions here.");
 	const passing = "can't tell which sessions are open; try again";
 	assert.deepEqual([closedError(passing, "laptop"), canAskAgain(passing)], ["Can't tell which sessions are open; try again.", true]);
 });

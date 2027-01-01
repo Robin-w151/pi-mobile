@@ -730,8 +730,7 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 14px; text-align: left; background: transparent; position: relative; }
 .row + .row::before { content: ""; position: absolute; top: 0; left: 46px; right: 0; border-top: 1px solid var(--border); }
 .row.plain + .row.plain::before { left: 14px; }
-/* Not a row that is no button: nothing happens there. */
-:where(button).row:active { background: var(--fill-2); }
+.row:active { background: var(--fill-2); }
 /* Inside a group (which clips its corners) the focus ring is drawn inside the row, not cut to a line. */
 .group .row:focus-visible { outline-offset: -2px; border-radius: var(--r-l); }
 .row > .i, .row .lead { color: var(--text-2); width: 20px; height: 20px; flex: none; }
@@ -751,6 +750,7 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .row.current { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .row.current .sub, .row.current .last { color: var(--text-2); }
 /* Listed, but there is nothing to tap. It stays readable, as it says why. */
+.row.off:disabled { opacity: 1; }
 .row.off .title { color: var(--muted); }
 .row.danger, .row.danger > .i { color: var(--err); }
 .row-wrap { display: flex; align-items: stretch; position: relative; }

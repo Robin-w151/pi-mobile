@@ -1,33 +1,43 @@
 <!-- The closed sessions of a computer, the latest first: pick the computer (if there are several), and search once the
-     list is long. It follows the sessions that open and close there while you look. -->
+     list is long. It follows the sessions that open and close there while you look. A tap starts pi
+     with that session; if pi has to know first whether to trust its folder, the question takes the list's place. -->
 <script lang="ts">
-	import { untrack } from "svelte";
+	import { tick, untrack } from "svelte";
 	import { getConnectionStore } from "../../connection/connection.svelte.ts";
+	import { mayHaveArrived } from "../../connection/fleet.ts";
 	import Group from "../../shared/sheet/Group.svelte";
+	import Row from "../../shared/sheet/Row.svelte";
 	import Search from "../../shared/sheet/Search.svelte";
 	import Segmented from "../../shared/sheet/Segmented.svelte";
-	import { getSheetStore } from "../../shared/sheet/sheet.svelte.ts";
+	import { getSheetStore, type OpenSheet } from "../../shared/sheet/sheet.svelte.ts";
+	import { getToastsStore, ToastLevel } from "../../shared/toasts/toasts.svelte.ts";
+	import { getTranscriptStore } from "../../transcript/transcript.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
 	import { shortPath } from "../status.ts";
-	import { canAskAgain, canResume, closedError, type ClosedList, closedMatches, closedName, closedSub, updateToResume } from "./closed.ts";
+	import { canAskAgain, canResume, closedError, type ClosedList, closedMatches, closedName, closedSub, type Resumed, updateToResume } from "./closed.ts";
 	import { openClosedSessions } from "./open.ts";
-	import { computersFor, sessionsOn, starterOn } from "./start.ts";
+	import { computersFor, needsTrust, sessionsOn, starterOn, startPi } from "./start.ts";
+	import Starting from "./Starting.svelte";
+	import { Trust } from "./trust.ts";
+	import TrustQuestion from "./TrustQuestion.svelte";
 
 	interface Props {
 		machine: string | undefined;
 		where: () => string;
 		/** What you searched for on the computer you come from. */
 		words: string;
+		sheet: OpenSheet;
 	}
-	const { machine, where, words }: Props = $props();
+	const { machine, where, words, sheet }: Props = $props();
 
 	const sheets = getSheetStore();
 	const connection = getConnectionStore();
 	const sessions = getSessionsStore();
+	const transcript = getTranscriptStore();
+	const toasts = getToastsStore();
 	const stores = { sheets, connection, sessions };
 
 	let list: HTMLElement;
-	let tryAgain: HTMLButtonElement;
 
 	const computers = $derived(computersFor(machine, stores));
 	const starter = $derived(starterOn(machine, where(), stores));
@@ -55,6 +65,20 @@
 	/** What a search found, for screen readers: the list changes without moving the focus. */
 	const found = $derived(!query || !answer ? "" : !shown.length ? "No closed session matches" : shown.length === 1 ? "1 session" : `${shown.length} sessions`);
 	const searchable = $derived(all.length > 4 || !!typed);
+
+	/** What you tapped, until the computer answers: that can take a minute, while the new tab's shell starts. */
+	let tapped = $state.raw<{ id: string; trust: Trust } | null>(null);
+	// Not any more once the phone has stopped waiting: a request can hang on a dead connection.
+	const starting = $derived(tapped && sessions.resuming === tapped.id ? tapped : null);
+	/** The session whose folder pi would ask about. The question goes when the session leaves the list. */
+	let untrusted = $state.raw<{ id: string; path: string } | null>(null);
+	const question = $derived(untrusted && all.some((s) => s.id === untrusted!.id && !s.missing) ? untrusted : null);
+	let trustQuestion = $state<TrustQuestion>();
+	/** How far the list was scrolled when the question took its place, and where the row you tapped was. */
+	let place = { scroll: 0, top: 0 };
+	/** The last session this sheet asked for. */
+	let wanted = $state("");
+
 	const loading = $derived(!why && !trouble && !answer);
 	const note = $derived(why || trouble || (answer && !all.length ? `No closed sessions on ${where()}.` : ""));
 
@@ -84,6 +108,69 @@
 		list.scrollTop = 0;
 	}
 
+	async function resume(id: string, trust: Trust = Trust.Ask): Promise<void> {
+		const { agent } = starter;
+		if (starting || !agent) return;
+		const mine = (tapped = { id, trust });
+		wanted = id;
+		// An earlier tap may have started it, though its answer got lost.
+		const before = sessions.resuming === id;
+		const waiting = {
+			begin: () => sessions.setResuming(id),
+			end: () => {
+				if (sessions.resuming === id) sessions.setResuming(null);
+			},
+			goesOn: (e: any) => mayHaveArrived(e) || (before && !e.answered),
+		};
+		try {
+			const attempt = Math.random().toString(36).slice(2, 10);
+			const answer = await startPi(waiting, (): Promise<Resumed> => connection.call("resume", { id, trust, attempt }, agent));
+			if (answer.trust !== undefined) {
+				if (!sheet.isOpen) return void toasts.show(needsTrust(answer.trust), ToastLevel.Warning);
+				if (!question) place = { scroll: list.scrollTop, top: topOf(id) };
+				untrusted = { id, path: answer.trust };
+				await tick();
+				// The row you tapped is hidden.
+				trustQuestion?.focus();
+				return;
+			}
+			const { reply } = answer;
+			sheet.close();
+			// It has arrived already, or you tapped another one since.
+			if (sessions.resuming !== id) return;
+			if (!("open" in reply)) return void toasts.show("Starting pi…");
+			// Opened elsewhere meanwhile. If the phone hasn't heard of it yet, it waits for it.
+			if (!sessions.agents.has(reply.open)) return void toasts.show("That session is open already");
+			waiting.end();
+			transcript.openAgent(reply.open);
+		} catch (e: any) {
+			if (!mayHaveArrived(e)) {
+				toasts.show(closedError(e.message, where()), ToastLevel.Error);
+				// The session or its folder may be gone.
+				if (e.answered && sheet.isOpen && !why) void load();
+			} else if (sessions.resuming === id) toasts.show("The connection dropped. If pi started, the session opens here.", ToastLevel.Warning);
+		} finally {
+			if (tapped === mine) tapped = null;
+		}
+	}
+	/** From the question to the list as you left it. */
+	async function back(): Promise<void> {
+		const { id } = untrusted!;
+		untrusted = null;
+		await tick();
+		list.scrollTop = place.scroll;
+		const row = rowOf(id);
+		if (!row) return;
+		list.scrollTop += topOf(id) - place.top;
+		row.focus({ preventScroll: true });
+	}
+
+	// The session you tapped is on screen, maybe before the answer, or without one: nothing is left to do here.
+	$effect(() => {
+		// Not at once: closing draws, which an effect can't.
+		if (wanted && sessions.session?.sessionId === wanted) queueMicrotask(sheet.close);
+	});
+
 	// Asks when the sheet opens, and again when a session opens or closes there, or the computer comes back.
 	const reason = $derived(why ? "" : JSON.stringify([starter.agent, ...[...open].sort()]));
 	$effect(() => {
@@ -99,56 +186,79 @@
 
 	// A session that joins above what you read, or leaves there, doesn't move it. Not every browser sees to that itself.
 	let read: { id?: string; top: number } | null = null;
-	const rows = () => [...list.querySelectorAll<HTMLElement>(".row")];
-	const topOf = (e: HTMLElement) => e.getBoundingClientRect().top;
+	const rows = () => [...list.querySelectorAll<HTMLButtonElement>(".row")];
+	const rowOf = (id: string | undefined) => rows().find((r) => r.dataset.id === id);
+	/** How far a row is below the list's top. */
+	const topOf = (id: string | undefined) => (rowOf(id)?.getBoundingClientRect().top ?? 0) - list.getBoundingClientRect().top;
 	$effect.pre(() => {
 		void shown;
-		const first = list?.scrollTop ? rows().find((r) => r.getBoundingClientRect().bottom > topOf(list)) : undefined;
-		read = first ? { id: first.dataset.id, top: topOf(first) } : null;
+		const first = list?.scrollTop ? rows().find((r) => r.getBoundingClientRect().bottom > list.getBoundingClientRect().top) : undefined;
+		read = first ? { id: first.dataset.id, top: topOf(first.dataset.id) } : null;
 	});
 	$effect(() => {
 		void shown;
-		const same = read && rows().find((r) => r.dataset.id === read!.id);
-		if (same) list.scrollTop += topOf(same) - read!.top;
+		if (read && rowOf(read.id)) list.scrollTop += topOf(read.id) - read.top;
 	});
 
-	// Try again goes once it has worked, or the computer can't be asked: the focus it had goes to the title.
-	const offered = $derived(retry && !why);
-	let held = false;
+	// The focus follows its row, or goes to the one that takes its place. When what had it is hidden or disabled, it goes
+	// to the title.
+	const offered = $derived(retry && !why && !question);
+	let focused: { at: HTMLElement; id?: string; index: number } | null = null;
+	const redrawn = () => [shown, why, starting, question, offered, searchable];
 	$effect.pre(() => {
-		void offered;
-		held = !!tryAgain && document.activeElement === tryAgain;
+		redrawn();
+		const at = document.activeElement as HTMLElement | null;
+		const row = at?.closest<HTMLButtonElement>("#closedList .row");
+		focused = at?.closest("#sheetBody") ? { at, id: row?.dataset.id, index: row ? rows().indexOf(row) : -1 } : null;
 	});
 	$effect(() => {
-		if (!offered && held) document.getElementById("sheetTitle")?.focus({ preventScroll: true });
+		redrawn();
+		const usable = (e: HTMLElement | null | undefined): boolean => !!e?.offsetParent && !e.matches(":disabled");
+		if (!focused || (usable(focused.at) && document.activeElement === focused.at)) return;
+		const { id, index } = focused;
+		const row = index < 0 ? undefined : (rowOf(id) ?? rows()[Math.min(index, rows().length - 1)]);
+		const next = usable(row) ? row : document.getElementById("sheetTitle");
+		next?.focus({ preventScroll: true });
 	});
 </script>
 
-<div class="sheet-controls" hidden={computers.length < 2 && !searchable}>
+<div class="sheet-controls" hidden={!!question || (computers.length < 2 && !searchable)}>
 	{#if computers.length > 1}
 		<Segmented label="Computer" options={computers} value={machine} onselect={(id) => id !== machine && openClosedSessions(stores, id, typed)} />
 	{/if}
 	<Search label="Search closed sessions" list="closedList" {typed} {found} hidden={!searchable} onsearch={search} />
 </div>
-<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so it must be reachable by keyboard) -->
-<div bind:this={list} id="closedList" class="sheet-list closed-list" role="region" aria-label="Closed sessions" tabindex="0" hidden={!all.length} style:--held={height ? `${height}px` : undefined}>
+<!-- Hidden under the question, not gone: you come back to it as it was. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex (it scrolls, so it must be reachable by keyboard, also when no row is) -->
+<div bind:this={list} id="closedList" class="sheet-list closed-list" role="region" aria-label="Closed sessions" tabindex={why ? 0 : undefined} hidden={!!question || !all.length} style:--held={height ? `${height}px` : undefined}>
 	{#if !shown.length}<p class="note">No closed session matches “{query}”.</p>{:else}
 		<Group>
 			{#each shown as s (s.id)}
-				<div class={["row plain", { off: s.missing }]} data-id={s.id}>
-					<span class="grow">
-						<span class="title">{closedName(s)}</span>
-						<span class="sub">{closedSub(s, now)}</span>
+				<!-- The one that starts isn't disabled, so it keeps the focus: a tap on it does nothing. -->
+				<Row
+					title={closedName(s)}
+					sub={starting?.id === s.id ? undefined : closedSub(s, now)}
+					cls={s.missing ? "plain off" : "plain"}
+					data-id={s.id}
+					disabled={s.missing || !!why || (!!starting && starting.id !== s.id)}
+					onclick={() => resume(s.id)}
+				>
+					{#snippet extra()}
+						{#if starting?.id === s.id}<Starting cls="sub" />{/if}
 						{#if s.task}<span class="sr-only">{shortPath(s.cwd)}</span>{/if}
 						{#if s.missing}<span class="last">Its folder is gone</span>{/if}
-					</span>
-				</div>
+					{/snippet}
+				</Row>
 			{/each}
 		</Group>
 	{/if}
 	{#if answer?.more}<p class="note">Older sessions: use /resume in pi</p>{/if}
 </div>
-<div class="note sheet-state" role="status" hidden={!loading && !note}>
+<div class="note sheet-state" role="status" hidden={question ? !why : !loading && !note}>
 	{#if loading}<span class="going"><span class="spinner"></span> Looking for closed sessions…</span>{:else}{note}{/if}
 </div>
-<button bind:this={tryAgain} class="pill sheet-retry" hidden={!offered} onclick={again}>Try again</button>
+<button class="pill sheet-retry" hidden={!offered} onclick={again}>Try again</button>
+{#if question}
+	<TrustQuestion bind:this={trustQuestion} path={question.path} where={where()} starting={starting?.trust} disabled={!!why} onanswer={(trust) => resume(question.id, trust)} />
+	<button class="btn" disabled={!!starting} onclick={back}>Back</button>
+{/if}

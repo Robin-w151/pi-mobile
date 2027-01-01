@@ -13,6 +13,9 @@ export interface ClosedList {
 	more?: true;
 }
 
+/** What it answers when it resumes one (`Resumed` in src/resume.ts), apart from the question about trust. */
+export type Resumed = { name: string; paneId: string } | { open: string } | { starting: true };
+
 /** Whether a computer lists its closed sessions and resumes them (its hub knows `resume`). */
 export function canResume({ features }: Pick<ConnectionStoreInterface, "features">, machine: string | undefined): boolean {
 	return !!machine && !!features.get(machine)?.has("resume");
@@ -31,9 +34,9 @@ export const closedMatches = (s: ClosedSession, query: string): boolean => hasWo
 export const updateToResume = (where: string): string => `Update Pilark on ${where} to resume its sessions here.`;
 
 // A pi that was started before its computer's hub was updated.
-const older = (message: string) => /unknown request closedSessions/.test(message);
+const older = (message: string) => /unknown request (closedSessions|resume)/.test(message);
 
-/** Why the list didn't come, in words. */
+/** Why the list didn't come, or a session didn't start, in words. */
 export function closedError(message: string, where: string): string {
 	if (older(message)) return `Restart pi on ${where} to resume its sessions here.`;
 	return `${message.charAt(0).toUpperCase()}${message.slice(1).replace(/\.?$/, ".")}`;

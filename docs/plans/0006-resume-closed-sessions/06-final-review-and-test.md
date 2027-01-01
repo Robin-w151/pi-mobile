@@ -2,7 +2,7 @@
 
 **Epic:** [0006 Resume closed sessions](README.md)
 **Owner:** Human
-**Status:** Todo
+**Status:** In progress
 **Depends on:** 05
 **Size:** M — one feature, but eleven cases, two computers, VoiceOver and a changed pi installation
 
@@ -15,8 +15,8 @@ Final gate of the epic: review the code changes of all stories, then test the wh
 ### Runbook
 
 #### Prerequisites
-- [ ] All other stories of this epic are Done
-- [ ] Branch: `<FEATURE_BRANCH>` (TODO: confirm when the epic is built)
+- [x] All other stories of this epic are Done
+- [x] Branch: `feature/resume-closed-sessions`
 - [ ] A computer with Node 22 or newer, pi, herdr and Chrome, and with Tailscale as usual
 - [ ] An iPhone with the Home Screen app, paired with that computer
 - [ ] For T9: a second computer
@@ -24,21 +24,21 @@ Final gate of the epic: review the code changes of all stories, then test the wh
 
 #### 1. Review the changes
 ```sh
-git fetch && git diff origin/main...origin/<FEATURE_BRANCH> --stat
+git fetch && git diff origin/main...origin/feature/resume-closed-sessions --stat
 ```
 | Story | Main files changed | Look closely at |
 |-------|--------------------|-----------------|
 | 01 List | `src/closed-sessions.ts`, `src/hub.ts`, `src/bridge.ts`, `src/protocol.ts` | No path or message text goes to the phone; what happens when the hub can't say which sessions are open |
-| 02 Resume | `src/bridge.ts`, `src/herdr.ts`, `web/src/lib/connection/fleet.ts` | The checks before a start, when a session counts as starting, `resume` in both lists `ACTIONS`, the order of pi's arguments |
+| 02 Resume | `src/resume.ts`, `src/bridge.ts`, `src/herdr.ts`, `src/project-trust.ts`, `web/src/lib/connection/fleet.ts` | The checks before a start, when a session counts as starting, `resume` in both lists `ACTIONS`, the order of pi's arguments |
 | 03 Trust question | `web/src/lib/sessions/list/` | Only moved, nothing changed |
 | 04 Browse | `web/src/lib/sessions/list/` | Late answers are dropped; words for an older pi |
-| 05 Resume on the phone | `web/src/lib/sessions/`, `web/src/lib/transcript/transcript.svelte.ts`, `README.md`, `.changeset/` | When the phone stops waiting for a session; what happens after each `await`; the changeset reads well |
+| 05 Resume on the phone | `web/src/lib/sessions/`, `web/src/lib/transcript/transcript.svelte.ts`, `web/src/lib/connection/fleet.ts`, `README.md`, `.changeset/` | When the phone stops waiting for a session; what happens after each `await`; the changeset reads well |
 
 #### 2. Set up a test environment
 1. **Get a clean checkout and build it**
    ```sh
    git clone https://github.com/Robin-w151/pilark.git ~/tmp-pilark && cd ~/tmp-pilark
-   git switch <FEATURE_BRANCH>
+   git switch feature/resume-closed-sessions
    npm ci
    npm run build
    ```
@@ -65,6 +65,8 @@ node test/ui/shots.mjs --only app,machines --width 390,320
 ```
 Set `CHROME=<PATH_TO_CHROME>` first if Chrome isn't in its usual place.
 
+The pictures take more than 10 minutes in both themes; add `--theme dark` for a shorter run.
+
 **Expected:** all succeed. Look at the pictures of Resume in `shots/`, in light and dark.
 
 **Covered by tests, not by hand.** Claude fills in the names while building the stories. Check that each is in the list of passed tests.
@@ -79,8 +81,8 @@ Set `CHROME=<PATH_TO_CHROME>` first if Chrome isn't in its usual place.
 | 02 | Two requests at once, one during a slow start, a retry after a failure | `test/extension.test.ts` | "resume: one pi for two requests at once, a repeat, and one during a slow start; again after a failure" |
 | 04 | An older pi, late answers of another computer, a session that opens or closes under the list | `live.mjs` | `resumable`; `resumableThere` |
 | 04 | Both buttons at 320 px, with 30 sessions | `shots.mjs` | "both buttons under 30 sessions" |
-| 05 | Two quick taps, a lost connection, a session opened elsewhere during the tap | `live.mjs`: `resuming` | TODO: fill in with 05 |
-| 05 | The words when you close a session | `test/session-list.test.ts` | TODO: fill in with 05 |
+| 05 | Two quick taps, a lost connection, a session opened elsewhere during the tap | `live.mjs` | `resuming`; `resumingLost` |
+| 05 | The words when you close a session | `test/session-list.test.ts` | "closing names the way back that works there: Resume with a pi in herdr that stays, else /resume" |
 
 #### 4. Manual test cases
 | # | Covers | Steps | Expected | Result |
@@ -115,6 +117,7 @@ If your source names a version, use the new one after the release. Then quit eve
 - **There is no Resume** → an older pi still hosts the hub. Quit every pi, start one again and reload the app. It also needs a pi that runs in herdr.
 - **"Restart pi on …"** → that pi was started before the update.
 - **pi doesn't appear after a tap** → look at the new herdr tab: its shell or pi may be waiting for an answer.
+- **"Workspace … not found" right after closing a session** → herdr was still closing the old tab. Nothing started: tap again.
 - **A session you have open shows as closed** → its pi isn't shared. Run `/remote` in it.
 
 ## Findings

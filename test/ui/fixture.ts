@@ -36,6 +36,9 @@
 // Closed sessions, for Resume: a few on each computer, and those that quit here. `closed many`: over 100; `closed none`; `closed fail`: an error,
 // once (`closed fails`: until `closed`); `closed slow`: the answers wait for `closed go`; `closed`: as at first, and at once.
 // `closed open` opens the latest one in the laptop's terminal, `closed quit` ends it again.
+// Resuming one: infra asks about trust, Release notes fails at first, web is starting already (also from another phone), the older
+// api is open by then. `closed taken`: the next one is open in the second session's pi, which the phone hasn't heard. With
+// `closed slow` a start waits for `closed go` too, with `closed none` the session is gone.
 // Voice mode is basic voice (`hear <words>`: what the microphone hears next). `call on`: the computer sets up realtime calls,
 // with nobody at the other end (test/ui/live.mjs plays it); `call slow`: only once told `call answer`; `call off`: none again.
 // `speech on` / `speech off`: the computer speaks itself. `push` asks something that can't be undone.
@@ -572,10 +575,64 @@ async function listClosed(onBox: boolean): Promise<{ sessions: ClosedSession[]; 
 	if (closedState === "none") return { sessions: [] };
 	const more = Array.from({ length: closedState === "many" ? 100 : 0 }, (_, n) => ({ id: `cm${n}`, name: `Report ${n + 1}`, task: `Check the totals of month ${n + 1}`, cwd: "/Users/you/work/report", active: now - (50 + n) * 24 * 3_600_000, messages: 9 }));
 	const open = new Set((onBox ? boxFakes : fakes).filter((f) => f.link && !f.quit).map((f) => f.info.sessionId));
-	const sessions = [...(onBox ? CLOSED.box : [...ended, ...CLOSED.laptop, ...more])].filter((s) => !open.has(s.id)).sort((a, b) => b.active - a.active);
+	// One that was resumed and has ended again is in both.
+	const sessions = [...(onBox ? CLOSED.box : [...ended, ...CLOSED.laptop, ...more])].filter((s, i, all) => !open.has(s.id) && all.findIndex((x) => x.id === s.id) === i).sort((a, b) => b.active - a.active);
 	// What was true when it was asked, however late it comes.
 	if (closedState === "slow") await new Promise<void>((r) => heldClosed.push(r));
 	return { sessions: sessions.slice(0, 100), ...(sessions.length > 100 ? { more: true as const } : {}) };
+}
+
+/** What a closed session holds: enough to scroll. */
+function pastItems({ id, task, active }: ClosedSession): Item[] {
+	const ask = (n: number, text: string): Item[] => [
+		{ k: "user", id: `${id}-u${n}`, text, images: 0, ts: active - (10 - n) * 60_000 },
+		{ k: "assistant", id: `${id}-a${n}`, ts: active - (10 - n) * 60_000 + 5000, stop: "stop", blocks: [{ t: "text", text: md }] },
+	];
+	return [...ask(1, task || "Look around"), ...ask(2, "Run the tests again"), ...ask(3, "Good. That's all for today.")];
+}
+const resumes = new Set<string>();
+let failsOnce = true;
+let taken = false;
+/** Resumes a closed session, as src/resume.ts does. */
+async function resumeClosed(by: Fake, cfg: typeof config | typeof boxConfig, secret: string, p: any): Promise<unknown> {
+	const onBox = cfg === boxConfig;
+	const { _device, _k, ...said } = p;
+	console.log(`asked to resume ${JSON.stringify({ ...said, attempt: !!p.attempt })}`);
+	if (taken) {
+		taken = false;
+		return { open: "f-web" };
+	}
+	const id = String(p.id);
+	const session = [...ended, ...CLOSED.laptop, ...CLOSED.box].find((s) => s.id === id);
+	if (!session || closedState === "none") throw new Error("that session is no longer on this computer");
+	const all = onBox ? boxFakes : fakes;
+	const open = all.find((f) => f.link && !f.quit && f.info.sessionId === id);
+	if (open) return { open: open.info.agent };
+	if (resumes.has(id)) return { starting: true };
+	if (id === "c4" && p.trust === "ask") return { trust: session.cwd };
+	resumes.add(id);
+	const n = Date.now();
+	const agent = `f-re-${id}-${n}`;
+	const arrive = async (ms: number) => {
+		await wait(ms);
+		const { task, cwd } = session;
+		const f: Fake = { info: { ...by.info, agent, pid: n % 100000, sessionId: id, name: session.name || basename(cwd), task, cwd, status: "idle", cost: 0.2, last: undefined, active: session.active, spawn: undefined }, items: pastItems(session), n: 0 };
+		all.push(f);
+		link(f, cfg, secret);
+		resumes.delete(id);
+	};
+	if (id === "c6") return void arrive(800), { open: agent };
+	if (id === "c2") return void arrive(1500), { starting: true };
+	if (closedState === "slow") await new Promise<void>((r) => heldClosed.push(r));
+	else await wait(800); // the shell of the new tab
+	if (id === "c5" && failsOnce) {
+		failsOnce = false;
+		resumes.delete(id);
+		throw new Error("the shell in the new herdr tab is still busy; look at that tab on your computer");
+	}
+	console.log(`resume ${onBox ? box.name : laptop.name} ${id}${p.trust !== "ask" ? ` trust ${p.trust}` : ""}`);
+	void arrive(500); // herdr answers before pi is ready
+	return { name: session.name, paneId: `p${n}` };
 }
 
 /** The first start in `busy-clone` fails, as when its shell waits for something. */
@@ -754,8 +811,9 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			if (m === "voiceStatus") return { speech: "pi is idle.", status: f.info.status, elapsedMs: 0, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
 			if (m === "brief") return { speech: "Done. The totals now add instead of subtract.", more: [], report: "", by: "fixture" };
 			if (oldPi && m.startsWith("document")) throw new Error(`unknown request ${m}`);
-			if (oldPi && m === "closedSessions") throw new Error(`unknown request ${m}`);
+			if (oldPi && (m === "closedSessions" || m === "resume")) throw new Error(`unknown request ${m}`);
 			if (m === "closedSessions") return listClosed(cfg === boxConfig);
+			if (m === "resume") return resumeClosed(f, cfg, secret, p);
 			if (m === "documents") return listDocuments(entriesOf(f), docDir).then((documents) => ({ documents }));
 			if (m === "document") return readDocument(entriesOf(f), docDir, String(p.id), p.i, p.since);
 			if (m === "image") {
@@ -1206,6 +1264,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "many" || cmd === "many 30") manyOn(Number(cmd.slice(5)));
 	if (cmd === "closed" || /^closed (many|none|fails?|slow)$/.test(cmd)) closedState = cmd.slice(7);
 	if (cmd === "closed") ended.length = 0;
+	if (cmd === "closed taken") taken = true;
 	if (cmd === "closed" || cmd === "closed go") {
 		closedState = closedState === "slow" ? "" : closedState;
 		for (const r of heldClosed.splice(0)) r();
@@ -1231,4 +1290,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`Pilark UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | refuse | accept | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many 30 | many off | long | closed | closed many | closed none | closed fail | closed fails | closed slow | closed go | closed open | closed quit");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | refuse | accept | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many 30 | many off | long | closed | closed many | closed none | closed fail | closed fails | closed slow | closed go | closed open | closed quit | closed taken");

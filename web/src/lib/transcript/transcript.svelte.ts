@@ -324,6 +324,9 @@ class TranscriptStore implements TranscriptStoreInterface {
 				this.tell({ type: "renewed", agent: a.agent, info: a });
 			}
 			for (const l of [...this.listeners]) l.synced?.(id, hub);
+			// One that started during the gap has no info event either.
+			const started = hub.agents.find((a) => this.awaited(a));
+			if (started) sessions.show(started.agent);
 			if (!sessions.current || !sessions.agents.has(sessions.current)) sessions.pick();
 			const { current } = sessions;
 			// Not when another computer's session is on screen and loaded: it goes on undisturbed.
@@ -379,7 +382,7 @@ class TranscriptStore implements TranscriptStoreInterface {
 			this.applySessionEvent(ev);
 			// The snapshot on its way may be older than this.
 			if (this.view?.loading && this.view.agent === agent) this.view.pending.push(ev);
-			if (ev.type === "info") this.arrived(agent, ev.info.spawn);
+			if (ev.type === "info") this.arrived(ev.info);
 			return;
 		}
 		if (ev.type === "reset" && ev.compacted && agent === sessions.current) this.compacted = { agent, ...ev.compacted };
@@ -401,14 +404,21 @@ class TranscriptStore implements TranscriptStoreInterface {
 		else if (ev.type === "prompt_end") this.sessions.endPrompt(ev.agent, ev.id);
 	}
 
-	/** An info came: open its session if this phone was waiting for it. */
-	private arrived(agent: string, spawn: string | undefined): void {
+	/** Whether this is the session this phone asked to start or to resume. It has arrived then, so the phone stops waiting. */
+	private awaited({ spawn, sessionId }: AgentInfo): boolean {
 		const { sessions } = this;
-		// A session this phone asked herdr to start has arrived: open it.
-		if (sessions.spawning && spawn === sessions.spawning) {
-			sessions.setSpawning(null);
-			this.openAgent(agent);
-		}
+		const started = !!sessions.spawning && spawn === sessions.spawning;
+		const resumed = !!sessions.resuming && sessionId === sessions.resuming;
+		if (started) sessions.setSpawning(null);
+		if (resumed) sessions.setResuming(null);
+		return started || resumed;
+	}
+
+	/** An info came: open its session if this phone was waiting for it. */
+	private arrived(info: AgentInfo): void {
+		const { sessions } = this;
+		const { agent } = info;
+		if (this.awaited(info)) this.openAgent(agent);
 		if (!sessions.current) {
 			sessions.show(agent);
 			void this.loadCurrent();
