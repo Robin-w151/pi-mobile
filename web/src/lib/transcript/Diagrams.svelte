@@ -1,4 +1,4 @@
-<!-- A message's Markdown with diagrams in it. Without one it is only shared/markdown/Markdown.svelte, which costs less. -->
+<!-- A message's Markdown with diagrams in it. Without one it is only Markdown.svelte, which costs less. -->
 <script lang="ts">
 	import { chatDiagrams } from "./diagrams.ts";
 

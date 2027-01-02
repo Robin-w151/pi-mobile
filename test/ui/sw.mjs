@@ -292,6 +292,7 @@ const scenarios = {
 		// And it comes back by itself.
 		await computer.serve(build);
 		await phone.page.waitForFunction(() => window.Pilark.S.online && document.querySelector("#banner").hidden);
+		assert.ok(await draws(phone, "pie\n  \"a\" : 1"), "a diagram whose type didn't load is drawn then");
 	},
 
 	/** A computer that is there but doesn't answer in time, and a copy that follows the network. */

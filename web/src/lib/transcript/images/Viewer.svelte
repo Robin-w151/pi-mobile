@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { onMount } from "svelte";
 	import { copyText } from "../../shared/clipboard.ts";
+	import { draw, drawn, onTheme } from "../../shared/diagrams/diagrams.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
 	import { getToastsStore } from "../../shared/toasts/toasts.svelte.ts";
 	import { getImagesStore, type Viewing } from "./images.svelte.ts";
@@ -37,7 +38,14 @@
 	onMount(() => {
 		void show(index);
 		closeButton.focus({ preventScroll: true });
+		return diagram && onTheme(() => void redraw(diagram.code));
 	});
+
+	/** In the theme of now; the old drawing shows until then. */
+	async function redraw(code: string) {
+		const now = drawn(code) ?? (await draw(code));
+		if (now && now === drawn(code)) src = now.src;
+	}
 
 	async function show(i: number) {
 		const want = (index = (i + count) % count);
@@ -108,6 +116,7 @@
 		<img {src} alt="" hidden={!src} class={{ dragging: touch }} style:transform={pull.x || pull.y ? `translate(${pull.x}px, ${pull.y}px)` : undefined} onclick={only(() => (zoomed = !zoomed))} />
 		<p class="viewer-note" hidden={!!src}>{note}</p>
 	</div>
+	{#if diagram}<div class="sr-only">{diagram.description} {diagram.code}</div>{/if}
 	<button bind:this={closeButton} class="viewer-btn close" type="button" aria-label="Close" onclick={only(images.close)}><Icon name="x" /></button>
 	{#if diagram && navigator.clipboard}<button class="viewer-btn copy" type="button" aria-label="Copy the diagram's code" onclick={only(() => void copyText(diagram.code, toasts))}><Icon name="copy" /></button>{/if}
 	{#if count > 1}

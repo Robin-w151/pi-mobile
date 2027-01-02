@@ -2436,6 +2436,118 @@ const scenarios = {
 		assert.deepEqual(errors, []);
 	},
 
+	/** Diagrams that have to wait: what didn't load is tried again, and what you select or focus in the code isn't lost. */
+	async diagramsLater({ page, say, open: openSession, heard, errors }) {
+		await page.evaluateOnNewDocument(network);
+		await page.evaluateOnNewDocument(() => {
+			const Real = window.Worker;
+			window.workers = { failing: true, failed: 0 };
+			window.Worker = class extends Real {
+				constructor(...a) {
+					if (workers.failing && /mermaid/.test(a[0])) throw (workers.failed++, new Error("no worker"));
+					super(...a);
+				}
+			};
+		});
+		const theme = (value) => page.emulateMediaFeatures([{ name: "prefers-color-scheme", value }]);
+		const load = async () => {
+			await page.reload();
+			await page.waitForFunction(() => window.Pilark?.S.view && !window.Pilark.S.view.loading);
+			await openSession("f-api");
+		};
+		const file = async (name) => {
+			await page.waitForSelector(`[aria-label="Open docs/${name}.md"]`);
+			await page.evaluate((l) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.ariaLabel === l).click(), `Open docs/${name}.md`);
+		};
+		const drawn = () => page.evaluate(() => document.querySelectorAll(".doc-body .diagram").length);
+		const scrollTo = (y) => page.evaluate((y) => void (document.querySelector(".doc-body").scrollTop = y), y);
+		const failed = (n) => page.waitForFunction((n) => workers.failed >= n, {}, n);
+		const all = () => page.waitForFunction(() => document.querySelectorAll(".doc-body .diagram").length === 3);
+		await theme("dark");
+		await page.setViewport({ ...page.viewport(), width: 1280, height: 500, deviceScaleFactor: 1 });
+		await load();
+		say("keep");
+		say("doc blocks");
+		say("doc diagrams");
+		for (const name of ["blocks", "diagrams"]) await page.waitForSelector(`[aria-label="Open docs/${name}.md"]`);
+
+		// The computer comes back: those in view are drawn without a touch, and the focus stays with the one that had it.
+		await file("diagrams");
+		await failed(1);
+		await settled(page);
+		assert.equal(await drawn(), 0);
+		await page.evaluate(() => {
+			workers.failing = false;
+			document.querySelector(".doc-body pre").focus();
+			streams.offline = true;
+			for (const c of streams.open) c.abort();
+		});
+		await page.waitForFunction(() => !window.Pilark.S.online);
+		assert.equal(await drawn(), 0);
+		await page.evaluate(() => (streams.offline = false));
+		await page.waitForFunction(() => document.querySelector(".doc-body .diagram"));
+		assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".doc-body .diagram")), "the focus goes from the code to its diagram");
+
+		// Or you come back to them.
+		await load();
+		await file("diagrams");
+		await failed(1);
+		await settled(page);
+		await page.evaluate(() => (workers.failing = false));
+		await scrollTo(1e6);
+		await settled(page);
+		assert.ok(await page.evaluate(() => !!document.querySelector(".doc-body pre")), "the first is too far away to be tried");
+		await scrollTo(0);
+		await page.waitForSelector('.doc-body [aria-label="Open diagram: From file to total"]');
+		await scrollTo(1e6);
+		await all();
+
+		// Another tab, and the other theme meanwhile: the same place, in the middle of a diagram, and then the new colours.
+		await page.evaluate(() => {
+			document.querySelector(".doc-body li .diagram").scrollIntoView();
+			document.querySelector(".doc-body").scrollTop += 60;
+		});
+		await settled(page);
+		await new Promise((done) => setTimeout(done, 200)); // your place is noted
+		const at = () => page.evaluate(() => [Math.round(document.querySelector(".doc-body li .diagram").getBoundingClientRect().top), document.querySelector(".doc-body li img").src]);
+		const before = await at();
+		const tab = (name) => page.evaluate((n) => [...document.querySelectorAll(".doc-tab")].find((t) => t.textContent.includes(n)).click(), name);
+		await file("blocks");
+		await page.waitForFunction(() => document.querySelector(".doc-body")?.textContent.includes("def total"));
+		await theme("light");
+		await tab("diagrams");
+		await all();
+		await page.waitForFunction((src) => document.querySelector(".doc-body li img").src !== src, {}, before[1]);
+		await settled(page);
+		assert.ok(Math.abs((await at())[0] - before[0]) <= 1, `back at the same place: ${before[0]}, ${(await at())[0]}`);
+
+		// In the viewer it follows the theme too, and a screen reader gets its code.
+		await page.evaluate(() => document.querySelector(".doc-body li .diagram").click());
+		await page.waitForSelector(".viewer img:not([hidden])");
+		assert.match(await page.$eval(".viewer .sr-only", (e) => e.textContent), /Working --> Waiting/);
+		await theme("dark");
+		await page.waitForFunction((src) => document.querySelector(".viewer img").src === src, {}, before[1]);
+		await page.keyboard.press("Escape");
+
+		// While you select in the code of a message, it stays; then the diagram comes.
+		await page.evaluate(() => document.querySelector(".doc-pane [aria-label^=Close]")?.click());
+		say("diagrams");
+		await page.waitForFunction(() => document.querySelectorAll('#transcript pre[data-lang="mermaid"]').length === 4);
+		await page.evaluate(() => {
+			window.code = [...document.querySelectorAll('#transcript pre[data-lang="mermaid"]')][2];
+			getSelection().selectAllChildren(code);
+			code.scrollIntoView();
+		});
+		const selected = await page.evaluate(() => String(getSelection()));
+		await logs(heard, /written/);
+		await page.waitForFunction(() => document.querySelectorAll("#transcript .diagram").length === 2);
+		await settled(page);
+		assert.deepEqual(await page.evaluate(() => [code.isConnected, String(getSelection())]), [true, selected]);
+		await page.evaluate(() => getSelection().removeAllRanges());
+		await page.waitForFunction(() => !code.isConnected && document.querySelectorAll("#transcript .diagram").length === 3);
+		assert.deepEqual(errors, []);
+	},
+
 	/** The code blocks of a Markdown document get their colours one after the other, by the same rules as source code. */
 	async blockColours({ page, say, open: openSession, errors }) {
 		await page.evaluateOnNewDocument(highlighter);

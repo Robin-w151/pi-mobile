@@ -5,7 +5,7 @@
 -->
 <script lang="ts">
 	import Icon from "../../shared/icon/Icon.svelte";
-	import Markdown from "../../shared/markdown/Markdown.svelte";
+	import Markdown from "../Markdown.svelte";
 	import { isShort, preview } from "./words.ts";
 
 	const { id, from, text, old = false }: { id?: string; from: string; text: string; old?: boolean } = $props();

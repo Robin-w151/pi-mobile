@@ -7,5 +7,5 @@ import type { DiagramRequest, FromDiagrams } from "./messages.ts";
 
 const say = (message: FromDiagrams) => postMessage(message);
 
-onmessage = async ({ data: { id, code, look } }: MessageEvent<DiagramRequest>) => say({ kind: "answer", id, svg: await draw(code, look) });
+onmessage = async ({ data: { id, code, look } }: MessageEvent<DiagramRequest>) => say({ kind: "answer", id, ...(await draw(code, look)) });
 say({ kind: "ready" });

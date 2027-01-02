@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import { untrack } from "svelte";
+	import { getConnectionStore } from "../connection/connection.svelte.ts";
 	import { getImagesStore } from "../transcript/images/images.svelte.ts";
 	import { showDiagrams } from "../shared/diagrams/show.ts";
 	import { highlight } from "../shared/highlight/highlighter.ts";
@@ -20,8 +21,9 @@
 
 	let formatted: HTMLElement;
 	const draw = whenUnselected();
+	const connection = getConnectionStore();
 	// svelte-ignore state_referenced_locally (another reader gets another component)
-	const diagrams = showDiagrams({ scroller: ".doc-body", resize: reader.resize, open: getImagesStore().viewDiagram });
+	const diagrams = showDiagrams({ scroller: ".doc-body", resize: reader.resize, open: getImagesStore().viewDiagram, onBack: (again) => connection.listen({ hello: again }) });
 	$effect(() => {
 		void text; // another one is on the page now
 		return diagrams(formatted);

@@ -23,8 +23,9 @@ export interface DiagramRequest {
 	look: Look;
 }
 
-/** Without `svg`: the code isn't a diagram Mermaid can draw. */
+/** Without `svg`: the code isn't a diagram Mermaid can draw, or, with `failed`, it couldn't try, as a file of it didn't load. */
 export interface Drawn {
 	svg?: string;
+	failed?: boolean;
 }
 export type FromDiagrams = FromWorker<Drawn>;

@@ -1,13 +1,13 @@
 // Mermaid code to SVG. Only mermaid-worker.ts and the tests import this: the library is large.
 
 import mermaid from "mermaid";
-import type { Look } from "./messages.ts";
+import type { Drawn, Look } from "./messages.ts";
 
 /**
- * The diagram as SVG, or nothing when Mermaid can't draw it. Diagrams come from pi and from files, so they aren't trusted:
+ * The diagram as SVG, or why there is none. Diagrams come from pi and from files, so they aren't trusted:
  * `strict` and Mermaid's limits hold whatever the code asks for, and the page only ever shows the SVG as an image.
  */
-export async function draw(code: string, look: Look): Promise<string | undefined> {
+export async function draw(code: string, look: Look): Promise<Drawn> {
 	try {
 		const { svg } = await mermaid.render("diagram", code, {
 			config: {
@@ -33,8 +33,9 @@ export async function draw(code: string, look: Look): Promise<string | undefined
 				},
 			},
 		});
-		return svg;
-	} catch {
-		return undefined;
+		return { svg };
+	} catch (e: any) {
+		// Mermaid says what is wrong with the code. Anything else isn't the code's fault: a type of diagram that didn't load.
+		return { failed: e?.code === "INTERNAL" };
 	}
 }

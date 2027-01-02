@@ -2,12 +2,13 @@
 // on the page is checked in a browser: `diagrams` in test/ui/live.mjs.
 
 import assert from "node:assert/strict";
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { test } from "node:test";
-import { draw } from "../web/src/lib/shared/diagrams/draw.ts";
+import { draw as drawn } from "../web/src/lib/shared/diagrams/draw.ts";
 import type { Look } from "../web/src/lib/shared/diagrams/messages.ts";
 
 const look: Look = { dark: false, font: "-apple-system, \"Segoe UI\", sans-serif", surface: "#fffffe", text: "#17181a", muted: "#5d6066", fill: "#e9effd", soft: "#efefeb", line: "#d0d0c9", note: "#fdf3e4" };
+const draw = async (code: string, look: Look) => (await drawn(code, look)).svg;
 
 test("the usual types are drawn", async () => {
 	const codes = {
@@ -33,7 +34,7 @@ test("in the app's colours, as they are: an image sees no variables of the page"
 });
 
 test("what isn't a diagram isn't drawn, and the next one is", async () => {
-	for (const code of ["", "nonsense", "graph LR\n  A[Read --> ", `graph LR\n${"  A --> B\n".repeat(10_000)}`]) assert.equal(await draw(code, look), undefined, code.slice(0, 20));
+	for (const code of ["", "nonsense", "graph LR\n  A[Read --> ", `graph LR\n${"  A --> B\n".repeat(10_000)}`]) assert.deepEqual(await drawn(code, look), { failed: false }, code.slice(0, 20));
 	assert.ok(await draw("graph LR\n  A --> B", look));
 });
 
@@ -55,4 +56,16 @@ test("Mermaid is only in the worker's files, and a phone starts it with little o
 	const text = (f: string) => readFileSync(new URL(f, dir), "utf8");
 	assert.match(text(worker[0]), /stateDiagram/);
 	for (const f of scripts.filter((f) => !/^workers[\\/](mermaid-worker-|chunks)/.test(f))) assert.doesNotMatch(text(f), /stateDiagram/, f);
+});
+
+test("the licence file has the notices of every Mermaid package", () => {
+	const read = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+	const ours = read("../web/static/mermaid.LICENSE");
+	const packages = ["mermaid", ...readdirSync(new URL("../node_modules/@mermaid-js/", import.meta.url)).map((name) => `@mermaid-js/${name}`)];
+	const notices = packages.flatMap((name) => {
+		const file = `../node_modules/${name}/THIRD_PARTY_NOTICES`;
+		return existsSync(new URL(file, import.meta.url)) ? [[name, read(file)]] : [];
+	});
+	assert.ok(notices.length > 1);
+	for (const [name, text] of notices) for (const [line] of text.matchAll(/^Copyright .*$/gm)) assert.ok(ours.includes(line), `${name}: ${line}`);
 });
