@@ -2342,6 +2342,212 @@ const scenarios = {
 		assert.deepEqual(errors, []);
 	},
 
+	/** Mermaid diagrams take the place of their code, in messages and in Markdown files, and what you read stays where it is. */
+	async diagrams({ page, say, open: openSession, heard, errors }) {
+		const asked = [];
+		page.on("request", (r) => /\/workers\/mermaid-worker-/.test(r.url()) && asked.push(r.url()));
+		const count = (n, where = "#transcript") => page.waitForFunction((n, w) => document.querySelectorAll(`${w} .diagram img`).length === n, {}, n, where);
+		await settled(page);
+		assert.equal(asked.length, 0, "a transcript without one doesn't load Mermaid");
+
+		// While pi writes, the code; then those near the view, and the end stays in view.
+		say("keep");
+		say("diagrams");
+		await page.waitForSelector('#transcript pre[data-lang="mermaid"]');
+		assert.equal(await page.evaluate(() => document.querySelectorAll(".diagram").length), 0);
+		await logs(heard, /written/);
+		await settled(page);
+		assert.ok((await page.evaluate(() => live.fromEnd())) < 4);
+
+		// Going up, each is drawn before you reach it, and the line you read stays where it is.
+		await page.evaluate(() => {
+			window.words = [...document.querySelectorAll("#transcript .md p")].find((p) => p.textContent === "Not a diagram:");
+			words.scrollIntoView();
+			live.scroller().dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
+		});
+		const top = () => page.evaluate(() => Math.round(words.getBoundingClientRect().top));
+		const before = await top();
+		await count(3);
+		await settled(page);
+		assert.ok(Math.abs((await top()) - before) <= 1, `the text below stays: ${before}, ${await top()}`);
+		const diagrams = () =>
+			page.evaluate(() =>
+				[...document.querySelectorAll("#transcript .diagram")].map((b) => {
+					const { width, height } = b.firstChild.getBoundingClientRect();
+					return { label: b.ariaLabel, fits: b.getBoundingClientRect().right <= innerWidth, shape: Math.abs(width / height - b.firstChild.naturalWidth / b.firstChild.naturalHeight) < 0.02, src: b.firstChild.src };
+				}),
+			);
+		const light = await diagrams();
+		assert.deepEqual(light.map(({ label, fits, shape }) => [label, fits, shape]), [["Open diagram: From file to total", true, true], ["Open diagram", true, true], ["Open diagram", true, true]]);
+		assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#transcript pre[data-lang]")].map((pre) => pre.textContent)), ['flowchart TD\n  A[Read --> "'], "what can't be drawn stays code");
+
+		// In the other theme they are drawn anew, in the same buttons.
+		await page.evaluate(() => (window.buttons = [...document.querySelectorAll(".diagram")]));
+		await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "dark" }]);
+		await page.waitForFunction((old) => [...document.querySelectorAll(".diagram img")].every((img, i) => img.src !== old[i]), {}, light.map((d) => d.src));
+		assert.ok(await page.evaluate(() => buttons.every((b) => b.isConnected)));
+		await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: "light" }]);
+		await page.waitForFunction((old) => [...document.querySelectorAll(".diagram img")].every((img, i) => img.src === old[i]), {}, light.map((d) => d.src));
+
+		// In full size, with its code to copy. Escape gives the focus back.
+		await page.evaluate(() => {
+			window.copied = [];
+			Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => void copied.push(text) } });
+			buttons[1].focus();
+			buttons[1].click();
+		});
+		await page.waitForSelector(".viewer img:not([hidden])");
+		await page.click(".viewer-btn.copy");
+		await page.waitForFunction(() => live.toasts().includes("Copied"));
+		assert.deepEqual(await page.evaluate(() => [document.querySelector(".viewer").ariaLabel, copied.length, copied[0].startsWith("sequenceDiagram\n")]), ["Diagram", 1, true]);
+		await page.keyboard.press("Escape");
+		await page.waitForFunction(() => !document.querySelector(".viewer"));
+		assert.ok(await page.evaluate(() => document.activeElement === buttons[1]));
+
+		// The transcript loads again: they are there at once.
+		await page.evaluate(() => window.Pilark.loadCurrent());
+		await page.waitForFunction(() => !buttons[0].isConnected && document.querySelector("#transcript > *"));
+		assert.equal(await page.evaluate(() => document.querySelectorAll("#transcript .diagram").length), 3);
+
+		assert.equal(asked.length, 1, "one worker for all of them");
+
+		// In a file: what you read stays as those above it are drawn, for the first time as the page has just loaded.
+		say("doc diagrams");
+		await page.waitForSelector('[aria-label="Open docs/diagrams.md"]');
+		for (const wide of [false, true]) {
+			if (wide) await page.setViewport({ ...page.viewport(), width: 1280, height: 800, deviceScaleFactor: 1 });
+			await page.reload();
+			await page.waitForFunction(() => window.Pilark?.S.view && !window.Pilark.S.view.loading);
+			await openSession("f-api");
+			const there = await page.evaluate(async () => {
+				[...document.querySelectorAll(".tool-open")].findLast((b) => b.getAttribute("aria-label") === "Open docs/diagrams.md").click();
+				while (!document.querySelector(".doc-body p")) await new Promise(requestAnimationFrame);
+				window.words = [...document.querySelectorAll(".doc-body p")].find((p) => p.textContent === "Not a diagram:");
+				window.reading = () => words.getBoundingClientRect().top - document.querySelector(".doc-body").getBoundingClientRect().top;
+				words.scrollIntoView();
+				return [reading(), document.querySelectorAll(".doc-body .diagram").length];
+			});
+			await count(3, ".doc-body");
+			await settled(page);
+			const now = await page.evaluate(() => reading());
+			assert.ok(there[1] === 0 && Math.abs(now - there[0]) <= 1, `${wide ? "beside the chat" : "in the sheet"}: ${there}, ${now}`);
+			assert.equal(await page.evaluate(() => document.querySelectorAll(".doc-body pre").length), 1);
+		}
+		assert.deepEqual(errors, []);
+	},
+
+	/** Diagrams that have to wait: what didn't load is tried again, and what you select or focus in the code isn't lost. */
+	async diagramsLater({ page, say, open: openSession, heard, errors }) {
+		await page.evaluateOnNewDocument(network);
+		await page.evaluateOnNewDocument(() => {
+			const Real = window.Worker;
+			window.workers = { failing: true, failed: 0 };
+			window.Worker = class extends Real {
+				constructor(...a) {
+					if (workers.failing && /mermaid/.test(a[0])) throw (workers.failed++, new Error("no worker"));
+					super(...a);
+				}
+			};
+		});
+		const theme = (value) => page.emulateMediaFeatures([{ name: "prefers-color-scheme", value }]);
+		const load = async () => {
+			await page.reload();
+			await page.waitForFunction(() => window.Pilark?.S.view && !window.Pilark.S.view.loading);
+			await openSession("f-api");
+		};
+		const file = async (name) => {
+			await page.waitForSelector(`[aria-label="Open docs/${name}.md"]`);
+			await page.evaluate((l) => [...document.querySelectorAll(".tool-open")].findLast((b) => b.ariaLabel === l).click(), `Open docs/${name}.md`);
+		};
+		const drawn = () => page.evaluate(() => document.querySelectorAll(".doc-body .diagram").length);
+		const scrollTo = (y) => page.evaluate((y) => void (document.querySelector(".doc-body").scrollTop = y), y);
+		const failed = (n) => page.waitForFunction((n) => workers.failed >= n, {}, n);
+		const all = () => page.waitForFunction(() => document.querySelectorAll(".doc-body .diagram").length === 3);
+		await theme("dark");
+		await page.setViewport({ ...page.viewport(), width: 1280, height: 500, deviceScaleFactor: 1 });
+		await load();
+		say("keep");
+		say("doc blocks");
+		say("doc diagrams");
+		for (const name of ["blocks", "diagrams"]) await page.waitForSelector(`[aria-label="Open docs/${name}.md"]`);
+
+		// The computer comes back: those in view are drawn without a touch, and the focus stays with the one that had it.
+		await file("diagrams");
+		await failed(1);
+		await settled(page);
+		assert.equal(await drawn(), 0);
+		await page.evaluate(() => {
+			workers.failing = false;
+			document.querySelector(".doc-body pre").focus();
+			streams.offline = true;
+			for (const c of streams.open) c.abort();
+		});
+		await page.waitForFunction(() => !window.Pilark.S.online);
+		assert.equal(await drawn(), 0);
+		await page.evaluate(() => (streams.offline = false));
+		await page.waitForFunction(() => document.querySelector(".doc-body .diagram"));
+		assert.ok(await page.evaluate(() => document.activeElement === document.querySelector(".doc-body .diagram")), "the focus goes from the code to its diagram");
+
+		// Or you come back to them.
+		await load();
+		await file("diagrams");
+		await failed(1);
+		await settled(page);
+		await page.evaluate(() => (workers.failing = false));
+		await scrollTo(1e6);
+		await settled(page);
+		assert.ok(await page.evaluate(() => !!document.querySelector(".doc-body pre")), "the first is too far away to be tried");
+		await scrollTo(0);
+		await page.waitForSelector('.doc-body [aria-label="Open diagram: From file to total"]');
+		await scrollTo(1e6);
+		await all();
+
+		// Another tab, and the other theme meanwhile: the same place, in the middle of a diagram, and then the new colours.
+		await page.evaluate(() => {
+			document.querySelector(".doc-body li .diagram").scrollIntoView();
+			document.querySelector(".doc-body").scrollTop += 60;
+		});
+		await settled(page);
+		await new Promise((done) => setTimeout(done, 200)); // your place is noted
+		const at = () => page.evaluate(() => [Math.round(document.querySelector(".doc-body li .diagram").getBoundingClientRect().top), document.querySelector(".doc-body li img").src]);
+		const before = await at();
+		const tab = (name) => page.evaluate((n) => [...document.querySelectorAll(".doc-tab")].find((t) => t.textContent.includes(n)).click(), name);
+		await file("blocks");
+		await page.waitForFunction(() => document.querySelector(".doc-body")?.textContent.includes("def total"));
+		await theme("light");
+		await tab("diagrams");
+		await all();
+		await page.waitForFunction((src) => document.querySelector(".doc-body li img").src !== src, {}, before[1]);
+		await settled(page);
+		assert.ok(Math.abs((await at())[0] - before[0]) <= 1, `back at the same place: ${before[0]}, ${(await at())[0]}`);
+
+		// In the viewer it follows the theme too, and a screen reader gets its code.
+		await page.evaluate(() => document.querySelector(".doc-body li .diagram").click());
+		await page.waitForSelector(".viewer img:not([hidden])");
+		assert.match(await page.$eval(".viewer .sr-only", (e) => e.textContent), /Working --> Waiting/);
+		await theme("dark");
+		await page.waitForFunction((src) => document.querySelector(".viewer img").src === src, {}, before[1]);
+		await page.keyboard.press("Escape");
+
+		// While you select in the code of a message, it stays; then the diagram comes.
+		await page.evaluate(() => document.querySelector(".doc-pane [aria-label^=Close]")?.click());
+		say("diagrams");
+		await page.waitForFunction(() => document.querySelectorAll('#transcript pre[data-lang="mermaid"]').length === 4);
+		await page.evaluate(() => {
+			window.code = [...document.querySelectorAll('#transcript pre[data-lang="mermaid"]')][2];
+			getSelection().selectAllChildren(code);
+			code.scrollIntoView();
+		});
+		const selected = await page.evaluate(() => String(getSelection()));
+		await logs(heard, /written/);
+		await page.waitForFunction(() => document.querySelectorAll("#transcript .diagram").length === 2);
+		await settled(page);
+		assert.deepEqual(await page.evaluate(() => [code.isConnected, String(getSelection())]), [true, selected]);
+		await page.evaluate(() => getSelection().removeAllRanges());
+		await page.waitForFunction(() => !code.isConnected && document.querySelectorAll("#transcript .diagram").length === 3);
+		assert.deepEqual(errors, []);
+	},
+
 	/** The code blocks of a Markdown document get their colours one after the other, by the same rules as source code. */
 	async blockColours({ page, say, open: openSession, errors }) {
 		await page.evaluateOnNewDocument(highlighter);
@@ -2372,7 +2578,7 @@ const scenarios = {
 		const until = (which) => page.waitForFunction((w) => colours() === w, {}, which);
 		const colours = () => page.evaluate(() => window.colours());
 		const text = () => page.evaluate(() => document.querySelector(".doc-text").textContent);
-		// 0 is the front matter, then: python, ts in a list, sh, no language, mermaid, indented, an attempt to break out.
+		// 0 is the front matter, then: python, ts in a list, sh, no language, an unknown one, indented, an attempt to break out.
 		const [PYTHON, ALL] = ["1", "1,2,3"];
 
 		for (const wide of [false, true]) {

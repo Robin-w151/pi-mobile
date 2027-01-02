@@ -1,7 +1,7 @@
 <!-- What pi thinks while it streams, and in the message it finishes. Looks like messages/Thinking.svelte. -->
 <script lang="ts">
 	import Icon from "../../shared/icon/Icon.svelte";
-	import Markdown from "../../shared/markdown/Markdown.svelte";
+	import Markdown from "../Markdown.svelte";
 	import type { LiveThinking } from "./live.svelte.ts";
 
 	const { part }: { part: LiveThinking } = $props();

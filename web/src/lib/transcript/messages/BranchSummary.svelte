@@ -2,7 +2,7 @@
 <script lang="ts">
 	import type { Item } from "../../../../../src/protocol.ts";
 	import Icon from "../../shared/icon/Icon.svelte";
-	import Markdown from "../../shared/markdown/Markdown.svelte";
+	import Markdown from "../Markdown.svelte";
 
 	const { item }: { item: Extract<Item, { k: "summary" }> } = $props();
 </script>

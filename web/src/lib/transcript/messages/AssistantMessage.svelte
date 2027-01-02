@@ -1,6 +1,6 @@
 <!-- pi's message, finished when it loaded: text, thinking and tool steps. One you saw it write is a live/LiveMessage. -->
 <script lang="ts">
-	import Markdown from "../../shared/markdown/Markdown.svelte";
+	import Markdown from "../Markdown.svelte";
 	import type { MessageEntry } from "../items.svelte.ts";
 	import DocumentStep from "../tools/DocumentStep.svelte";
 	import ToolStep from "../tools/ToolStep.svelte";

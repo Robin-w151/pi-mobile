@@ -1,6 +1,6 @@
 <!-- What pi thought, collapsed. Its icons are written out, as in ToolStep.svelte. -->
 <script lang="ts">
-	import Markdown from "../../shared/markdown/Markdown.svelte";
+	import Markdown from "../Markdown.svelte";
 
 	const { text }: { text: string } = $props();
 </script>

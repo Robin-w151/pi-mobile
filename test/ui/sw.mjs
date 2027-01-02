@@ -221,7 +221,7 @@ function neededBy(app) {
 	return [...new Set(["/", ...named])].sort();
 }
 /** The build's own files, without those the app starts without. */
-const shellOf = (app) => [...app.keys()].filter((f) => !["/index.html", "/sw.js", "/qr.js", "/qr.LICENSE", "/highlight.LICENSE", "/_app/version.json"].includes(f)).concat("/").sort();
+const shellOf = (app) => [...app.keys()].filter((f) => !["/index.html", "/sw.js", "/qr.js", "/qr.LICENSE", "/highlight.LICENSE", "/mermaid.LICENSE", "/_app/version.json"].includes(f) && !/\/workers\/(chunks\/|mermaid-worker-)/.test(f)).concat("/").sort();
 
 async function oneCopy(phone, app, not = []) {
 	let copies = [];
@@ -237,6 +237,9 @@ async function oneCopy(phone, app, not = []) {
 
 /** Some code as the highlighter colours it. The page has just loaded, so this starts its worker. */
 const coloured = (phone) => phone.page.evaluate(async () => (await window.Pilark.highlight("const a = 1;", "typescript")) ?? "plain");
+
+/** Whether a diagram is drawn. Mermaid isn't in the copy from the start: the worker keeps what was used of it. */
+const draws = (phone, code) => phone.page.evaluate(async (c) => !!(await window.Pilark.draw(c)), code);
 
 /** Pilark doesn't read what pi-mobile stored: it starts unpaired, and works after pairing once more. */
 async function pairAgain(phone, computer) {
@@ -273,6 +276,7 @@ const scenarios = {
 		assert.equal(through.get("/"), true);
 		for (const [path, worker] of through) if (path !== "/sw.js") assert.equal(worker, !path.startsWith("/api/"), `${path} ${worker ? "came" : "didn't come"} from the worker`);
 		await oneCopy(phone, build); // nothing from the API is in it
+		assert.ok(await draws(phone, "graph LR\n  A --> B"), "the diagrams' worker runs under the hub's content security policy");
 		assert.deepEqual(await phone.page.evaluate(() => Object.keys(localStorage).filter((k) => !k.startsWith("pilark-"))), [], "what the app stores has its name");
 		assert.deepEqual(phone.errors, []);
 
@@ -281,12 +285,14 @@ const scenarios = {
 		await phone.page.waitForFunction(() => !document.querySelector("#banner").hidden && /Reconnecting/.test(document.querySelector("#banner").innerText));
 		assert.deepEqual(phone.errors.filter((e) => !/ERR_CONNECTION_REFUSED/.test(e)), []);
 		assert.match(await coloured(phone), /hljs-keyword/, "the highlighter's worker starts offline");
+		assert.deepEqual([await draws(phone, "graph LR\n  A --> C"), await draws(phone, "pie\n  \"a\" : 1")], [true, false], "offline, the types of diagrams that were used");
 		// Even an address under /api/ that would answer with a file isn't in the copy.
 		assert.equal(await phone.page.evaluate(() => fetch("/api/stream").then(() => "answered", () => "failed")), "failed");
 
 		// And it comes back by itself.
 		await computer.serve(build);
 		await phone.page.waitForFunction(() => window.Pilark.S.online && document.querySelector("#banner").hidden);
+		assert.ok(await draws(phone, "pie\n  \"a\" : 1"), "a diagram whose type didn't load is drawn then");
 	},
 
 	/** A computer that is there but doesn't answer in time, and a copy that follows the network. */

@@ -1,5 +1,5 @@
 {
-	// The highlighter's worker runs without a page: other globals than the app's, so it is checked by itself.
+	// The workers of the highlighter and the diagrams run without a page: other globals than the app's, so they are checked by themselves.
 	// highlight.js brings the page's types along, which clash with the worker's: skipLibCheck lets both stand.
 	"compilerOptions": {
 		"target": "es2023",
@@ -12,5 +12,5 @@
 		"skipLibCheck": true,
 		"noEmit": true
 	},
-	"include": ["src/lib/shared/highlight/worker.ts"]
+	"include": ["src/lib/shared/highlight/worker.ts", "src/lib/shared/diagrams/mermaid-worker.ts"]
 }
