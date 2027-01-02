@@ -76,6 +76,7 @@ On the phone:
 
 - Sessions are sorted by who needs you: asking a question, then working, then idle, each with its task and latest reply.
 - **⋯** on a session in the list renames it or closes it (the same as `/close`); the menu offers both for the session on screen.
+- **Resume** under the list opens a closed session again, with its conversation. It needs [herdr](#herdr-optional).
 - The header says what the open session is doing ("Working · 0:42", "Needs you · Allow file change?").
 - Tool calls are single rows (Read, Ran, Edited…); tap one for its output. Failures open with their error; edits show a diff.
 - **Web search** under **⋯** turns pi's web search off and on for the session, whichever extension or MCP server provides it. It shows only when the session has one. If yours isn't recognised, name its tools in `~/.pi/agent/pilark/config.json` as pi lists them, for an MCP tool with its server: `"webSearchTools": ["my_lookup", "mcp__myserver__lookup"]`. It covers search tools only (with pi-web-access: `web_search` and `source_check`): pi can still open pages with a fetch tool or `curl`.
@@ -145,6 +146,7 @@ If you run pi inside [herdr](https://herdr.dev), Pilark adds three things; outsi
 - **herdr's sidebar shows pi's questions.** Any pi dialog marks the pane *blocked*, so herdr and your phone agree on who needs you.
 - **Session names carry over.** Rename a session, on the phone or with pi's `/name`, and its herdr tab gets the name, also in place of a label you gave it. A tab with several agents keeps its label. The agent gets the name in herdr's format ("Bug hunt" becomes `bug-hunt`), unless you named it yourself, because herdr's commands find it by that name. Opening a named session names the tab and agent too, where they have no name of their own.
 - **Start sessions from the phone.** Sessions → **New session**: pick a folder and an optional first prompt. herdr opens a tab there, starts pi, and the phone opens the new session. If pi finds settings, extensions or skills for the folder and you haven't told it yet whether to trust the folder, the phone asks first; otherwise pi would wait for the answer in its terminal. The star beside a model in the model picker makes it the default for these sessions, remembered on this phone; without one, or where that model isn't available, they start with the default from pi's settings.
+  Sessions → **Resume** lists the closed pi sessions of a computer, the 100 latest first, with a search by name, first prompt and folder. Tap one: pi starts in a new herdr tab in the session's folder, with its conversation and its own model, and the phone opens it. It asks about trust in the same way. Sessions open in a pi that is shared aren't listed. One that is open in a pi you don't share (`/remote off`, or a pi without Pilark) looks closed: don't resume it, because two pis would write to the same session.
 
 ## Several computers: a laptop and cloud boxes
 
@@ -153,7 +155,7 @@ Every session on every computer, in one list on the phone, each labelled with it
 1. **Once:** run `/remote` on your laptop and scan the QR code.
 2. **For each new box:** in pi on the laptop, run `/remote add <ssh-host>` (or ask pi to; scripts can run `npx @robin-w151/pilark add <ssh-host>`). Your phone asks "Add box?"; tap **Add** and its sessions join the list. No QR code, no keys to copy.
 3. **When a box goes:** `/remote remove box`, or remove it on the phone under **⋯ → Computers**.
-4. **Every day:** one list. While the laptop sleeps it shows as "Offline since 14:02"; the boxes keep working and keep sending notifications, and the app still opens. Voice mode can switch between computers ("the api session on the box"), and **New session** asks which computer to start pi on.
+4. **Every day:** one list. While the laptop sleeps it shows as "Offline since 14:02"; the boxes keep working and keep sending notifications, and the app still opens. Voice mode can switch between computers ("the api session on the box"), and **New session** and **Resume** let you choose the computer.
 
 No computer you already use can reach the new one? Run `/remote pair` on it, then on the phone **⋯ → Computers → Add a computer** and scan its QR code, choose a picture of it or paste its link.
 
@@ -193,7 +195,7 @@ Where your data goes, and what the phone stores: [PRIVACY.md](PRIVACY.md).
 | Lock-screen notifications | Web Push (HTTPS) | native app | Web Push (HTTPS) | Web Push | APNs via a gateway |
 | Several computers in one list | yes, phone to each computer, no relay; add one from pi or by QR | yes (agent mesh, via its relay) | not stated | not stated | not stated |
 
-The others have things this doesn't: native apps in the app stores (remote-pi, Pi Relay), an agent-to-agent mesh across machines (remote-pi), and transcripts of sessions that have since closed (mipsel64).
+The others have things this doesn't: native apps in the app stores (remote-pi, Pi Relay), an agent-to-agent mesh across machines (remote-pi), and transcripts of sessions that have since closed (mipsel64). Pilark resumes a closed session, but doesn't show it without starting pi.
 
 ## Development
 

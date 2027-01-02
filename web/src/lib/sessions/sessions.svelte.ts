@@ -17,6 +17,9 @@ const AGENT_KEY = "pilark-agent";
  */
 const RETURN_MS = 5000;
 
+/** How long the phone waits for a session it asked to resume. Then it is no longer what you are waiting for, or pi didn't start. */
+const RESUME_MS = 120_000;
+
 export interface SessionsStoreInterface {
 	/** Every session, by its agent id. An info is replaced, never changed. */
 	readonly agents: ReadonlyMap<string, Readonly<AgentInfo>>;
@@ -33,6 +36,8 @@ export interface SessionsStoreInterface {
 	readonly closing: ReadonlySet<string>;
 	/** The id of a session this phone asked herdr to start, opened when it arrives. */
 	readonly spawning: string | null;
+	/** pi's ID of a closed session this phone asked to resume, opened when a pi has it. For two minutes at most. */
+	readonly resuming: string | null;
 	/** The session on screen. */
 	readonly session: Readonly<AgentInfo> | undefined;
 	/** Its questions, oldest first. */
@@ -71,6 +76,7 @@ export interface SessionsStoreInterface {
 	/** True if this phone was closing it. */
 	stopClosing: (agent: string) => boolean;
 	setSpawning: (id: string | null) => void;
+	setResuming: (id: string | null) => void;
 }
 
 class SessionsStore implements SessionsStoreInterface {
@@ -82,6 +88,8 @@ class SessionsStore implements SessionsStoreInterface {
 	leaving = new SvelteSet<string>();
 	closing = new SvelteSet<string>();
 	spawning = $state<string | null>(null);
+	resuming = $state<string | null>(null);
+	private resumeTimer: ReturnType<typeof setTimeout> | undefined;
 	// Kept in the connection store, which calls it by default and can't read this one.
 	current = $derived(this.connection.onScreen);
 	session = $derived(this.current === null ? undefined : this.agents.get(this.current));
@@ -157,6 +165,11 @@ class SessionsStore implements SessionsStoreInterface {
 	stopClosing = (agent: string): boolean => this.closing.delete(agent);
 	setSpawning = (id: string | null): void => {
 		this.spawning = id;
+	};
+	setResuming = (id: string | null): void => {
+		clearTimeout(this.resumeTimer);
+		this.resuming = id;
+		if (id) this.resumeTimer = setTimeout(() => (this.resuming = null), RESUME_MS);
 	};
 }
 

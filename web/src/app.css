@@ -706,7 +706,7 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .doc-toc .row .title { white-space: normal; overflow-wrap: anywhere; }
 .doc-toc .row:not(.current) .check { visibility: hidden; }
 .doc-actions .pill[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent-ink); }
-.doc-retry { height: 44px; margin-top: 12px; }
+.doc-retry, .sheet-retry { height: 44px; margin-top: 12px; }
 .doc-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); margin: 0 calc(-1 * var(--doc-pad)); padding-inline: var(--doc-pad); }
 .doc-actions .pill { height: 44px; padding: 0 16px; }
 .doc-actions .pill.only-icon { width: 44px; padding: 0; }
@@ -715,6 +715,8 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .sheet-list > .group:first-child { margin-top: 10px; }
 /* While a search finds little, the list is as tall as before it (--held). On a screen that got smaller it still shrinks. */
 .sheet-list::before { content: ""; float: left; height: calc(var(--held, 4px) - 4px); }
+/* It keeps your place itself (ClosedSessions.svelte). */
+.closed-list { overflow-anchor: none; }
 .sheet-search { position: relative; display: block; }
 .sheet-search > .i { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; margin-top: -9px; color: var(--muted); pointer-events: none; }
 .sheet-search input { display: block; width: 100%; min-height: 48px; padding: 12px 14px 12px 42px; border-radius: var(--r-s); border: 1px solid transparent; background: var(--panel-2); font-size: 16px; color: var(--text); -webkit-appearance: none; appearance: none; }
@@ -747,6 +749,9 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .row[aria-checked="true"] .switch::before { background: var(--accent-text); transform: translateX(18px); }
 .row.current { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .row.current .sub, .row.current .last { color: var(--text-2); }
+/* Listed, but there is nothing to tap. It stays readable, as it says why. */
+.row.off:disabled { opacity: 1; }
+.row.off .title { color: var(--muted); }
 .row.danger, .row.danger > .i { color: var(--err); }
 .row-wrap { display: flex; align-items: stretch; position: relative; }
 .row-wrap > .row { flex: 1; min-width: 0; padding-right: 4px; }
@@ -774,6 +779,9 @@ html.kb .doc-pane { padding-bottom: 8px; }
 .btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 50px; margin-top: 16px; border-radius: var(--r-s); background: var(--panel-2); font-size: 16px; font-weight: 650; }
 .btn.primary { background: var(--accent); color: var(--accent-text); }
 .btn + .btn { margin-top: 8px; }
+/* Two actions side by side; one below the other where their words don't fit. */
+.btn-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 8px; margin-top: 16px; }
+.btn-row > .btn { margin-top: 0; }
 .linkbox { margin-top: 8px; font-family: var(--mono); font-size: 13px; line-height: 1.45; padding: 12px 14px; border-radius: var(--r-s); background: var(--code-bg); border: 1px solid var(--border); word-break: break-all; color: var(--text-2); }
 
 /* ── toasts ───────────────────────────────────────────────────────────────────── */

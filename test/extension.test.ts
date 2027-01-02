@@ -7,6 +7,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { freePort, Phone, until } from "./phone.ts";
+import { writeSession } from "./session-files.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "remote-ext-"));
 process.env.PI_CODING_AGENT_DIR = dir;
@@ -16,6 +17,7 @@ const { APP_MISSING } = await import("../src/hub.ts");
 const { linkSecret, stateDir } = await import("../src/store.ts");
 const { withAttachedFiles } = await import("../src/protocol.ts");
 const { HubLink } = await import("../src/link.ts");
+const { resumeTiming } = await import("../src/resume.ts");
 
 type Handler = (event: any, ctx: any) => Promise<any> | any;
 
@@ -333,6 +335,95 @@ test("a rename on the phone reaches herdr's tab and agent", async () => {
 	}
 });
 
+/** Session files in pi's default folder, as the closed sessions' tests need them; the phone's pi has "sess-1" open. */
+function sessionFiles(...ids: string[]) {
+	const sessions = join(dir, "sessions");
+	for (const [i, id] of ids.entries()) writeSession(join(sessions, "--work--"), { id, cwd: dir, at: Date.parse("2026-10-09T10:00:00Z") + i });
+	return { sessions, remove: () => rmSync(sessions, { recursive: true, force: true }) };
+}
+const closedIds = async () => (await call("closedSessions")).sessions.map((s: any) => s.id);
+
+test("the phone gets the closed sessions, without those open in any linked pi", async () => {
+	const files = sessionFiles("sess-1", "sess-2", "sess-3");
+	const custom = join(dir, "custom-sessions");
+	const sm = h.ctx.sessionManager;
+	const port = JSON.parse(readFileSync(join(stateDir(), "config.json"), "utf8")).port;
+	const other = new HubLink({
+		config: () => ({ port, enabled: true }),
+		secret: linkSecret(),
+		info: () => ({ agent: "other", pid: 2, sessionId: "sess-3", name: "other", cwd: "/tmp", status: "idle" }),
+		onRequest: () => null,
+	});
+	try {
+		const answer = await call("closedSessions");
+		assert.deepEqual(answer.sessions.map((s: any) => s.id), ["sess-3", "sess-2"]);
+		assert.doesNotMatch(JSON.stringify(answer), /jsonl/, "no path to a session file");
+		other.start();
+		await until(() => other.linked);
+		assert.deepEqual(await closedIds(), ["sess-2"], "open in another pi");
+		phone.events = [];
+		other.stop();
+		await phone.waitFor((e) => e.type === "gone" && e.agent === "other");
+
+		writeSession(custom, { id: "custom", cwd: dir, at: Date.parse("2026-10-09T11:00:00Z") });
+		Object.assign(sm, { usesDefaultSessionDir: () => false, getSessionDir: () => custom });
+		assert.deepEqual(await closedIds(), ["custom", "sess-3", "sess-2"]);
+	} finally {
+		other.stop();
+		delete sm.usesDefaultSessionDir;
+		delete sm.getSessionDir;
+		rmSync(custom, { recursive: true, force: true });
+		files.remove();
+	}
+});
+
+test("after /new, /resume or /close as the last pi, the earlier session is closed and the present one is not", async () => {
+	const files = sessionFiles("sess-1", "sess-2");
+	const sm = h.ctx.sessionManager;
+	const was = sm.getSessionId;
+	// The same pi process with another session, as the hub hears of it.
+	const change = async (id: string) => {
+		phone.events = [];
+		sm.getSessionId = () => id;
+		await h.fire("session_info_changed");
+		await phone.waitFor((e) => e.type === "info" && e.info.sessionId === id);
+	};
+	try {
+		assert.deepEqual(await closedIds(), ["sess-2"]);
+		await change("sess-2");
+		assert.deepEqual(await closedIds(), ["sess-1"]);
+		await change("sess-new"); // also what /close does in the last pi
+		assert.deepEqual(await closedIds(), ["sess-2", "sess-1"]);
+	} finally {
+		await change("sess-1");
+		sm.getSessionId = was;
+		files.remove();
+	}
+});
+
+test("closed sessions: an older hub still tells which are open, and a hub that can't is an error", async () => {
+	const files = sessionFiles("sess-1", "sess-2");
+	const hub = processHub() as any;
+	const answer = hub.agentRequest;
+	const asked: string[] = [];
+	let status = true;
+	hub.agentRequest = function (m: string, p: unknown) {
+		asked.push(m);
+		if (m === "agents") return { agents: answer.call(this, m, p).agents };
+		if (m === "status" && !status) throw new Error("unknown hub request status");
+		return answer.call(this, m, p);
+	};
+	try {
+		assert.deepEqual(await closedIds(), ["sess-2"]);
+		assert.deepEqual(asked, ["agents", "status"]);
+		status = false;
+		await assert.rejects(call("closedSessions"), /can't tell which sessions are open/);
+	} finally {
+		delete hub.agentRequest;
+		files.remove();
+	}
+});
+
 test("a new session in a folder pi doesn't know asks on the phone first", async () => {
 	const starts: string[][] = [];
 	const socket = join(stateDir(), "herdr-trust.sock");
@@ -364,6 +455,222 @@ test("a new session in a folder pi doesn't know asks on the phone first", async 
 		if (was === undefined) delete process.env.HERDR_SOCKET_PATH;
 		else process.env.HERDR_SOCKET_PATH = was;
 		herdr.close();
+	}
+});
+
+/** A herdr for resuming: what it was asked, and `start`, which answers `agent.start` (an error's text, or nothing). */
+async function resumeHerdr() {
+	const was = { ...process.env };
+	const timing = { ...resumeTiming };
+	const herdr = { calls: [] as [string, any][], starts: [] as string[][], start: async (): Promise<string | void> => {}, code: "agent_pane_not_found", close: () => {} };
+	const socket = join(stateDir(), "herdr-resume.sock");
+	const server = createServer((s) =>
+		s.on("data", async (d) => {
+			const { id, method, params } = JSON.parse(String(d));
+			herdr.calls.push([method, params]);
+			if (method === "agent.start") herdr.starts.push(params.args);
+			const error = method === "agent.start" ? await herdr.start() : undefined;
+			s.write(`${JSON.stringify(error ? { id, error: { code: herdr.code, message: error } } : { id, result: { panes: [], root_pane: { pane_id: "p1" } } })}\n`);
+		}),
+	);
+	await new Promise<void>((r) => server.listen(socket, r));
+	Object.assign(process.env, { HERDR_ENV: "1", HERDR_SOCKET_PATH: socket });
+	// By default a started session stops counting as starting at once: no test waits for a pi that never comes.
+	Object.assign(resumeTiming, { linkMs: 0, pollMs: 10 });
+	herdr.close = () => {
+		for (const k of ["HERDR_ENV", "HERDR_SOCKET_PATH"]) {
+			if (was[k] === undefined) delete process.env[k];
+			else process.env[k] = was[k];
+		}
+		Object.assign(resumeTiming, timing);
+		server.close();
+	};
+	return herdr;
+}
+const resume = (id: string, trust = "ask") => call("resume", { id, trust, attempt: Math.random() });
+
+/** Another pi linked to the phone's hub, with this session open. */
+function otherPi(sessionId: string) {
+	const port = JSON.parse(readFileSync(join(stateDir(), "config.json"), "utf8")).port;
+	return new HubLink({
+		config: () => ({ port, enabled: true }),
+		secret: linkSecret(),
+		info: () => ({ agent: "other", pid: 2, sessionId, name: "other", cwd: "/tmp", status: "idle" }),
+		onRequest: () => null,
+	});
+}
+
+test("resume: a closed session starts in herdr, in its folder, known only by its ID", async () => {
+	const files = sessionFiles("sess-1", "sess-2");
+	const herdr = await resumeHerdr();
+	try {
+		const path = join(files.sessions, "--work--", "2026-10-09T10-00-00-001Z_sess-2.jsonl");
+		for (const id of ["nope", path, "../sess-2", ""]) await assert.rejects(resume(id), /no longer on this computer/);
+		await assert.rejects(call("resume"), /no longer on this computer/);
+		assert.deepEqual(await resume("sess-1"), { open: agent }, "open in this pi");
+		assert.equal(herdr.calls.length, 0, "nothing starts");
+
+		const started = await resume("sess-2");
+		assert.deepEqual(Object.keys(started).sort(), ["name", "paneId"]);
+		const create = herdr.calls.find(([m]) => m === "workspace.create")![1];
+		assert.deepEqual([create.cwd, create.env], [dir, { PILARK_AGENT: started.name }]);
+		assert.deepEqual(herdr.starts.map((a) => a.slice(-3)), [["--session", path, "--remote"]]);
+	} finally {
+		herdr.close();
+		files.remove();
+	}
+});
+
+test("resume: a session of a custom session folder", async () => {
+	const custom = join(dir, "custom-sessions");
+	const path = writeSession(custom, { id: "sess-7", cwd: dir, at: Date.parse("2026-10-09T12:00:00Z") });
+	const sm = h.ctx.sessionManager;
+	const herdr = await resumeHerdr();
+	try {
+		await assert.rejects(resume("sess-7"), /no longer on this computer/, "a pi that doesn't use that folder");
+		Object.assign(sm, { usesDefaultSessionDir: () => false, getSessionDir: () => custom });
+		await resume("sess-7");
+		assert.deepEqual(herdr.starts.map((a) => a.slice(-3)), [["--session", path, "--remote"]]);
+	} finally {
+		delete sm.usesDefaultSessionDir;
+		delete sm.getSessionDir;
+		rmSync(custom, { recursive: true, force: true });
+		herdr.close();
+	}
+});
+
+test("resume: nothing starts without herdr, for a session open elsewhere, or when its file or folder is gone", async () => {
+	const files = sessionFiles("sess-2", "sess-3", "sess-4");
+	const gone = join(dir, "gone-folder");
+	writeSession(join(files.sessions, "--gone--"), { id: "sess-5", cwd: gone, at: Date.parse("2026-10-09T12:00:00Z") });
+	const herdr = await resumeHerdr();
+	const other = otherPi("sess-3");
+	const hub = processHub() as any;
+	try {
+		process.env.HERDR_ENV = "0";
+		await assert.rejects(resume("sess-2"), /^Error: no herdr here to start pi in$/);
+		process.env.HERDR_ENV = "1";
+
+		await closedIds(); // the phone has the list
+		phone.events = [];
+		other.start();
+		await until(() => other.linked);
+		assert.deepEqual(await resume("sess-3"), { open: "other" }, "opened since");
+
+		rmSync(join(files.sessions, "--work--", "2026-10-09T10-00-00-002Z_sess-4.jsonl"));
+		await assert.rejects(resume("sess-4"), /that session is no longer on this computer/);
+		await assert.rejects(resume("sess-5"), (e: Error) => e.message === `${gone} no longer exists; pi's /resume in a terminal can continue the session elsewhere`);
+
+		hub.agentRequest = () => {
+			throw new Error("busy");
+		};
+		await assert.rejects(resume("sess-2"), /can't tell which sessions are open/);
+		delete hub.agentRequest;
+		assert.equal(herdr.calls.length, 0);
+		await resume("sess-2");
+		assert.equal(herdr.starts.length, 1, "a check that failed leaves nothing behind");
+	} finally {
+		delete hub.agentRequest;
+		other.stop();
+		await phone.waitFor((e) => e.type === "gone" && e.agent === "other");
+		herdr.close();
+		files.remove();
+	}
+});
+
+test("resume: a folder pi doesn't trust yet asks on the phone first", async () => {
+	const files = sessionFiles();
+	const cwd = join(stateDir(), "resumed-clone");
+	mkdirSync(join(cwd, ".pi", "extensions"), { recursive: true });
+	writeSession(join(files.sessions, "--clone--"), { id: "sess-6", cwd, at: Date.parse("2026-10-09T12:00:00Z") });
+	const herdr = await resumeHerdr();
+	try {
+		assert.deepEqual(await resume("sess-6"), { trust: cwd });
+		assert.deepEqual(await call("resume", { id: "sess-6" }), { trust: cwd }, "no answer is not a yes");
+		assert.deepEqual(await Promise.all([resume("sess-6"), resume("sess-6")]), [{ trust: cwd }, { trust: cwd }], "nobody waits for a start that doesn't come");
+		assert.equal(herdr.calls.length, 0, "nothing starts before the answer");
+		await resume("sess-6", "once");
+		assert.deepEqual(await resume("sess-6"), { trust: cwd }, "once isn't remembered");
+		await resume("sess-6", "no");
+		await resume("sess-6", "always");
+		assert.equal((await resume("sess-6")).trust, undefined, "remembered");
+		assert.deepEqual(herdr.starts.map((a) => a.filter((x) => x.includes("approve"))), [["--approve"], ["--no-approve"], ["--approve"], []]);
+		assert.ok(herdr.starts.every((a) => a.at(-1) === "--remote"));
+	} finally {
+		herdr.close();
+		files.remove();
+	}
+});
+
+test("resume: one pi for two requests at once, a repeat, and one during a slow start; again after a failure", async () => {
+	const files = sessionFiles("sess-2", "sess-3");
+	const herdr = await resumeHerdr();
+	try {
+		const both = await Promise.all([resume("sess-2"), resume("sess-2")]);
+		assert.equal(herdr.starts.length, 1);
+		assert.deepEqual(both.filter((r) => r.starting), [{ starting: true }]);
+
+		const keyed = () => phone.rpc("agent", { agent, m: "resume", p: { id: "sess-3", trust: "ask", attempt: "a" }, k: "k-resume-01" });
+		assert.deepEqual(await keyed(), await keyed());
+		assert.equal(herdr.starts.length, 2, "the same request twice");
+
+		let end = (_error?: string) => {};
+		herdr.start = () => new Promise((r) => (end = r));
+		const slow = resume("sess-2");
+		await until(() => herdr.starts.length === 3);
+		await new Promise((r) => setTimeout(r, 50));
+		assert.deepEqual(await resume("sess-2"), { starting: true }, "the time to link doesn't run during the start");
+		end("no such pane");
+		await assert.rejects(slow, /no such pane/);
+		herdr.start = async () => {};
+		assert.ok((await resume("sess-2")).paneId, "another try at once");
+		assert.equal(herdr.starts.length, 4);
+
+		// herdr gave up waiting, but pi may still come: no second one until the time to link is over.
+		resumeTiming.linkMs = 300;
+		Object.assign(herdr, { code: "agent_start_timeout", start: async () => "pi didn't start in time" });
+		await assert.rejects(resume("sess-3"), /didn't start in time/);
+		assert.deepEqual(await resume("sess-3"), { starting: true });
+		assert.equal(herdr.starts.length, 5);
+		herdr.start = async () => {};
+		const { [Symbol.for("pilark.startingSessions")]: starting } = globalThis as any;
+		await until(() => !starting.has("sess-3"));
+		assert.ok((await resume("sess-3")).paneId);
+	} finally {
+		herdr.close();
+		files.remove();
+	}
+});
+
+test("resume: a started session counts as starting until it is linked, and can be resumed again once closed", async () => {
+	const files = sessionFiles("sess-2");
+	const herdr = await resumeHerdr();
+	resumeTiming.linkMs = 60_000;
+	const other = otherPi("sess-2");
+	try {
+		await resume("sess-2");
+		assert.deepEqual(await resume("sess-2"), { starting: true }, "pi isn't linked yet");
+		phone.events = [];
+		other.start();
+		await until(() => other.linked);
+		assert.deepEqual(await resume("sess-2"), { open: "other" });
+		await new Promise((r) => setTimeout(r, 100)); // this pi looks every 10 ms
+		other.stop();
+		await phone.waitFor((e) => e.type === "gone" && e.agent === "other");
+		assert.ok((await resume("sess-2")).paneId, "closed again");
+		assert.equal(herdr.starts.length, 2);
+
+		// That one never comes.
+		const starting = (globalThis as any)[Symbol.for("pilark.startingSessions")] as Map<string, unknown>;
+		assert.ok(starting.has("sess-2"), "kept across /new and /reload");
+		starting.clear();
+		resumeTiming.linkMs = 30;
+		await resume("sess-2");
+		await until(() => !starting.has("sess-2"));
+	} finally {
+		other.stop();
+		herdr.close();
+		files.remove();
 	}
 });
 

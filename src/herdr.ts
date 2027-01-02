@@ -143,30 +143,30 @@ export async function nameHerdrPane(change: NameChange, { call = herdrCall, outd
 		if (label !== (to ?? folder)) await ask("tab.rename", { tab_id: own.tab_id, label: to ?? folder });
 	};
 
-	/** The agent's name. herdr needs a few seconds to see a pi that just started. */
-	const currentAgent = async () => {
+	/** herdr needs a few seconds to see a pi that just started, and then until it can rename one it started itself. */
+	const askAgent = async <T>(method: string, params: object) => {
 		for (let tries = 0; ; tries++) {
 			try {
-				return (await ask<{ agent: { name?: string | null } }>("agent.get", { target: own.pane_id })).agent.name ?? undefined;
+				return await ask<T>(method, { target: own.pane_id, ...params });
 			} catch (e: any) {
-				if (e?.code !== "agent_not_found" || tries >= 15 || outdated()) throw e;
+				if (!["agent_not_found", "agent_launch_pending"].includes(e?.code) || tries >= 15 || outdated()) throw e;
 				await wait(1000);
 			}
 		}
 	};
 	const nameAgent = async () => {
-		const name = await currentAgent();
+		const name = (await askAgent<{ agent: { name?: string | null } }>("agent.get", {})).agent.name ?? undefined;
 		const names = agentNames(to);
 		const old = !!name && agentNames(from).includes(name);
 		if (name && (names.includes(name) || (!old && name !== started))) return;
 		for (const next of names) {
 			try {
-				return void (await ask("agent.rename", { target: own.pane_id, name: next }));
+				return void (await askAgent("agent.rename", { name: next }));
 			} catch (e: any) {
 				if (e?.code !== "agent_name_taken") throw e;
 			}
 		}
-		if (old) await ask("agent.rename", { target: own.pane_id, name: null });
+		if (old) await askAgent("agent.rename", { name: null });
 	};
 
 	// Each on its own: the tab gets its name also when herdr doesn't know the agent.
@@ -242,8 +242,10 @@ export interface SpawnRequest {
 	model?: ModelRef;
 	/** Your answer to whether pi may trust the folder; without one, pi asks in its terminal if it has to. */
 	trust?: Trust;
-	/** Echoed back by the new session (PILARK_SPAWN) so the phone can open it. */
-	spawnId: string;
+	/** The file of the session to resume; without one, pi starts a new session. */
+	session?: string;
+	/** Echoed back by the new session (PILARK_SPAWN) so the phone can open it. A resumed one has its own ID. */
+	spawnId?: string;
 }
 
 /** The folder the phone named, as an absolute path. Throws when there is none. */
@@ -262,6 +264,11 @@ export function sessionFolder(folder: string): string {
 const START_MS = 60_000;
 /** How long the shell of a new tab may be busy with what its startup files run. */
 const SHELL_MS = 10_000;
+/** Errors of `agent.start` that are sure to mean that nothing runs: herdr refused, or wasn't there to ask. */
+const NOTHING_RUNS = /^(agent_pane_busy|agent_pane_not_found|agent_pane_unavailable|agent_name_taken|invalid_\w+|ENOENT|ECONNREFUSED)$/;
+
+/** Whether pi may be running, or still come up, in spite of this error of `spawnPi`: herdr can give up waiting for it. */
+export const mayRun = (error: unknown): boolean => !!(error as { mayRun?: true } | undefined)?.mayRun;
 
 /** Starts pi in a pane that was just opened. herdr refuses while the shell runs another program in it, so this asks again. */
 async function startAgent(params: { pane_id: string } & Record<string, unknown>, call: typeof herdrCall, wait: (ms: number) => Promise<unknown>): Promise<void> {
@@ -270,8 +277,9 @@ async function startAgent(params: { pane_id: string } & Record<string, unknown>,
 			// Longer than herdr's own timeout: its answer says whether pi started.
 			return void (await call("agent.start", { ...params, timeout_ms: START_MS }, START_MS + 5000));
 		} catch (e: any) {
-			// Only this error is sure to mean that nothing runs yet: after any other, asking again could start pi twice.
-			if (e?.code !== "agent_pane_busy") throw e;
+			// Only when nothing runs yet is it safe to ask again: else pi could start twice.
+			if (!NOTHING_RUNS.test(e?.code)) throw Object.assign(e, { mayRun: true });
+			if (e.code !== "agent_pane_busy") throw e;
 			// The tab stays: that program may wait for you, e.g. for the passphrase of an SSH key.
 			if (waited >= SHELL_MS) throw new Error("the shell in the new herdr tab is still busy; look at that tab on your computer");
 			await wait(200);
@@ -281,7 +289,7 @@ async function startAgent(params: { pane_id: string } & Record<string, unknown>,
 
 /**
  * Opens a tab in the herdr workspace already working in `cwd` (or a new workspace there) and
- * starts pi in it, shared with the phone, optionally with a first prompt.
+ * starts pi in it, shared with the phone, optionally with a first prompt or a session to resume.
  */
 export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrCall, wait = pause): Promise<{ name: string; paneId: string }> {
 	const cwd = sessionFolder(req.cwd);
@@ -289,12 +297,18 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 	const suffix = randomId(3).toLowerCase().replace(/[^a-z0-9]/g, "x");
 	const name = `${(agentName(label) ?? "pi").slice(0, AGENT_NAME_MAX - 1 - suffix.length)}-${suffix}`;
 	// PILARK_AGENT: the new pi may replace this name when its session gets one.
-	const env = { PILARK_SPAWN: req.spawnId, PILARK_AGENT: name };
+	const env = { ...(req.spawnId === undefined ? {} : { PILARK_SPAWN: req.spawnId }), PILARK_AGENT: name };
 	const panes = (await call<{ panes: { cwd?: string | null; workspace_id: string }[] }>("pane.list", {})).panes ?? [];
 	const home = panes.find((p) => p.cwd === cwd)?.workspace_id;
-	const created = home
-		? await call<{ root_pane: { pane_id: string } }>("tab.create", { workspace_id: home, cwd, env, label, focus: false })
-		: await call<{ root_pane: { pane_id: string } }>("workspace.create", { cwd, env, label, focus: false });
+	type Created = { root_pane: { pane_id: string } };
+	const tab = { cwd, env, label, focus: false };
+	const inHome =
+		home &&
+		(await call<Created>("tab.create", { workspace_id: home, ...tab }).catch((e) => {
+			// It closed with its last tab, e.g. when you resume a session you have just closed.
+			if (e?.code !== "workspace_not_found") throw e;
+		}));
+	const created = inHome || (await call<Created>("workspace.create", tab));
 	const paneId = created.root_pane.pane_id;
 	// A leading dash would be read as a pi flag.
 	const raw = req.prompt?.trim();
@@ -304,7 +318,7 @@ export async function spawnPi(req: SpawnRequest, call: typeof herdrCall = herdrC
 		kind: "pi",
 		pane_id: paneId,
 		// The prompt goes before --remote: pi lets a boolean extension flag swallow the next argument.
-		args: [...extensionArgs(), ...modelArgs(req.model), ...trustArgs(req.trust), ...(prompt ? [prompt] : []), "--remote"],
+		args: [...extensionArgs(), ...modelArgs(req.model), ...(req.session ? ["--session", req.session] : []), ...trustArgs(req.trust), ...(prompt ? [prompt] : []), "--remote"],
 	};
 	await startAgent(params, call, wait);
 	return { name, paneId };

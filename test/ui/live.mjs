@@ -1,5 +1,5 @@
 // Checks what you read and write while the session changes: in the transcript opened steps, selected text, the message pi
-// is writing, wide and long tables, tools that run, the scroll position, sessions that come and go; below it your text with its cursor, what
+// is writing, wide and long tables, tools that run, the scroll position, sessions that come and go, and the list of closed ones; below it your text with its cursor, what
 // you attached, the commands, pi's questions and the arrow above them; over it a message's sheet, an open document, also source code and its colours, and long files, and beside the chat on a wide window, the divider between them, a window that gets narrow and wide, turned or resized, and Cite, also from a document, and the list of files, sorted and searched; and the sheets for
 // computers: offers, removing one, one that refuses this phone, the scan, a picture of the code, notifications, a pairing that fails; and what you say: dictation and drafts,
 // whatever happens while you talk; and voice mode, with a call that the scenarios play the other end of. In Chrome,
@@ -415,6 +415,31 @@ async function voice(page) {
 const DISTILLED = "In the report, make the totals use `add` instead of subtract, and round them to cents.";
 /** Long enough to hold words. */
 const TALK_MS = 900;
+
+/** The list of closed sessions. */
+function resume(page) {
+	const rows = () => page.$$eval("#closedList .title", (l) => l.map((t) => t.textContent));
+	return {
+		rows,
+		async openList() {
+			await page.evaluate(() => document.querySelector("#sessionBtn").click());
+			await page.evaluate(() => live.inSheet("Resume").click());
+			assert.equal(await page.evaluate(() => live.title()), "Resume a session");
+		},
+		/** Taps a session by its name, or by the folder's. */
+		tap: (name) => page.evaluate((n) => [...document.querySelectorAll("#closedList .row")].find((r) => r.querySelector(".title").textContent === n).click(), name),
+		/** The one with this ID is on screen, loaded, without a sheet over it. */
+		opened: (id) => page.waitForFunction((i) => window.Pilark.S.view?.sessionId === i && !window.Pilark.S.view.loading && document.querySelector("#sheet").hidden, { timeout: 15_000 }, id),
+		toast: (words) => page.waitForFunction((w) => live.toasts().some((t) => t.includes(w)), {}, words),
+		/** What it says in place of the sessions, or under them. */
+		note: () => page.$eval(".sheet-state", (n) => (n.hidden ? "" : n.textContent.trim())),
+		/** It shows these sessions, in this order. */
+		async settledOn(...names) {
+			const shown = await page.waitForFunction((n) => [...document.querySelectorAll("#closedList .title")].map((t) => t.textContent).join("|") === n, { timeout: 8000 }, names.join("|")).catch(() => null);
+			if (!shown) assert.deepEqual(await rows(), names);
+		},
+	};
+}
 
 /** New items come at the end: a document edited (a message with a step, then its result), then a whole turn. */
 async function news({ page, say }) {
@@ -1891,6 +1916,454 @@ const scenarios = {
 		await type("/home/you/other");
 		await tap("Start pi");
 		await page.waitForFunction(() => live.toasts().some((t) => t.includes("look at its terminal")));
+	},
+
+	/** Resume's list while sessions open and close under it: the search, the focus and what you read stay. Late answers, errors, and a pi or computer that is too old. */
+	async resumable({ page, say }) {
+		const { openList, rows, note, settledOn, tap } = resume(page);
+		const list = () => page.evaluate(() => [document.activeElement === document.querySelector(".sheet-search input"), document.querySelector(".sheet-search input").value, document.querySelector("#closedList").scrollTop]);
+
+		await openList();
+		await settledOn("Rounding", "web", "Importer", "infra", "Release notes", "api");
+		assert.equal(await page.evaluate(() => document.activeElement.id), "sheetTitle", "no keyboard over the list");
+		assert.equal(await page.evaluate(() => live.subtitle()), "Opens in a new herdr tab on MacBook Pro");
+		// What a screen reader says: name, time, first prompt, folder, and why one can't be resumed.
+		assert.deepEqual(await page.$$eval("#closedList .row", (l) => [l[2], l[3]].map((r) => r.innerText.split("\n").filter(Boolean))), [
+			["Importer", "yesterday · Read the bank's new export format", "…/work/old-importer", "Its folder is gone"],
+			["infra", "3 days ago · …/work/infra"],
+		]);
+
+		// One opens in the terminal, and ends again: now the latest. You search meanwhile.
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("the re");
+		await settledOn("Rounding", "Importer", "Release notes");
+		assert.equal(await page.$eval(".sheet-controls [role=status]", (e) => e.textContent), "3 sessions");
+		say("closed open");
+		await settledOn("Importer", "Release notes");
+		say("closed quit");
+		await settledOn("Rounding", "Importer", "Release notes");
+		assert.match(await page.$eval("#closedList .sub", (e) => e.textContent), /^just now · /);
+		assert.deepEqual(await list(), [true, "the re", 0]);
+		await page.keyboard.press("Escape");
+		assert.deepEqual(await list(), [true, "", 0], "Escape clears the search first");
+		await page.keyboard.press("Escape");
+		assert.equal(await page.$eval("#sheet", (s) => s.hidden), true);
+
+		// The same far down a long list: what you read stays where it is, though a row joins above it or leaves.
+		say("closed many");
+		await openList();
+		await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length === 100);
+		assert.equal(await page.$eval("#closedList > .note", (e) => e.textContent), "Older sessions: use /resume in pi");
+		await page.focus(".sheet-search input");
+		await page.evaluate(() => Promise.all(document.querySelector(".sheet-panel").getAnimations().map((x) => x.finished)));
+		await page.evaluate(() => (document.querySelector("#closedList").scrollTop = 1500));
+		const at = () => page.evaluate(() => Math.round(document.querySelector('#closedList .row[data-id="cm24"]').getBoundingClientRect().top));
+		const before = await at();
+		for (const [cmd, first] of [["closed open", "web"], ["closed quit", "Rounding"]]) {
+			say(cmd);
+			await page.waitForFunction((t) => document.querySelector("#closedList .title").textContent === t, {}, first);
+			await settled(page);
+			assert.ok(Math.abs((await at()) - before) <= 1, `${cmd}: from ${before} to ${await at()}`);
+			assert.equal((await list())[0], true, `${cmd}: the focus`);
+		}
+
+		// A slow answer that is overtaken by a newer one changes nothing.
+		await page.$eval(".sheet-close", (b) => b.click());
+		say("closed slow");
+		await sleep(200);
+		await openList();
+		assert.equal(await note(), "Looking for closed sessions…");
+		say("closed none");
+		await sleep(200);
+		say("many");
+		await page.waitForFunction(() => document.querySelector(".sheet-state").textContent.trim() === "No closed sessions on MacBook Pro.");
+		say("closed go");
+		await sleep(400);
+		assert.deepEqual([await rows(), await note()], [[], "No closed sessions on MacBook Pro."]);
+
+		// An error, twice; then Try again has the list, and the focus isn't lost with the button.
+		await page.$eval(".sheet-close", (b) => b.click());
+		say("closed fails");
+		await sleep(200);
+		await openList();
+		const failed = () => page.waitForFunction(() => document.querySelector(".sheet-state").textContent === "Can't tell which sessions are open; try again.");
+		await failed();
+		await page.$eval(".sheet-retry", (b) => b.click());
+		await failed();
+		say("closed");
+		await sleep(200);
+		await page.evaluate(() => document.querySelector(".sheet-retry").focus());
+		await page.keyboard.press("Enter");
+		await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length > 5);
+		assert.deepEqual([await note(), await page.$eval(".sheet-retry", (b) => b.hidden), await page.evaluate(() => document.activeElement.id)], ["", true, "sheetTitle"]);
+
+		// The first pi is older than its hub: the next one is asked, and resumes.
+		await page.$eval(".sheet-close", (b) => b.click());
+		say("old pi first");
+		await sleep(200);
+		await openList();
+		await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length > 5);
+		assert.equal(await note(), "");
+		await tap("infra");
+		await page.waitForFunction(() => live.inSheet("Trust once"));
+
+		// All are, then a hub that is too old, and no pi in herdr.
+		await page.$eval(".sheet-close", (b) => b.click());
+		say("old pi");
+		await sleep(200);
+		await openList();
+		await page.waitForFunction(() => document.querySelector(".sheet-state").textContent === "Restart pi on MacBook Pro to resume its sessions here.");
+		assert.equal(await page.$eval(".sheet-retry", (b) => b.hidden), true);
+		await page.evaluate(() => {
+			const { features } = window.Pilark.S;
+			for (const [id, all] of features) features.set(id, new Set([...all].filter((f) => f !== "resume")));
+		});
+		await settled(page);
+		assert.equal(await note(), "Update Pilark on MacBook Pro to resume its sessions here.");
+		await page.evaluate(() => {
+			const { agents } = window.Pilark.S;
+			for (const [id, a] of agents) agents.set(id, { ...a, herdr: false });
+		});
+		await settled(page);
+		assert.equal(await note(), "No pi in herdr is shared on MacBook Pro right now.");
+		await page.$eval(".sheet-close", (b) => b.click());
+		const buttons = () =>
+			page.evaluate(() => {
+				document.querySelector("#sessionBtn").click();
+				const all = [...document.querySelectorAll("#sheetBody .btn")].filter((b) => b.offsetParent).map((b) => b.textContent);
+				document.querySelector(".sheet-close").click();
+				return all;
+			});
+		assert.deepEqual(await buttons(), [], "no herdr");
+		await page.evaluate(() => {
+			const { agents } = window.Pilark.S;
+			for (const [id, a] of agents) agents.set(id, { ...a, herdr: true });
+		});
+		assert.deepEqual(await buttons(), ["New session"], "a computer that is too old");
+	},
+
+	/** Resume's list with two computers: each its own, also when the one you left answers late; one that goes offline and comes back. */
+	async resumableThere({ page, errors, say }) {
+		const { openList, note, settledOn } = resume(page);
+		say("box");
+		await page.waitForFunction(() => live.inSheet("Add"));
+		await page.evaluate(() => live.inSheet("Add").click());
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-deploy"));
+		await page.evaluate(() => document.querySelector(".sheet-close")?.click());
+		await page.evaluate(() => window.Pilark.openAgent("f-api"));
+		const pick = (name) => page.evaluate((n) => [...document.querySelectorAll("#sheetBody .seg button")].find((b) => b.textContent === n).click(), name);
+		const chosen = () => page.evaluate(() => [document.querySelector("#sheetBody .seg [aria-pressed=true]").textContent, live.subtitle()]);
+
+		say("closed slow");
+		await sleep(200);
+		await openList();
+		assert.deepEqual(await chosen(), ["MacBook Pro", "Opens in a new herdr tab on MacBook Pro"], "the computer of the session on screen");
+		assert.equal(await note(), "Looking for closed sessions…");
+		say("closed many"); // the next answers come at once
+		await sleep(200);
+		await pick("hetzner-box");
+		await settledOn("Staging", "backup");
+		assert.equal(await page.evaluate(() => document.activeElement.textContent), "hetzner-box", "the focus stays on the computer");
+		say("closed go");
+		await sleep(400);
+		await settledOn("Staging", "backup");
+		assert.deepEqual(await chosen(), ["hetzner-box", "Opens in a new herdr tab on hetzner-box"]);
+
+		// It goes offline: what it listed stays, with the reason, and it is asked again once it is back.
+		say("box off");
+		await page.waitForFunction(() => document.querySelector(".sheet-state").textContent === "hetzner-box can't be reached right now.");
+		await settledOn("Staging", "backup");
+		assert.equal(await page.$eval(".sheet-retry", (b) => b.hidden), true);
+		say("closed none");
+		say("box on");
+		await page.waitForFunction(() => document.querySelector(".sheet-state").textContent === "No closed sessions on hetzner-box.", { timeout: 20_000 });
+
+		// Too old, and chosen all the same: it says what to do.
+		await page.evaluate(() => {
+			const { features } = window.Pilark.S;
+			const box = [...features.keys()].at(-1);
+			features.set(box, new Set([...features.get(box)].filter((f) => f !== "resume")));
+		});
+		say("closed");
+		await pick("MacBook Pro");
+		await settledOn("Rounding", "web", "Importer", "infra", "Release notes", "api");
+		await pick("hetzner-box");
+		await settled(page);
+		assert.equal(await note(), "Update Pilark on hetzner-box to resume its sessions here.");
+		assert.deepEqual(errors.splice(0).filter((e) => !LOST.test(e)), []);
+	},
+
+	/** A tap on a closed session: it opens with its messages. The folder that needs trust, and Back. Failures, and one that is open or starting already. */
+	async resuming({ page, say, heard, open }) {
+		const { openList, rows, note, settledOn, tap, opened, toast } = resume(page);
+		const asked = (id) => heard().match(new RegExp(`^asked to resume \\{"id":"${id}".*$`, "gm")) ?? [];
+		const started = (id) => heard().match(new RegExp(`^resume .* ${id}\\b.*$`, "gm")) ?? [];
+		const shown = () => page.evaluate(() => window.Pilark.S.view.sessionId);
+		const closeSheet = () => page.$eval(".sheet-close", (b) => b.click());
+		const listed = () => page.waitForFunction(() => document.querySelectorAll("#closedList .row").length);
+
+		// A default model for new sessions isn't for this one: it keeps its own.
+		await page.evaluate(() => localStorage.setItem("pilark-default-model", JSON.stringify({ provider: "openai-codex", id: "gpt-6-luna", name: "GPT-6 Luna" })));
+		await page.reload();
+		await page.waitForFunction(() => window.Pilark?.S.agents.has("f-api"));
+		await open("f-api");
+
+		// It is open by then, in a pi the phone knows.
+		await openList();
+		await listed();
+		say("closed taken");
+		await sleep(200);
+		await tap("Rounding");
+		await page.waitForFunction(() => window.Pilark.S.view?.agent === "f-web" && document.querySelector("#sheet").hidden);
+
+		// Two quick taps. You look at another session meanwhile.
+		await open("f-api");
+		await openList();
+		await listed();
+		await page.evaluate(() => {
+			const row = document.querySelector("#closedList .row");
+			row.focus();
+			row.click();
+			row.click();
+		});
+		await settled(page);
+		assert.deepEqual(await page.$$eval("#closedList .row", (l) => l.map((r) => [r.querySelector(".going")?.textContent.trim() ?? "", r.disabled])), [["Starting pi…", false], ...Array(5).fill(["", true])]);
+		assert.equal(await page.evaluate(() => document.activeElement.dataset.id), "c1", "the focus stays");
+		await toast("Starting pi…");
+		assert.equal(await page.$eval("#sheet", (x) => x.hidden), true);
+		await page.evaluate(() => window.Pilark.openAgent("f-web"));
+		await opened("c1");
+		await settled(page);
+		assert.deepEqual([asked("c1").at(-1), asked("c1").length, started("c1").length], ['asked to resume {"id":"c1","trust":"ask","attempt":true}', 2, 1], "the first was for the one open elsewhere");
+		assert.match(await page.$eval("#transcript", (t) => t.textContent), /Fix the rounding in the monthly report[^]*That's all for today/);
+		assert.equal(await page.evaluate(() => live.fromEnd()), 0, "at its end");
+
+		// The question takes the list's place, and Back brings it back as it was: search, place and focus.
+		say("closed many");
+		await openList();
+		await page.waitForFunction(() => document.querySelectorAll("#closedList .row").length > 50);
+		await page.focus(".sheet-search input");
+		await page.keyboard.type("work");
+		await page.evaluate(() => Promise.all(document.querySelector(".sheet-panel").getAnimations().map((x) => x.finished)));
+		await page.evaluate(() => (document.querySelector("#closedList").scrollTop = 90));
+		await settled(page);
+		const place = () => page.evaluate(() => [document.querySelector(".sheet-search input").value, document.querySelector("#closedList").scrollTop, document.querySelector('#closedList [data-id="c4"]').getBoundingClientRect().top]);
+		const before = await place();
+		assert.equal(before[1], 90);
+		const question = () => page.waitForFunction(() => document.querySelector("#sheetBody").textContent.includes("Trust this folder?"));
+		await tap("infra");
+		await question();
+		await settled(page);
+		assert.ok(await page.evaluate(() => document.activeElement.textContent.startsWith("pi found settings, extensions or skills for /Users/you/work/infra.")), "the focus is on the question");
+		assert.deepEqual(await page.$$eval("#closedList, .sheet-controls", (l) => l.map((e) => e.offsetParent)), [null, null]);
+		await page.evaluate(() => live.inSheet("Back").click());
+		await settled(page);
+		assert.deepEqual(await place(), before);
+		assert.equal(await page.evaluate(() => document.activeElement.dataset.id), "c4");
+		assert.equal(started("c4").length, 0, "nothing started");
+
+		// Closed before the answer: it says that nothing started.
+		await page.evaluate(() => (document.querySelector('#closedList [data-id="c4"]').click(), document.querySelector(".sheet-close").click()));
+		await toast("pi didn't start: it needs to know if you trust /Users/you/work/infra");
+		assert.equal(await shown(), "c1");
+		// On a small screen the answers and Back are on it, also when the question doesn't fit: how tall it is depends on the font.
+		const size = page.viewport();
+		await page.setViewport({ ...size, width: 375, height: 480 });
+		await openList();
+		await listed();
+		await tap("infra");
+		await question();
+		await settled(page);
+		await page.evaluate(() => Promise.all(document.querySelector(".sheet-panel").getAnimations().map((x) => x.finished)));
+		const seen = await page.$$eval("#sheetBody .answers .row, #sheetBody .btn", (l) => l.filter((x) => x.offsetParent).map((x) => x.getBoundingClientRect()).map((b) => [b.top, b.bottom, innerHeight]));
+		assert.ok(seen.length === 4 && seen.every(([top, bottom, height]) => top >= 0 && bottom <= height), JSON.stringify(seen));
+		await page.evaluate(() => live.inSheet("Trust once").click());
+		await settled(page);
+		assert.deepEqual(await page.$$eval("#sheetBody .answers .row, #sheetBody > .btn", (l) => l.map((b) => [b.querySelector(".going")?.textContent.trim() ?? "", b.disabled])), [["", true], ["Starting pi…", true], ["", true], ["", true]]);
+		await opened("c4");
+		assert.match(started("c4").join(), /trust once$/);
+		await page.setViewport(size);
+		say("closed");
+
+		// The shell is busy at first: the reason, and it can be tapped again.
+		await openList();
+		await settledOn("web", "Importer", "Release notes", "api");
+		assert.equal(await page.$eval('#closedList [data-id="c3"]', (r) => r.disabled && getComputedStyle(r).opacity), "1", "its folder is gone, which stays readable");
+		await page.focus('#closedList [data-id="c5"]');
+		await tap("Release notes");
+		await toast("The shell in the new herdr tab is still busy");
+		await settled(page);
+		assert.deepEqual(await page.$$eval("#closedList .row", (l) => l.map((r) => [!!r.querySelector(".going"), r.disabled])), [[false, false], [false, true], [false, false], [false, false]]);
+		assert.equal(await page.evaluate(() => document.activeElement.dataset.id), "c5");
+		await tap("Release notes");
+		// The sheet closed before the answer: pi starts all the same.
+		await closeSheet();
+		await opened("c5");
+
+		// Open by then, in a pi the phone doesn't know yet; then starting already, asked for by another phone.
+		await openList();
+		await settledOn("web", "Importer", "api");
+		await tap("api");
+		await toast("That session is open already");
+		await opened("c6");
+		await openList();
+		await settledOn("web", "Importer");
+		await tap("web");
+		await toast("Starting pi…");
+		await opened("c2");
+		assert.deepEqual([started("c6"), started("c2")], [[], []], "no second pi");
+
+		// Gone: the reason, the list loads again, and the phone doesn't wait for it any more.
+		say("quit");
+		await openList();
+		await page.waitForFunction(() => document.querySelector("#closedList .title")?.textContent === "api");
+		say("closed none");
+		await sleep(200);
+		await tap("api");
+		await toast("That session is no longer on this computer.");
+		await page.waitForFunction(() => document.querySelector(".sheet-state").textContent === "No closed sessions on MacBook Pro.");
+		assert.deepEqual([await rows(), await note()], [[], "No closed sessions on MacBook Pro."]);
+		await closeSheet();
+		say("back");
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-api"));
+		await sleep(300);
+		assert.equal(await shown(), "c2");
+	},
+
+	/** The session you are asked about opens elsewhere; then the pi that carries the request quits during the start. */
+	async resumingLeft({ page, say, heard }) {
+		const { openList, rows, settledOn, tap, opened, toast } = resume(page);
+		const asks = () => page.evaluate(() => document.querySelector("#sheetBody").textContent.includes("Trust this folder?"));
+		await openList();
+		await settledOn("Rounding", "web", "Importer", "infra", "Release notes", "api");
+		await tap("infra");
+		await page.waitForFunction(() => document.querySelector("#sheetBody").textContent.includes("Trust this folder?"));
+		say("closed open c4");
+		await settledOn("Rounding", "web", "Importer", "Release notes", "api");
+		assert.equal(await asks(), false, "the question goes with its session");
+		say("closed quit");
+		await page.waitForFunction(() => document.querySelector("#closedList .title").textContent === "infra");
+		await settled(page);
+		assert.deepEqual([await asks(), (await rows()).length], [false, 6], "and doesn't come back with it");
+
+		say("closed slow");
+		await sleep(200);
+		await tap("Rounding");
+		await logs(heard, /^asked to resume \{"id":"c1"/m);
+		say("quit");
+		await toast("The connection dropped. If pi started, the session opens here.");
+		say("closed go");
+		await opened("c1");
+	},
+
+	/** The connection drops after the tap: the phone waits, and opens the session, which arrives during the gap or after it. */
+	async resumingLost({ page, errors, say, heard }) {
+		const { openList, settledOn, tap, opened, toast } = resume(page);
+		await page.evaluateOnNewDocument(network);
+		await page.reload();
+		await page.waitForFunction(() => window.Pilark?.S.view?.agent === "f-api" && !window.Pilark.S.view.loading);
+		const drop = () =>
+			page.evaluate(() => {
+				streams.offline = true;
+				for (const c of streams.open) c.abort();
+			});
+		const comeBack = async () => {
+			await page.evaluate(() => (streams.offline = false));
+			await page.waitForFunction(() => window.Pilark.S.online);
+		};
+		const listed = () => page.waitForFunction(() => document.querySelectorAll("#closedList .row").length);
+		const count = (line) => heard().match(line)?.length ?? 0;
+		/** The session ID of each pi that opened one. */
+		const starts = (id) => count(new RegExp(`^resume .* ${id}\\b`, "gm"));
+
+		// It arrives during the gap.
+		await openList();
+		await listed();
+		say("closed slow");
+		await sleep(200);
+		await tap("Rounding");
+		await logs(heard, /^asked to resume \{"id":"c1"/m);
+		await drop();
+		await toast("The connection dropped. If pi started, the session opens here.");
+		assert.equal(await page.evaluate(() => live.title()), "Resume a session", "the list stays");
+		say("closed go");
+		await logs(heard, /^resume MacBook Pro c1$/m);
+		await sleep(900);
+		await comeBack();
+		await opened("c1");
+
+		// It arrives after the gap. Another tap meanwhile starts no second pi.
+		await openList();
+		await listed();
+		say("closed slow");
+		await sleep(200);
+		await tap("Release notes");
+		await logs(heard, /^asked to resume \{"id":"c5"/m);
+		await drop();
+		await page.waitForFunction(() => document.querySelector('#closedList [data-id="c5"]').disabled);
+		await comeBack();
+		await page.waitForFunction(() => !document.querySelector('#closedList [data-id="c5"]').disabled);
+		await tap("Release notes");
+		await toast("Starting pi…");
+		say("closed go"); // its first start fails: the phone has no way to know, and waits
+		await sleep(500);
+		assert.notEqual(await page.evaluate(() => window.Pilark.S.view.sessionId), "c5");
+		await openList();
+		await listed();
+		await tap("Release notes");
+		await opened("c5");
+		assert.deepEqual([starts("c1"), starts("c5")], [1, 1]);
+
+		// After two minutes it stops waiting: what opens later doesn't take you there.
+		await openList();
+		await settledOn("web", "Importer", "infra", "api");
+		say("closed slow");
+		await sleep(200);
+		await page.evaluate(() => {
+			const { setTimeout } = window;
+			window.realTimeout = setTimeout;
+			window.setTimeout = (f, ms, ...a) => setTimeout(f, ms === 120_000 ? 1500 : ms, ...a);
+		});
+		await tap("infra");
+		await page.waitForFunction(() => live.inSheet("Don't trust"));
+		await page.evaluate(() => live.inSheet("Don't trust").click());
+		await logs(heard, /"id":"c4","trust":"no"/);
+		await settled(page);
+		assert.ok(await page.evaluate(() => live.inSheet("Back").disabled));
+		await page.waitForFunction(() => !live.inSheet("Back").disabled); // the request still hangs
+		say("closed go");
+		await page.waitForFunction(() => [...window.Pilark.S.agents.values()].some((a) => a.sessionId === "c4"));
+		await settled(page);
+		assert.equal(await page.evaluate(() => window.Pilark.S.view.sessionId), "c5");
+		await page.evaluate(() => document.querySelector(".sheet-close")?.click());
+
+		await page.evaluate(() => (window.setTimeout = window.realTimeout));
+
+		// A computer that comes back with another hub can't replay the gap: the session is in its list.
+		say("closed");
+		say("box");
+		await page.waitForFunction(() => live.inSheet("Add"));
+		await page.evaluate(() => live.inSheet("Add").click());
+		await page.waitForFunction(() => window.Pilark.S.agents.has("f-deploy"));
+		await page.evaluate(() => document.querySelector(".sheet-close")?.click());
+		await openList();
+		await page.evaluate(() => [...document.querySelectorAll("#sheetBody .seg button")].find((b) => b.textContent === "hetzner-box").click());
+		await settledOn("Staging", "backup");
+		say("closed slow");
+		await sleep(200);
+		await tap("Staging");
+		await logs(heard, /^asked to resume \{"id":"b1"/m);
+		await drop();
+		say("closed go");
+		await logs(heard, /^resume hetzner-box b1$/m);
+		await sleep(900);
+		say("box off");
+		await sleep(300);
+		say("box on");
+		await sleep(1000);
+		await comeBack();
+		await opened("b1");
+		assert.deepEqual(errors.splice(0).filter((e) => !LOST.test(e)), []);
 	},
 
 	/** An open document: pi edits it, it is deleted, its session leaves. What you read doesn't move. */
@@ -3726,7 +4199,9 @@ const scenarios = {
 		};
 		/** The line at the top of a long paragraph: marks it, or says where it is now. */
 		const line = (mark = false) =>
-			page.evaluate((mark) => {
+			page.evaluate(async (mark) => {
+				// Where the sheet slides in, its lines are at fractions of a pixel.
+				await Promise.all((document.querySelector(".sheet-panel")?.getAnimations() ?? []).map((x) => x.finished));
 				const text = [...document.querySelectorAll(".doc-body p")].at(-1).firstChild;
 				const at = (index) => {
 					const range = document.createRange();
@@ -3749,7 +4224,8 @@ const scenarios = {
 			assert.ok((await page.evaluate(() => marked)) > 400);
 			return top;
 		};
-		const near = async (was, what, within = 26) => {
+		// Wrapped anew, it can be on the line above, which is 25.6 px high. Scrolling rounds to whole pixels, before and after.
+		const near = async (was, what, within = 27) => {
 			const is = await line();
 			assert.ok(Math.abs(is - was) <= within, `${what}: from ${was} to ${is}`);
 		};

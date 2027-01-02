@@ -63,7 +63,7 @@ test("pairing, encrypted rpc, routing to the linked pi, and streaming with repla
 		const h = await phone.rpc("hub");
 		assert.deepEqual(h.agents.map((a: AgentInfo) => a.agent), ["A"]);
 		assert.equal(h.protocol, PROTOCOL);
-		assert.deepEqual(h.features, ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo", "documents", "spawnModel"]);
+		assert.deepEqual(h.features, ["voice", "voiceSession", "speak", "voices", "learn", "machines", "files", "redo", "documents", "spawnModel", "resume"]);
 		assert.equal(h.voiceMode, true);
 		voice.realtime = "off";
 		assert.equal((await phone.rpc("hub")).voiceMode, false, "realtime off in the voice config turns voice mode off");
@@ -313,6 +313,30 @@ test("ten sessions: one pairing sees all; detailed events flow only for the focu
 		phone.close();
 	} finally {
 		for (const l of links) l.stop();
+		hub.close();
+	}
+});
+
+test("the hub tells a pi which sessions are open, and in which pi", async () => {
+	const { hub, link, port } = await setup();
+	let sessionId = "s1";
+	const other = new HubLink({
+		config: () => ({ port, enabled: false }),
+		secret: SECRET,
+		info: () => ({ ...info("B"), sessionId }),
+		onRequest: () => null,
+	});
+	other.start();
+	try {
+		await until(() => other.linked);
+		assert.deepEqual(await link.request("agents"), { agents: ["A", "B"], sessions: { sess: "A", s1: "B" } });
+		sessionId = "s2";
+		other.send({ t: "ev", ev: { type: "info", info: { ...info("B"), sessionId } } });
+		await other.request("agents"); // comes after the event
+		assert.deepEqual((await link.request("agents")).sessions, { sess: "A", s2: "B" }, "after /new");
+	} finally {
+		link.stop();
+		other.stop();
 		hub.close();
 	}
 });

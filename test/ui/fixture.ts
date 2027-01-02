@@ -28,11 +28,17 @@
 // `saved` gives the messages you sent, and those of `write`, their final ids and loads the transcript again, as pi does.
 // `doc more`: pi writes three more, one with the name of the first in another folder, and one with a long name.
 // `doc many`: one batched edit of 250 source files (src/parts/), more than the list takes. `doc web 4`: the second session has 4 files.
-// `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents and no default model for a new session (until `old pi off`).
+// `doc two`: one batched edit of two documents. `back` brings the first pi back after `quit`. `old pi`: it knows no documents and no default model for a new session (until `old pi off`). `old pi first`: only the laptop's first pi is old.
 // `long` adds a session of 500 items ("report"), which loads in parts: Load earlier messages.
 // `resume`: the first pi goes on with a session of 500 items, as after /resume.
 // `keep`: snapshots also contain what sessions write from now on, as real ones do, e.g. to test a reconnect.
 // `slow`: opening a session waits (its snapshot is held) until `slow off`, to see the loading state.
+// Closed sessions, for Resume: a few on each computer, and those that quit here. `closed many`: over 100; `closed none`; `closed fail`: an error,
+// once (`closed fails`: until `closed`); `closed slow`: the answers wait for `closed go`; `closed`: as at first, and at once.
+// `closed open` opens the latest one (or `closed open c4`, by its ID) in the laptop's terminal, `closed quit` ends it again.
+// Resuming one: infra asks about trust, Release notes fails at first, web is starting already (also from another phone), the older
+// api is open by then. `closed taken`: the next one is open in the second session's pi, which the phone hasn't heard. With
+// `closed slow` a start waits for `closed go` too, with `closed none` the session is gone.
 // Voice mode is basic voice (`hear <words>`: what the microphone hears next). `call on`: the computer sets up realtime calls,
 // with nobody at the other end (test/ui/live.mjs plays it); `call slow`: only once told `call answer`; `call off`: none again.
 // `speech on` / `speech off`: the computer speaks itself. `push` asks something that can't be undone.
@@ -45,7 +51,7 @@ import { createInterface } from "node:readline";
 import { Hub } from "../../src/hub.ts";
 import { HubLink } from "../../src/link.ts";
 import { documentPaths, listDocuments, readDocument } from "../../src/documents.ts";
-import type { AgentInfo, Block, Item, Prompt } from "../../src/protocol.ts";
+import type { AgentInfo, Block, ClosedSession, Item, Prompt } from "../../src/protocol.ts";
 import { DeviceStore, OfferStore, PushStore } from "../../src/store.ts";
 import { personaList } from "../../packages/pi-speech/src/personas.ts";
 import { DRAFT_SYSTEM, RECONCILE_SYSTEM } from "../../packages/pi-speech/src/drafting.ts";
@@ -372,6 +378,7 @@ const wrote = (id: string, name: string, args: object, ts: number) => [
 	{ type: "message", message: { role: "toolResult", toolCallId: id, content: [], timestamp: ts } },
 ];
 let oldPi = false;
+let oldFirst = false;
 let docEntries: any[] = [
 	...wrote("t0", "write", { path: "notes/first-look.md", content: "# First look\n\nThe totals are off by twice the second operand.\n" }, now - 595_000),
 	...wrote("t4", "write", { path: "docs/plans/rounding.md", content: PLAN }, now - 574_000),
@@ -393,6 +400,8 @@ interface Fake {
 	tools?: Map<string, { id: string; name: string; title: string; output: string }>;
 	/** The transcript before `compact`, for `uncompact`. */
 	uncompacted?: Item[];
+	/** Its pi has ended, so its session is closed. */
+	quit?: boolean;
 }
 
 const SUMMARY = `## Goal
@@ -533,6 +542,100 @@ function goesOn(f: Fake, ev: any): void {
 	}
 }
 
+/** The closed sessions of each computer at first, by how many minutes ago they were active. */
+const closedOn = (place: string, list: [id: string, minutes: number, folder: string, more: Partial<ClosedSession>][]): ClosedSession[] =>
+	list.map(([id, minutes, folder, more]) => ({ id, cwd: `${place}/${folder}`, active: now - minutes * 60_000, messages: 12, ...more }));
+const CLOSED = {
+	laptop: closedOn("/Users/you/work", [
+		["c1", 42, "api", { name: "Rounding", task: "Fix the rounding in the monthly report" }],
+		["c2", 5 * 60, "web", { task: "Move the settings page to the new form components, and keep the old links working" }],
+		["c3", 26 * 60, "old-importer", { name: "Importer", task: "Read the bank's new export format", missing: true }],
+		["c4", 3 * 24 * 60, "infra", {}],
+		["c5", 6 * 24 * 60, "docs", { name: "Release notes", task: "Write the release notes for March" }],
+		["c6", 40 * 24 * 60, "api", { task: "Why is the nightly build so slow?" }],
+	]),
+	box: closedOn("/home/you", [
+		["b1", 90, "api", { name: "Staging", task: "Set up staging with the new certificates" }],
+		["b2", 2 * 24 * 60, "backup", { task: "Restore last night's backup into a scratch database" }],
+	]),
+};
+/** Sessions that ended here. */
+const ended: ClosedSession[] = [];
+function ends({ info }: Fake): void {
+	const was = ended.findIndex((s) => s.id === info.sessionId); // `many` again
+	if (was >= 0) ended.splice(was, 1);
+	ended.push({ id: info.sessionId, name: info.name, task: info.task, cwd: info.cwd, active: Date.now(), messages: 2 });
+}
+let closedState = "";
+let heldClosed: (() => void)[] = [];
+async function listClosed(onBox: boolean): Promise<{ sessions: ClosedSession[]; more?: true }> {
+	if (closedState.startsWith("fail")) {
+		if (closedState === "fail") closedState = "";
+		throw new Error("can't tell which sessions are open; try again");
+	}
+	if (closedState === "none") return { sessions: [] };
+	const more = Array.from({ length: closedState === "many" ? 100 : 0 }, (_, n) => ({ id: `cm${n}`, name: `Report ${n + 1}`, task: `Check the totals of month ${n + 1}`, cwd: "/Users/you/work/report", active: now - (50 + n) * 24 * 3_600_000, messages: 9 }));
+	const open = new Set((onBox ? boxFakes : fakes).filter((f) => f.link && !f.quit).map((f) => f.info.sessionId));
+	// One that was resumed and has ended again is in both.
+	const sessions = [...(onBox ? CLOSED.box : [...ended, ...CLOSED.laptop, ...more])].filter((s, i, all) => !open.has(s.id) && all.findIndex((x) => x.id === s.id) === i).sort((a, b) => b.active - a.active);
+	// What was true when it was asked, however late it comes.
+	if (closedState === "slow") await new Promise<void>((r) => heldClosed.push(r));
+	return { sessions: sessions.slice(0, 100), ...(sessions.length > 100 ? { more: true as const } : {}) };
+}
+
+/** What a closed session holds: enough to scroll. */
+function pastItems({ id, task, active }: ClosedSession): Item[] {
+	const ask = (n: number, text: string): Item[] => [
+		{ k: "user", id: `${id}-u${n}`, text, images: 0, ts: active - (10 - n) * 60_000 },
+		{ k: "assistant", id: `${id}-a${n}`, ts: active - (10 - n) * 60_000 + 5000, stop: "stop", blocks: [{ t: "text", text: md }] },
+	];
+	return [...ask(1, task || "Look around"), ...ask(2, "Run the tests again"), ...ask(3, "Good. That's all for today.")];
+}
+const resumes = new Set<string>();
+let failsOnce = true;
+let taken = false;
+/** Resumes a closed session, as src/resume.ts does. */
+async function resumeClosed(by: Fake, cfg: typeof config | typeof boxConfig, secret: string, p: any): Promise<unknown> {
+	const onBox = cfg === boxConfig;
+	const { _device, _k, ...said } = p;
+	console.log(`asked to resume ${JSON.stringify({ ...said, attempt: !!p.attempt })}`);
+	if (taken) {
+		taken = false;
+		return { open: "f-web" };
+	}
+	const id = String(p.id);
+	const session = [...ended, ...CLOSED.laptop, ...CLOSED.box].find((s) => s.id === id);
+	if (!session || closedState === "none") throw new Error("that session is no longer on this computer");
+	const all = onBox ? boxFakes : fakes;
+	const open = all.find((f) => f.link && !f.quit && f.info.sessionId === id);
+	if (open) return { open: open.info.agent };
+	if (resumes.has(id)) return { starting: true };
+	if (id === "c4" && p.trust === "ask") return { trust: session.cwd };
+	resumes.add(id);
+	const n = Date.now();
+	const agent = `f-re-${id}-${n}`;
+	const arrive = async (ms: number) => {
+		await wait(ms);
+		const { task, cwd } = session;
+		const f: Fake = { info: { ...by.info, agent, pid: n % 100000, sessionId: id, name: session.name || basename(cwd), task, cwd, status: "idle", cost: 0.2, last: undefined, active: session.active, spawn: undefined }, items: pastItems(session), n: 0 };
+		all.push(f);
+		link(f, cfg, secret);
+		resumes.delete(id);
+	};
+	if (id === "c6") return void arrive(800), { open: agent };
+	if (id === "c2") return void arrive(1500), { starting: true };
+	if (closedState === "slow") await new Promise<void>((r) => heldClosed.push(r));
+	else await wait(800); // the shell of the new tab
+	if (id === "c5" && failsOnce) {
+		failsOnce = false;
+		resumes.delete(id);
+		throw new Error("the shell in the new herdr tab is still busy; look at that tab on your computer");
+	}
+	console.log(`resume ${onBox ? box.name : laptop.name} ${id}${p.trust !== "ask" ? ` trust ${p.trust}` : ""}`);
+	void arrive(500); // herdr answers before pi is ready
+	return { name: session.name, paneId: `p${n}` };
+}
+
 /** The first start in `busy-clone` fails, as when its shell waits for something. */
 let busy = true;
 /** Snapshots contain what sessions wrote since `keep` on stdin, as pi's do. Without it, a load brings back how they began. */
@@ -614,6 +717,8 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 				console.log(`close ${f.info.agent}`);
 				setTimeout(async () => {
 					f.link?.stop();
+					ends(f);
+					f.quit = !closeRenews;
 					if (!closeRenews) return;
 					closeRenews = false;
 					await wait(600);
@@ -707,6 +812,9 @@ function link(f: Fake, cfg: typeof config | typeof boxConfig, secret: string): v
 			if (m === "voiceStatus") return { speech: "pi is idle.", status: f.info.status, elapsedMs: 0, tools: [], prompts: prompts.get(f.info.agent) ?? [] };
 			if (m === "brief") return { speech: "Done. The totals now add instead of subtract.", more: [], report: "", by: "fixture" };
 			if (oldPi && m.startsWith("document")) throw new Error(`unknown request ${m}`);
+			if ((oldPi || (oldFirst && f === api)) && (m === "closedSessions" || m === "resume")) throw new Error(`unknown request ${m}`);
+			if (m === "closedSessions") return listClosed(cfg === boxConfig);
+			if (m === "resume") return resumeClosed(f, cfg, secret, p);
 			if (m === "documents") return listDocuments(entriesOf(f), docDir).then((documents) => ({ documents }));
 			if (m === "document") return readDocument(entriesOf(f), docDir, String(p.id), p.i, p.since);
 			if (m === "image") {
@@ -792,9 +900,10 @@ const MANY: [string, string, number][] = [
 	["design", "Tokens for the dark theme's charts", 9 * 24 * 60],
 ];
 const many: Fake[] = [];
-function manyOn(): void {
+function manyOn(total = 0): void {
 	if (many.length) return;
-	for (const [i, [name, task, min]] of MANY.entries()) {
+	const more = Array.from({ length: Math.max(0, total - fakes.length - MANY.length) }, (_, n): (typeof MANY)[number] => [`job-${n + 1}`, `Run job ${n + 1} again`, (20 + n) * 24 * 60]);
+	for (const [i, [name, task, min]] of [...MANY, ...more].entries()) {
 		const f: Fake = { info: { ...fakes[0]!.info, agent: `f-many${i}`, pid: 300 + i, sessionId: `sm${i}`, name, task, cwd: `/Users/you/work/${name}`, status: "idle", cost: 0, last: undefined, active: Date.now() - min * 60_000 }, items: [], n: 0 };
 		many.push(f);
 		fakes.push(f);
@@ -804,6 +913,7 @@ function manyOn(): void {
 function manyOff(): void {
 	for (const f of many.splice(0)) {
 		f.link?.stop();
+		ends(f);
 		fakes.splice(fakes.indexOf(f), 1);
 	}
 }
@@ -1089,8 +1199,12 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 			await wait(5); // the next one's time, by which files are sorted
 		}
 	}
-	if (cmd === "back") link(api, config, SECRET);
+	if (cmd === "back") {
+		api.quit = false;
+		link(api, config, SECRET);
+	}
 	if (cmd === "old pi" || cmd === "old pi off") oldPi = cmd === "old pi";
+	if (cmd.startsWith("old pi")) oldFirst = cmd === "old pi first";
 	if (cmd === "doc delete") {
 		rmSync(docFile, { force: true });
 		emit(api, { type: "info", info: api.info });
@@ -1110,6 +1224,8 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	if (cmd === "renew" || cmd === "resume" || cmd === "quit") {
 		// pi drops its link and, after /new, comes back under the same agent id with an empty session, after /resume with another one.
 		api.link?.stop();
+		ends(api);
+		api.quit = cmd === "quit";
 		if (cmd === "quit") return;
 		await wait(600);
 		api.items = cmd === "resume" ? longItems() : [];
@@ -1147,7 +1263,25 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 	}
 	if (cmd === "accept") for (const d of refusedDevices.splice(0)) devices.add(d);
 	if (cmd === "box off") boxOff();
-	if (cmd === "many") manyOn();
+	if (cmd === "many" || cmd === "many 30") manyOn(Number(cmd.slice(5)));
+	if (cmd === "closed" || /^closed (many|none|fails?|slow)$/.test(cmd)) closedState = cmd.slice(7);
+	if (cmd === "closed") ended.length = 0;
+	if (cmd === "closed taken") taken = true;
+	if (cmd === "closed" || cmd === "closed go") {
+		closedState = closedState === "slow" ? "" : closedState;
+		for (const r of heldClosed.splice(0)) r();
+	}
+	if (/^closed open( c\d)?$/.test(cmd)) {
+		const { id, name, task, cwd } = CLOSED.laptop.find((s) => cmd.endsWith(s.id)) ?? CLOSED.laptop[0]!;
+		const f: Fake = { info: { ...api.info, agent: "f-again", pid: 401, sessionId: id, name: name || basename(cwd), task, cwd, status: "idle", last: undefined, active: Date.now() }, items: [], n: 0 };
+		fakes.push(f);
+		link(f, config, SECRET);
+	}
+	if (cmd === "closed quit") {
+		const [f] = fakes.splice(fakes.findIndex((x) => x.info.agent === "f-again"), 1);
+		f!.link?.stop();
+		CLOSED.laptop.find((s) => s.id === f!.info.sessionId)!.active = Date.now();
+	}
 	if (cmd === "many off") manyOff();
 	if (cmd === "long") longOn();
 	if (cmd === "box on") await boxOn();
@@ -1158,4 +1292,4 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
 const links = hub.createPairing().links;
 console.log(`Pilark UI fixture on port ${port}. Pair:`);
 for (const l of links) console.log(`  ${l.label}: ${l.url}`);
-console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | refuse | accept | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many off | long");
+console.log("stdin: work | think | write | table | ask | pick | type | answer | done | doc | doc delete | doc long | doc table | doc code | doc languages | doc source | doc broken | doc two | doc more | doc many | doc web 4 | back | old pi | old pi first | old pi off | quiet | compact | compact fail | uncompact | saved | search comes | renew | quit | close renew | lose | pair | box | box again | box remove | box off | box on | refuse | accept | realtime off | realtime on | push | hear <words> | call on | call slow | call answer | call off | speech on | speech off | many | many 30 | many off | long | closed | closed many | closed none | closed fail | closed fails | closed slow | closed go | closed open | closed quit | closed taken");

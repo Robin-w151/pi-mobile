@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { agentName, extensionArgs, inHerdr, modelArgs, nameHerdrPane, paneCloseHelper, registerHerdrBlocked, registerHerdrNames, spawnPi, startableModel } from "../src/herdr.ts";
+import { agentName, extensionArgs, inHerdr, mayRun, modelArgs, nameHerdrPane, paneCloseHelper, registerHerdrBlocked, registerHerdrNames, spawnPi, startableModel } from "../src/herdr.ts";
 import { Hub } from "../src/hub.ts";
 import { HubLink } from "../src/link.ts";
 import { DeviceStore, PushStore } from "../src/store.ts";
@@ -60,9 +60,9 @@ test("a session name becomes one herdr takes for an agent", () => {
 
 /**
  * A herdr with pi in a pane, answering as herdr 0.9.5 does. `taken`: names of other live agents. `unseen`: how often it
- * doesn't know the agent yet. `slow`: answers take a moment.
+ * doesn't know the agent yet. `pending`: how often it can't rename it yet. `slow`: answers take a moment.
  */
-function fakeHerdr(o: { label?: string; name?: string; taken?: string[]; neighbour?: string; pane?: string; unseen?: number; slow?: boolean } = {}) {
+function fakeHerdr(o: { label?: string; name?: string; taken?: string[]; neighbour?: string; pane?: string; unseen?: number; pending?: number; slow?: boolean } = {}) {
 	const state = { label: o.label ?? "project", name: o.name as string | undefined };
 	const id = o.pane ?? "w1:p1";
 	const herdr = { ...o, state, call: undefined as any };
@@ -77,6 +77,7 @@ function fakeHerdr(o: { label?: string; name?: string; taken?: string[]; neighbo
 		if (herdr.unseen && herdr.unseen-- > 0) throw Object.assign(new Error("agent target not found"), { code: "agent_not_found" });
 		if (method === "agent.get") return { agent: { name: state.name } };
 		assert.equal(method, "agent.rename");
+		if (herdr.pending && herdr.pending-- > 0) throw Object.assign(new Error("agent name cannot change while startup is pending"), { code: "agent_launch_pending" });
 		if (herdr.taken?.includes(p.name)) throw Object.assign(new Error("already used"), { code: "agent_name_taken" });
 		state.name = p.name ?? undefined;
 	};
@@ -141,6 +142,11 @@ test("a pi that just started: the tab has its name at once, the agent when herdr
 	await nameHerdrPane({ ...change, to: "Two", renamed: false }, { call: h.call, wait });
 	assert.deepEqual(h.state, { label: "Two", name: "two" });
 	assert.equal(waits.length, 2);
+
+	h = fakeHerdr({ name: "project-x1y", pending: 3 });
+	waits.length = 0;
+	await nameHerdrPane({ ...change, from: "Two", to: "Two", renamed: false, started: "project-x1y" }, { call: h.call, wait });
+	assert.deepEqual([h.state, waits.length], [{ label: "Two", name: "two" }, 3], "a resumed session, which herdr is still starting");
 
 	h = fakeHerdr({ unseen: 100 });
 	await assert.rejects(nameHerdrPane({ ...change, to: "Two" }, { call: h.call, wait }), /not found/, "it gives up");
@@ -234,6 +240,27 @@ test("a new session opens a tab in the workspace already in that folder, else a 
 	await spawnPi({ cwd: project, prompt: "go", trust: "no", spawnId: "s5" }, fake);
 	assert.deepEqual(calls[2][1].args.slice(-3), ["--no-approve", "go", "--remote"]);
 
+	calls.length = 0;
+	const file = join(other, "2026_id.jsonl");
+	const resumed = await spawnPi({ cwd: project, session: file, trust: "once" }, fake);
+	assert.deepEqual(calls[1], ["tab.create", { workspace_id: "w3", cwd: project, env: { PILARK_AGENT: resumed.name }, label: project.split("/").pop(), focus: false }]);
+	assert.deepEqual(calls[2][1].args.slice(-4), ["--session", file, "--approve", "--remote"], "a closed session, known by its own ID");
+	calls.length = 0;
+	await spawnPi({ cwd: other, session: file }, fake);
+	assert.equal(calls[1][0], "workspace.create");
+	assert.deepEqual(calls[2][1].args.slice(-3), ["--session", file, "--remote"]);
+
+	// The workspace closes with its last tab, just after herdr listed it.
+	const closing = (code: string) => async (method: string, params: any) => {
+		if (method === "tab.create") throw Object.assign(new Error("workspace w3 not found"), { code });
+		return fake(method, params);
+	};
+	calls.length = 0;
+	await spawnPi({ cwd: project, session: file }, closing("workspace_not_found"));
+	assert.deepEqual(calls.map(([m]) => m), ["pane.list", "workspace.create", "agent.start"]);
+	assert.equal("workspace_id" in calls[1][1], false);
+	await assert.rejects(spawnPi({ cwd: project, session: file }, closing("tab_create_failed")), /w3 not found/);
+
 	for (const folder of ["My.Project", "2026", "日本", "a".repeat(60)]) {
 		mkdirSync(join(project, folder));
 		const { name } = await spawnPi({ cwd: join(project, folder), spawnId: "s4" }, fake);
@@ -255,8 +282,8 @@ test("a new session waits for the shell of its tab, and leaves the tab open when
 			return {};
 		};
 		let waited = 0;
-		const error = await spawnPi({ cwd: tmp(), spawnId: "s" }, fake, async (ms) => void (waited += ms)).then(() => undefined, (e) => e.message as string);
-		return { error, waited, starts: calls.filter(([m]) => m === "agent.start"), closed: calls.some(([m]) => m === "pane.close") };
+		const failed = await spawnPi({ cwd: tmp(), spawnId: "s" }, fake, async (ms) => void (waited += ms)).then(() => undefined, (e) => e as Error);
+		return { error: failed?.message, runs: mayRun(failed), waited, starts: calls.filter(([m]) => m === "agent.start"), closed: calls.some(([m]) => m === "pane.close") };
 	};
 
 	const slow = await start(3);
@@ -266,10 +293,12 @@ test("a new session waits for the shell of its tab, and leaves the tab open when
 
 	const never = await start(Infinity);
 	assert.match(never.error!, /still busy/);
-	assert.deepEqual([never.waited, never.closed], [10_000, false], "something in the tab may wait for you");
+	assert.deepEqual([never.waited, never.closed, never.runs], [10_000, false, false], "something in the tab may wait for you");
 
 	const other = await start(1, "agent_start_timeout");
-	assert.deepEqual([other.error, other.starts.length, other.closed], ["refused", 1, false], "pi may be running there: not started twice, not closed");
+	assert.deepEqual([other.error, other.starts.length, other.closed, other.runs], ["refused", 1, false, true], "pi may be running there: not started twice, not closed");
+	const refused = await start(1, "agent_pane_not_found");
+	assert.deepEqual([refused.error, refused.starts.length, refused.runs], ["refused", 1, false]);
 });
 
 test("pi reads the model's arguments as that very model", async () => {

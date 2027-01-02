@@ -1,5 +1,5 @@
 <!-- The session list: sorted by status, recent activity or name, and searchable once it's long. The list scrolls by
-     itself, so New session stays in reach under it. -->
+     itself, so New session and Resume stay in reach under it. -->
 <script lang="ts">
 	import { onMount } from "svelte";
 	import type { AgentInfo } from "../../../../../src/protocol.ts";
@@ -17,7 +17,7 @@
 	import { store } from "../../shared/storage.ts";
 	import { getTranscriptStore } from "../../transcript/transcript.svelte.ts";
 	import { getSessionsStore } from "../sessions.svelte.ts";
-	import { type ListPlace, openNewSession, openSession, openSessions } from "./open.ts";
+	import { type ListPlace, offersResume, openClosedSessions, openNewSession, openSession, openSessions } from "./open.ts";
 	import SessionRow from "./SessionRow.svelte";
 	import { ago, sessionGroups, sessionMatches, sessionSort, SORTS, Sort } from "./sorting.ts";
 
@@ -154,4 +154,7 @@
 		</Group>
 	{/if}
 </div>
-<button class="btn" hidden={!all.some((a) => a.herdr)} onclick={() => openNewSession(stores)}><Icon name="plus" />New session</button>
+<div class="btn-row" hidden={!all.some((a) => a.herdr)}>
+	<button class="btn" onclick={() => openNewSession(stores)}><Icon name="plus" />New session</button>
+	{#if offersResume(stores)}<button class="btn" onclick={() => openClosedSessions(stores)}><Icon name="history" />Resume</button>{/if}
+</div>

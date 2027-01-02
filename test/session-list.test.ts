@@ -73,10 +73,12 @@ function stores(agents: AgentInfo[], fail?: string) {
 			machineName: () => "laptop",
 			agentsOf: () => agents.map((a) => a.agent),
 			device: null,
+			features: new Map(),
 		},
 		sessions: {
 			agents: new Map(agents.map((a) => [a.agent, a])),
 			prompts: questions,
+			closing: new Set(),
 			startClosing: (a) => void log.push(`closing ${a}`),
 			stopClosing: (a) => log.push(`not closing ${a}`) > 0,
 		},
@@ -86,13 +88,38 @@ function stores(agents: AgentInfo[], fail?: string) {
 }
 
 test("closing quits pi, but the last one on a computer starts a new session", () => {
-	const { connection } = stores([info("api"), info("web")]).given;
-	assert.equal(closeText(info("api"), { connection }).confirm, "Close api? This quits pi on laptop.");
-	assert.equal(closeText(info("api"), { connection }).short, "Quits pi on laptop");
-	const herdr = closeText(info("api", { herdr: true }), { connection });
+	const { given } = stores([info("api"), info("web")]);
+	assert.equal(closeText(info("api"), given).confirm, "Close api? This quits pi on laptop.");
+	assert.equal(closeText(info("api"), given).short, "Quits pi on laptop");
+	const herdr = closeText(info("api", { herdr: true }), given);
 	assert.deepEqual([herdr.short, herdr.note], ["Quits pi and closes its herdr tab", "Quits pi on laptop and closes its herdr tab. The session stays on disk: /resume opens it."]);
-	const last = closeText(info("api"), { connection: stores([info("api")]).given.connection });
+	const last = closeText(info("api"), stores([info("api")]).given);
 	assert.deepEqual([last.last, last.label], [true, "Start a new session"]);
+});
+
+test("closing names the way back that works there: Resume with a pi in herdr that stays, else /resume", () => {
+	const api = info("api", { herdr: true });
+	/** What the sheet of `api` says at the end, with these sessions on its computer. */
+	const back = (others: AgentInfo[], { features = ["resume"], closing = [] as string[], self = api } = {}) => {
+		const { given } = stores([self, ...others]);
+		const connection = { ...given.connection, features: new Map([["m", new Set(features)]]) };
+		return closeText(self, { connection, sessions: { ...given.sessions, closing: new Set(closing) } }).note.split("stays on disk: ")[1];
+	};
+	const phone = "Resume in the session list opens it again.";
+	const terminal = "/resume opens it.";
+	const web = info("web", { herdr: true });
+	assert.equal(back([web]), phone);
+	assert.equal(back([web], { self: info("api") }), phone, "one that isn't in herdr itself");
+	assert.equal(back([]), phone, "the last pi stays open, in herdr");
+	assert.equal(back([], { self: info("api") }), terminal, "the last pi, without herdr");
+	assert.equal(back([info("web")]), terminal, "the only one in herdr quits");
+	assert.equal(back([web], { closing: ["web"] }), terminal, "the other one is closing too");
+	assert.equal(back([web], { features: [] }), terminal, "an older computer");
+
+	// A pi in herdr on another computer is no help.
+	const { given } = stores([api, info("web"), info("box", { herdr: true })]);
+	const connection = { ...given.connection, machineOf: (a: string) => (a === "box" ? "b" : "m"), features: new Map(["m", "b"].map((id) => [id, new Set(["resume"])])) };
+	assert.match(closeText(api, { ...given, connection }).note, /: \/resume opens it\.$/);
 });
 
 test("closing asks first, stops a busy session, and is sent once", async () => {

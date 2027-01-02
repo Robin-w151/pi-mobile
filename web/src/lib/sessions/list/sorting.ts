@@ -44,13 +44,14 @@ export function sessionGroups(infos: readonly AgentInfo[], sort: Sort, urgency: 
 }
 
 /**
- * Whether a session matches what was typed: every word is in its name, task, folder, last reply or computer.
- * The folder is its last two parts, as the row shows it: the whole path ("/Users/you/work/…") would match "you" or
- * "work" in every session.
+ * A folder as a search sees it: its last two parts, which the rows show. The whole path ("/Users/you/work/…") would
+ * match "you" or "work" in every session.
  */
+export const lastFolders = (cwd: string): string => cwd.split(/[\\/]/).filter(Boolean).slice(-2).join("/");
+
+/** Whether a session matches what was typed: every word is in its name, task, folder, last reply or computer. */
 export function sessionMatches(info: AgentInfo, query: string, computer = ""): boolean {
-	const folder = info.cwd.split(/[\\/]/).filter(Boolean).slice(-2).join("/");
-	return hasWords([info.name, info.task, folder, info.last, computer].filter(Boolean).join("\n"), query);
+	return hasWords([info.name, info.task, lastFolders(info.cwd), info.last, computer].filter(Boolean).join("\n"), query);
 }
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", "4 days ago" */

@@ -9,6 +9,19 @@ const STALL_MS = 40_000; // the hub pings every 15 s; mobile browsers freeze soc
 
 export class Unauthorized extends Error {}
 
+/**
+ * Whether a request that failed may have reached the computer all the same: its answer got lost. Not when the computer
+ * answered with an error (`answered`), refused this phone, or nothing was sent (`unsent`). The hub also answers when it
+ * lost the pi that had the request, or got nothing from it in time.
+ */
+export const mayHaveArrived = (error: unknown): boolean => {
+	const { answered, unsent } = (error ?? {}) as { answered?: true; unsent?: true };
+	const lost = !!answered && /^(link closed|\w+ timed out)$/.test((error as Error).message);
+	return (!answered || lost) && !unsent && !(error instanceof Unauthorized);
+};
+/** Nothing was sent. */
+const unsent = (message: string) => Object.assign(new Error(message), { unsent: true });
+
 /** One of this phone's computers, as it is stored. */
 export interface Machine {
 	/** This phone's own handle; never changes. */
@@ -141,7 +154,7 @@ export function createFleet(deps: FleetDeps) {
 
 	async function rpc(id: string, m: string, p?: unknown): Promise<any> {
 		const mc = byId(id);
-		if (!mc) throw new Error("that computer is no longer in your list");
+		if (!mc) throw unsent("that computer is no longer in your list");
 		const key = deps.unb64u(mc.k);
 		const res = await deps.fetch(`${originOf(mc)}/api/rpc`, {
 			method: "POST",
@@ -179,9 +192,9 @@ export function createFleet(deps: FleetDeps) {
 	}
 	async function call(agent: string | null, m: string, p?: unknown): Promise<any> {
 		const id = machineOf(agent);
-		if (!id) throw new Error("that pi session is no longer connected");
+		if (!id) throw unsent("that pi session is no longer connected");
 		if (conn(id).state === MachineState.Refused) throw refusal(byId(id));
-		if (conn(id).state === MachineState.Offline) throw new Error(`${byId(id)?.name || "That computer"} is offline`);
+		if (conn(id).state === MachineState.Offline) throw unsent(`${byId(id)?.name || "That computer"} is offline`);
 		if (!ACTIONS.has(m)) return rpc(id, "agent", { agent, m, p: p || {} });
 		// An action whose reply was lost may have reached pi: repeating it with the same params reuses its key,
 		// so pi performs it once and answers with the first result. Changed params (an edited composer) are a new action.
@@ -423,7 +436,7 @@ export function createFleet(deps: FleetDeps) {
 	};
 }
 /** Phone actions that change a session: each carries an idempotency key (issue #1). */
-const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close", "redo"]);
+const ACTIONS = new Set(["send", "answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close", "redo", "resume"]);
 /** Pi remembers a key for 15 minutes; the phone reuses one for 10. */
 const ACTION_KEY_MS = 10 * 60_000;
 function actionKey(): string {

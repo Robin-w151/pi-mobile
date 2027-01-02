@@ -11,7 +11,7 @@ import { Hub } from "../src/hub.ts";
 import { HubLink } from "../src/link.ts";
 import type { AgentInfo } from "../src/protocol.ts";
 import { DeviceStore, machineIdentity, OfferStore, PushStore } from "../src/store.ts";
-import { createFleet } from "../web/src/lib/connection/fleet.ts";
+import { createFleet, mayHaveArrived, Unauthorized } from "../web/src/lib/connection/fleet.ts";
 import { store } from "../web/src/lib/shared/storage.ts";
 import { freePort, Phone, until } from "./phone.ts";
 
@@ -151,7 +151,7 @@ test("two machines in one list: calls route by session, and one going away leave
 	upToDate();
 	assert.equal(fleet.state(fleet.primary()!.id), "online");
 	assert.deepEqual(await fleet.call("A", "status", {}), { from: "laptop", m: "status" });
-	await assert.rejects(fleet.call("B", "status", {}), /box is offline/);
+	await assert.rejects(fleet.call("B", "status", {}), (e: Error) => /box is offline/.test(e.message) && !mayHaveArrived(e));
 
 	// It comes back on the same address with the same state: the phone reconnects within seconds.
 	const again = await machine("box", "B", box.port, box.dir);
@@ -196,7 +196,7 @@ test("actions carry an idempotency key: reused when retrying after a lost reply,
 
 	await fleet.call("A", "snapshot", {});
 	assert.equal(laptop.keys[5], undefined, "reads carry no key");
-	for (const m of ["answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close"]) await fleet.call("A", m, {});
+	for (const m of ["answer", "abort", "setModel", "setThinking", "setWebSearch", "compact", "spawn", "rename", "close", "redo", "resume"]) await fleet.call("A", m, {});
 	assert.ok(laptop.keys.slice(6).every((k) => typeof k === "string"));
 });
 
@@ -302,3 +302,12 @@ for (const [version, data] of Object.entries(stored))
 		const added = fleet.add({ d: "x", k: mac.k, machine: "third", name: "third", origin: "https://third.example.ts.net" });
 		assert.deepEqual(Object.keys(added).sort(), Object.keys(mac).sort());
 	});
+
+test("a request that failed may have arrived only when its answer got lost", () => {
+	assert.equal(mayHaveArrived(new TypeError("Failed to fetch")), true);
+	assert.equal(mayHaveArrived(new Error("HTTP 502")), true);
+	assert.equal(mayHaveArrived(Object.assign(new Error("no such folder"), { answered: true })), false);
+	for (const lost of ["link closed", "resume timed out"]) assert.equal(mayHaveArrived(Object.assign(new Error(lost), { answered: true })), true, lost);
+	assert.equal(mayHaveArrived(Object.assign(new Error("herdr agent.start timed out"), { answered: true })), false, "that one comes from pi");
+	assert.equal(mayHaveArrived(new Unauthorized("box refused this phone")), false);
+});
