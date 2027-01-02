@@ -1,5 +1,16 @@
 # @robin-w151/pilark
 
+## 1.4.0
+
+### Minor Changes
+
+- 0fa0e4c: Mermaid diagrams are drawn in messages and in Markdown files, in the app's colours for light and dark. Tap one to see it in full size or to copy its code. A diagram that can't be drawn shows its code, as before.
+
+### Patch Changes
+
+- 153edb4: The phone keyboard's Enter key no longer looks like a send button while you write a message. It still adds a new line, and now shows the usual return arrow.
+- 8f06627: The transcript and documents use more of a large screen: they are now up to 1000 px wide instead of 720 px. Sheets grow with them, up to 880 px instead of 640 px, and so do tables and code in a document's full width, up to 1400 px instead of 1100 px.
+
 ## 1.3.0
 
 ### Minor Changes
