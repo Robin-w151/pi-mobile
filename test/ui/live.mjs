@@ -4199,7 +4199,9 @@ const scenarios = {
 		};
 		/** The line at the top of a long paragraph: marks it, or says where it is now. */
 		const line = (mark = false) =>
-			page.evaluate((mark) => {
+			page.evaluate(async (mark) => {
+				// Where the sheet slides in, its lines are at fractions of a pixel.
+				await Promise.all((document.querySelector(".sheet-panel")?.getAnimations() ?? []).map((x) => x.finished));
 				const text = [...document.querySelectorAll(".doc-body p")].at(-1).firstChild;
 				const at = (index) => {
 					const range = document.createRange();
@@ -4222,7 +4224,8 @@ const scenarios = {
 			assert.ok((await page.evaluate(() => marked)) > 400);
 			return top;
 		};
-		const near = async (was, what, within = 26) => {
+		// Wrapped anew, it can be on the line above, which is 25.6 px high. Scrolling rounds to whole pixels, before and after.
+		const near = async (was, what, within = 27) => {
 			const is = await line();
 			assert.ok(Math.abs(is - was) <= within, `${what}: from ${was} to ${is}`);
 		};
